@@ -19,9 +19,9 @@
 | 依赖/平台 | 版本 | 级别 | 说明 |
 |---|---|---|---|
 | Node.js | `>=22.18.0` | 已实测 | `engines` 与 `dsh.compatibility.node`；CI 目标 Node 22 |
-| dsh | `0.3.0-rc.1` | 已实测 | 兼容范围 `>=0.2.2-rc.1 <0.4.0-0`；0.3 的 `ctx.tools.register` 无 `when`，PTC 门控走 `AgentToolRegistry` |
+| dsh | `0.3.0-rc.2` | 已实测 | 兼容范围 `>=0.2.2-rc.1 <0.4.0-0`；0.3 的 `ctx.tools.register` 无 `when`，PTC 门控走 `AgentToolRegistry`；2026-12-15 rc.2 差异审计与基础验证通过（EVIDENCE §51） |
 | dsh | `0.2.2-rc.1` / `rc.5` | 支持（兼容路径） | 0.2.2 走 `register(def,{when})`；离线 B11-B18 覆盖，0.3 不再使用该选项 |
-| `@deepseek-ai/dsh-tools` | `0.3.0-rc.1` | 已实测 | peer `>=0.2.2-rc.1 <0.4.0-0`；devDependencies 固定 `0.3.0-rc.1` |
+| `@deepseek-ai/dsh-tools` | `0.3.0-rc.2` | 已实测 | peer `>=0.2.2-rc.1 <0.4.0-0`；devDependencies 固定 `0.3.0-rc.2` |
 | `@deepseek-ai/schemastery` | `3.20.0` | 已实测 | peer `>=3.19.0 <4`；devDependencies 固定 `3.20.0` |
 | cua-driver | `0.23.2` | 已实测（基线） | 旧请求/响应形态；像素缩放不能整窗；modifier drag 不读取（走私有） |
 | cua-driver | `0.52.13` | 已实测（canary） | 默认 markdown、session 归属、capture-only、原生 modifier drag |
@@ -58,7 +58,7 @@
 | PTC `run_code` | TypeScript REPL；不支持顶层 `return`；用 `inspect(...)` 展示值；`console` 不可用 | 对象层 facade 不变；提示/文档改用 `inspect`，不再示例 `console.log` | ✅ 代码；文档已迁移 |
 | `systemPrompt` | `section()` / `getSectionOrder()` 保留 | `ptc-cua` 段继续注册 | ✅ 0.3 Web 系统提示可见 |
 | attachments / llm / subagents | `saveImage`/`imageLimits`、`resolveModelInfo`/`stream`、`startActivation` 保留 | 无行为改动 | ✅ 类型与运行时核对 |
-| 工具更新协议 | `ToolUpdate`（`addition-only`/`in-history`）、`deferLoading`、Session 的 `tool-addition`/`tool-removal`、`ToolHistory`；`deepseek-flash` 默认 `addition-only`，`deepseek-v4-pro` 默认未声明；`AgentToolRegistry`/`ToolStep` 按步骤冻结声明 | 0.7.0 提供 opt-in `surfaceMode=expand`（仅 0.3）：初始 2 个稳定入口，`computer_do({action:"expand", groups?})` 按组追加（只增不减、幂等、per-Agent、下一步生效；不自动回落）；默认仍 `dispatcher`。机制、分组与验证计划见 [DYNAMIC-SURFACE](DYNAMIC-SURFACE.md) | ✅ 离线（dynamic-surface 71 项）+ 真实 dsh 0.3.0-rc.1/0.2.2-rc.5 mock-provider host 探针（tool-addition、toolHistory 重启/fork、PTC 下一步 SDK、0.2.2 降级，EVIDENCE §47）+ opencode-go/deepseek-v4.1-flash 3×3 实测 9/9 pass（fallback 路由，无重复收益、保持 opt-in，EVIDENCE §49）；DeepSeek 官方 addition-only 主路由未测 |
+| 工具更新协议 | `ToolUpdate`（`addition-only`/`in-history`）、`deferLoading`、Session 的 `tool-addition`/`tool-removal`、`ToolHistory`；`deepseek-flash` 默认 `addition-only`，`deepseek-v4-pro` 默认未声明；`AgentToolRegistry`/`ToolStep` 按步骤冻结声明 | 0.7.0 提供 opt-in `surfaceMode=expand`（仅 0.3）：初始 2 个稳定入口，`computer_do({action:"expand", groups?})` 按组追加（只增不减、幂等、per-Agent、下一步生效；不自动回落）；默认仍 `dispatcher`。机制、分组与验证计划见 [DYNAMIC-SURFACE](DYNAMIC-SURFACE.md) | ✅ 离线（dynamic-surface 71 项）+ 真实 dsh 0.3.0-rc.1/0.2.2-rc.5 mock-provider host 探针（tool-addition、toolHistory 重启/fork、PTC 下一步 SDK、0.2.2 降级，EVIDENCE §47）+ opencode-go/deepseek-v4.1-flash 3×3 实测 9/9 pass（fallback 路由，无重复收益、保持 opt-in，EVIDENCE §49）；DeepSeek 官方 addition-only 主路由未测；2026-12-15 在 dsh 0.3.0-rc.2 复跑 host 探针 restart 12/12、fork 10/10、PTC 8/8（EVIDENCE §51） |
 
 ## 4. cua-driver 兼容层
 
@@ -150,7 +150,7 @@ node verify-runtime.mjs
 - dsh 0.2.2 没有 `toolFilter`；委派工具集无法按调用限制。
 - dsh 0.3 的 `ctx.tools.register()` 不再接受 `when`；本插件 0.3 走 `AgentToolRegistry`，0.2.2 走 `when`。0.3 的 `run_code` 不支持顶层 `return`/`console`，程序需用 `inspect(...)`。
 - PTC SDK 只绑定可见工具；隐藏工具必须经 `computer_do`。
-- `surfaceMode=expand` 仅支持 dsh 0.3（`AgentToolRegistry` + `ctx.tools.include` + `agents` 服务）；0.2.2 记录 warning 并降级为 `dispatcher`。展开后新工具从下一条模型请求起生效；同一步调用会 `UNKNOWN_TOOL`；首期无回收/自动回落；缓存收益未实测，默认仍 `dispatcher`。PTC preset 下 SDK 绑定变化已用临时 Web profile + mock provider 验证：根工具仅 `run_code`，下一步 `tools.screen_zoom` 可调用并进入插件实现（EVIDENCE §47）；2026-12-15 真实 opencode-go/deepseek-v4.1-flash 3×3 实测 9/9 pass，但自定义 fallback 路由无 `toolUpdate` 且无重复收益 → 保持 opt-in、默认 `dispatcher`（EVIDENCE §49）；DeepSeek 官方 addition-only 主路由未测。0.3.0-rc.2 本机未安装，暂缓/未测。
+- `surfaceMode=expand` 仅支持 dsh 0.3（`AgentToolRegistry` + `ctx.tools.include` + `agents` 服务）；0.2.2 记录 warning 并降级为 `dispatcher`。展开后新工具从下一条模型请求起生效；同一步调用会 `UNKNOWN_TOOL`；首期无回收/自动回落；缓存收益未实测，默认仍 `dispatcher`。PTC preset 下 SDK 绑定变化已用临时 Web profile + mock provider 验证：根工具仅 `run_code`，下一步 `tools.screen_zoom` 可调用并进入插件实现（EVIDENCE §47）；2026-12-15 真实 opencode-go/deepseek-v4.1-flash 3×3 实测 9/9 pass，但自定义 fallback 路由无 `toolUpdate` 且无重复收益 → 保持 opt-in、默认 `dispatcher`（EVIDENCE §49）；DeepSeek 官方 addition-only 主路由未测。2026-12-15 本机升级 `dsh 0.3.0-rc.2`：工具注册/PTC/Session 契约无行为变化，离线 1182、runtime 18/18、live-action 33/33 与 host 探针 restart 12/12、fork 10/10、ptc 8/8 均通过（EVIDENCE §51）；真实模型 3×3 实验仍在 rc.1 上完成，未在 rc.2 重跑。
 - PTC 对象桥接 `computer_cua` 默认 off；开启后仅 PTC preset 可见（2026-11-23 Web gating 实测），单快照、无应用级 AX；`show` 已实现；`scroll` 在 WPF `ScrollViewer` 上已证实际移动（percent/offset 双 oracle），WinForms/PowerShell 托管目标对 PowerShell UIA 不暴露 ScrollPattern，按 capability 记录；`moved:null`（百分比不支持）为 unverified；`performAction` 仅 Invoke/SetValue；`selectText` 已用 UIA TextPattern、`paste` 为 text-only 覆盖剪贴板；`sendKeyEvent` 仍为能力诊断，不是官方 provider。0.7.0 增加 `actionSent/retry`、`useSystemInput`、`launchApp`、`getActionSchema`、`holdMs`（0.52.13 拒绝，选项诊断）、`showDiff`。
 - macOS/Linux 的 Windows 专属行为不适用或未验证。
 

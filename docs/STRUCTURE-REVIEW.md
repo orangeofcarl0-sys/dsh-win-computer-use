@@ -408,7 +408,7 @@ index.js（组合根：配置、宿主注册、PTC 桥接）
 | 3 大文件按域拆分 | ✅（zoom 保留在 observe 编排） | `observe.js` 拆出 `observe/format.js`/`target.js`/`diff.js`/`render.js`（1071 行，screenZoom 仍与 screenObserve 同文件以共享降级链）；`ptc/protocol.js` validateRequest → `VALIDATORS` 表；`ptc/tool.js` 拆为 `tool-core.js`/`tool-app.js`/`tool-interact.js`/`tool-support.js`（139 行组合）；`index.js` 拆出 `config.js`/`pipeline.js`/`tool-defs/*.js`（314 行组合根） | 全量 37 套 / 1182 项绿；语法 92/92；pack 105 |
 | 4 per-Agent RuntimeState | ✅ | 新增 `lib/runtimeState.js`（WeakMap<Agent> + AsyncLocalStorage）；snapshot/inputGuards/dedup/observeHistory/lastZoom/appIdentityCache/accessCache/loopGuard/taskCalls 迁移；`wrap`/`wrapPtc` 绑定运行时；`apply()` 一次换代；policy 批准缓存保持 per-Agent 隔离 | `tests/runtime-state.test.mjs` RS1-RS7；全量 37 套 / 1182 项通过 |
 
-当前门禁：`npm test` **37 套 / 1182 项 / 0 失败**；`npm run check` **907 项**（语法 92/92）；`docs:check` **16 项**；`npm pack --dry-run --json` **105 文件**（无 tests/evals）。未完成项如实保留：DeepSeek 官方 `deepseek-flash` addition-only 主路由缓存实验未测（opencode 回退路由 3×3 实测 9/9 pass，保持 opt-in）；0.3.0-rc.2 暂缓；observe zoom 仍在 observe.js（与 screenObserve 共用降级链）。
+当前门禁：`npm test` **37 套 / 1182 项 / 0 失败**；`npm run check` **907 项**（语法 92/92）；`docs:check` **16 项**；`npm pack --dry-run --json` **105 文件**（无 tests/evals）。未完成项如实保留：DeepSeek 官方 `deepseek-flash` addition-only 主路由缓存实验未测（opencode 回退路由 3×3 实测 9/9 pass，保持 opt-in）；2026-12-15 已升级 dsh 0.3.0-rc.2 并完成差异审计与基础验证（EVIDENCE §51）；observe zoom 仍在 observe.js（与 screenObserve 共用降级链）。
 
 ## 10. 参考与证据
 

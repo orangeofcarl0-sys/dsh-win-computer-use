@@ -1,12 +1,12 @@
 # Changelog
 
-> **版本状态（2026-12-15）**：`main` = 0.7.0（未发布；新增官方 CUA 兼容面 + opt-in `surfaceMode=expand` 实验面，默认工具面仍 `dispatcher`）；上一发布为 `v0.6.0`（npm `dsh-win-computer-use@0.6.0`）。dsh 兼容基线为 **0.2.2-rc.1–0.3.0-rc.1**。web profile 仍安装 0.6.0，部署需重新安装并重启。
+> **版本状态（2026-12-15）**：`main` = 0.7.0（未发布；新增官方 CUA 兼容面 + opt-in `surfaceMode=expand` 实验面，默认工具面仍 `dispatcher`）；上一发布为 `v0.6.0`（npm `dsh-win-computer-use@0.6.0`）。dsh 兼容基线为 **0.2.2-rc.1–0.3.0-rc.2**。web profile 仍安装 0.6.0，部署需重新安装并重启。
 > 各版本条目内的测试/文件计数是**当时快照**；当前值以 `tests/docs.facts.json` 与 [VERIFICATION](VERIFICATION.md) 为准。
 > 逐轮步数、探针输出与失败样本见 [docs/EVIDENCE.md](docs/EVIDENCE.md)；当前契约见 [docs/TOOLS.md](docs/TOOLS.md)、[docs/CONFIGURATION.md](docs/CONFIGURATION.md)、[docs/ERRORS.md](docs/ERRORS.md)。
 
 ## 0.7.0 (2026-12-13)
 
-**主题**：dsh 0.3.0-rc.1 兼容 + 官方 CUA 兼容面（PTC 结构化回执/useSystemInput/launchApp/getActionSchema/holdMs/paste/selectText/showDiff）；默认工具面不变。
+**主题**：dsh 0.3.0-rc.1/rc.2 兼容 + 官方 CUA 兼容面（PTC 结构化回执/useSystemInput/launchApp/getActionSchema/holdMs/paste/selectText/showDiff）；默认工具面不变。
 
 ### Added
 
@@ -16,12 +16,12 @@
 - `screen_observe({diff:'full'})` 输出 `changes.lines`（≤20，`truncated`）；PTC `getState` 返回 `elements`/`changes`，支持 `showDiff`/`disableDiffing`。
 - 策略身份支持 `aumid:`/`path:` 名单项；快照在需要时补充 `bundleId`/`launchPath`（3s 缓存，普通 name 名单不额外查询）。
 - 可选 `inputGapMs`（默认 0）：`background-input.ps1` 返回 `inputIdleMs`，前台/系统输入动作前可等待键鼠空闲；不足返回 `USER_ACTIVE`。
-- opt-in `surfaceMode: expand`（实验性，仅 dsh 0.3）：初始仍只有 `computer_do` + `screen_observe`；`computer_do({action:"expand", groups?})` 按 `observe`/`actions`/`apps`/`verify`/`ops`/`task` 组把 21 个隐藏工具追加进当前 Agent 的 `AgentToolRegistry` 可见集（只增不减、幂等、per-Agent、无自动回落）；新工具从下一条模型请求起生效，当前步骤调用新增工具会 `UNKNOWN_TOOL`。`status` 返回 `surface=expand`/`groups`/仍隐藏清单；`catalog`/`call` 按当前可见集计算；回执返回 `addedTools`/`effective`。默认仍 `dispatcher`；0.2.2 缺 `AgentToolRegistry`/`include` 时 warning + 降级 `dispatcher`。真实 dsh 0.3.0-rc.1 mock host 已验证 `tool-addition`、toolHistory 重启/fork、PTC `run_code` 下一步 SDK 与 0.2.2-rc.5 真实宿主降级（EVIDENCE §47）；2026-12-15 按用户指定改用 `opencode-go/deepseek-v4.1-flash`（ZCode `provider_config.json` key，未落盘）完成 3×3 实测：9/9 pass，expand 无重复收益、total token 更高且自定义路由无 `toolUpdate` → 保持 opt-in、默认 dispatcher（EVIDENCE §49；原 7866 代理仍不可用，DeepSeek 官方 addition-only 主路由未测），见 `docs/DYNAMIC-SURFACE.md`。
+- opt-in `surfaceMode: expand`（实验性，仅 dsh 0.3）：初始仍只有 `computer_do` + `screen_observe`；`computer_do({action:"expand", groups?})` 按 `observe`/`actions`/`apps`/`verify`/`ops`/`task` 组把 21 个隐藏工具追加进当前 Agent 的 `AgentToolRegistry` 可见集（只增不减、幂等、per-Agent、无自动回落）；新工具从下一条模型请求起生效，当前步骤调用新增工具会 `UNKNOWN_TOOL`。`status` 返回 `surface=expand`/`groups`/仍隐藏清单；`catalog`/`call` 按当前可见集计算；回执返回 `addedTools`/`effective`。默认仍 `dispatcher`；0.2.2 缺 `AgentToolRegistry`/`include` 时 warning + 降级 `dispatcher`。真实 dsh 0.3.0-rc.1 mock host 已验证 `tool-addition`、toolHistory 重启/fork、PTC `run_code` 下一步 SDK 与 0.2.2-rc.5 真实宿主降级（EVIDENCE §47）；2026-12-15 升级 dsh 0.3.0-rc.2 后复跑同组 host 探针通过（restart 12/12、fork 10/10、PTC 8/8，EVIDENCE §51）；2026-12-15 按用户指定改用 `opencode-go/deepseek-v4.1-flash`（ZCode `provider_config.json` key，未落盘）完成 3×3 实测：9/9 pass，expand 无重复收益、total token 更高且自定义路由无 `toolUpdate` → 保持 opt-in、默认 dispatcher（EVIDENCE §49；原 7866 代理仍不可用，DeepSeek 官方 addition-only 主路由未测），见 `docs/DYNAMIC-SURFACE.md`。
 
 ### Changed
 
 - 0.3 的 `ctx.tools.register()` 不再接受 `{ when }`；`computer_cua` 改走 `AgentToolRegistry` + `ctx.tools.include()`，在 `agent/created` 与 `session/event: agent-preset/selected` 时按 `agentPresets.composedPreset()` 增删。0.2.2 继续使用 `{ when }`；`ptcBridge` 仍默认 off。
-- `peerDependencies` 扩到 `>=0.2.2-rc.1 <0.4.0-0`，`engines.dsh` 同步；devDependencies 切到 `@deepseek-ai/dsh-tools 0.3.0-rc.1` / `schemastery 3.20.0`。
+- `peerDependencies` 扩到 `>=0.2.2-rc.1 <0.4.0-0`，`engines.dsh` 同步；devDependencies 切到 `@deepseek-ai/dsh-tools 0.3.0-rc.2` / `schemastery 3.20.0`（2026-12-15 随宿主机升级由 rc.1 升至 rc.2）。
 - PTC `run_code` 在 0.3 为 TypeScript REPL：不支持顶层 `return`，用 `inspect(...)` 展示值，`console` 不可用；`docs/PTC.md` 与桥接提示迁移。
 - `computer_click` 新增 `hold_ms`；`maxClickHoldMs`/`inputGapMs` 为 0.7.0 新配置键（共 34 键；`surfaceMode=expand` 不新增配置键）。
 - `surfaceMode` 枚举新增 `expand`（仅 dsh 0.3）；`dispatcher`/`hybrid` 行为与 prompt 不变，默认仍是 `dispatcher`。PTC `computer_cua` 与 expand 注册表分别按 Agent 管理，可共存。
@@ -34,7 +34,7 @@
 - **结构化错误**：`receiptToPtcError` 优先使用 `ACTION_META.code` 映射，文案正则仅兜底；`trajectory.errorFlags` 读取结构化 meta；PTC/guard 既有回执文案保持兼容。
 - 阶段 3 拆分：`observe.js` 拆出 `observe/{format,target,diff,render}.js`（zoom 保留在 observe 编排）；`ptc/protocol.js` validateRequest 改 `VALIDATORS` 表；`ptc/tool.js` 拆为 `tool-core/app/interact/support`（139 行组合）；`index.js` 拆出 `lib/config.js`、`lib/pipeline.js`、`lib/tool-defs/*.js`（314 行组合根）；`lib/authorize.js` 统一授权；`tests/posture`/`docs.check`/`config.plumbing`/`tool-catalog` 适配新文件位置。
 - 真实 `dsh 0.3.0-rc.1` headless host 集成探针（临时隔离 `DSH_HOME` + 脚本化 mock OpenAI-completions provider）：验证 `expand` 前 25 工具/无 `screen_zoom`，同一步 expand+`screen_zoom` 时后者 `UNKNOWN_TOOL`，下一步 26 工具含 `screen_zoom` 且直接调用进入插件实现；真实模型缓存实验仍未做（本地代理 7866 ECONNREFUSED，记 ENV），见 [docs/EVIDENCE.md](docs/EVIDENCE.md) §46。
-- 离线测试 **37 套 / 1182 项 / 0 失败**（新增 `sidecar` 17、`tool-catalog` 6、`runtime-state` 7、P0 回归 21）；`npm run check` **907 项**（语法 92/92，含新增 4 个 evals 探针/底座文件）；`docs:check` **16 项**；`pack` **105 文件**。真实 dsh 0.3 host/PTC/toolHistory 与 0.2.2 降级、`paste`/`inputGap` live 已补齐（EVIDENCE §47）；真实 opencode-go/deepseek-v4.1-flash 3×3 缓存/成本实验已完成（9/9 pass；保持 opt-in）；DeepSeek 官方主路由未测，0.3.0-rc.2 暂缓。
+- 离线测试 **37 套 / 1182 项 / 0 失败**（新增 `sidecar` 17、`tool-catalog` 6、`runtime-state` 7、P0 回归 21）；`npm run check` **907 项**（语法 92/92，含新增 4 个 evals 探针/底座文件）；`docs:check` **16 项**；`pack` **105 文件**。真实 dsh 0.3 host/PTC/toolHistory 与 0.2.2 降级、`paste`/`inputGap` live 已补齐（EVIDENCE §47）；真实 opencode-go/deepseek-v4.1-flash 3×3 缓存/成本实验已完成（9/9 pass；保持 opt-in）；DeepSeek 官方主路由未测；2026-12-15 升级 0.3.0-rc.2 后完成差异审计与基础验证（EVIDENCE §51）。
 
 ### Tests / Docs
 

@@ -231,7 +231,7 @@ spawn('powershell.exe', [
 | `@deepseek-ai/dsh-tools` | `defineTool` 注册与 schema 投影 | 宿主（peerDependencies `>=0.2.2-rc.1 <0.4.0-0`） |
 | `@deepseek-ai/schemastery` | 配置 schema | 宿主（peerDependencies `>=3.19.0 <4`） |
 
-`devDependencies` 固定实测宿主版本 `0.3.0-rc.1` / `3.20.0`；发布包不带 `node_modules`。
+`devDependencies` 固定实测宿主版本 `0.3.0-rc.2` / `3.20.0`；发布包不带 `node_modules`。
 
 ## 10. 失败边界
 

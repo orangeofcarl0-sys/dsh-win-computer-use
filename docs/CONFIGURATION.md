@@ -195,7 +195,7 @@
 
 - 默认仍是 `dispatcher`；`expand` 只增不减、无自动回落/回收；新工具从下一条模型请求起可调用（当前步骤调用会 `UNKNOWN_TOOL`）。
 - 0.2.2 缺少 `AgentToolRegistry`/`ctx.tools.include` 时记录 warning 并降级为 `dispatcher`；`status` 会明示。
-- 2026-12-15 真实 `opencode-go/deepseek-v4.1-flash` 3×3 实测 9/9 pass，但该路由无 `toolUpdate` 声明（fallback）、expand 无重复步数/输入收益且 total token 更高 → 保持 opt-in、默认 `dispatcher`，不宣称缓存免费（EVIDENCE §49；`deepseek-flash` addition-only 主路由未测）；mock host 的重启/fork/PTC/0.2.2 降级见 EVIDENCE §47。
+- 2026-12-15 真实 `opencode-go/deepseek-v4.1-flash` 3×3 实测 9/9 pass，但该路由无 `toolUpdate` 声明（fallback）、expand 无重复步数/输入收益且 total token 更高 → 保持 opt-in、默认 `dispatcher`，不宣称缓存免费（EVIDENCE §49；`deepseek-flash` addition-only 主路由未测）；mock host 的重启/fork/PTC/0.2.2 降级见 EVIDENCE §47；dsh 0.3.0-rc.2 基础复跑见 EVIDENCE §51。
 
 ### 5.4 排障/回退
 

@@ -489,7 +489,7 @@ stateDiagram-v2
 ## 14. 测试与证据
 
 - 离线：37 套、1182 项检查（2026-12-14；schema 52 场景；PTC 185 项；dynamic-surface 71 项；sidecar/tool-catalog/runtime-state 新增 30 项；结构收敛见 [STRUCTURE-REVIEW](STRUCTURE-REVIEW.md)）。分层、失败模式与新增测试方法见 [TESTING](TESTING.md)；驱动版本兼容层见 [DRIVER-SDK](DRIVER-SDK.md)；完整运行时链路见 [RUNTIME-PIPELINE](RUNTIME-PIPELINE.md)。
-- 真机：dsh 0.3.0-rc.1 Web 门控（Standard 35 工具、无 computer_cua/run_code；PTC run_code + computer_cua 声明）与 `verify-runtime` 18/18（2026-12-12）；历史 0.2.2-rc.1 headless 1 轮 5 步（2 可见/21 隐藏，2026-11-12 当时为 20）、`live-action.e2e` 33/33（2026-11-22）。
+- 真机：dsh 0.3.0-rc.1 Web 门控（Standard 35 工具、无 computer_cua/run_code；PTC run_code + computer_cua 声明）与 `verify-runtime` 18/18（2026-12-12）；2026-12-15 升级 0.3.0-rc.2 后复跑 `verify-runtime` 18/18、`live-action.e2e` 33/33、host 探针 restart 12/12 / fork 10/10 / ptc 8/8（EVIDENCE §51）；历史 0.2.2-rc.1 headless 1 轮 5 步（2 可见/21 隐藏，2026-11-12 当时为 20）、`live-action.e2e` 33/33（2026-11-22）。
 - 评测：`evals/` 41 条任务，S1 10 / S2 5 / S3 26 / S4 17（成员 58，可重叠；含 x1 委派通道）+ oracle 双向验证（app/network 依赖任务可 SKIP）；t21/t22/a11y01 通过 `variants/<id>.json` 支持 `--variants` 参数化。
 - 反向证据：`evals/oracle-mutation.mjs` 对 37 条可变任务注入错误但像成功的产物，要求 oracle exit 1；`probe-ops`/`probe-launch`/`probe-modifier-drop` 覆盖原语、app_launch 收尾与 Explorer modifier drop；`ac6-summary` 汇总 token/步数。未覆盖项见 `evals/BLOCKED.md`。
 - 当前矩阵：[VERIFICATION](../VERIFICATION.md)；按日期证据：[EVIDENCE](EVIDENCE.md)；模型行为：[TRAJECTORY-ANALYSIS](TRAJECTORY-ANALYSIS.md)。

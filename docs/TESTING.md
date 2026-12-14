@@ -111,7 +111,7 @@
 | `ptc.test.mjs` | 185 | `ptcBridge` off/on、`when` preset gating（含 boot-order 延迟解析）、0.3 `AgentToolRegistry` 门控（Standard/PTC/新建/preset 切换）、computer_cua schema（含 listActions 字符串数组）、应用/窗口/快照、元素 ID 生命周期、动作映射、show/scroll/performAction（含 `set_value`/`ValuePattern.SetValue` 别名、moved/percent/axis、scroll_no_effect/unverified/subtree 诊断）、show/scroll native 错误矩阵、scroll 参数/relative 边界、截图错误与尺寸基准、策略/stop 继承、`ptc_call` 轨迹（脱敏/目标/origin/外壳透明）、能力诊断、facade 对象层、native runner fake spawn |
 
 合计 **1182** 项；新增/删除断言后以 `npm test` 实际输出为准，并同步 `tests/docs.facts.json`。
-> `dynamic-surface.test.mjs` 是离线宿主契约测试（使用真实 `@deepseek-ai/dsh-tools/pipeline` 的 `AgentToolRegistry`/`ToolStep` 与假 events/agents），**不等于**真实 dsh 0.3 进程的 `tool-addition`/缓存实测；真实 mock host 探针（`evals/probe-expand-host.mjs` restart/fork/ptc/downgrade）已于 2026-12-15 补齐（EVIDENCE §47）；真实模型缓存/成本已在 opencode-go/deepseek-v4.1-flash 回退路由完成 3×3（9/9 pass，保持 opt-in，EVIDENCE §49），DeepSeek 官方主路由未测，见 [DYNAMIC-SURFACE §5](DYNAMIC-SURFACE.md)。
+> `dynamic-surface.test.mjs` 是离线宿主契约测试（使用真实 `@deepseek-ai/dsh-tools/pipeline` 的 `AgentToolRegistry`/`ToolStep` 与假 events/agents），**不等于**真实 dsh 0.3 进程的 `tool-addition`/缓存实测；真实 mock host 探针（`evals/probe-expand-host.mjs` restart/fork/ptc/downgrade）已于 2026-12-15 补齐（EVIDENCE §47），并在 dsh 0.3.0-rc.2 复跑 restart/fork/ptc 通过（EVIDENCE §51）；真实模型缓存/成本已在 opencode-go/deepseek-v4.1-flash 回退路由完成 3×3（9/9 pass，保持 opt-in，EVIDENCE §49），DeepSeek 官方主路由未测，见 [DYNAMIC-SURFACE §5](DYNAMIC-SURFACE.md)。
 
 ### 3.1 共享脚手架
 

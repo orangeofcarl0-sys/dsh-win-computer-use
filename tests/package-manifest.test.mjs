@@ -1,7 +1,7 @@
 /**
  * 包清单契约测试（P0-6，2026-11-09）。
  *
- * 背景：宿主 dsh 已是 0.3.0-rc.1，自带 dsh-tools 0.3.0-rc.1 / schemastery 3.20.0；
+ * 背景：宿主 dsh 已是 0.3.0-rc.2，自带 dsh-tools 0.3.0-rc.2 / schemastery 3.20.0；
  * 旧清单把 dsh-tools 固定 0.1.1-rc.2 且放在 dependencies，干净 checkout 无法复现测试。
  * 本测试锁定：宿主包只走 peerDependencies（由宿主提供），devDependencies 固定实测版本，
  * dsh 兼容下限、发布文件清单与权限声明不被误删。
@@ -44,7 +44,7 @@ check('schemastery 走 peerDependencies 且基线为 3.19.0', () => {
 })
 
 check('devDependencies 固定实测宿主版本', () => {
-  assert.equal(pkg.devDependencies?.['@deepseek-ai/dsh-tools'], '0.3.0-rc.1')
+  assert.equal(pkg.devDependencies?.['@deepseek-ai/dsh-tools'], '0.3.0-rc.2')
   assert.equal(pkg.devDependencies?.['@deepseek-ai/schemastery'], '3.20.0')
 })
 

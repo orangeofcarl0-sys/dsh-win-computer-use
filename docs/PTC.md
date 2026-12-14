@@ -222,3 +222,6 @@ PTC dogfood：`ptcBridge:on` + image-capable 模型；运行 §3 示例；确认
 - 真机 live（2026-12-15，自建 WPF fixture + 真实 cua-driver/background-input）：`paste` **8/8**（TextBox 落字、剪贴板覆盖/恢复、html 拒绝）；`inputGap` **8/8**（合成输入刷新 idle → `USER_ACTIVE` 拒绝且未投递；空闲 3s 后点击成功）；`hold_ms` 驱动拒绝已在 §42 验证（fail-closed）。详见 [EVIDENCE](EVIDENCE.md) §47。
 - 模型端点 `127.0.0.1:7866` 当时 ECONNREFUSED，未复跑真实 `run_code` 动作；不把门控当动作 pass。
 - `run_code` 程序契约：无顶层 `return`、用 `inspect(...)`、无 `console`；§3 示例已迁移；`evals/probe-ptc-web.mjs` 已按宿主版本自适应（0.3 用 `inspect` + `description`，0.2.2 用 `return`），但模型端点不可用，未在 0.3 复跑。
+### 10.4 2026-12-15 dsh 0.3.0-rc.2 基础验证
+
+- rc.1 → rc.2 的 `AgentToolRegistry` / `ToolStep` / PTC `run_code` 契约无行为变化。`evals/probe-expand-host.mjs --mode ptc` 在 dsh 0.3.0-rc.2 **8/8 PASS**：根 header 仅 `run_code`；step1 expand 回执 `addedTools:["screen_zoom"]`、`effective:"next-step"`，同一步 `typeof tools.screen_zoom === "undefined"`；step2 SDK 绑定为 `function` 且调用进入插件返回 `[model_image_unsupported]`（非宿主 `UNKNOWN_TOOL`）；详见 [EVIDENCE](EVIDENCE.md) §51。

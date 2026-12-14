@@ -2,7 +2,7 @@
 
 > 目的：把“声称支持”变成可复现的当前证据；逐轮历史见 [docs/EVIDENCE.md](docs/EVIDENCE.md)。
 > 代码快照：`main` @ 2026-12-15（`package.json` 0.7.0 未发布；上一发布 `v0.6.0` / npm `dsh-win-computer-use@0.6.0`）。
-> 环境：Windows 11 x64 · 双物理屏 150%+100% · cua-driver **0.23.2 基线 + 0.52.13 canary**（宿主当前实测 0.52.13）· dsh 兼容基线 **0.3.0-rc.1**（0.2.2 路径保留）/ 宿主 **0.3.0-rc.1** · Node 22。
+> 环境：Windows 11 x64 · 双物理屏 150%+100% · cua-driver **0.23.2 基线 + 0.52.13 canary**（宿主当前实测 0.52.13）· dsh 兼容基线 **0.3.0-rc.2**（0.2.2 路径保留）/ 宿主 **0.3.0-rc.2** · Node 22。
 > 测试方法见 [docs/TESTING.md](docs/TESTING.md)；Windows 专项见 [docs/WINDOWS.md](docs/WINDOWS.md)；驱动层见 [docs/DRIVER-SDK.md](docs/DRIVER-SDK.md)。
 
 ## 1. 当前验证矩阵
@@ -13,7 +13,7 @@
 | 自治策略 | 2026-12-14：`policy.test` **46 项**；auto 零提示、locked fail-closed、guarded 会话缓存、子 Agent 真实指针 deny、relative 坐标/图像预检、aumid:/path: 身份 | Windows（离线） | `node tests/policy.test.mjs` |
 | PTC 真机 | 2026-11-23：headless `run_code` **38/38**；WPF scroll **7/7**（moved/percent/offset、at-limit、多轴）；Web 四阶段 **25/25**（gating、onImage、实际滚动、show/stop/resume）；驱动 `--version` 超时重试恢复 `0.52.13 (modern)` | Windows 11 + dsh 0.2.2-rc.5 | [EVIDENCE §38](docs/EVIDENCE.md) |
 | PTC 0.7.0 兼容面 | 2026-12-14 离线 **1182/0**（PTC 185）；WPF TextBox `selectText` 真机 8/8；`hold_ms` 被 0.52.13 schema 拒绝并 fail-closed；**2026-12-15 `paste` 真机 live 8/8**（WPF TextBox 落字、剪贴板覆盖/恢复、html 拒绝）与 **`inputGap` 真机 live 8/8**（合成输入刷新 idle→`USER_ACTIVE` 拒绝未投递；等待 3s 后成功点击） | Windows 11 / cua-driver 0.52.13 | [EVIDENCE §42](docs/EVIDENCE.md)、[EVIDENCE §47](docs/EVIDENCE.md) |
-| `expand` 动态展开面（实验性） | 2026-12-14 离线 `dynamic-surface.test` **71 项**；真实 `dsh 0.3.0-rc.1` headless/Web mock provider 验证 25→26 工具、同一步不可调用、下一步进入插件；2026-12-15 host 续测：`toolHistory` 重启 12/12、fork 10/10、PTC `run_code` 下一步 SDK 8/8、dsh `0.2.2-rc.5` 真实宿主降级 8/8；**真实 `opencode-go/deepseek-v4.1-flash` 3×3 缓存/成本实验**：9/9 pass，dispatcher/hybrid/expand 中位 hit 94.91%/96.13%/97.34%、估算 $0.000940/$0.001155/$0.000853，无重复步数收益且 expand total token 更高 → 保持 opt-in、默认 `dispatcher`（EVIDENCE §49）；真实 `deepseek-flash` addition-only 主路由未测；`0.3.0-rc.2` 暂缓 | Windows 11 / dsh 0.3.0-rc.1、0.2.2-rc.5 / opencode-go | [EVIDENCE §46](docs/EVIDENCE.md)、[EVIDENCE §47](docs/EVIDENCE.md)、[EVIDENCE §49](docs/EVIDENCE.md)、[DYNAMIC-SURFACE](docs/DYNAMIC-SURFACE.md) §5.2/§5.3 |
+| `expand` 动态展开面（实验性） | 2026-12-14 离线 `dynamic-surface.test` **71 项**；真实 `dsh 0.3.0-rc.1/rc.2` headless/Web mock provider 验证 25→26 工具、同一步不可调用、下一步进入插件；2026-12-15 host 续测：`toolHistory` 重启 12/12、fork 10/10、PTC `run_code` 下一步 SDK 8/8、dsh `0.2.2-rc.5` 真实宿主降级 8/8；**真实 `opencode-go/deepseek-v4.1-flash` 3×3 缓存/成本实验**：9/9 pass，dispatcher/hybrid/expand 中位 hit 94.91%/96.13%/97.34%、估算 $0.000940/$0.001155/$0.000853，无重复步数收益且 expand total token 更高 → 保持 opt-in、默认 `dispatcher`（EVIDENCE §49）；真实 `deepseek-flash` addition-only 主路由未测；2026-12-15 在 `0.3.0-rc.2` 复跑 restart 12/12、fork 10/10、PTC 8/8（EVIDENCE §51） | Windows 11 / dsh 0.3.0-rc.1/rc.2、0.2.2-rc.5 / opencode-go | [EVIDENCE §46](docs/EVIDENCE.md)、[EVIDENCE §47](docs/EVIDENCE.md)、[EVIDENCE §49](docs/EVIDENCE.md)、[DYNAMIC-SURFACE](docs/DYNAMIC-SURFACE.md) §5.2/§5.3 |
 | 语法/安装脚本 | **92/92 JS + 2 个 bash -n** | Windows | `npm run check` |
 | 文档/任务一致性 | **✅**（工具/配置/错误码/链接/过期数字 + S1-S4 阶段/脚本/AC2） | 跨平台 | `npm run check` |
 | 真驱动运行时 | **18/18**（0.23.2 与 0.52.13 均通过；含 native 文本快照 id）；2026-11-22 在 0.52.13 复跑 **18/18**；**2026-12-15 当前 0.7.0 工作树复跑 18/18**（exit 0） | Windows 11 | `node verify-runtime.mjs`；[EVIDENCE §48](docs/EVIDENCE.md) |
@@ -60,6 +60,7 @@
 | 阶段过滤 | **S1 10 / S2 5 / S3 26 / S4 17**（成员 58，唯一 41）；`--stage` 无匹配退出非 0 | 跨平台（静态） | `node tests/tasks.check.mjs` |
 | dsh 0.2.2 兼容升级 | **✅ P0/P1/P2**（`startActivation` / vision 默认 / 附件限额 / PTC） | Windows 11 / dsh 0.2.2-rc.1 | 见 EVIDENCE §26.4；契约矩阵见 [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) |
 | dsh 0.3.0-rc.1 适配 | **✅**（PTC 门控走 AgentToolRegistry；Standard 无 computer_cua/run_code） | Windows 11 / dsh 0.3.0-rc.1 | 见 EVIDENCE §41；契约矩阵见 [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) |
+| dsh 0.3.0-rc.2 适配 | **✅ 基础验证**（rc.1→rc.2 工具/PTC/Session 契约无行为变化；内置 CUA 设置化迁移与本插件无交叉） | Windows 11 / dsh 0.3.0-rc.2 | 见 EVIDENCE §51；契约矩阵见 [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) |
 | 打包面 | 以 `npm pack --dry-run --json` 为准；当前值见 `tests/docs.facts.json` | — | `npm pack --dry-run --json` |
 | npm / 部署 | **npm 已发布 `dsh-win-computer-use@0.6.0`；web profile 已安装 0.6.0（运行中的 web 进程需重启）** | — | `npm view dsh-win-computer-use version`；[PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md) |
 

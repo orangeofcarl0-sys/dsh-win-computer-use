@@ -399,11 +399,12 @@ try {
     const linux = real.createShowWindowNative({ platform: 'linux' })
     const lr = await linux({ pid: 1, hwnd: 2 })
     check('K1: showWindowNative 非 Windows → unavailable', lr.ok === false && lr.code === 'unavailable', JSON.stringify(lr))
-    const missing = real.createShowWindowNative({ client: { showWindow: async () => null } })
+    const missing = real.createShowWindowNative({ platform: 'win32', client: { showWindow: async () => null } })
     const mr = await missing({ pid: 1, hwnd: 2 })
     check('K2: showWindowNative helper 不可用 → unavailable', mr.ok === false && mr.code === 'unavailable', JSON.stringify(mr))
     let seen = null
     const fake = real.createShowWindowNative({
+      platform: 'win32',
       client: {
         async showWindow(payload, opts) {
           seen = { payload, opts }

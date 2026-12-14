@@ -1,7 +1,7 @@
 # store-evidence — 安装 / 启动 / 卸载证据
 
 > 用途：DSH STORE 审查要求的一次性 profile 安装、启动、卸载证据与可复现步骤。
-> 状态：当前实现（最后核对 2026-12-14；包名 `dsh-win-computer-use`，npm 最新已发布 `0.6.0`；`main` = `0.7.0` 未发布）。
+> 状态：当前实现（最后核对 2026-12-15；包名 `dsh-win-computer-use`，npm 最新已发布 `0.6.0`；`main` = `0.7.0` 未发布）。
 > 权限面详见 [PERMISSIONS](../PERMISSIONS.md)；验证报告见 [VERIFICATION](../VERIFICATION.md)；安装细节见 [INSTALL](INSTALL.md)。
 
 ## 1. 一次性 profile 步骤（在 DSH 宿主执行）
@@ -41,7 +41,7 @@ rm -rf "$DSH_HOME"
 | 入口可加载 | `node -e "import('./index.js')"` | 成功（导出 `name` / `inject` / `Config` / `apply` / `toolDefinitions`） |
 | 离线测试 | `npm test; echo $?` | **37 套 / 1182 ✅ / 0 ❌** |
 | dsh 真机加载 | `dsh --profile headless --patch <overlay> ...` | **✅ 2026-11-12**：dsh 0.2.2-rc.1，1 轮 5 步，2 可见/20 隐藏（当时），真实 `screen_observe` + dispatcher 路由 |
-| dsh 0.3 真机加载 | `dsh --profile web --patch <overlay> ...` | **✅ 2026-12-12**：dsh 0.3.0-rc.1，Standard 35 工具（computer_do/screen_observe）、无 computer_cua/run_code；PTC `run_code` + `computer_cua` 工具声明；2026-12-15 临时隔离 mock host 补验 `expand` 的 toolHistory 重启/fork、PTC `run_code` 下一步 SDK（EVIDENCE §47） |
+| dsh 0.3 真机加载 | `dsh --profile web --patch <overlay> ...` | **✅ 2026-12-12**：dsh 0.3.0-rc.1，Standard 35 工具（computer_do/screen_observe）、无 computer_cua/run_code；PTC `run_code` + `computer_cua` 工具声明；2026-12-15 临时隔离 mock host 补验 `expand` 的 toolHistory 重启/fork、PTC `run_code` 下一步 SDK（EVIDENCE §47）；2026-12-15 升级 dsh 0.3.0-rc.2 后基础门禁/verify-runtime/live-action/host 探针复跑通过（EVIDENCE §51） |
 | 工具定义面 | `toolDefinitions()`（测试/诊断） | **23 个**：`computer_do` / `screen_observe` / `screen_zoom` / click / double / right / type / set_value / key / scroll / drag / wait / verify / wait_for / clipboard / menu / hover / stop / resume / app_list / app_launch / computer_activate / computer_task；`ptcBridge:on` 时 +`computer_cua` |
 | 默认注册面 | `apply()` + 假注册表 | `dispatcher` 只注册 `computer_do` + `screen_observe`；隐藏 21 个经 dispatcher 路由；`hybrid` 注册 7 个 |
 | 安全护栏 | `guard()` / `wrap()` | 凭据硬保护、无快照/过期拒绝、`allowedApps`、极危注记、stop/resume 锁存 |

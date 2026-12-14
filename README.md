@@ -11,7 +11,7 @@
 [![Node.js](https://img.shields.io/badge/node-%3E%3D22.18.0-339933)](https://nodejs.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-> **版本状态（2026-11-23）**：npm 最新为 `dsh-win-computer-use@0.6.0`（tag `v0.6.0`）；`main` = 0.6.0，含 PTC 对象桥接（`ptcBridge` 默认 off）、`autonomy` 策略与 relative 坐标；另含 dsh 0.3.0-rc.1 适配（未发布）。旧名 `dsh-computer-use` 是上游包（latest 0.3.1），不是本项目。web profile 已安装 0.6.0（运行中的 web 进程需重启）——见 [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md)。
+> **版本状态（2026-11-23）**：npm 最新为 `dsh-win-computer-use@0.6.0`（tag `v0.6.0`）；`main` = 0.6.0，含 PTC 对象桥接（`ptcBridge` 默认 off）、`autonomy` 策略与 relative 坐标；另含 dsh 0.3.0-rc.2 适配（未发布）。旧名 `dsh-computer-use` 是上游包（latest 0.3.1），不是本项目。web profile 已安装 0.6.0（运行中的 web 进程需重启）——见 [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md)。
 >
 > 2026-11-10 起包名/仓库名从 `dsh-computer-use` 改为 `dsh-win-computer-use`；旧 GitHub URL 自动 redirect。
 
@@ -147,7 +147,7 @@ screen_observe ──► 快照（默认 60s）──► 动作（element 或窗
 | macOS | — | ◻ 未验证 |
 | Linux | — | ◻ 未验证 |
 | Node.js | `>=22.18.0` | ✅ |
-| dsh | `>=0.2.2-rc.1 <0.4.0-0` | ✅ 基线 `0.3.0-rc.1`（0.2.2 路径保留） |
+| dsh | `>=0.2.2-rc.1 <0.4.0-0` | ✅ 基线 `0.3.0-rc.2`（0.2.2 路径保留） |
 | cua-driver | `0.23.2` 基线 / `0.52.13` canary | ✅ 两者均实测；`0.53` 预期未验证 |
 | 模型 | 工具调用；native/zoom 需 image | ✅ |
 

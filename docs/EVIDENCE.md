@@ -983,3 +983,29 @@ dsh --profile headless --patch "<workspace>/_probe-win-cu-deepseek.yml" \
 - **全量**：`node evals/verify-oracles.mjs` → **40/41 PASS + t13 SKIP**（exit 0；0 FAIL/ENV/dirty；41 任务全部通过除 t13 预期 SKIP）。日志：`evals/verify-runs/2026-12-14T17-00-57`（已 gitignore）。
 - 运行前后：tabstate backup `moved=49`；结束时 `_tabstate-active.json` 不存在（restore 正常）；PowerPoint/Excel/Word/Notepad/Chrome 残留窗口 0、残留进程 0；未按进程名杀进程，清理全部按任务 state 中的精确窗口/进程归属执行。
 - 结论：§48 的 S4 ENV/dirty 与全量未跑项已在环境清理后闭环；此前 §48 保留为失败样本/环境态记录，不覆盖。当前工作树剩余发布前项为工作树未提交（发布物必须是干净提交）与真实 DeepSeek `deepseek-flash` addition-only 主路由缓存实验未测（opencode 回退路由 3×3 已完成，见 §49）；0.3.0-rc.2 继续暂缓。
+
+## 51. 2026-12-15 本机 dsh 升级 0.3.0-rc.2：差异审计、链路核对与基础测试
+
+- 环境：本机全局 `dsh 0.3.0-rc.2`（`@deepseek-ai/dsh@0.3.0-rc.2`，嵌套 `@deepseek-ai/dsh-tools 0.3.0-rc.2` / `schemastery 3.20.0`）；Node 24.22.3；cua-driver 0.52.13；Windows 11 x64。为核对差异，在临时目录分别 `npm install` 了 rc.1 与 rc.2 全量依赖并逐文件比较；另将全局安装与全新 rc.2 安装逐文件对比，仅发现全局 `dsh-permission-presets/lib/index.js` 存在一处本地 WSL bash 补丁（备份 `.bak-20261215-012033`，把缺少 `sandboxMode` 时的 throw 改为 warning）与备份文件，未改动该本地补丁；其余全局包与上游 rc.2 一致。用户 `~/.dsh` 只读取核对，未修改。
+- rc.1 → rc.2 变更核对（npm 包源码 + lib 逐文件 diff）：
+  1. **本插件依赖的宿主契约无行为变化**：`dsh-tools` 仅 `src/contracts.ts` / `lib/types/contracts.d.ts` 的注释链接变化，`lib/*.js` 与 `AgentToolRegistry` / `ToolStep` / `ctx.tools.include` 实现一致；`dsh-session`、`dsh-session-data`、`dsh-agent`、`dsh-system-prompt`、`dsh-llm`、`dsh-tool-registry-ptc`、`dsh-workflow-ptc`、`dsh-session-persistence-sqlite`、`dsh-mcp-client` 等未变化；`dsh-llm-deepseek` 的 `toolUpdate` / `deferLoading` / `tool-addition` 代码未变（仅列表缓存刷新在 listing 未变化时不再打 info/notify）；`dsh-llm-pi-ai` 仅注释；`dsh-base/cordis.patch.yml` 仅注释。`dsh-agent-loop` 仅 `agents` 配置从 `z.never()` 拒绝改为 deprecated + 忽略并 warning（`maxParallelToolCalls` 不变）；本插件不使用该配置。`dsh-session-projection` / `dsh-session-projection-cache`、`dsh-shell`、`dsh-subprocess-local`、`dsh-host-open-in-app`、`dsh-read-aloud`、`dsh-session-log-export`、`dsh-web-deepseek-api`、`dsh-client-file-upload`、`dsh-client-ui-*` 等多为文档/注释/链接与客户端小修。
+  2. **内置 Computer Use 改为内置插件设置与 profile 迁移（与本插件无 API 交叉）**：新增 `dsh-web-app/cua.patch.yml`、`dsh-cua` 的 `runtime-group` 与 `ui-cua.enabled` 总开关 / `cuaEnabled` 服务、`ComputerUseSettings` UI；`dsh-app-boot` 新增 `migrate-cua.ts` 在 profile 加载时迁移旧 `@deepseek-ai/dsh-cua-bundle`（移除旧依赖/组合包引用，把 CUA rows 迁入自定义 profile patch 并保留 `enabled:true`）；`dsh-official-bundles` 从 optional bundles 移除 `dsh-cua-bundle` / `dsh-cua-mcp`、新增随附 `cua-mcp` profile 模板；`dsh-web-app` 依赖新增 `dsh-computer-use` / `dsh-cua*` / `frame-forwarding` / `app-cast`。`dsh-cua-windows` 原生 helper 重新构建并签 authenticode（版本 `0.3.0-rc.2`，commit `7196f87`），源码路径由 `packages/experimental/` 迁至 `packages/computer-use/`；`dsh-cua` 会话应用/图标跟踪重构（subagent 树根汇总/图标目标）；`cua-animations` 原生 tether/Hold 时序修复；客户端插件管理页新增 `plugins.item.control` 插槽与自定义图标，会话面板折叠预算小修。
+  3. **升级指南**：`v0.3.0-rc.2` 仅新增 `cua-native-cleanup`（源码构建旧 CUA 构建产物清理），无插件迁移动作；`v0.3.0-rc.1` 的 `cua-bundle-retired` 对应本次 rc.2 的 CUA 设置化迁移。
+- 作用链路核对与基线更新：
+  - 兼容范围 `>=0.2.2-rc.1 <0.4.0-0` 覆盖 `0.3.0-rc.2`；插件不依赖内置 CUA API（不注册 provider/cuaAccess/`cua_run_code`），也不读取 `agent-loop.agents`；工具注册 / `AgentToolRegistry` / `ctx.tools.include`、PTC preset 门控与 `run_code` SDK、Session `toolHistory` / `request/header` / `developer/message` / fork、Web RPC、headless JSON 事件链均与 rc.1 同形。
+  - `package.json` devDependency 升至 `@deepseek-ai/dsh-tools 0.3.0-rc.2`（`package-lock.json` 同步；`schemastery 3.20.0` 不变）；`tests/package-manifest.test.mjs` 与 `tests/docs.facts.json`（`dshBaseline/dshToolsBaseline`）更新为 `0.3.0-rc.2`。
+  - 临时 Web profile 探针（bundle `@deepseek-ai/dsh-web-app`）首次加载 rc.2 新增的 `ui-cua` rows：默认 `enabled=false` 不启用内置 CUA，Standard 基线仍 34 工具（`computer_do`/`screen_observe` 在内、无 `computer_cua`/`run_code`）；本插件工具面计数与 rc.1 一致，无命名/注册表冲突。
+- 基础测试结果（当前未提交工作树，含 2026-12-15 的 CI 修复）：
+  - `npm test` → **37 套 / 1182 项通过**，exit 0（devDependency rc.2）。
+  - `npm run check` → **907 项通过**（语法 **92/92**、文档/任务一致性），exit 0；`node tests/docs.check.mjs` **16 项通过**；`npm pack --dry-run --json` → **105 文件**（version 0.7.0，无 `evals/`、`tests/`）。
+  - `node verify-runtime.mjs` → **18/18 通过**，exit 0（真实 cua-driver 0.52.13；只读观察）。
+  - `node tests/live-action.e2e.mjs 3` → **33/33 步通过**，exit 0；收尾枚举到测试 Notepad 窗口 `无标题 - Notepad`（HWND 9570328）与 `LIVE-E2E-953234.txt - Notepad`（HWND 23466500），均 `未修改`、无其它标签，仅按精确 HWND 调用 `Close-WindowUia` 关闭，复核 `notepad_count=0`；未按进程名杀进程。
+  - `node evals/probe-expand-host.mjs --mode restart` → **12/12 PASS**（dsh 0.3.0-rc.2；headless 初始 25 → expand observe 下一步 26 含 `screen_zoom`；`toolHistory` 首轮/重启重建同 messageId addition；恢复后折叠 25 无 state error；最终 `RESUME-TURN-DONE`）。
+  - `--mode fork` → **10/10 PASS**（Web standard 基线 34 → 35；子会话继承 baseline 34 + addition `screen_zoom`、独立折叠；父日志 seq 不变 26→26；`CHILD-DONE`）。
+  - `--mode ptc` → **8/8 PASS**（根 header 仅 `run_code`；step1 expand `addedTools:["screen_zoom"]`, `effective:"next-step"` 同一步 `zoomType:"undefined"`；step2 `zoomType:"function"` 调用进入插件返回 `[model_image_unsupported]`；`tool/ptc-dispatch` 记录 `computer_do`/`screen_zoom`；`PTC-DONE`）。
+  - 0.2.2 降级链路在 rc.2 上不适用（仍走 0.2.2-rc.5 隔离临时安装；上次 §47 8/8 证据保留，未在本轮重装 0.2.2）。
+- 边界（不写成 pass）：
+  - 真实模型缓存/成本实验（§49）与 opencode 3×3 是在 `dsh 0.3.0-rc.1` 上完成；本轮 rc.2 未重跑真实模型实验；真实 `deepseek-flash` addition-only 主路由仍属未测，`expand` 保持 opt-in、默认 `dispatcher`。
+  - `evals/probe-ptc-web.mjs`（真实模型 Web PTC 四阶段）本轮未跑；PTC 下一步 SDK 证据来自本地 mock provider 的 `--mode ptc`。
+  - 全局安装的 `dsh-permission-presets` 存在本地 WSL bash 补丁（非上游 rc.2），未修改；本轮未验证该补丁对 WSL bash 场景的影响。
+  - 本轮工作树包含未提交改动：rc.2 基线/bump/文档 + `tests/background-input.test.mjs` CI 平台修复；未 commit/push/tag/publish。
