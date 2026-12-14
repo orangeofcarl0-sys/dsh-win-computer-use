@@ -1,7 +1,7 @@
 # PUBLISH — 发布与部署手册
 
 > 适用：维护者。**push / tag / npm publish / 部署切换只在用户明确说“发布”时执行**；本地提交自主。
-> 状态（2026-11-23）：`v0.6.0` 已发布并推送 npm（`dsh-win-computer-use@0.6.0`）；`main` = 0.6.0（PTC 对象桥接，`ptcBridge` 默认 off）。web profile 已安装 0.6.0（备份 `dsh-win-computer-use.0.5.9-kept`）；当前 3080 未监听，下次启动生效。
+> 状态（2026-12-15）：`v0.6.0` 已发布并推送 npm（`dsh-win-computer-use@0.6.0`）；`main` 工作树 = **0.7.0（未发布、未提交）**（dsh 0.3 兼容 + PTC 官方兼容面 + opt-in `surfaceMode=expand` 实验面；默认仍 `dispatcher`）。web profile 已安装 0.6.0（备份 `dsh-win-computer-use.0.5.9-kept`）；当前 3080 未监听，下次启动生效。
 > 版本历史见 [CHANGELOG](CHANGELOG.md)；当前验证见 [VERIFICATION](VERIFICATION.md)。
 
 ## 1. 当前状态
@@ -12,8 +12,8 @@
 | 默认分支 | `main`（单分支；旧 `v0.3` 已合并/删除） |
 | 最新发布 tag | `v0.6.0`（注解 tag） |
 | `main` HEAD | 以 `git log -1` 为准；不要写死提交号 |
-| `package.json` version | `0.6.0` |
-| npm | 已发布 `dsh-win-computer-use@0.6.0`；`npm view dsh-win-computer-use version` 复核 |
+| `package.json` version | `0.7.0`（工作树未发布） |
+| npm | 已发布 `dsh-win-computer-use@0.6.0`；`npm view dsh-win-computer-use version` 复核（0.7.0 尚未发布） |
 | 部署 | web profile 已安装 `dsh-win-computer-use@0.6.0`（备份 `dsh-win-computer-use.0.5.9-kept`）；旧 `dsh-computer-use` 0.5.6 已移除（`dsh-computer-use.0.5.5-kept` 保留）；当前 3080 未监听，下次启动生效 |
 | 派生 | 由 [988hj7tczd-oss/dsh-computer-use](https://github.com/988hj7tczd-oss/dsh-computer-use) @ `07477f4`（MIT）派生，独立维护 |
 
@@ -38,7 +38,7 @@ git status --short
 # 1. 语法 + 安装脚本 + 文档/任务一致性
 npm run check; echo "check=$?"
 
-# 2. 离线测试（33 套 / 1060 项；&& 串联，必须看 $?）
+# 2. 离线测试（37 套 / 1182 项；&& 串联，必须看 $?）
 npm test; echo "test=$?"
 
 # 3. 真驱动运行时（只读观察；18/18）

@@ -38,7 +38,7 @@ autonomy:
     delegation: allow     # allow | deny
 ```
 
-- `blockedApps` / `sensitiveApps` 按快照 `appName` 精确匹配；`app_launch` 按 `name`。
+- `blockedApps` / `sensitiveApps` 按快照 `appName`/稳定身份（`aumid:` 匹配 bundleId，`path:` 匹配 launchPath）匹配；`app_launch` 同时读取 `name`/`bundle_id`/`launch_path`。
 - `allowedApps` 仍是既有白名单；非空时对 `computer_menu` / `computer_hover` / `computer_activate` / `app_launch` 也生效。
 - 子 Agent 真实指针默认 deny 是有意的安全收紧；`inherit` 才恢复旧行为。
 - 未配置 `autonomy` 时等价于 `mode:auto`、空名单、`realPointer:auto`、`subagents.realPointer:deny`、`delegation:allow`。
@@ -120,7 +120,7 @@ opsGate（stop 锁存）
 - `blockedApps` 观察允许、动作拒绝；`sensitiveApps` auto 只读；`locked` 只允许 `allowedApps`；
 - `computer_stop` 锁存对 `computer_cua` 同样生效（`OPERATION_LOCKED`）；
 - 子 Agent 默认不能移动真实指针；`useSystemPointer` 在桥接层直接给 `CAPABILITY_OPTION_UNAVAILABLE`；
-- `performAction` 仅 Invoke/ValuePattern.SetValue；`selectText/paste/sendKeyEvent` 不近似，返回能力诊断与替代路径。
+- `performAction` 仅 Invoke/ValuePattern.SetValue；`selectText`/`paste` 已实现（见 [PTC](PTC.md)）；`sendKeyEvent` 不近似，返回能力诊断与替代路径。
 - guarded 只覆盖敏感应用与真实指针，不是“每个应用都问”；默认 auto 仍零提示。
 - 策略引擎是纯函数：不读全局快照、不 spawn、不网络、不询问；询问只在 `resolvePolicyDecision`。
 

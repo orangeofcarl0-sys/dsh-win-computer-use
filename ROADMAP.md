@@ -1,6 +1,6 @@
 # ROADMAP — dsh-win-computer-use
 
-> 状态基线：`v0.6.0` 已发布（2026-11-23；npm `dsh-win-computer-use@0.6.0`，tag `v0.6.0`）；`main` = 0.6.0。
+> 状态基线：`v0.6.0` 已发布（2026-11-23；npm `dsh-win-computer-use@0.6.0`，tag `v0.6.0`）；`main` = 0.7.0（未发布：官方 CUA 兼容面 + opt-in `expand` 实验工具面）。
 > 这是个人项目路线图，不是承诺清单。**触发条件**决定何时解冻；没有触发条件的事项不排期。
 > 历史细节见 [CHANGELOG](CHANGELOG.md)；逐轮证据见 [docs/EVIDENCE.md](docs/EVIDENCE.md)。
 
@@ -35,8 +35,10 @@
 | C18 | 经典 HMENU 菜单兜底（nativeMenus） | 已实现，默认 off；真机通过 | 驱动 `invoke_menu` 结构化拒绝后 `GetMenu` 精确路径 + `PostMessage(WM_COMMAND)`；离线 18 项 + `probe-ops` SetMenu fixture 通过 |
 | C19 | 原生 Button 触发（nativeButtonTrigger） | 已实现，默认 off；自建探针通过 | 标准 Win32/WinForms Button 唯一匹配 + `BM_CLICK`；t20 形态 1.2s、opened=1、latch 生效；t20 需显式 overlay 复跑 |
 | C20 | Excel modifier drop 真机探针 | 分支已实现；复制仍 BLOCKED | `probe-modifier-drop --excel` 检测 Excel/COM/UIA、创建临时 xlsx、UIA `DataItem` 几何、Ctrl+drag、Ctrl+S、OOXML 校验、精确 HWND 关闭；当前拖拽已投递但 E2 未复制 → BLOCKED，不冒充 PASS |
-| C21 | dsh 0.3.0-rc.1 适配 | 已实现，待发布 | PTC 门控改为 `AgentToolRegistry`（0.2.2 保留 `when`）；离线 1060 / runtime 18/18；0.3 Web 门控实测；真实 PTC `run_code` 待模型端点 |
-| C22 | 官方 CUA 兼容面（0.7.0） | 已实现，待发布 | PTC `actionSent/retry`、`useSystemInput`、`launchApp`、`getActionSchema`、`holdMs`（0.52.13 拒绝，fail-closed）、`paste`、`selectText`、`showDiff`、`aumid:/path:` 身份、可选 `inputGap`；离线 1060；selectText 真机 8/8，paste/inputGap 待 live |
+| C21 | dsh 0.3.0-rc.1 适配 | 已实现，待发布 | PTC 门控改为 `AgentToolRegistry`（0.2.2 保留 `when`）；离线 1182 / runtime 18/18；0.3 Web 门控实测；真实 PTC `run_code` 待模型端点 |
+| C22 | 官方 CUA 兼容面（0.7.0） | 已实现，待发布 | PTC `actionSent/retry`、`useSystemInput`、`launchApp`、`getActionSchema`、`holdMs`（0.52.13 拒绝，fail-closed）、`paste`、`selectText`、`showDiff`、`aumid:/path:` 身份、可选 `inputGap`；离线 1182；selectText 真机 8/8，paste 真机 live 8/8，inputGap 真机 live 8/8（2026-12-15，EVIDENCE §47） |
+| C23 | 动态展开工具面（`expand`） | 已实现（保持 opt-in 实验；离线 + host mock + opencode 真实模型实测；主 DeepSeek 路由未测） | 基于 dsh 0.3 `AgentToolRegistry`/`ToolStep`/`tool-addition` 的 opt-in append-only 展开面；默认仍 `dispatcher`；0.2.2 降级 dispatcher；离线 dynamic-surface 71 项通过；2026-12-14 真实 dsh 0.3.0-rc.1 headless mock 验证初始 25→下一步 26 工具（含 `screen_zoom`）、同一步不可用、下一步进入插件；2026-12-15 续测：`Session.toolHistory()` 重启 12/12、fork 10/10、PTC preset `run_code` 下一步 SDK 8/8、dsh 0.2.2-rc.5 真实宿主降级 8/8（EVIDENCE §47）；真实 `opencode-go/deepseek-v4.1-flash` 3×3 实测 9/9 pass、无成功率回退但无重复步数收益且 expand total token 更高（EVIDENCE §49）；该自定义路由未声明 `toolUpdate`（fallback），按规则不构成正面证据 → **保持 opt-in、默认 dispatcher**。**未完成**：真实 `deepseek-flash`（addition-only）/`deepseek-v4-pro` 主路由实验；0.3.0-rc.2 暂缓；见 [docs/DYNAMIC-SURFACE.md](docs/DYNAMIC-SURFACE.md) |
+| C24 | 结构审查与收敛（P0/P1/P2） | 阶段 0–4 已实施（2026-12-14；zoom 仍在 observe.js） | P0：PTC 启动策略绕过、guarded 批准缓存、`apply` 重置/`DEDUP_STATE`、`inputGap` 覆盖、文档漂移；P1：sidecar/前台/capture 去重、`toolCatalog`、结构化错误、`expand` 抽取；P2：per-Agent `RuntimeState`；阶段 3：observe/PTC/index 拆分（组合根 314 行）。离线 37 套/1182 项、pack 105；见 [docs/STRUCTURE-REVIEW.md](docs/STRUCTURE-REVIEW.md) |
 
 > 0.5.7 的 C1–C5、C7–C11 已完成（文档体系、install 配置、task 描述、toolFilter 删除、scroll/drag snapshot_id、headless 加载、zoom 坐标语义、Web runner 退役、wa2 归因、dsh 0.2.2 升级）；细节见 CHANGELOG 与 EVIDENCE。
 
@@ -112,7 +114,7 @@
 
 | 方向 | 结论 | 原因 |
 |---|---|---|
-| 动态工具面（enter/exit） | 已删除 | tools 变化使 cache 首击 0–18%；稳定 dispatcher 85–99% |
+| 旧动态工具面（enter/exit 自动回落） | 0.5.7 已删除；不恢复旧语义 | tools 变化使 cache 首击 0–18%；稳定 dispatcher 85–99%；新的 append-only 展开方案 `surfaceMode=expand` 已实现为 opt-in 实验面（默认仍 dispatcher；host 集成与 opencode 真实模型 3×3 已测，无重复收益、主 DeepSeek 路由未测 → 保持 opt-in），见 [DYNAMIC-SURFACE](docs/DYNAMIC-SURFACE.md) |
 | 审批网关 / 危险词确认 | 已删除（0.4.0） | 与“无感自治”冲突；归因靠注记 + 日志 |
 | observe delta / 批量动作 | 暂缓 | 动作消费快照后必全量；驱动索引是位置编号，结构变化时复用旧索引不安全 |
 | 兼容层 / 双实现 | 禁止重复语义；版本差异单点收口 | 不允许为同一动作写两套业务实现；驱动版本差异集中在 `lib/driver/` |
@@ -135,12 +137,21 @@
 | 2026-11-17 | modifier/dwell drag 走私有 SendInput helper | 0.23.2 schema 声明 modifier 但不读取 |
 | 2026-11-18 | 驱动 I/O 收口到 `lib/driver/` | 0.52 默认 markdown、session 快照、像素截图上下文三处破坏 |
 | 2026-11-18 | 文档改为读者/任务导向 + 证据拆分 + docs:check | 20/21、629/634、17/18、32/47 等漂移反复出现 |
+| 2026-12-14 | 动态工具面仅重启为 opt-in 规划，默认仍 dispatcher | dsh 0.3 有 tool-addition/deferLoading 但缓存依路由而异、addition-only 不支持无代价删除；先实测，见 DYNAMIC-SURFACE |
+| 2026-12-14 | 实现 opt-in `surfaceMode=expand`（append-only、per-Agent、无自动回落），默认不变 | 离线 `dynamic-surface` 71 项（真实 `AgentToolRegistry`/`ToolStep`）通过；0.2.2 明确降级 dispatcher；真实 host 集成与缓存测量仍待完成，见 DYNAMIC-SURFACE §5 |
+| 2026-12-14 | 记录结构审查与分阶段收敛规划（P0→P1→P2），暂不实施 | 审查发现全局会话状态、PTC 启动策略绕过、guarded 子 Agent 继承批准、sidecar/工具清单/错误契约重复；先保默认行为与门禁，按 [STRUCTURE-REVIEW](docs/STRUCTURE-REVIEW.md) 分阶段收敛 |
+| 2026-12-14 | 执行结构收敛阶段 0–4 | 修复 PTC 启动策略/guarded 批准/inputGap 覆盖与文档漂移；sidecar/foreground/capture 去重；toolCatalog/surface-expand/结构化错误；per-Agent RuntimeState；observe/PTC/index 拆分（zoom 仍与 observe 编排同文件）；门禁 37 套/1182 项、语法 88/88、pack 105 |
+| 2026-12-15 | 补齐 0.7.0 剩余真机验证（mock host/fixture） | `evals/probe-expand-host.mjs`：toolHistory 重启 12/12、fork 10/10、PTC `run_code` 下一步 SDK 8/8、dsh 0.2.2-rc.5 降级 8/8；`evals/probe-ptc-live.mjs`：paste 8/8、inputGap 8/8；0.3.0-rc.2 暂缓；语法 92/92，其余门禁不变 |
+| 2026-12-15 | 真实模型缓存/成本实验（按用户指定改 opencode/deepseek-v4.1-flash） | `evals/probe-cache-ab.mjs` 3×3：9/9 pass；dispatcher/hybrid/expand 中位 hit 94.91%/96.13%/97.34%、估算 $0.000940/$0.001155/$0.000853（总约 $0.0121）；expand 无重复步数收益、total token 更高且 fallback 路由无 `toolUpdate` → 保持 opt-in、默认 dispatcher（EVIDENCE §49） |
+| 2026-12-15 | S4/全量 oracle 环境清理后复跑 | S4 16/17 PASS + t13 SKIP；全量 40/41 PASS + t13 SKIP；0 FAIL/ENV/dirty，残留窗口/进程 0，tabstate 正常恢复（EVIDENCE §50） |
 
 ## 10. 触发条件速查
 
 - **像素路径要常规化** → 先解 A2/A3/A7；否则保持 element 优先。
 - **上游 #3586/#3587 落地** → 重评快照 TTL/supersession/suspect。
+- **要发布/默认启用 `expand`** → 先按 [DYNAMIC-SURFACE](docs/DYNAMIC-SURFACE.md) 完成真实 dsh 0.3 host 测试与真机缓存测量；默认保持 `dispatcher`。
 - **要严格限制子 agent** → 先确认宿主 `tools.restrict()` 是否接受作用域工具名；否则用宿主自己的子 agent 配置。
 - **要发布 npm** → 跑 PUBLISH 全量检查（含 `docs:check`），并取得用户“发布”授权。
 - **要扩到 macOS/Linux** → 先补目标平台的真机验证与承诺矩阵，不要直接改 README 状态。
 - **要新增驱动工具** → 先过 [DRIVER-SDK](docs/DRIVER-SDK.md) §6 的分层/归一化/错误码/测试步骤。
+- **要改运行时状态模型、工具清单或拆分大模块** → 先按 [STRUCTURE-REVIEW](docs/STRUCTURE-REVIEW.md) 的阶段顺序、验收与不做清单执行；P0 正确性修复优先于机械重构。

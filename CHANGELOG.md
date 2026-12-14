@@ -1,6 +1,6 @@
 # Changelog
 
-> **版本状态（2026-12-13）**：`main` = 0.7.0（未发布；新增官方 CUA 兼容面，默认工具面不变）；上一发布为 `v0.6.0`（npm `dsh-win-computer-use@0.6.0`）。dsh 兼容基线为 **0.2.2-rc.1–0.3.0-rc.1**。web profile 仍安装 0.6.0，部署需重新安装并重启。
+> **版本状态（2026-12-15）**：`main` = 0.7.0（未发布；新增官方 CUA 兼容面 + opt-in `surfaceMode=expand` 实验面，默认工具面仍 `dispatcher`）；上一发布为 `v0.6.0`（npm `dsh-win-computer-use@0.6.0`）。dsh 兼容基线为 **0.2.2-rc.1–0.3.0-rc.1**。web profile 仍安装 0.6.0，部署需重新安装并重启。
 > 各版本条目内的测试/文件计数是**当时快照**；当前值以 `tests/docs.facts.json` 与 [VERIFICATION](VERIFICATION.md) 为准。
 > 逐轮步数、探针输出与失败样本见 [docs/EVIDENCE.md](docs/EVIDENCE.md)；当前契约见 [docs/TOOLS.md](docs/TOOLS.md)、[docs/CONFIGURATION.md](docs/CONFIGURATION.md)、[docs/ERRORS.md](docs/ERRORS.md)。
 
@@ -16,20 +16,34 @@
 - `screen_observe({diff:'full'})` 输出 `changes.lines`（≤20，`truncated`）；PTC `getState` 返回 `elements`/`changes`，支持 `showDiff`/`disableDiffing`。
 - 策略身份支持 `aumid:`/`path:` 名单项；快照在需要时补充 `bundleId`/`launchPath`（3s 缓存，普通 name 名单不额外查询）。
 - 可选 `inputGapMs`（默认 0）：`background-input.ps1` 返回 `inputIdleMs`，前台/系统输入动作前可等待键鼠空闲；不足返回 `USER_ACTIVE`。
+- opt-in `surfaceMode: expand`（实验性，仅 dsh 0.3）：初始仍只有 `computer_do` + `screen_observe`；`computer_do({action:"expand", groups?})` 按 `observe`/`actions`/`apps`/`verify`/`ops`/`task` 组把 21 个隐藏工具追加进当前 Agent 的 `AgentToolRegistry` 可见集（只增不减、幂等、per-Agent、无自动回落）；新工具从下一条模型请求起生效，当前步骤调用新增工具会 `UNKNOWN_TOOL`。`status` 返回 `surface=expand`/`groups`/仍隐藏清单；`catalog`/`call` 按当前可见集计算；回执返回 `addedTools`/`effective`。默认仍 `dispatcher`；0.2.2 缺 `AgentToolRegistry`/`include` 时 warning + 降级 `dispatcher`。真实 dsh 0.3.0-rc.1 mock host 已验证 `tool-addition`、toolHistory 重启/fork、PTC `run_code` 下一步 SDK 与 0.2.2-rc.5 真实宿主降级（EVIDENCE §47）；2026-12-15 按用户指定改用 `opencode-go/deepseek-v4.1-flash`（ZCode `provider_config.json` key，未落盘）完成 3×3 实测：9/9 pass，expand 无重复收益、total token 更高且自定义路由无 `toolUpdate` → 保持 opt-in、默认 dispatcher（EVIDENCE §49；原 7866 代理仍不可用，DeepSeek 官方 addition-only 主路由未测），见 `docs/DYNAMIC-SURFACE.md`。
 
 ### Changed
 
 - 0.3 的 `ctx.tools.register()` 不再接受 `{ when }`；`computer_cua` 改走 `AgentToolRegistry` + `ctx.tools.include()`，在 `agent/created` 与 `session/event: agent-preset/selected` 时按 `agentPresets.composedPreset()` 增删。0.2.2 继续使用 `{ when }`；`ptcBridge` 仍默认 off。
 - `peerDependencies` 扩到 `>=0.2.2-rc.1 <0.4.0-0`，`engines.dsh` 同步；devDependencies 切到 `@deepseek-ai/dsh-tools 0.3.0-rc.1` / `schemastery 3.20.0`。
 - PTC `run_code` 在 0.3 为 TypeScript REPL：不支持顶层 `return`，用 `inspect(...)` 展示值，`console` 不可用；`docs/PTC.md` 与桥接提示迁移。
-- `computer_click` 新增 `hold_ms`；`maxClickHoldMs`/`inputGapMs` 为 0.7.0 新配置键（共 34 键）。
+- `computer_click` 新增 `hold_ms`；`maxClickHoldMs`/`inputGapMs` 为 0.7.0 新配置键（共 34 键；`surfaceMode=expand` 不新增配置键）。
+- `surfaceMode` 枚举新增 `expand`（仅 dsh 0.3）；`dispatcher`/`hybrid` 行为与 prompt 不变，默认仍是 `dispatcher`。PTC `computer_cua` 与 expand 注册表分别按 Agent 管理，可共存。
+
+### Fixed / Structure（2026-12-14 结构收敛）
+
+- **P0 正确性**：PTC `launchApp`/`getApp` 自动启动同时传 `name`/`bundle_id`/`launch_path`，`app_launch` 新增 `launch_path`，`blockedApps` 的 name/aumid/path 名单不再可绕过；guarded 子 Agent 检查提前到缓存命中前，批准缓存按 Agent 隔离；`apply()` 经 `RuntimeState` 换代清空快照/身份缓存，`DEDUP_STATE` 上限 64 + TTL；`inputGapMs` 收口到 click/type/key/scroll/drag/activate/hover real/app_launch 前置（0 时零 probe）；修正 CONFIGURATION/AUTONOMY 的 `selectText/paste` 状态漂移并加入 `docs:check` 断言。
+- **结构收敛**：新增 `lib/sidecar.js`（one-shot/persistent PowerShell 统一边界，所有 native sidecar/背景输入/私有拖拽/PTC native 迁移，`passwordScan` 跟随 `DSH_POWERSHELL` + UTF-8）；抽出 `lib/classify.js`/`lib/foreground.js`/`lib/capture.js`/`lib/inputGap.js`/`lib/toolCatalog.js`/`lib/surface-expand.js`/`lib/actionMeta.js`/`lib/runtimeState.js`；dispatcher/guard/policy/driver 工具集合由 `toolCatalog` 派生；`computer_do` 默认模式输出 schema 不再声明 expand 字段；`supportsAgentScopedTools` 不再要求 `agents` 在 apply 时已存在；删除 `toolParamNames` 双源。
+- **per-Agent RuntimeState**：快照/输入门禁/降噪/差分/zoom/身份缓存/access 缓存/loopGuard/委派预算迁入 `WeakMap<Agent, RuntimeState>`（AsyncLocalStorage 绑定 `wrap`/`wrapPtc`）；`apply()` 一次换代；不同 Agent/子 Agent 观察与动作互不串窗；policy 批准缓存保持 per-Agent。
+- **结构化错误**：`receiptToPtcError` 优先使用 `ACTION_META.code` 映射，文案正则仅兜底；`trajectory.errorFlags` 读取结构化 meta；PTC/guard 既有回执文案保持兼容。
+- 阶段 3 拆分：`observe.js` 拆出 `observe/{format,target,diff,render}.js`（zoom 保留在 observe 编排）；`ptc/protocol.js` validateRequest 改 `VALIDATORS` 表；`ptc/tool.js` 拆为 `tool-core/app/interact/support`（139 行组合）；`index.js` 拆出 `lib/config.js`、`lib/pipeline.js`、`lib/tool-defs/*.js`（314 行组合根）；`lib/authorize.js` 统一授权；`tests/posture`/`docs.check`/`config.plumbing`/`tool-catalog` 适配新文件位置。
+- 真实 `dsh 0.3.0-rc.1` headless host 集成探针（临时隔离 `DSH_HOME` + 脚本化 mock OpenAI-completions provider）：验证 `expand` 前 25 工具/无 `screen_zoom`，同一步 expand+`screen_zoom` 时后者 `UNKNOWN_TOOL`，下一步 26 工具含 `screen_zoom` 且直接调用进入插件实现；真实模型缓存实验仍未做（本地代理 7866 ECONNREFUSED，记 ENV），见 [docs/EVIDENCE.md](docs/EVIDENCE.md) §46。
+- 离线测试 **37 套 / 1182 项 / 0 失败**（新增 `sidecar` 17、`tool-catalog` 6、`runtime-state` 7、P0 回归 21）；`npm run check` **907 项**（语法 92/92，含新增 4 个 evals 探针/底座文件）；`docs:check` **16 项**；`pack` **105 文件**。真实 dsh 0.3 host/PTC/toolHistory 与 0.2.2 降级、`paste`/`inputGap` live 已补齐（EVIDENCE §47）；真实 opencode-go/deepseek-v4.1-flash 3×3 缓存/成本实验已完成（9/9 pass；保持 opt-in）；DeepSeek 官方主路由未测，0.3.0-rc.2 暂缓。
 
 ### Tests / Docs
 
 - 新增 PTC 兼容/回执/selectText/runner 用例与 diff/identity/inputGap 用例：PTC 166→185，离线 1027→1060，配置键 32→34，pack 76→77。
+- 新增 `tests/dynamic-surface.test.mjs` 71 项（真实 `AgentToolRegistry`/`ToolStep` 契约、per-Agent 展开/隔离/幂等、`status/catalog/call`、stop/guard/schema、PTC 共存、0.2.2 降级）；离线 33→34 套、1060→1131 项；`docs/DYNAMIC-SURFACE.md` 从规划更新为实现与待办。
+- 新增 `docs/STRUCTURE-REVIEW.md`：结构复杂度/耦合审查与 P0/P1/P2 收敛规划（审查与规划；同版本后续已实施阶段 0/1/2/4，阶段 3 部分，见上方 Fixed / Structure）；ROADMAP C24、ARCHITECTURE/docs/README/store-evidence（pack 78→79）同步。
 - 0.3 Web 门控探针：Standard 35 工具且无 `computer_cua`/`run_code`；PTC header `run_code`，系统提示工具声明含 `computer_cua`；`evals/probe-ptc-web.mjs` 按宿主版本自适应（0.3 `inspect` + `description` / 0.2.2 `return`）。
 - `verify-runtime` 18/18（0.3 依赖）；COMPATIBILITY/EVIDENCE/VERIFICATION/TESTING/PTC/TOOLS/CONFIGURATION 同步。
-- selectText 真机已在 WPF TextBox 通过（text/prefix+cursor/not_found，8/8 probe）；`hold_ms` 真机被 0.52.13 schema 拒绝，已 fail-closed；`paste`/`inputGap` 未 live，桩测试不等同于 pass。
+- selectText 真机已在 WPF TextBox 通过（text/prefix+cursor/not_found，8/8 probe）；`hold_ms` 真机被 0.52.13 schema 拒绝，已 fail-closed；2026-12-15 `paste` 与 `inputGap` 自建 WPF fixture 真机 live 各 8/8（EVIDENCE §47）。
 
 ## 0.6.0 (2026-11-23)
 

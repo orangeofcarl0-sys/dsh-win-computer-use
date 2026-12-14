@@ -47,7 +47,11 @@ function lineOf(text, index) {
 
 // ── 1. 工具名与数量 ────────────────────────────────────────────────
 const indexJs = read('index.js')
-const toolNames = [...new Set([...indexJs.matchAll(/name:\s*'((?:screen|computer|app)_[a-z0-9_]+)'/g)].map((m) => m[1]))].sort()
+const toolDefSrc = readdirSync(join(root, 'lib', 'tool-defs'))
+  .filter((f) => f.endsWith('.js'))
+  .map((f) => read(join('lib', 'tool-defs', f)))
+  .join(String.fromCharCode(10))
+const toolNames = [...new Set([...toolDefSrc.matchAll(/name:\s*'((?:screen|computer|app)_[a-z0-9_]+)'/g)].map((m) => m[1]))].sort()
 if (toolNames.length === facts.toolCount) ok('工具数量', `${toolNames.length} 个`)
 else fail('工具数量', `期望 ${facts.toolCount}，实际 ${toolNames.length}：${toolNames.join(', ')}`)
 
@@ -81,8 +85,14 @@ for (const [label, re] of [
 }
 
 // ── 2. Config 键与数量 ─────────────────────────────────────────────
-const cfgBlock = indexJs.match(/export const Config = z\.object\(\{([\s\S]*?)\n\}\)/)?.[1] || ''
-const cfgKeys = [...new Set([...cfgBlock.matchAll(/^\s{2}([a-zA-Z][a-zA-Z0-9_]*):\s*z\./gm)].map((m) => m[1]))]
+const configSrc = read('lib/config.js')
+const NL = String.fromCharCode(10)
+const cfgStart = configSrc.indexOf('export const Config = z.object({')
+const cfgEnd = configSrc.indexOf(NL + '})', cfgStart)
+const cfgBlock = cfgStart >= 0 && cfgEnd > cfgStart ? configSrc.slice(cfgStart, cfgEnd) : ''
+const cfgKeys = [...new Set(cfgBlock.split(NL)
+  .filter((line) => line.startsWith('  ') && !line.startsWith('   ') && line.includes(': z.'))
+  .map((line) => line.trim().split(':')[0]))]
 if (cfgKeys.length === facts.configKeys) ok('Config 键数量', `${cfgKeys.length} 个`)
 else fail('Config 键数量', `期望 ${facts.configKeys}，实际 ${cfgKeys.length}：${cfgKeys.join(', ')}`)
 const cfgDoc = read('docs/CONFIGURATION.md')
@@ -195,6 +205,30 @@ const ptcCovered = /computer_cua/.test(ptcDoc) && /CAPABILITY_UNAVAILABLE/.test(
   && /probe-uia-patterns/.test(ptcDoc) && /不是 .*provider|不是官方 provider|非 provider/.test(ptcDoc)
 if (ptcCovered) ok('PTC 文档覆盖对象桥接/能力诊断/探针/非 provider 定位')
 else fail('PTC 文档覆盖不足', 'docs/PTC.md 需要 computer_cua、CAPABILITY_UNAVAILABLE、probe-uia-patterns 与非 provider 定位')
+
+// ── 6b. PTC 方法状态与文档一致（防已实现方法被写成不可用） ─────────
+const protocolSrc = read('lib/ptc/protocol.js')
+const methodBlock = protocolSrc.match(/export const METHOD_SUPPORT = Object\.freeze\(\{([\s\S]*?)\n\}\)/)?.[1] || ''
+const coreMethods = [...methodBlock.matchAll(/^\s{2}([A-Za-z]+):\s*\{[\s\S]*?status:\s*'core'/gm)].map((m) => m[1])
+const driftFiles = ['docs/CONFIGURATION.md', 'docs/AUTONOMY.md', 'docs/TOOLS.md', 'docs/PTC.md']
+const driftHits = []
+if (coreMethods.length === 0) {
+  driftHits.push('无法从 lib/ptc/protocol.js 解析 METHOD_SUPPORT 的 core 方法')
+} else {
+  for (const rel of driftFiles) {
+    const lines = read(rel).split('\n')
+    for (let i = 0; i < lines.length; i++) {
+      // 按句/分号切分，避免同一行里“已实现方法 + 仅 sendKeyEvent 不可用”被误判
+      for (const clause of lines[i].split(/[。；;]/)) {
+        if (!/CAPABILITY_UNAVAILABLE|能力诊断|不近似|仍返回/.test(clause)) continue
+        const hit = coreMethods.find((m) => new RegExp(`\b${m}\b`).test(clause))
+        if (hit) driftHits.push(`${rel}:${i + 1} ${hit}: ${lines[i].trim().slice(0, 100)}`)
+      }
+    }
+  }
+}
+if (driftHits.length === 0) ok('PTC 方法状态与文档一致', `${coreMethods.length} 个 core 方法`)
+else fail('PTC 方法状态文档漂移', `\n  ${driftHits.join('\n  ')}`)
 
 // ── 7. 标题编号 ───────────────────────────────────────────────────
 const headingIssues = []

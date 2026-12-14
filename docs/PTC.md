@@ -71,7 +71,7 @@ var shot = await win.getScreenshot({ emit: false });
 | `listApps` | `cua.listApps()` | 仅运行中应用 |
 | `findApps` | `cua.findApps(query)` | 运行中 + 已安装 |
 | `getApp` | `cua.getApp(selector)` | 精确 name/pid/bundle/path；stopped 可 `app_launch` |
-| `launchApp` | `app.launch(opts)` | 显式启动/重启；同时传 name 与 bundle_id，autonomy 名单仍按 name 拦截 |
+| `launchApp` | `app.launch(opts)` | 显式启动/重启；同时传 `name`/`bundle_id`/`launch_path`，autonomy 的 name/aumid/path 名单均可拦截 |
 | `listWindows` | `app.getWindows()` | bounds / isOnScreen |
 | `getState` | `app/window.getAccessibilityTree()` | 树文本 + snapshotId + windows + elements + changes；支持 `showDiff/disableDiffing` |
 | `activate` | `app.activate()` | 明确前置 |
@@ -121,7 +121,7 @@ var shot = await win.getScreenshot({ emit: false });
 
 ## 6. 快照与坐标
 
-- 单会话单快照：任何新的 `getAccessibilityTree()`（含其它窗口）替换当前 `snapshotId`。
+- 每个 Agent 单快照（RuntimeState per-Agent 隔离）：同一 Agent 内任何新的 `getAccessibilityTree()`（含其它窗口）替换当前 `snapshotId`；不同 Agent/子 Agent 快照互不影响。
 - 元素 ID 必须带 snapshot 前缀；旧 ID → `STALE_SNAPSHOT`。
 - 坐标默认为窗口截图原图像素；`relative:true` 使用 0–999 千分比。
 - 元素中心坐标来自当前观察；没有 frame/bounds 时不能可靠坐标操作。
@@ -216,9 +216,9 @@ PTC dogfood：`ptcBridge:on` + image-capable 模型；运行 §3 示例；确认
 
 ### 10.3 2026-12-13 0.7.0 离线结果
 
-- `npm test` 33 套 / **1060** 项全绿；`npm run check` 907 项通过；`verify-runtime` 18/18。
+- `npm test` 37 套 / **1182** 项全绿（含 2026-12-14 新增 `dynamic-surface` 71 项；`expand` 与 `computer_cua` 两套 `AgentToolRegistry` 离线共存）；`npm run check` 907 项通过；`verify-runtime` 18/18。
 - PTC 新增：`useSystemInput`/`systemInput`、`launchApp`、`getActionSchema`、`holdMs`、`paste`、`selectText`、`actionSent/retry/foregroundChanged`、`changes.lines/showDiff`、`elements`。
 - 真机 selectText（2026-12-14，自建 WPF TextBox fixture）：`text` 选中 `beta`、`prefix/suffix` 选中 `gamma`、`cursor_before/after` 成功、`text_not_found` 诊断；修复了 `UIAutomationTypes` 未加载与枚举命名空间（见 [EVIDENCE](EVIDENCE.md) §42）。
-- 未做真机 live：`hold_ms` 驱动接受度、`paste` 实际粘贴、`inputGap` 真实键鼠空闲；均需在空闲桌面与可用模型端点下复跑，不以桩结果冒充 pass。
+- 真机 live（2026-12-15，自建 WPF fixture + 真实 cua-driver/background-input）：`paste` **8/8**（TextBox 落字、剪贴板覆盖/恢复、html 拒绝）；`inputGap` **8/8**（合成输入刷新 idle → `USER_ACTIVE` 拒绝且未投递；空闲 3s 后点击成功）；`hold_ms` 驱动拒绝已在 §42 验证（fail-closed）。详见 [EVIDENCE](EVIDENCE.md) §47。
 - 模型端点 `127.0.0.1:7866` 当时 ECONNREFUSED，未复跑真实 `run_code` 动作；不把门控当动作 pass。
 - `run_code` 程序契约：无顶层 `return`、用 `inspect(...)`、无 `console`；§3 示例已迁移；`evals/probe-ptc-web.mjs` 已按宿主版本自适应（0.3 用 `inspect` + `description`，0.2.2 用 `return`），但模型端点不可用，未在 0.3 复跑。

@@ -23,14 +23,16 @@ export function isBackgroundUnavailable() { return false }
 export function isForegroundUnavailable() { return false }
 export function isUnverified(v) { return Boolean(v && v.effect === 'unverifiable') }
 export function deliveryFailure() { return null }
-export const state = { deliverCalls: [], getWindowStateCalls: 0 }
+export const state = { deliverCalls: [], getWindowStateCalls: 0, calls: [] }
 const WINDOW = { pid: 42, window_id: 200, app_name: 'Stub', title: 'Canvas', bounds: { x: 100, y: 200, width: 400, height: 200 }, z_index: 5, is_on_screen: true }
 export async function cuaDeliver(tool, args) {
   state.deliverCalls.push({ tool, args })
   return { value: { ok: true, effect: 'confirmed', delivery: { mode: 'background' } }, note: '' }
 }
 export async function cuaCall(tool, args = {}) {
+  state.calls.push({ tool, args: { ...args } })
   switch (tool) {
+    case 'launch_app': return { pid: 42, running: true, windows: [WINDOW] }
     case 'check_permissions': return { elevated: false, integrity_level: 'Medium', uia: true, postmessage: true }
     case 'list_windows': return { windows: [WINDOW] }
     case 'get_window_state':
@@ -53,6 +55,8 @@ export const state = {
   clickResult: null,
   typeResult: null,
   keyResult: null,
+  gapCalls: [],
+  gapResult: null,
 }
 export function screenPointOfTarget(target, snap) {
   if (!target || target.fromZoom) return null
@@ -69,7 +73,10 @@ export async function tryBackgroundClick(args) {
 }
 export async function tryBackgroundType(args) { state.typeCalls.push(args); return state.typeResult }
 export async function tryBackgroundKey(args) { state.keyCalls.push(args); return state.keyResult }
-export async function waitForInputGap() { return { ok: true, skipped: true } }
+export async function waitForInputGap(cfg, target) {
+  state.gapCalls.push({ cfg, target })
+  return state.gapResult || { ok: true, skipped: true }
+}
 export async function stopBackgroundInput() { state.stopCalls++ }
 export function resetBackgroundInput() { state.resetCalls++ }
 export async function showWindowNative() { return { ok: false, code: 'unavailable', error: 'stub' } }
@@ -121,6 +128,9 @@ function resetStub() {
   bg.state.clickResult = clickValue
   bg.state.typeResult = typeValue
   bg.state.keyResult = keyValue
+  bg.state.gapCalls.length = 0
+  bg.state.gapResult = null
+  driver.state.calls.length = 0
 }
 
 async function fresh(cfgExtra = {}) {
@@ -678,6 +688,75 @@ try {
     check('I8: 密码框 → background_input_password_denied', pw.value.ok === false
       && pw.value.code === 'background_input_password_denied', JSON.stringify(pw.value))
   }
+  // J. inputGap 收口：click/type/key/scroll/drag/activate/hover real/launch 前置
+  {
+    // 默认 0：零 probe 调用
+    r = await fresh({ inputGapMs: 0 })
+    driver.state.calls.length = 0
+    await r.call('computer_click', { x: 10, y: 20 })
+    check('J1: inputGapMs=0 不调用 probe', bg.state.gapCalls.length === 0,
+      `gapCalls=${bg.state.gapCalls.length}`)
+
+    const busy = { ok: false, code: 'USER_ACTIVE', idleMs: 1, gapMs: 100 }
+    async function gapCase(cfgExtra, fn, label) {
+      const g = await fresh({ inputGapMs: 100, ...cfgExtra })
+      bg.state.gapCalls.length = 0
+      bg.state.gapResult = busy
+      driver.state.calls.length = 0
+      driver.state.deliverCalls.length = 0
+      const out = await fn(g)
+      return { out, gapCalls: bg.state.gapCalls.length, calls: [...driver.state.calls], deliver: driver.state.deliverCalls.length, label }
+    }
+    {
+      const x = await gapCase({}, (g) => g.call('computer_click', { x: 10, y: 20, foreground: true }), 'click')
+      check('J2: foreground click 被 inputGap 拒绝且未调 driver',
+        x.out.ok === false && /USER_ACTIVE/.test(x.out.result || '') && x.gapCalls === 1 && x.deliver === 0,
+        `${x.gapCalls}/${x.deliver} ${String(x.out.result).slice(0, 60)}`)
+    }
+    {
+      const x = await gapCase({ backgroundInput: 'off' }, (g) => g.call('computer_type', { text: 'a', foreground: true }), 'type')
+      check('J3: foreground type 被 inputGap 拒绝',
+        x.out.ok === false && /USER_ACTIVE/.test(x.out.result || '') && x.deliver === 0)
+    }
+    {
+      const x = await gapCase({ backgroundInput: 'off' }, (g) => g.call('computer_key', { key: 'ctrl+c' }), 'key')
+      check('J4: 组合键 key 被 inputGap 拒绝',
+        x.out.ok === false && /USER_ACTIVE/.test(x.out.result || '') && x.deliver === 0)
+    }
+    {
+      const x = await gapCase({}, (g) => g.call('computer_scroll', { direction: 'down' }), 'scroll')
+      check('J5: scroll 被 inputGap 拒绝且未调 driver',
+        x.out.ok === false && /USER_ACTIVE/.test(x.out.result || '') && x.deliver === 0)
+    }
+    {
+      const x = await gapCase({}, (g) => g.call('computer_do', { action: 'call', tool: 'computer_drag', args: { from_x: 10, from_y: 10, to_x: 20, to_y: 20 } }), 'drag')
+      check('J6: drag 被 inputGap 拒绝且未调 driver',
+        x.out.ok === false && /USER_ACTIVE/.test(x.out.result || '') && x.deliver === 0,
+        `gap=${x.gapCalls} deliver=${x.deliver} ${String(x.out.result).slice(0, 80)}`)
+    }
+    {
+      const x = await gapCase({}, (g) => g.call('computer_do', { action: 'call', tool: 'computer_activate', args: { window_id: 200 } }), 'activate')
+      check('J7: activate 被 inputGap 拒绝且未调 driver',
+        x.out.ok === false && /USER_ACTIVE/.test(x.out.result || '')
+          && !x.calls.some((c) => c.tool === 'bring_to_front'),
+        JSON.stringify(x.calls))
+    }
+    {
+      const x = await gapCase({}, (g) => g.call('computer_do', { action: 'call', tool: 'computer_hover', args: { x: 1, y: 2, real: true, pid: 42, window_id: 200 } }), 'hover')
+      check('J8: hover real 被 inputGap 拒绝且未调 move_cursor',
+        x.out.ok === false && /USER_ACTIVE/.test(x.out.result || '')
+          && !x.calls.some((c) => c.tool === 'move_cursor'),
+        JSON.stringify(x.calls))
+    }
+    {
+      const x = await gapCase({}, (g) => g.call('computer_do', { action: 'call', tool: 'app_launch', args: { name: 'Stub', bring_to_front: true } }), 'launch')
+      check('J9: app_launch bring_to_front 被 inputGap 跳过前置',
+        x.out.ok === true && /USER_ACTIVE/.test(x.out.result || '')
+          && !x.calls.some((c) => c.tool === 'bring_to_front'),
+        JSON.stringify({ result: String(x.out.result).slice(0, 120), calls: x.calls.map((c) => c.tool) }))
+    }
+  }
+
 } finally {
   cleanupWork(work)
 }

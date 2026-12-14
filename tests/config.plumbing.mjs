@@ -95,18 +95,19 @@ const STATIC_ONLY = {
 }
 
 const indexSrc = readFileSync(join(repoRoot, 'index.js'), 'utf8')
-const libSrc = readdirSync(join(repoRoot, 'lib'))
-  .filter((f) => f.endsWith('.js'))
-  .map((f) => readFileSync(join(repoRoot, 'lib', f), 'utf8'))
+const libSrc = readdirSync(join(repoRoot, 'lib'), { recursive: true })
+  .filter((f) => String(f).endsWith('.js'))
+  .map((f) => readFileSync(join(repoRoot, 'lib', String(f)), 'utf8'))
   .join('\n')
 const allSrc = indexSrc + '\n' + libSrc
+const configSrc = readFileSync(join(repoRoot, 'lib', 'config.js'), 'utf8')
 
 const schemaKeys = Object.keys(plugin.Config?.dict || {})
-const cfgBlock = indexSrc.match(/const cfg = \{([\s\S]*?)\n {2}\}/)
+const cfgBlock = configSrc.match(/const cfg = \{([\s\S]*?)\n {2}\}/)
 const cfgKeys = cfgBlock ? [...cfgBlock[1].matchAll(/^\s*(\w+):/gm)].map((m) => m[1]) : []
 
 check('A0 Config schema 键可枚举', schemaKeys.length >= 15, `${schemaKeys.length} 键`)
-check('A0 apply() 的 cfg 字面量可解析', cfgKeys.length >= 15, `${cfgKeys.length} 键`)
+check('A0 normalizeConfig() 的 cfg 字面量可解析', cfgKeys.length >= 15, `${cfgKeys.length} 键`)
 
 const missingInCfg = schemaKeys.filter((k) => !cfgKeys.includes(RENAME[k] || k))
 check('A1 schema 每个键都组装进 cfg', missingInCfg.length === 0, missingInCfg.length ? `缺失: ${missingInCfg.join(', ')}` : `${schemaKeys.length}/${schemaKeys.length}`)

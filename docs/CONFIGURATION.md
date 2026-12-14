@@ -2,7 +2,7 @@
 
 > 目的：34 个配置键、环境变量、优先级、交互与已知陷阱。
 > 读者：部署者、集成者、排障者。
-> 状态：当前实现（最后核对 2026-11-23；由 `npm run docs:check` 校验键数）。
+> 状态：当前实现（最后核对 2026-12-14；由 `npm run docs:check` 校验键数）。
 > 相关：[INSTALL](INSTALL.md) · [TOOLS](TOOLS.md) · [ERRORS](ERRORS.md) · [DRIVER-SDK](DRIVER-SDK.md)。
 
 ## 1. 加载与优先级
@@ -20,7 +20,7 @@
 
 ## 2. 配置键总表
 
-> **版本可用性**：`nativeMenus`、`nativeButtonTrigger`、`backgroundInput`、`syntheticPointer`、`anchoredInput` 这 5 个实验键在 0.5.9 已可用；`autonomy`、`ptcBridge` 自 0.6.0 起可用（`ptcBridge` 默认 off）；`maxClickHoldMs`、`inputGapMs` 自 0.7.0 起可用。发布状态以 [CHANGELOG](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/CHANGELOG.md) 0.7.0 节为准。
+> **版本可用性**：`nativeMenus`、`nativeButtonTrigger`、`backgroundInput`、`syntheticPointer`、`anchoredInput` 这 5 个实验键在 0.5.9 已可用；`autonomy`、`ptcBridge` 自 0.6.0 起可用（`ptcBridge` 默认 off）；`maxClickHoldMs`、`inputGapMs` 自 0.7.0 起可用；`surfaceMode=expand` 是 0.7.0（未发布）新增的实验取值（不新增配置键）。发布状态以 [CHANGELOG](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/CHANGELOG.md) 0.7.0 节为准。
 
 ### 2.1 观察与工具面
 
@@ -32,7 +32,7 @@
 | `nativeDialogs` | string | `auto` | `auto`/`off` | Windows 标准 Win32 模态对话框（`#32770`）的原生子控件后端：UIA 树为空时返回原生按钮，点击走 `BM_CLICK`（异步/未验证）；`off` = 零 PowerShell spawn，仅 UIA |
 | `nativeMenus` | string | `off` | `off`/`auto` | 实验性：驱动 `invoke_menu` 结构化拒绝后，对顶层窗口标准 Win32 HMENU 做精确路径解析并 `PostMessage(WM_COMMAND)`（未验证）；MenuStrip/WPF/WinUI 不支持；`off` = 零 spawn |
 | `nativeButtonTrigger` | string | `off` | `off`/`auto` | 实验性：`computer_click(element=Button)` 单次左键时，对同 pid 标准 Win32/WinForms Button 做唯一 class/style/label/屏幕点匹配后 `BM_CLICK`（未验证）；明确未匹配回退 driver；`off` = 零 spawn |
-| `surfaceMode` | string | `dispatcher` | `dispatcher`/`hybrid` | 工具面：2 可见/21 隐藏，或 2+5 热工具/16 隐藏。会话内稳定 |
+| `surfaceMode` | string | `dispatcher` | `dispatcher`/`hybrid`/`expand` | 工具面：`dispatcher` 2 可见/21 隐藏；`hybrid` 2+5 热工具/16 隐藏；`expand`（实验性，仅 dsh 0.3）初始 2 可见，经 `computer_do({action:"expand", groups?})` 按 Agent 展开隐藏工具（只增不减、下一条请求生效；0.2.2 降级为 dispatcher） |
 | `verboseReceipts` | boolean | `false` | 只有 `true` 生效 | 动作回执附原始 JSON，排障用 |
 
 ### 2.2 动作与投递
@@ -41,7 +41,7 @@
 |---|---|---|---|---|
 | `deliveryMode` | string | `auto` | `background`/`auto`/`foreground` | 后台优先；`auto` 命中 `background_unavailable` 自动前台，必要时 L3 绕锁并恢复原前台 |
 | `maxClickHoldMs` | number | `5000` | 0–5000 | `computer_click.hold_ms` 的上限；超过直接拒绝，不静默退化为普通点击 |
-| `inputGapMs` | number | `0` | 0–10000 | >0 时，前台/系统输入动作前等待最近键鼠输入空闲至少该毫秒数；默认 0=off，零开销 |
+| `inputGapMs` | number | `0` | 0–10000 | >0 时，在可能发送前台/系统输入的入口（click/type/key/scroll/drag、activate、hover real、app_launch bring_to_front）前等待最近键鼠输入空闲至少该毫秒数；默认 0=off、零 probe 调用；`GetLastInputInfo` 不是安全边界；2026-12-15 自建 WPF fixture live 8/8（EVIDENCE §47） |
 | `actionGuard` | string | `on` | `on`/`off` | 同窗口+同目标+同投递模式 5s 内重复且观察未变 → `[repeat_suppressed]`；只作用于 click/right_click |
 | `verifyAfterAction` | string | `off` | `off`/`auto` | 实验性：click 家族/key 的 unverifiable/suspected_noop 后抓一次无截图状态，把差分写进回执；每次约 +2s，会刷新快照 token/TTL |
 | `supersession` | string | `note` | `off`/`note`/`enforce` | 同快照连击：`note` 附一致性注记，`enforce` 第二次动作拒绝 `[snapshot_consumed]`，`off` 全关 |
@@ -98,7 +98,7 @@
 | `autonomy.subagents.realPointer` | string | `deny` | `deny`/`inherit` | 子 Agent 真实指针；默认 deny（有意的安全收紧） |
 | `autonomy.subagents.delegation` | string | `allow` | `allow`/`deny` | 是否允许 `computer_task`；locked 强制 deny |
 
-策略在 `guard` 之后、动作之前判定；拒绝不消费快照、不调用驱动。应用身份按快照 `appName`（`app_launch` 按 `name`）精确匹配；无快照的 menu/hover/activate 无法套用应用级规则。`locked` 且 `allowedApps` 为空时 fail-closed（观察仍可用）。guarded 需要宿主 `userQuestions` 服务；缺失/取消/子 Agent 一律拒绝。完整语义见 [AUTONOMY](AUTONOMY.md)。
+策略在 `guard` 之后、动作之前判定；拒绝不消费快照、不调用驱动。应用身份按快照 `appName`/稳定身份（`aumid:` 匹配 bundleId，`path:` 匹配 launchPath）匹配；`app_launch` 同时读取 `name`/`bundle_id`/`launch_path`（旧调用方把路径放进 `bundle_id` 时兼容映射到 launchPath）；无快照的 menu/hover/activate 无法套用应用级规则。`locked` 且 `allowedApps` 为空时 fail-closed（观察仍可用）。guarded 需要宿主 `userQuestions` 服务；缺失/取消/子 Agent 一律拒绝。完整语义见 [AUTONOMY](AUTONOMY.md)。
 
 ### 2.8 PTC 对象桥接
 
@@ -108,7 +108,7 @@
 
 - `on` 只影响 PTC preset；没有 `agentPresets` 服务的 standalone 组合会全局注册（便于嵌入式/测试）。
 - `computer_cua` 不进入 dispatcher catalog；不能经 `computer_do({action:"call"})` 路由。
-- `show` 复用 `tools/background-input.ps1`（SW_SHOWNOACTIVATE）；`scroll` 使用新增 `tools/uia-scroll.ps1`（UIA ScrollPattern）；`performAction` 只支持 Invoke/ValuePattern.SetValue。`selectText/paste/sendKeyEvent` 仍返回 `CAPABILITY_UNAVAILABLE` + 替代路径。
+- `show` 复用 `tools/background-input.ps1`（SW_SHOWNOACTIVATE）；`scroll` 使用 `tools/uia-scroll.ps1`（UIA ScrollPattern）；`performAction` 只支持 Invoke/ValuePattern.SetValue；`selectText` 依赖 UIA TextPattern，`paste` 为 text-only 且覆盖剪贴板；`sendKeyEvent` 仍返回 `CAPABILITY_UNAVAILABLE` + 替代路径。
 - 完整契约、方法矩阵、错误码与探针见 [PTC](PTC.md)。
 
 ## 3. 环境变量
@@ -182,7 +182,22 @@
     maxElements: 120
 ```
 
-### 5.3 排障/回退
+### 5.3 `expand` 实验工具面（仅 dsh 0.3）
+
+```yaml
+- id: dsh-win-computer-use
+  name: dsh-win-computer-use
+  config:
+    surfaceMode: expand      # 初始仍 2 个稳定入口；需要时 computer_do({action:"expand", groups:["actions"]})
+    ttlMs: 60000
+    maxElements: 120
+```
+
+- 默认仍是 `dispatcher`；`expand` 只增不减、无自动回落/回收；新工具从下一条模型请求起可调用（当前步骤调用会 `UNKNOWN_TOOL`）。
+- 0.2.2 缺少 `AgentToolRegistry`/`ctx.tools.include` 时记录 warning 并降级为 `dispatcher`；`status` 会明示。
+- 2026-12-15 真实 `opencode-go/deepseek-v4.1-flash` 3×3 实测 9/9 pass，但该路由无 `toolUpdate` 声明（fallback）、expand 无重复步数/输入收益且 total token 更高 → 保持 opt-in、默认 `dispatcher`，不宣称缓存免费（EVIDENCE §49；`deepseek-flash` addition-only 主路由未测）；mock host 的重启/fork/PTC/0.2.2 降级见 EVIDENCE §47。
+
+### 5.4 排障/回退
 
 ```yaml
 - id: dsh-win-computer-use
@@ -195,7 +210,7 @@
     verboseReceipts: true    # 看原始回执
 ```
 
-### 5.4 评测/诊断
+### 5.5 评测/诊断
 
 ```yaml
 - id: dsh-win-computer-use
@@ -227,6 +242,8 @@
 16. **`nativeMenus` 的成功是未验证**：`WM_COMMAND` 只证明消息已投递；回执 `effect=unverifiable`，不要重复同一路径。
 17. **`nativeButtonTrigger` 只对唯一匹配生效**：同 label 多按钮/点在 rect 外/非标准 Button 都会回退 driver；不要把它当成“所有 Button 都能原生触发”。
 18. **`nativeButtonTrigger` 的 BM_CLICK 是异步的**：等待 1–3s 再观察模态；10s 内重复点击会被 latch 拒绝，超时/异常不回退 driver。
+19. **`surfaceMode: expand` 不是“缓存免费”**：它依赖 dsh 0.3 的 `tool-addition`/`deferLoading` 路径，但缓存是否复用依路由而异，且新增工具下一步才可调用；旧 `dynamic` 的缓存测量不能直接套用。默认保持 `dispatcher`，先看 [DYNAMIC-SURFACE](DYNAMIC-SURFACE.md) 的实测状态。
+20. **`surfaceMode: expand` 在 0.2.2 上会静默改变有效模式为 `dispatcher`**：不是错误退出，但日志/`status` 会明确写降级；若必须确认扩展面，请先核对宿主版本与 `status` 输出。
 
 ## 7. 配置变更检查
 

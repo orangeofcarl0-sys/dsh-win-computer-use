@@ -10,7 +10,7 @@
  *
  * 运行：node tests/posture.smoke.mjs（无需 cua-driver 在场）。
  */
-import { mkdtempSync, cpSync, writeFileSync, readFileSync } from 'node:fs'
+import { mkdtempSync, cpSync, writeFileSync, readFileSync, readdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -189,18 +189,21 @@ check('N1: native 超限不再假装 compact（明确失败、零 zoom）',
 const yml = readFileSync(join(root, 'cordis.patch.yml'), 'utf8')
 const idxSrc = readFileSync(join(root, 'index.js'), 'utf8')
 const guardSrc = readFileSync(join(root, 'lib', 'guard.js'), 'utf8')
+const configSrc = readFileSync(join(root, 'lib', 'config.js'), 'utf8')
+const toolDefSrc = readdirSync(join(root, 'lib', 'tool-defs'))
+  .map((f) => readFileSync(join(root, 'lib', 'tool-defs', f), 'utf8')).join(String.fromCharCode(10))
 check('E1: index.js 无 permissionMode 残留', !idxSrc.includes('permissionMode'))
 check('E2: guard.js 无 approval 残留', !guardSrc.includes('approval'))
 check('E3: Config 默认 deliveryMode=auto / ttlMs=60000',
-  /deliveryMode: z\.union\(\['background', 'auto', 'foreground'\]\)\.default\('auto'\)/.test(idxSrc)
-  && /ttlMs: z\.number\(\)\.default\(60000\)/.test(idxSrc))
+  /deliveryMode: z\.union\(\['background', 'auto', 'foreground'\]\)\.default\('auto'\)/.test(configSrc)
+  && /ttlMs: z\.number\(\)\.default\(60000\)/.test(configSrc))
 check('E4: cordis.patch.yml 翻转且无 permissionMode',
   yml.includes('ttlMs: 60000') && yml.includes('deliveryMode: auto') && !yml.includes('permissionMode'))
 check('E5: 视觉断言协议（原 S3a）注入三工具描述',
-  (idxSrc.match(/S3_ASSERT_PROTOCOL/g) || []).length >= 2
-  && /数字断言逐字双向校验/.test(idxSrc) && /不得编造/.test(idxSrc)
-  && /screen_observe 的视觉断言协议/.test(idxSrc)
-  && /视觉断言通道提示/.test(idxSrc))
+  (toolDefSrc.match(/S3_ASSERT_PROTOCOL/g) || []).length >= 2
+  && /数字断言逐字双向校验/.test(toolDefSrc) && /不得编造/.test(toolDefSrc)
+  && /screen_observe 的视觉断言协议/.test(toolDefSrc)
+  && /视觉断言通道提示/.test(toolDefSrc))
 
 // I. 快照新鲜度语义（PLAN-snapshot-freshness：失效原因三分类 + supersession + 干预哨兵）
 const snapMod = await import(libUrl('snapshot.js'))

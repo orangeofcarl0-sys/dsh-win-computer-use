@@ -2,7 +2,7 @@
 
 > 目的：让每一类缺陷在**最便宜、最能复现**的层被抓住；真机只验证“离线测不出来”的部分。
 > 读者：贡献者、维护者。
-> 状态：当前实现（最后核对 2026-12-14：`npm test` 33 套 / **1060 项检查**；`npm run check` 语法 62/62 + 文档/任务一致性；`verify-runtime` **18/18**）。
+> 状态：当前实现（最后核对 2026-12-15：`npm test` 37 套 / **1182 项检查**；`npm run check` 语法 92/92 + 文档/任务一致性；`verify-runtime` **18/18**）。
 > 相关：[VERIFICATION](../VERIFICATION.md) · [EVIDENCE](EVIDENCE.md) · [WINDOWS](WINDOWS.md) · [DRIVER-SDK](DRIVER-SDK.md)。
 
 ## 1. 原则
@@ -18,8 +18,8 @@
 
 | 层 | 阶段 | 命令 | 规模 | 能抓住什么 |
 |---|---|---|---|---|
-| 语法/安装脚本 | S1 | `npm run check` | 57 JS（含 lib/driver、eval runner、tasks.check、background-input、nativeMenus）+ 2 bash + 文档/任务检查 | 语法错误、Windows glob 失效、install/uninstall 语法、文档/阶段漂移 |
-| 离线单元/契约 | S1 | `npm test` | 33 套 / 1060 项检查 | 守卫、快照、schema、投递链、配置接线、自治策略、dispatcher、边界、坐标一致性、观察值/差分、query 只读、元素点击 TTL、from_zoom、modifier/私有拖拽、capture-only、回执真实性、eval 安全、驱动归一化、原生对话框、实验后台输入 |
+| 语法/安装脚本 | S1 | `npm run check` | 92 JS（含 lib/driver、sidecar/capture/foreground/runtimeState/toolCatalog 等新模块、eval runner、tasks.check、background-input、nativeMenus、PTC native helper 入口）+ 2 bash + 文档/任务检查 | 语法错误、Windows glob 失效、install/uninstall 语法、文档/阶段漂移 |
+| 离线单元/契约 | S1 | `npm test` | 37 套 / 1182 项检查 | 守卫、快照、schema、投递链、配置接线、自治策略、dispatcher、`expand` 动态展开面（真实 AgentToolRegistry/ToolStep）、边界、坐标一致性、观察值/差分、query 只读、元素点击 TTL、from_zoom、modifier/私有拖拽、capture-only、回执真实性、eval 安全、驱动归一化、原生对话框、实验后台输入 |
 | 运行时（真驱动） | S1 | `node verify-runtime.mjs` | 18 项 | 引擎契约、真实截图/图片块、dispatcher 路由、坐标一致、native 快照 id |
 | WinUI 键鼠通道 | S1 | `node evals/probe-winui-keys.mjs` | 14 组 | Ctrl+A/Alt+F/Alt+Tab 的 hotkey/press_key/菜单回退可达性 |
 | from_zoom 映射 | S2 | `node evals/probe-from-zoom.mjs` | 1 项 | 真实 zoom padding/缩放后 from_zoom 点击命中按钮 |
@@ -59,7 +59,7 @@
 
 | 阶段 | 定义 | 非任务层 | 任务成员 |
 |---|---|---|---|
-| **S1 基础功能** | 单应用、确定性终态、基本 UI 原语 | 离线 33/1060、`verify-runtime` 18、`live-action` 33、`probe-winui-keys` | t01/t03/t04/t05/t06/t07/t09/t10/t21/wa2（10） |
+| **S1 基础功能** | 单应用、确定性终态、基本 UI 原语 | 离线 37/1182、`verify-runtime` 18、`live-action` 33、`probe-winui-keys` | t01/t03/t04/t05/t06/t07/t09/t10/t21/wa2（10） |
 | **S2 像素定位** | 坐标、像素、拖拽、zoom/from_zoom | `observe.coords`、`human.click`、`action-bounds` 坐标用例；from_zoom/modifier/private-drag/driver-shape/native-freshness 探针 | t11 / dpi01 / p01 / p02 / p03（5） |
 | **S3 覆盖面任务集** | 多应用/文件/Office/浏览器/委派/导航/对话框/恢复/安全契约 | — | t12–t20、t22、t23、w01/w02/sec01–sec04/rec01–rec03/combo01/combo02/b01/term01/a11y01/x1（26） |
 | **S4 Dirty 能力任务集** | 脏桌面下的任务收敛、焦点、用户状态保留与清理 | `probe-combo-foreground` | t11–t18/t23/sec01–sec04/combo01/combo02/rec02/rec03（17） |
@@ -94,6 +94,7 @@
 | `policy.test.mjs` | 46 | auto/locked/guarded 矩阵；blockedApps/sensitiveApps/allowlist；真实指针/子 Agent/委派；guarded 询问/缓存/取消/无服务 fail-closed；relative 0/999/越界与 double/right 坐标；图像预检 |
 | `action-bounds.mjs` | 37 | 无快照/窗口绑定/window_id 透传/suspected_noop/指定窗口 fail-closed/set_value/密码硬拒；drag steps/duration/from_zoom/zoom 缺失/非法参数；modifier/dwell 私有路由、屏幕坐标、modifier+from_zoom 拒绝、缺 frame 拒绝 |
 | `dispatcher.test.mjs` | 36 | dispatcher/hybrid 注册面、catalog、隐藏工具不可直调、guard/stop/resume、参数校验、图片透传、data 字段、工具面稳定、宿主 schema、click modifier/drag from_zoom+steps、通用快照前置描述 |
+| `dynamic-surface.test.mjs` | 71 | `expand` 分组枚举/校验、真实 `AgentToolRegistry` per-Agent 展开与隔离、`ToolStep` 步骤捕获边界、幂等/追加/顺序、`status/catalog/call`、展开工具仍走 `wrap/guard/stop/schema`、`agent/created`/`agent-preset/selected`/重载重置、PTC 双注册表共存、0.2.2 降级 dispatcher 与 warning/status |
 | `driver.normalize.mjs` | 23 | 0.23.2 与 0.53 fixtures 归一化一致；未知字段保留；坐标空间校准 |
 | `driver.capabilities.mjs` | 27 | 版本/能力/请求映射/自适应学习；`--version` 超时重试（5s→15s）、spawn 不重试、generation guard、clickHold 学习/已知版本 false |
 | `driver.transport.mjs` | 13 | fake spawn：超时/非 JSON/contract/session/结构化退出；per-call 超时覆盖 |
@@ -104,9 +105,13 @@
 | `background-input.test.mjs` | 60 | 实验后台输入：click/type/key 接入；off/foreground/modifier/组合键回退；拒绝不重试；回执字段/错误码；client 就绪/超时/坏响应/旧进程 exit 竞态；show 请求与 native 字段透传；showWindowNative 工厂；分类器/坐标/VK；B0/B1/B2/B3 路由、遮挡不降级、密码拒绝；`cursor-clip`/`desktop_busy`/诊断透传；B3 外部移动回执；`syntheticPointer:promote` 路由与 pointer 契约不接管；G5b/I6b：UIPI 拒绝不落入 `unverifiable`、高 IL profile fail-closed |
 | `native-menus.test.mjs` | 18 | 经典 HMENU 兜底：off 零调用；驱动拒绝后才回退；confirmed/unverifiable/effect 缺失/超时不回退；no_hmenu/timeout；resolve/invoke/base64/超时/非零退出；resolved hwnd/stage/诊断 |
 | `native-button-trigger.test.mjs` | 12 | 原生 Button 触发：off 零调用；Button 命中不走 driver；非 Button/坐标/多击/modifier/foreground 不触发；pre-delivery 回退；owner_disabled/timeout/latch 不回退 |
+| `sidecar.test.mjs` | 17 | 统一 PowerShell sidecar：last-JSON/UTF-8/DSH_POWERSHELL/固定 argv/超时/非零/坏 JSON/缺脚本/非 Windows；persistent ready/请求/stop/空闲冷启动/超时/坏响应 hook |
+| `tool-catalog.test.mjs` | 6 | toolCatalog 覆盖 23 工具；分组互斥覆盖 21 隐藏工具；guard/policy/driver 派生集合与旧集合一致 |
+| `runtime-state.test.mjs` | 7 | per-Agent RuntimeState：两个 Agent 交替观察各自窗口/不串窗、快照 id 隔离、委派预算字段隔离、apply 重载清空旧快照 |
 | `ptc.test.mjs` | 185 | `ptcBridge` off/on、`when` preset gating（含 boot-order 延迟解析）、0.3 `AgentToolRegistry` 门控（Standard/PTC/新建/preset 切换）、computer_cua schema（含 listActions 字符串数组）、应用/窗口/快照、元素 ID 生命周期、动作映射、show/scroll/performAction（含 `set_value`/`ValuePattern.SetValue` 别名、moved/percent/axis、scroll_no_effect/unverified/subtree 诊断）、show/scroll native 错误矩阵、scroll 参数/relative 边界、截图错误与尺寸基准、策略/stop 继承、`ptc_call` 轨迹（脱敏/目标/origin/外壳透明）、能力诊断、facade 对象层、native runner fake spawn |
 
-合计 **1060** 项；新增/删除断言后以 `npm test` 实际输出为准，并同步 `tests/docs.facts.json`。
+合计 **1182** 项；新增/删除断言后以 `npm test` 实际输出为准，并同步 `tests/docs.facts.json`。
+> `dynamic-surface.test.mjs` 是离线宿主契约测试（使用真实 `@deepseek-ai/dsh-tools/pipeline` 的 `AgentToolRegistry`/`ToolStep` 与假 events/agents），**不等于**真实 dsh 0.3 进程的 `tool-addition`/缓存实测；真实 mock host 探针（`evals/probe-expand-host.mjs` restart/fork/ptc/downgrade）已于 2026-12-15 补齐（EVIDENCE §47）；真实模型缓存/成本已在 opencode-go/deepseek-v4.1-flash 回退路由完成 3×3（9/9 pass，保持 opt-in，EVIDENCE §49），DeepSeek 官方主路由未测，见 [DYNAMIC-SURFACE §5](DYNAMIC-SURFACE.md)。
 
 ### 3.1 共享脚手架
 
@@ -349,8 +354,8 @@ node evals/headless-run.mjs --tasks t15 --repeats 5 --timeout-min 20 --patch eva
 
 | 项 | 值 |
 |---|---|
-| 离线 | 33 套 / 1060 ✅ / 0 ❌ |
-| 语法 | 62/62 JS + `bash -n` 两脚本 + 文档/任务检查 |
+| 离线 | 37 套 / 1182 ✅ / 0 ❌ |
+| 语法 | 71/88 JS + `bash -n` 两脚本 + 文档/任务检查 |
 | 运行时 | `verify-runtime` 18/18（Windows 11；0.23.2 基线 + 0.52.13 canary） |
 | dsh 真机 | headless 1 轮 5 步（2 可见/21 隐藏；2026-11-12 当时 20 隐藏）；eval smoke 两轮 7/8（Round 2 4/4）；t01 新题面 5/5；t05 3/3 |
 | S4 真机 | 最新：t11 70 步 pass、t12 100 步 pass（2026-11-18，0.52.13 + opencode-go）；t14/t15/t17 见 EVIDENCE |

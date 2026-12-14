@@ -108,17 +108,19 @@ screen_observe ──► 快照（默认 60s）──► 动作（element 或窗
 |---|---|---|---|
 | `dispatcher`（默认） | `computer_do` + `screen_observe` | 21 | `computer_do({action:'call', tool, args})` |
 | `hybrid` | 2 + `computer_click` / `computer_type` / `computer_key` / `computer_scroll` / `computer_verify` | 16 | 热工具直接调用；长尾经 dispatcher |
+| `expand`（实验性，仅 dsh 0.3） | 初始同 `dispatcher` | 21 | `computer_do({action:'expand', groups?})` 按组追加为直接可见（per-Agent、只增不减、幂等、下一条模型请求生效） |
 
-`computer_do` 的三种动作：
+`computer_do` 的动作：
 
 - `action:"catalog"`：列出隐藏工具的紧凑签名（`name(required,optional?)`），最多 24 条；`query` 可按名称/描述过滤。
 - `action:"call"`：路由到隐藏工具；隐藏工具**不注册、不能直接调用**，但仍走自己的锁存/守卫/参数校验/快照/回执。
-- `action:"status"`：查看当前模式与可见/隐藏清单。
+- `action:"status"`：查看当前模式与可见/隐藏清单（`expand` 下含已展开分组）。
+- `action:"expand"`（仅 `expand` 模式）：按 `groups`（`observe`/`actions`/`apps`/`verify`/`ops`/`task`，省略=全部）展开隐藏工具；默认模式的 schema 不暴露该动作。`expand` 仅支持 dsh 0.3，0.2.2 会降级为 `dispatcher`；详细语义与实测状态见 [docs/DYNAMIC-SURFACE.md](docs/DYNAMIC-SURFACE.md)。
 - `ptcBridge:on` 时 PTC preset 的 Agent 额外获得 `computer_cua` 对象桥接（23 → 24 个工具）；默认 off，普通工具面不变。见 [docs/PTC.md](docs/PTC.md)。
 
 > PTC / `run_code` 模式下，SDK 只绑定**直接可见**的工具；隐藏工具不会出现在 SDK 里，仍需 `tools.computer_do({action:'call', tool, args})` 路由（例如 `tools.computer_task` 为 undefined 是预期行为）。
 
-**为什么不用动态 enter/exit：** 旧的 `dynamic` 模式会在会话中途注册/注销工具，tools 数组一变缓存首击只剩 **0%–18%**，稳定工具面则保持高命中；因此 `dynamic` 已彻底删除，只保留两种稳定工具面。A/B 数字见 [EVIDENCE](docs/EVIDENCE.md) §27。
+**为什么不用动态 enter/exit：** 旧的 `dynamic` 模式会在会话中途注册/注销工具，tools 数组一变缓存首击只剩 **0%–18%**，稳定工具面则保持高命中；因此 `dynamic` 已彻底删除，默认只保留两种稳定工具面。A/B 数字见 [EVIDENCE](docs/EVIDENCE.md) §27。`expand` 是后来基于 dsh 0.3 工具更新协议重新引入的 **opt-in 实验面**：只增不减、不自动回落、按 Agent 展开；它不改变默认模式；2026-12-15 用 `opencode-go/deepseek-v4.1-flash` 做过 3×3 实测（9/9 pass，但无重复步数收益、总 token 更高，且该路由无 toolUpdate 声明），因此仍保持实验 opt-in、默认 `dispatcher`，不要把它当成默认路径或缓存免费（见 [docs/DYNAMIC-SURFACE.md](docs/DYNAMIC-SURFACE.md) §5.3 与 EVIDENCE §49）。
 
 **取舍**：`hybrid` 让高频动作少一层 JSON 包装，但可见面从 2 变 7；`dispatcher` 的 catalog 调用本身也占一步。复杂参数（如 `computer_verify` 的 `expect` JSON）建议先 `catalog` 看签名，必要时在 system prompt 里给一个示例。
 
@@ -163,7 +165,7 @@ Windows-first Computer Use plugin for the DeepSeek Harness: 23 tools (22 desktop
 
 - **Loop**: `screen_observe` (AX/UIA index tree, native screenshot, or vision observer) → act by `element` index or window-screenshot pixels → verify.
 - **Stance — zero-friction autonomy**: no approval prompts; background-first delivery escalates to foreground/`bring_to_front` and restores the previous foreground. The only content-level hard refusal is automated password entry (`typing` / `set_value`); `extremePatterns` adds non-blocking warning notes.
-- **Cache-friendly surface**: `surfaceMode` is either `dispatcher` (default, 2 visible / 21 hidden) or `hybrid` (7 visible / 16 hidden). The old dynamic enter/exit surface was removed.
+- **Cache-friendly surface**: `surfaceMode` is `dispatcher` (default, 2 visible / 21 hidden), `hybrid` (7 visible / 16 hidden), or opt-in experimental `expand` (dsh 0.3 only; starts at 2 visible and appends hidden tools per Agent via `computer_do({action:'expand', groups?})`, next-step effect, no auto-collapse). The old dynamic enter/exit surface was removed.
 - **Honest boundaries**: Windows is the deep-tested target; macOS and Linux are unverified (macOS has only 0.1–0.2-era basic-path records). Delegation tool restriction is not available on dsh 0.2.2 (`startActivation` has no `toolFilter`), so the sub-agent may have parent-level capabilities; the receipt says so.
 
 **Install**: install cua-driver (0.23.2 baseline; 0.52.13 canary tested; 0.53 expected), then `npm install dsh-win-computer-use` (or `dsh plugin add dsh-win-computer-use`); see [docs/INSTALL.md](docs/INSTALL.md). Defaults: `ttlMs: 60000`, `deliveryMode: auto`, `surfaceMode: dispatcher`; full reference in [docs/CONFIGURATION.md](docs/CONFIGURATION.md).

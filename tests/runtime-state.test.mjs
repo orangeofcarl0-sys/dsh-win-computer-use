@@ -1,0 +1,129 @@
+/**
+ * RuntimeState per-Agent 隔离测试：
+ *  - 两个 Agent 交替观察不同窗口，动作只解析各自快照（不串窗）；
+ *  - 父 Agent 快照不会被子 Agent/另一 Agent 的观察替换；
+ *  - apply 重载清空旧运行时（旧快照立即 snapshot_missing）；
+ *  - runtimeState 基础隔离语义与预算字段。
+ */
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { makeWorkCopy, writeStubDriver, loadPlugin, makeCtx, makeChecks, cleanupWork } from './lib/harness.mjs'
+
+const work = makeWorkCopy('runtime-state')
+writeStubDriver(work, `
+export const CUA_BIN = 'stub'
+export const CUA_SESSION = 'runtime-state'
+export const withSession = (a = {}) => a
+export function normalizeMcp(v) { return v }
+export function isBackgroundUnavailable() { return false }
+export function isForegroundUnavailable() { return false }
+export function isUnverified(v) { return Boolean(v && v.effect === 'unverifiable') }
+export function deliveryFailure() { return null }
+export const state = { calls: [] }
+const WINDOWS = [
+  { pid: 42, window_id: 7, app_name: 'Alpha', title: 'Alpha', bounds: { x: 100, y: 100, width: 400, height: 300 }, z_index: 5, is_on_screen: true },
+  { pid: 43, window_id: 8, app_name: 'Beta', title: 'Beta', bounds: { x: 600, y: 100, width: 400, height: 300 }, z_index: 4, is_on_screen: true },
+]
+const ELS = [
+  { element_index: 0, element_token: 'tok-0', role: 'Button', label: 'OK', frame: { x: 120, y: 130, w: 60, h: 24 }, enabled: true },
+]
+export async function cuaCall(tool, args = {}) {
+  state.calls.push({ tool, args: { ...args } })
+  switch (tool) {
+    case 'check_permissions': return { elevated: false, integrity_level: 'Medium', uia: true, postmessage: true }
+    case 'list_windows': return { windows: WINDOWS }
+    case 'get_window_state': {
+      const w = WINDOWS.find((x) => Number(x.window_id) === Number(args.window_id)) || WINDOWS[0]
+      return {
+        window: w, elements: ELS, element_count: ELS.length, total_element_count: ELS.length,
+        screenshot_width: w.bounds.width, screenshot_height: w.bounds.height,
+        snapshot_id: 's-' + w.window_id,
+      }
+    }
+    case 'start_session': return { ok: true }
+    case 'set_agent_cursor_theme': return { ok: true }
+    default: return { ok: true, effect: 'confirmed', delivery: { mode: 'background' } }
+  }
+}
+export async function cuaDeliver(tool, payload) {
+  state.calls.push({ tool, args: { ...payload } })
+  return { value: await cuaCall(tool, payload), note: '' }
+}
+`)
+
+const plugin = await loadPlugin(work)
+const snapshotMod = await import(pathToFileURL(join(work, 'lib', 'snapshot.js')).href)
+const runtimeMod = await import(pathToFileURL(join(work, 'lib', 'runtimeState.js')).href)
+const driver = await import(pathToFileURL(join(work, 'lib', 'cua.js')).href)
+const { check, state } = makeChecks()
+const { reg, ctx } = makeCtx()
+const cfg = {
+  ttlMs: 60000, maxElements: 120, observeDedup: 'off', verboseReceipts: false,
+  taskTimeoutMin: 5, maxTaskCalls: 3, supersession: 'note', allowedApps: [], cursorTheme: '',
+  nativeImage: 'auto', visionProvider: 'p', visionModel: 'm', extremePatterns: [],
+  passwordScan: 'off', deliveryMode: 'background', cursorMotion: 'off', actionGuard: 'off',
+  surfaceMode: 'dispatcher',
+}
+plugin.apply(ctx, cfg)
+const agentA = { id: 'agent-a', session: { header: { origin: 'main' } } }
+const agentB = { id: 'agent-b', session: { header: { origin: 'main' } } }
+const execOf = (agent) => ({ agent, signal: new AbortController().signal, get signalSet() { return true } })
+const callAs = async (agent, tool, args = {}) => {
+  const def = reg.get('computer_do')
+  return def.execute({ action: 'call', tool, args }, execOf(agent))
+}
+const pressKey = async (agent, snapshotId) => {
+  driver.state.calls.length = 0
+  const r = await callAs(agent, 'computer_key', { key: 'return', ...(snapshotId ? { snapshot_id: snapshotId } : {}) })
+  return { r, press: driver.state.calls.find((c) => c.tool === 'press_key') }
+}
+
+{
+  const observeAs = (agent, args) => reg.get('screen_observe').execute(args, execOf(agent))
+  const oa = await observeAs(agentA, { window_id: 7 })
+  const ob = await observeAs(agentB, { window_id: 8 })
+  check('RS1 两个 Agent 各自建立快照', oa.ok === true && ob.ok === true
+    && oa.window?.windowId === 7 && ob.window?.windowId === 8,
+  JSON.stringify({ a: oa.window?.windowId, b: ob.window?.windowId }))
+  const a = await pressKey(agentA)
+  const b = await pressKey(agentB)
+  check('RS2 动作解析各自 Agent 的快照窗口（不串窗）',
+    a.r.ok === true && b.r.ok === true
+      && a.press?.args?.pid === 42 && a.press?.args?.window_id === 7
+      && b.press?.args?.pid === 43 && b.press?.args?.window_id === 8,
+    JSON.stringify({ a: a.press?.args, b: b.press?.args }))
+  const a2 = await pressKey(agentA, 's-7')
+  const bWrong = await pressKey(agentB, 's-7')
+  check('RS3 快照 id 校验按 Agent 隔离',
+    a2.r.ok === true && bWrong.r.ok === false && /snapshot_mismatch/.test(String(bWrong.r.result)),
+    JSON.stringify({ a2: a2.r.ok, bWrong: String(bWrong.r.result).slice(0, 80) }))
+  const shared = runtimeMod.runtimeFor({ agent: agentA }) === runtimeMod.runtimeFor({ agent: agentB })
+  check('RS4 runtimeFor 对不同 Agent 返回不同 RuntimeState', shared === false
+    && Boolean(runtimeMod.runtimeFor({ agent: agentA }).snapshot)
+    && Boolean(runtimeMod.runtimeFor({ agent: agentB }).snapshot))
+}
+
+{
+  runtimeMod.runWithRuntime({ agent: agentA }, () => { runtimeMod.currentRuntime().taskCalls = 2 })
+  runtimeMod.runWithRuntime({ agent: agentB }, () => { runtimeMod.currentRuntime().taskCalls = 0 })
+  check('RS5 委派预算字段按 Agent 隔离',
+    runtimeMod.runtimeFor({ agent: agentA }).taskCalls === 2
+      && runtimeMod.runtimeFor({ agent: agentB }).taskCalls === 0)
+}
+
+{
+  const { reg: reg2, ctx: ctx2 } = makeCtx()
+  plugin.apply(ctx2, cfg)
+  driver.state.calls.length = 0
+  const r = await reg2.get('computer_do').execute(
+    { action: 'call', tool: 'computer_key', args: { key: 'return' } },
+    execOf(agentA),
+  )
+  check('RS6 apply 重载使旧 Agent 快照失效（snapshot_missing）',
+    r.ok === false && /snapshot_missing/.test(String(r.result)), String(r.result).slice(0, 90))
+  check('RS7 apply 后 lastActive/default 快照已清空', snapshotMod.getSnapshot() === null)
+}
+
+if (!state.failures) cleanupWork(work)
+console.log(`\n结果：${state.failures ? `❌ ${state.failures} 项失败` : '✅ 全部通过'}`)
+if (state.failures) process.exitCode = 1

@@ -11,14 +11,15 @@
 
 > `ptcBridge:on` 时额外声明 PTC 专用 `computer_cua`（23 + 1，仅 PTC preset Agent）；默认 off，不计入上面的 23 与 dispatcher 21/16 隐藏数。见 §11。
 
-| 模式 | 直接可见 | 隐藏 | 路由 |
+| 模式 | 初始直接可见 | 隐藏 | 路由 |
 |---|---|---:|---|
 | `dispatcher`（默认） | `computer_do`、`screen_observe` | 21 | `computer_do({action:"call", tool, args})` |
 | `hybrid` | 上面 2 个 + `computer_click`、`computer_type`、`computer_key`、`computer_scroll`、`computer_verify` | 16 | 热工具直接调用；长尾经 dispatcher |
+| `expand`（实验性，仅 dsh 0.3） | `computer_do`、`screen_observe` | 21 | 初始经 dispatcher；`computer_do({action:"expand", groups?})` 按组追加为直接可见（只增不减、幂等） |
 
-- `screen_zoom` 与 `computer_activate` 在**两种模式下都隐藏**；`dispatcher` 下连 `computer_click` 也隐藏。
-- 工具列表在 `apply()` 时一次性注册，会话内不变；这是 prompt cache 的设计约束。
-- 隐藏工具不是“裸实现”：`computer_do` 调用的是 `defineTool()` 包装后的 `def.execute`，仍走锁存、未知参数、`guard`、快照、回执。
+- `screen_zoom` 与 `computer_activate` 在**三种模式下初始都隐藏**；`dispatcher` 下连 `computer_click` 也隐藏。
+- `dispatcher`/`hybrid` 的工具列表在 `apply()` 时一次性注册，会话内不变（prompt cache 设计约束）；`expand` 是 opt-in 的实验面：按 Agent 展开后工具面变化从下一条模型请求起生效，默认不启用。设计、分组、限制与实测状态见 [DYNAMIC-SURFACE](DYNAMIC-SURFACE.md)。
+- 隐藏工具不是“裸实现”：`computer_do` 调用的是 `defineTool()` 包装后的 `def.execute`，仍走锁存、未知参数、`guard`、快照、回执；`expand` 展开的也是同一批包装后的定义对象。
 
 ## 2. dispatcher 协议
 
@@ -51,9 +52,28 @@
 { "action": "status" }
 ```
 
-返回当前模式、直接可见工具、隐藏数量与驱动状态行；`tools` 为隐藏工具名数组。
+返回当前模式、直接可见工具、隐藏数量与驱动状态行；`tools` 为隐藏工具名数组。`expand` 模式还返回 `groups`（已展开分组），文本以 `surface=expand` 开头。0.2.2 宿主上配置 `expand` 时降级为 `dispatcher`，`status` 文本会附降级提示。
 
-### 2.4 缺省行为
+### 2.4 `expand`（仅 `surfaceMode=expand`）
+
+```json
+{ "action": "expand", "groups": ["actions"] }
+```
+
+- 仅 `expand` 模式的 `computer_do` schema 暴露 `action:"expand"` 与可选 `groups`（默认模式的 schema 仍是 `call`/`catalog`/`status`，不暴露二者）。
+- 分组（21 个隐藏工具互斥覆盖）：
+  - `observe`：`screen_zoom`
+  - `actions`：`computer_click`、`computer_double_click`、`computer_right_click`、`computer_type`、`computer_set_value`、`computer_key`、`computer_scroll`、`computer_drag`、`computer_wait`
+  - `apps`：`app_list`、`app_launch`、`computer_activate`
+  - `verify`：`computer_verify`、`computer_wait_for`
+  - `ops`：`computer_clipboard`、`computer_menu`、`computer_hover`、`computer_stop`、`computer_resume`
+  - `task`：`computer_task`
+- 省略 `groups` = 全部分组；空数组/非数组/未知分组明确报错且不改变状态（未知枚举由参数 schema 拒绝）。
+- 行为：per-Agent 累加、幂等、只增不减（首期无自动回落/回收）；回执返回 `surface:"expand"`、累计 `groups`、本次 `addedTools`、`effective:"next-step"|"already-expanded"`。**新工具从下一条模型请求起可直接调用**；当前步骤调用新增工具会 `UNKNOWN_TOOL`，必要时先用 `action:"call"` 路由。
+- 展开后：已展开工具不能经 `action:"call"` 再路由（提示直接调用）；未展开工具仍可经 `action:"call"` 路由；`catalog` 只列仍隐藏工具。展开工具走同一 `wrap/guard/policy/repeat/stop/ACTION_META` 管线，多 Agent 互不影响；插件重载/重新 `apply` 回到折叠态。
+- 仅支持 dsh 0.3（`AgentToolRegistry` + `ctx.tools.include` + `ctx.on` 事件；`agents` 服务可稍后挂载）；0.2.2 会记录 warning 并降级为 `dispatcher`，不复活旧全局动态兜底。
+
+### 2.5 缺省行为
 
 - `action` 缺省时按 `catalog` 处理（schema 仍要求显式传 `action`）。
 - `computer_do` 自身在 `stop` 锁存期间仍可进入，否则 `computer_resume` 无法经 dispatcher 解锁；隐藏工具自己的闸门仍会拒绝。
@@ -77,7 +97,7 @@
 行为：
 
 - **目标选择**：`window_id` 精确匹配；`window` 依次按 pid、标题子串、应用名/中英别名匹配。指定目标未找到时 fail-closed，返回最多 8 个候选，不回退到最前窗口；不会建立新快照（已有新鲜旧快照会保留并提示）。
-- **快照全局单例**：任意成功全量观察（ax/native/vision，含其它窗口）都会替换 `snapshot_id`；旧 id 在动作中会得到 `[snapshot_mismatch]`。
+- **快照 per-Agent 单例**：同一 Agent 内任意成功全量观察（ax/native/vision，含其它窗口）都会替换该 Agent 的 `snapshot_id`；不同 Agent/子 Agent 隔离；旧 id 在动作中会得到 `[snapshot_mismatch]`。
 - **模式**：`ax` 零视觉 token；`native` 要求当前 route 声明 image 输入，截图经宿主 attachments 落盘；`vision` 走配置的观察者，失败回退 GLM。树空/降级时按 native → vision → ax 自动降级；窗口级失败降级为 `desktop-visual`（桌面坐标，不能直接用于窗口动作）。
 - **原生对话框后端（Windows，`nativeDialogs:auto`）**：UIA 树为空且目标是同 pid 的标准 `#32770` 模态对话框时，用 Win32 子控件枚举返回 `mode:native-dialog` 的按钮（含控件 ID/标签/enabled）；只读按钮，不读 Edit/密码。按钮用 `computer_click(element=编号)` 走 `BM_CLICK`（异步/未验证），只支持单次左键；不支持 modifier/count>1/from_zoom；不自动选择 Yes/No。`nativeDialogs:off` 禁用（零 PowerShell spawn）。
 - **query**：驱动返回过滤树后跳过差分/缓存/降噪，并 `clearSnapshot()`；输出 `snapshotId:null`，回执明确“旧动作快照已清除”。需要动作时不要带 query 重新观察。
@@ -230,14 +250,15 @@
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 |---|---|---|---|---|
-| `name` | string | 否 | — | 应用显示名；与 `bundle_id` 二选一 |
-| `bundle_id` | string | 否 | — | bundle id；优先于 `name` |
-| `bring_to_front` | boolean | 否 | `false` | 启动后前置 |
+| `name` | string | 否 | — | 应用显示名 |
+| `bundle_id` | string | 否 | — | bundle id / AUMID |
+| `launch_path` | string | 否 | — | 可执行文件完整路径/启动命令（来自 `list_apps`）；与 `name`/`bundle_id` 可同时提供，驱动优先使用 `launch_path` |
+| `bring_to_front` | boolean | 否 | `false` | 启动后前置（受 `inputGapMs` 门禁约束） |
 | `creates_new_instance` | boolean | 否 | `false` | Windows 驱动当前为 no-op |
 
 - 驱动 daemon 可能是 High IL（取决于启动方式），但 `app_launch` 子进程不保证继承（0.52.13 实测 PowerShell 子进程为 Medium）；非提权客户端可能关不掉 High IL 子窗口（UIPI）。事实矩阵见 [WINDOWS §1](WINDOWS.md)。任务结束提示用户手动关闭；**不要按进程名杀**。
 - 启动成功即 `ok:true`；前置失败只写“启动成功，但前置未确认”，并返回 `window_id`。
-- 输出 `pid`/`window_id`（没有可见主窗时为 null）。
+- 输出 `pid`/`window_id`（没有可见主窗时为 null）。`name`/`bundle_id`/`launch_path` 会同时传给策略，`blockedApps`/`allowedApps` 的 `aumid:`/`path:` 项可准确拦截。
 
 ### 4.11 `computer_activate`
 
@@ -376,7 +397,7 @@
 ## 8. 常见反模式
 
 1. 用 `window` 传数字 window_id（应使用 `window_id`）。
-2. 先 `ax` 再 `native`，然后沿用旧 `snapshot_id`；快照是全局单例，后一次观察已替换。
+2. 先 `ax` 再 `native`，然后沿用旧 `snapshot_id`；同一 Agent 的快照是单例，后一次观察已替换。
 3. `query` 后直接动作；query 只读且会清除旧快照。
 4. 按模型预览尺寸估坐标；`@(x,y)` 是原图像素，预览可能缩放。
 5. 对 Explorer 文件项后台单击；会打开文件，单选用 `foreground=true`。
@@ -423,7 +444,7 @@
 ### 11.2 核心方法
 
 - `getCapabilities`：平台、权限、`methods`、`methodSupport`（缺口状态/替代路径）、`systemInput/systemPointer`。
-- `listApps` / `findApps` / `getApp` / `launchApp`：运行中/已安装应用；`getApp` 返回 `appHandle: pid:<n>`；`launchApp` 显式启动并同时保留 name/bundle 身份。
+- `listApps` / `findApps` / `getApp` / `launchApp`：运行中/已安装应用；`getApp` 返回 `appHandle: pid:<n>`；`launchApp` 显式启动并同时传递 `name`/`bundle_id`/`launch_path` 身份。
 - `listWindows` / `getState`：窗口 bounds、AX 树文本、`snapshotId`、`elements`、`changes`。
 - `listActions` / `getActionSchema` / `invoke` / `setValue`：元素动作；元素 ID 必须是 `<snapshotId>:<index>`。
 - `typeText` / `pressKey`：无匹配快照时自动观察绑定窗口；`useSystemInput:true` 映射前台。

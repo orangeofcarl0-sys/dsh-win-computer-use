@@ -82,6 +82,14 @@ check('P24 app_launch bundle_id 可被 aumid: 名单拦截',
     { tool: 'app_launch', args: { name: 'Stub', bundle_id: 'com.stub.App' }, snapshot: null }).code === 'policy_blocked_app')
 check('P21 auto 剪贴板不额外限制',
   allow({}, { tool: 'computer_clipboard', args: { action: 'read' }, snapshot: null }).decision === 'allow')
+check('P27 app_launch launch_path 可被 path: 拦截',
+  allow({ blockedApps: ['path:c:\\tool\\TOOL.exe'] },
+    { tool: 'app_launch', args: { name: 'Tool', launch_path: 'C:\\Tool\\tool.exe' }, snapshot: null }).code === 'policy_blocked_app')
+check('P28 app_launch 路径形状 bundle_id 兼容映射到 launchPath',
+  allow({ blockedApps: ['path:C:\\Tool\\tool.exe'] },
+    { tool: 'app_launch', args: { bundle_id: 'C:\\Tool\\tool.exe' }, snapshot: null }).code === 'policy_blocked_app')
+check('P29 guarded 子 Agent 敏感应用直接拒绝',
+  allow({ mode: 'guarded', sensitiveApps: ['Stub'] }, { ...click, origin: 'subagent' }).code === 'policy_subagent_app')
 
 // ── guarded 询问 / 缓存 / fail-closed ─────────────────────────────────
 function questionsStub(label) {
@@ -131,6 +139,21 @@ const ctxWith = (svc) => ({ get: (n) => (n === 'userQuestions' ? svc : undefined
   resetPolicySession()
   await resolvePolicyDecision(ctxWith(svc), mainExec, d)
   check('P26 resetPolicySession 清空缓存', svc.calls === 2, `calls=${svc.calls}`)
+}
+{
+  resetPolicySession()
+  const svc = questionsStub((q) => q.options[0].label)
+  const d = allow({ mode: 'guarded', sensitiveApps: ['Stub'] }, click)
+  const mainA = { agent: { id: 'main-a', session: { header: { origin: 'main' } } }, signal: mainExec.signal }
+  const mainB = { agent: { id: 'main-b', session: { header: { origin: 'main' } } }, signal: mainExec.signal }
+  const subExec = { agent: { id: 'sub-a', session: { header: { origin: 'subagent' } } }, signal: mainExec.signal }
+  const a1 = await resolvePolicyDecision(ctxWith(svc), mainA, d)
+  const sub = await resolvePolicyDecision(ctxWith(svc), subExec, d)
+  check('P30 主 Agent 批准后子 Agent 仍拒绝且不增加询问',
+    a1.ok === true && sub.ok === false && sub.code === 'policy_approval_unavailable' && svc.calls === 1,
+    `calls=${svc.calls} sub=${sub.code}`)
+  const b1 = await resolvePolicyDecision(ctxWith(svc), mainB, d)
+  check('P31 不同主 Agent 的批准缓存互相隔离', b1.ok === true && svc.calls === 2, `calls=${svc.calls}`)
 }
 
 // ── 集成：真实 wrap/guard/receipt + 桩驱动 ───────────────────────────

@@ -2,7 +2,7 @@
 
 > 目的：定义 S1-S4 测试阶段、任务成员、oracle 契约、runner、verdict 语义与 dirty 规则；逐轮运行结果见 [docs/EVIDENCE.md](../docs/EVIDENCE.md)。
 > 读者：维护者/评测者。`evals/` **不进入 npm 发布包**。
-> 状态：内部开发手册（最后核对 2026-11-23）。P2 已落地：`variants`/`S4_VARIANT` 参数化、`probe-platform`、虚拟桌面 BLOCKED。
+> 状态：内部开发手册（最后核对 2026-12-15）。P2 已落地：`variants`/`S4_VARIANT` 参数化、`probe-platform`、虚拟桌面 BLOCKED；2026-12-15 新增 host mock 与 PTC live 探针。
 > 相关：[TESTING](../docs/TESTING.md) · [TRAJECTORY-ANALYSIS](../docs/TRAJECTORY-ANALYSIS.md) · [WINDOWS](../docs/WINDOWS.md) · [COVERAGE](COVERAGE.md)。
 
 > **命名说明（2026-11-19）**：本文的 S1-S4 是**测试阶段**，S4 只表示 Dirty 阶段。旧文档里的 `S4` 指 0.5.4 的整套评测系统，已全局改称 `eval`；旧 `S2` 是像素定位修订，`S3a`/`S3b` 是视觉断言/观察者工作流，均改为描述性名称。`S4_*` 环境变量、`~/.dsh/s4-evals/` 与 `S4 Bar` 等 fixture 字符串是冻结兼容名，不代表新阶段。
@@ -83,13 +83,13 @@ evals/
   variants/         参数化任务数据（t21/t22/a11y01 各 3 个 variant；唯一数据源）
   fixtures/         t12/t14/t17/t18/combo01 成功态夹具（测试输入，不是测量产物）
   mutate/           release.ps1 + apply.ps1（oracle 变异，不是任务）
-  lib/              common.ps1 / tabstate.ps1 / image.ps1 / office.ps1 / sentinel.ps1 / security-fixture.ps1 / env-info.ps1 / win-gaps.ps1 / form-server.mjs / cdp.mjs / run.mjs
+  lib/              common.ps1 / tabstate.ps1 / image.ps1 / office.ps1 / sentinel.ps1 / security-fixture.ps1 / env-info.ps1 / win-gaps.ps1 / form-server.mjs / cdp.mjs / run.mjs / host-probe.mjs
   headless-run.mjs  当前 runner（--stage / --tasks / --tier / --isolation / --variants）
   verify-oracles.mjs  AC2 双向验证（--variants 对声明任务逐 variant 跑）
   oracle-mutation.mjs 错误但像成功的产物必须让 oracle 失败
   ac6-summary.mjs   per-task token/步数汇总
   analyze-trajectory.mjs / analyze-sessions.mjs / ab-summary.mjs
-  probe-*.mjs       真机探针（不加入 npm test）；probe-modal-* 是模态根因，probe-native-dialog 是私有原生对话框后端，probe-common-dialogs 覆盖 Open/Save/Font/Color/Print，probe-gesture-truth 对比 driver/private 手势，probe-wpf-dialog/probe-chromium-dialogs 覆盖 WPF/浏览器 UI，probe-uia-text 是 WPF TextBox 的 selectText 真机探针，probe-cross-il 是 UIPI/跨 IL 探针，probe-background-input 是实验性后台输入，probe-platform 是只读平台/套件可用性，probe-ptc-web 是临时 Web profile + WPF fixture 的 PTC 四阶段真机探针
+  probe-*.mjs       真机探针（不加入 npm test）；probe-modal-* 是模态根因，probe-native-dialog 是私有原生对话框后端，probe-common-dialogs 覆盖 Open/Save/Font/Color/Print，probe-gesture-truth 对比 driver/private 手势，probe-wpf-dialog/probe-chromium-dialogs 覆盖 WPF/浏览器 UI，probe-uia-text 是 WPF TextBox 的 selectText 真机探针，probe-cross-il 是 UIPI/跨 IL 探针，probe-background-input 是实验性后台输入，probe-platform 是只读平台/套件可用性，probe-ptc-web 是临时 Web profile + WPF fixture 的 PTC 四阶段真机探针；probe-expand-host 是 dsh 0.3/0.2.2 临时宿主 mock-provider 集成探针（restart/fork/ptc/downgrade），probe-ptc-live 是自建 WPF fixture 的 paste/inputGap 无模型真机探针，probe-cache-ab 是自建 WPF fixture 的真实模型 3×3 缓存/成本实验探针（key 运行时读取 ZCode provider_config，不落盘）
   headless-patch.yml / headless-patch.opencode.yml / headless-patch-xamlfallback.yml
   headless-patch.sec02.yml / headless-patch.sec04.yml  安全负向任务的 allowedApps / ttlMs overlay
   COVERAGE.md / coverage.json  热点覆盖矩阵（当前 12 个热点）

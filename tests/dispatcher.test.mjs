@@ -188,7 +188,9 @@ function session(mode) {
   const missingHot = dispatcher.HOT_TOOLS.filter((n) => !(cat.tools || []).includes(n))
   check('D1 HOT_TOOLS 都在 dispatcher 隐藏清单', missingHot.length === 0, missingHot.join(',') || dispatcher.HOT_TOOLS.join(','))
   const modes = dispatcher.SURFACE_MODES
-  check('D2 surfaceMode 枚举只有 dispatcher/hybrid', modes.includes('dispatcher') && modes.includes('hybrid') && !modes.includes('dynamic'), modes.join(','))
+  check('D2 surfaceMode 枚举含 dispatcher/hybrid/expand 且无 dynamic',
+    modes.includes('dispatcher') && modes.includes('hybrid') && modes.includes('expand') && !modes.includes('dynamic'),
+    modes.join(','))
 
   const t = await import('@deepseek-ai/dsh-tools')
   for (const mode of ['dispatcher', 'hybrid']) {

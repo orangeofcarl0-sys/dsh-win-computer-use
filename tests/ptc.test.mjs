@@ -737,13 +737,47 @@ function errorCode(result) {
     check('E30 launchApp → launched/pid/windowId', launched.launched === true
       && launched.pid === 5151 && launched.windowId === 91 && launched.appHandle === 'pid:5151', JSON.stringify(launched))
     const launchCall = globalThis.__ptcCalls.filter((c) => c.tool === 'launch_app').pop()
-    check('E31 launchApp driver payload 使用 bundle_id', /tool\.exe/i.test(String(launchCall?.args?.bundle_id || '')),
+    check('E31 launchApp driver payload 传递 name/bundle_id/launch_path 身份',
+      /tool\.exe/i.test(String(launchCall?.args?.launch_path || ''))
+        && launchCall?.args?.name === 'Tool'
+        && /tool\.exe/i.test(String(launchCall?.args?.bundle_id || '')),
       JSON.stringify(launchCall?.args))
   })
 
   const blocked = session({ ptcBridge: 'on', autonomy: { mode: 'auto', blockedApps: ['Widget'] } })
   const denied = await cuaCall(blocked, 'launchApp', { name: 'Widget' })
   check('E32 launchApp 受 blockedApps 约束', errorCode(denied) === 'POLICY_DENIED', errorCode(denied))
+
+  const blockedPath = session({
+    ptcBridge: 'on', autonomy: { mode: 'auto', blockedApps: ['path:C:\\Tool\\tool.exe'] },
+  })
+  const deniedPath = await cuaCall(blockedPath, 'launchApp', {
+    name: 'Tool', launchPath: 'C:\\Tool\\tool.exe',
+  })
+  check('E32b launchApp launchPath 被 path: blockedApps 拦截',
+    errorCode(deniedPath) === 'POLICY_DENIED', errorCode(deniedPath))
+
+  const blockedAumid = session({
+    ptcBridge: 'on', autonomy: { mode: 'auto', blockedApps: ['aumid:com.widget.App'] },
+  })
+  const deniedAumid = await cuaCall(blockedAumid, 'launchApp', { name: 'Widget', bundleId: 'com.widget.App' })
+  check('E32c launchApp 被 aumid: blockedApps 拦截',
+    errorCode(deniedAumid) === 'POLICY_DENIED', errorCode(deniedAumid))
+
+  await withEnv('CUA_STUB_PTC_EXTRA', '1', async () => {
+    const blockedAuto = session({
+      ptcBridge: 'on', autonomy: { mode: 'auto', blockedApps: ['path:C:\\Widget\\widget.exe'] },
+    })
+    const deniedAuto = await cuaCall(blockedAuto, 'getApp', { selector: 'Widget' })
+    check('E32d getApp 自动启动被 path: blockedApps 拦截',
+      errorCode(deniedAuto) === 'POLICY_DENIED', errorCode(deniedAuto))
+    const blockedAutoName = session({
+      ptcBridge: 'on', autonomy: { mode: 'auto', blockedApps: ['Widget'] },
+    })
+    const deniedAutoName = await cuaCall(blockedAutoName, 'getApp', { selector: 'Widget' })
+    check('E32e getApp 自动启动被 name blockedApps 拦截',
+      errorCode(deniedAutoName) === 'POLICY_DENIED', errorCode(deniedAutoName))
+  })
 
   const inv = await cuaCall(s, 'getActionSchema', { action: 'Invoke' })
   check('E33 getActionSchema Invoke', inv.supported === true && inv.argument?.required === false, JSON.stringify(inv))

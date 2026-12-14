@@ -2,8 +2,9 @@
 
 > 目的：模块边界、工具面、请求/观察管线、快照、投递、委派、不变量与扩展方式。
 > 读者：要改代码或排查行为的人。
-> 状态：当前实现（最后核对 2026-11-23；代码快照 `main` @ 0.6.0，npm 已发布）。
-> 相关：[RUNTIME-PIPELINE](RUNTIME-PIPELINE.md) · [TOOLS](TOOLS.md) · [ERRORS](ERRORS.md) · [docs/README](README.md)。
+> 状态：当前实现（最后核对 2026-12-14；工作树 `main` @ 0.7.0 未发布；结构收敛阶段 0/1/2/4 已实施，阶段 3 部分）。
+> 相关：[RUNTIME-PIPELINE](RUNTIME-PIPELINE.md) · [TOOLS](TOOLS.md) · [ERRORS](ERRORS.md) · [STRUCTURE-REVIEW](STRUCTURE-REVIEW.md) · [docs/README](README.md)。
+> 结构审查、分阶段收敛记录与剩余项见 [STRUCTURE-REVIEW](STRUCTURE-REVIEW.md)。
 
 ## 1. 目标与非目标
 
@@ -18,7 +19,7 @@
 
 - 不做跨平台行为对齐；Windows 是深度实测目标，macOS 与 Linux 未验证。
 - 不做审批网关；安全姿态是“零审批 + 基本兜底 + 全量注记”。
-- 不做动态工具面（enter/exit 已删除）；只保留 `dispatcher` / `hybrid` 两种稳定面。
+- 默认只保留 `dispatcher` / `hybrid` 两种稳定面（旧 enter/exit 动态面已删除）；另有 opt-in 实验面 `expand`（仅 dsh 0.3，按 Agent 追加展开、不自动回落），设计与限制见 [DYNAMIC-SURFACE](DYNAMIC-SURFACE.md)。
 - 不替代宿主的子 agent 沙箱；委派约束受宿主能力限制，插件如实报告降级。
 
 ## 2. 运行时拓扑
@@ -51,44 +52,64 @@ flowchart LR
   DRV --> OS["Windows: UIA / SendInput / PostMessage / 剪贴板"]
 ```
 
-依赖方向单向：`index.js → lib/* → cua-driver`；`snapshot.js`、`attach.js`、`engine.js`、`roles.js`、`dispatcher.js` 是低层叶子，不反向依赖动作/观察模块。
+依赖方向单向：`index.js → lib/* → cua-driver`；`runtimeState.js`、`toolCatalog.js`、`classify.js`、`actionMeta.js`、`attach.js`、`roles.js` 是低层叶子；快照/输入门禁/降噪/差分/zoom/身份缓存/loopGuard/委派预算经 `runtimeState.js` 的 per-Agent RuntimeState（AsyncLocalStorage 绑定）访问；windowMap/光标滑行/原生按钮 latch/策略批准/轨迹仍是进程级并在 apply 重置。
 
 ## 3. 模块地图
 
 | 文件 | 关键导出 | 职责 | 依赖 |
 |---|---|---|---|
-| `index.js` | `Config`、`apply`、`toolDefinitions` | 配置 schema；五组工具定义；`defineTool` 投影；`apply()` 注册可见工具；`wrap()`/`runGuarded()` 统一管线；`wrapPtc()` PTC rejection；`computer_do` 元工具；可选 `computer_cua` 注册 | 全部 lib |
-| `lib/observe.js` | `screenObserve`、`screenZoom`、`dedupEvaluate`、`dedupReset`、`driverAccess`、`captureWindowBytes` | 目标选择、抓树、桌面降级、模式决策、结构密码标记、状态差分、快照缓存、渲染、降噪、zoom 裁剪、PTC 截图 bytes | cua / snapshot / attach / vision / passwordScan / roles |
-| `lib/actions.js` | `click`、`doubleClick`、`rightClick`、`typeText`、`setValue`、`key`、`scroll`、`drag`、`wait`、`listApps`、`launchApp`、`activate` | 动作实现；快照/窗口解析；目标回显；投递；回执 | cua / human / receipt / snapshot / engine / privateDrag / nativeDialogs |
+| `index.js` | `Config`、`apply`、`toolDefinitions` | 组合根（约 314 行）：apply 生命周期/注册可见工具/expand 与 PTC 桥接/日志；Config 来自 `lib/config.js`，工具定义来自 `lib/tool-defs/`，管线来自 `lib/pipeline.js` | 全部 lib |
+| `lib/config.js` | `Config`、`normalizeConfig` | 配置 schema 与内部 cfg 归一化（默认值/正则/autonomy） | dispatcher / policy |
+| `lib/pipeline.js` | `createPipeline` | stop 锁存 → 未知参数 → guard → 策略（authorizeAction）→ 重复抑制 → 实现；超时/异常回执与 PTC rejection | runtimeState / guard / authorize / loopGuard / receipt / ptc.protocol / cua / ops |
+| `lib/authorize.js` | `authorizeAction` | evaluatePolicy → 审计日志 → resolvePolicyDecision 的共享授权入口（runGuarded 与 PTC native 共用） | policy / trajectory |
+| `lib/tool-defs/*.js` | `observeToolDefs`、`actionToolDefs`、`taskToolDefs`、`opsToolDefs`、`metaToolDefs`、共享 schema 常量 | 五组工具定义（纯数据 + wrap 绑定）与 computer_do 输出/输入 schema | observe / actions / task / ops / cua / policy / dispatcher |
+| `lib/observe.js` | `screenObserve`、`screenZoom`、`refreshSnapshotState`、`dedupEvaluate`、`dedupReset`、`driverAccess`、`captureWindowBytes` | 观察/降级/密码扫描/快照缓存/zoom 编排与 PTC 截图 bytes；格式化/选择/差分/渲染拆到 `observe/` 子模块 | cua / snapshot / attach / vision / passwordScan / roles / capture / runtimeState / observe.* |
+| `lib/observe/format.js` | `safeStr`、`shortRole`、`screenOriginOf`、`localCenterOf`、`renderLine`、`isDocumentRole` 等 | 角色缩写、安全字符串、坐标/几何与格式化纯函数 | roles |
+| `lib/observe/target.js` | `pickObserveTarget`、`rankWindows`、`foregroundHint`、`shellSkipNote`、`sameSnapshotWindow` | 窗口选择/排序/别名/覆盖层与 shell 表面过滤 | cua / windowMap / snapshot / format |
+| `lib/observe/diff.js` | `diffObserve`、`dedupEvaluate`、`dedupReset`、`dedupStateSize`、`clearAppIdentityCache` | 状态差分、降噪缓存、身份缓存清理（RuntimeState 存储） | crypto / runtimeState / snapshot / format |
+| `lib/observe/render.js` | `mapElementsForModel`、`renderObserveText` | 模型元素映射与观察文本渲染 | menu / format / target |
+| `lib/actions.js` | `click`、`doubleClick`、`rightClick`、`typeText`、`setValue`、`key`、`scroll`、`drag`、`wait`、`listApps`、`launchApp`、`activate` | 动作实现；快照/窗口解析；目标回显；投递；回执；`inputGap`/capture 预取接线 | cua / human / receipt / snapshot / engine / privateDrag / nativeDialogs / inputGap / capture |
 | `lib/human.js` | `glideCursor`、`humanClick`、`resolveClickTarget`、`screenPointOf`、`windowLocalOf`、`describeClickTarget`、`nearestEntry` | 虚拟光标滑行（auto/human/off）；element_token / 像素点击；坐标适配；目标回显 | cua / snapshot |
-| `lib/privateDrag.js` | `privateDrag`、`stopPrivateDrag` | 持久 PowerShell helper 的 stdin/stdout JSON 封装；惰性启动、串行队列、超时/崩溃恢复、空闲退出 | `tools/private-drag.ps1` |
-| `lib/nativeDialogs.js` | `scanNativeDialog`、`clickNativeDialog`、`IS_WINDOWS` | Windows 标准 `#32770` 模态对话框的 Win32 子控件扫描（Button/Static）与 `BM_CLICK`；失败/超时回退 UIA | `tools/native-dialog.ps1` |
-| `lib/nativeMenus.js` | `resolveNativeMenu`、`invokeNativeMenu`、`tryNativeMenu`、`IS_WINDOWS` | 经典 Win32 HMENU 的只读路径解析与 `PostMessage(WM_COMMAND)`；只在驱动结构化拒绝后兜底；默认 off | `tools/native-menu.ps1` |
-| `lib/nativeButtonTrigger.js` | `tryNativeButtonClick`、`resetNativeButtonTrigger`、`IS_WINDOWS` | 标准 Win32/WinForms Button 的唯一匹配与 `BM_CLICK`；默认 off；10s latch；pre-delivery 回退 driver，unknown 不回退 | `tools/native-button.ps1` |
-| `lib/backgroundInput.js` | `tryBackgroundClick`、`tryBackgroundType`、`tryBackgroundKey`、`stopBackgroundInput`、`createBackgroundInputClient`、`createShowWindowNative` | 实验性无 UIA 目标后台输入（B0 消息/控件、B1 合成触控、B2 光标锚定、B3 窗口锚定）；默认 off；失败关闭、不自动升级；`showWindowNative` 供 PTC show 复用 | `tools/background-input.ps1` |
-| `lib/loopGuard.js` | `checkRepeat`、`noteObserveChange`、`resetLoopGuard` | 同窗口/目标/投递模式 5s 重复点击抑制；观察变化清除 | human |
+| `lib/privateDrag.js` | `privateDrag`、`stopPrivateDrag` | 持久 PowerShell helper 的 stdin/stdout JSON 封装（经 `lib/sidecar.js`）；惰性启动、串行队列、超时/崩溃恢复、空闲退出 | sidecar / `tools/private-drag.ps1` |
+| `lib/nativeDialogs.js` | `scanNativeDialog`、`clickNativeDialog`、`IS_WINDOWS` | Windows 标准 `#32770` 模态对话框的 Win32 子控件扫描（Button/Static）与 `BM_CLICK`；失败/超时回退 UIA | sidecar / `tools/native-dialog.ps1` |
+| `lib/nativeMenus.js` | `resolveNativeMenu`、`invokeNativeMenu`、`tryNativeMenu`、`IS_WINDOWS` | 经典 Win32 HMENU 的只读路径解析与 `PostMessage(WM_COMMAND)`；只在驱动结构化拒绝后兜底；默认 off | sidecar / `tools/native-menu.ps1` |
+| `lib/nativeButtonTrigger.js` | `tryNativeButtonClick`、`resetNativeButtonTrigger`、`IS_WINDOWS` | 标准 Win32/WinForms Button 的唯一匹配与 `BM_CLICK`；默认 off；10s latch；pre-delivery 回退 driver，unknown 不回退 | sidecar / `tools/native-button.ps1` |
+| `lib/backgroundInput.js` | `tryBackgroundClick`、`tryBackgroundType`、`tryBackgroundKey`、`stopBackgroundInput`、`createBackgroundInputClient`、`createShowWindowNative` | 实验性无 UIA 目标后台输入（B0 消息/控件、B1 合成触控、B2 光标锚定、B3 窗口锚定）；默认 off；失败关闭、不自动升级；`showWindowNative` 供 PTC show 复用 | sidecar / `tools/background-input.ps1` |
+| `lib/loopGuard.js` | `checkRepeat`、`noteObserveChange`、`resetLoopGuard` | 同窗口/目标/投递模式 5s 重复点击抑制；观察变化清除；状态在 RuntimeState | human / runtimeState |
 | `lib/trajectory.js` | `trajectoryStart`、`runTool`、`logDriverCall`、`logPolicyDecision`、`logPtcCall`、`trajectorySummary`、`sanitizeArgs` | CU 轨迹 JSONL：脱敏、驱动归属、loop/耗时/未验证/移动数；`computer_cua` 外壳透明，只记 `ptc_call` 方法与目标 | node:fs / node:async_hooks |
 | `lib/ops.js` | `createOpsState`、`gate`、`stop`、`resume`、`verifyOnce`、`waitFor`、`clipboard`、`menu`、`hover` | 确定性验证、轮询、剪贴板、菜单直调（可选经典 HMENU 兜底）、悬停、强杀锁存 | cua / snapshot / attach / engine / receipt / menuPath / nativeMenus |
-| `lib/task.js` | `runComputerTask`、`resetTaskCalls`、`DELEGATION_RECIPE` | 子 agent 委派（0.2.2 `startActivation`）、能力降级、超时/预算、结构化结果 | 宿主 `subagents` |
-| `lib/guard.js` | `guard`、`extremeNote` | 无快照拒绝、白名单、密码三态、极危注记、inputUnconfirmed 保存意图门禁 | snapshot / roles / keyFallback / human / menuPath |
-| `lib/policy.js` | `normalizeAutonomy`、`evaluatePolicy`、`resolvePolicyDecision`、`resetPolicySession`、`describePolicy` | 自治策略：auto/locked/guarded；blockedApps/sensitiveApps/allowlist、真实指针、子 Agent、委派；guarded 会话级询问 | snapshot / roles / dispatcher |
-| `lib/snapshot.js` | `setSnapshot`、`resolveToken`、`resolveWindow`、`validateSnapshotId`、`markConsumed`、`markSuspect`、`freshnessGate`、`markInputUnconfirmed`/`getInputUnconfirmed`/`clearInputUnconfirmed`、`noteScreenshotSize` | 全局单例快照、TTL、编号解析、消费/可疑标记、连击语义；跨快照的输入未确认状态；PTC 截图尺寸基准 | — |
-| `lib/dispatcher.js` | `SURFACE_MODES`、`STABLE_TOOLS`、`HOT_TOOLS`、`PTC_ONLY_TOOLS`、`visibleToolsForMode`、`hiddenToolNames`、`catalogOf` | 工具面常量、可见/隐藏清单、PTC-only 排除、catalog 紧凑签名 | — |
+| `lib/task.js` | `runComputerTask`、`resetTaskCalls`、`DELEGATION_RECIPE` | 子 agent 委派（0.2.2 `startActivation`）、能力降级、超时/预算（RuntimeState per-Agent）、结构化结果 | 宿主 `subagents` / runtimeState |
+| `lib/guard.js` | `guard`、`extremeNote` | 无快照拒绝、白名单、密码三态、极危注记、inputUnconfirmed 保存意图门禁 | snapshot / roles / keyFallback / human / menuPath / toolCatalog |
+| `lib/policy.js` | `normalizeAutonomy`、`evaluatePolicy`、`resolvePolicyDecision`、`resetPolicySession`、`describePolicy` | 自治策略：auto/locked/guarded；blockedApps/sensitiveApps/allowlist、真实指针、子 Agent、委派；guarded 批准按 Agent 隔离 | snapshot / roles / toolCatalog |
+| `lib/runtimeState.js` | `runtimeFor`、`currentRuntime`、`runWithRuntime`、`resetRuntimeState` | per-Agent RuntimeState（WeakMap<Agent, state> + AsyncLocalStorage）：snapshot/inputGuards/dedup/observeHistory/lastZoom/appIdentityCache/accessCache/loopGuard/taskCalls | — |
+| `lib/snapshot.js` | `setSnapshot`、`resolveToken`、`resolveWindow`、`validateSnapshotId`、`markConsumed`、`markSuspect`、`freshnessGate`、`markInputUnconfirmed`/`getInputUnconfirmed`/`clearInputUnconfirmed`、`noteScreenshotSize` | per-Agent 单快照、TTL、编号解析、消费/可疑标记、连击语义；跨快照输入未确认状态；PTC 截图尺寸基准 | runtimeState |
+| `lib/toolCatalog.js` | `TOOL_CATALOG`、`TOOL_NAMES`、`EXPAND_GROUPS`、`OPERATION_TOOLS`、`APP_ACTION_TOOLS`、`LOCKED_DENY_TOOLS`、`DRIVER_ACTION_TOOLS` | 23 工具元数据单一来源；派生 dispatcher 分组/guard/policy/driver 集合 | — |
+| `lib/dispatcher.js` | `SURFACE_MODES`、`STABLE_TOOLS`、`HOT_TOOLS`、`PTC_ONLY_TOOLS`、`EXPAND_GROUPS`、`EXPAND_GROUP_NAMES`、`visibleToolsForMode`、`hiddenToolNames`、`hiddenToolsFor`、`expandToolsForGroups`、`resolveExpandGroups`、`catalogOf` | 工具面常量、可见/隐藏清单、PTC-only 排除、expand 分组/校验、catalog 紧凑签名（分组来自 toolCatalog） | toolCatalog |
+| `lib/surface-expand.js` | `createExpandSurface` | expand per-Agent WeakMap 状态机、分组累加/幂等、AgentToolRegistry 同步、非 Agent 拒绝 | dispatcher |
 | `lib/ptc/protocol.js` | `PtcError`、`validateRequest`、`parseAppHandle`、`parseElementId`、`receiptToPtcError`、`METHOD_SUPPORT`、`CORE_METHODS` | PTC 协议校验、稳定错误码、能力矩阵/缺口诊断 | — |
-| `lib/ptc/tool.js` | `createCuaToolDef` | `computer_cua` 方法映射：应用/窗口解析、快照绑定、截图、show/scroll native、performAction 子集；输入动作经现有工具 | protocol / cua / observe / snapshot / policy / trajectory / native |
-| `lib/ptc/native.js` | `showWindow`、`scrollAt`、`selectTextAt`、`createShowWindow`、`createScrollRunner`、`createTextRunner` | PTC 原生桥：show 复用 background-input helper；scroll 固定 argv 调 `tools/uia-scroll.ps1`；selectText 固定 argv 调 `tools/uia-text.ps1`；工厂用于 fake spawn 测试 | backgroundInput / node:child_process |
+| `lib/ptc/tool.js` | `createCuaToolDef` | `computer_cua` 组合入口（139 行）：核心 + 应用/交互方法工厂 + method dispatch + 工具定义 | protocol / trajectory / tool-core / tool-app / tool-interact |
+| `lib/ptc/tool-core.js` | `createCoreRuntime` | 内层 callInner/ACTION_META、窗口选择、authorizeNative、应用解析、快照绑定 | cua / snapshot / authorize / receipt / protocol / tool-support |
+| `lib/ptc/tool-app.js` | `createAppMethods` | capabilities/listApps/findApps/getApp/launchApp/listWindows/getState/listActions/getActionSchema/activate/screenshot | cua / observe / protocol / tool-support |
+| `lib/ptc/tool-interact.js` | `createInteractMethods` | invoke/setValue/typeText/pressKey/mouseMove/click/drag/show/scroll/selectText/performAction/paste | snapshot / native / protocol / tool-support |
+| `lib/ptc/tool-support.js` | `windowRecord`、`mapModifiers`、`canonicalActionName`、`ACTION_SCHEMAS`、`wantsSystemInput` | PTC 工具纯映射辅助 | protocol |
+| `lib/ptc/native.js` | `showWindow`、`scrollAt`、`selectTextAt`、`createShowWindow`、`createScrollRunner`、`createTextRunner` | PTC 原生桥：show 复用 background-input helper；scroll/selectText 经 sidecar 固定 argv 调 `tools/uia-scroll.ps1` / `tools/uia-text.ps1`；工厂用于 fake spawn 测试 | backgroundInput / sidecar |
 | `lib/ptc/facade.js` | `connectCua`、`connectWinCua`、`CuaError` | PTC 对象层：app/window 对象、每 app snapshot 跟踪、元素 ID 前缀、截图 bytes | node:buffer |
 | `lib/windowMap.js` | `rememberWindows`、`pidOfWindow`、`resetWindowMap` | list_windows 的 window_id→pid 缓存；L3 恢复原前台查 pid | — |
 | `lib/receipt.js` | `receipt`、`refusalReceipt`、`timeoutReceipt`、`settleAction`、`UNVERIFIED_NOTE`、`SUSPECTED_NOOP_NOTE`、`INPUT_UNVERIFIED_NOTE`、`SET_VALUE_NOTE` | 动作回执唯一出口：规范化 → 判拒绝 → 标快照 → 紧凑文本；驱动超时的工具特定下一步 | cua / engine / snapshot |
 | `lib/engine.js` | `engineRefusal`、`isSuspectedNoop`、`uiaAcceleratorTimeout`、`FAILURE_CODES` | 驱动回执的拒绝形态统一识别（refusal/effect/error/code/ok:false/supported:false） | — |
-| `lib/dispatcher.js` | `SURFACE_MODES`、`STABLE_TOOLS`、`HOT_TOOLS`、`visibleToolsForMode`、`hiddenToolNames`、`catalogOf` | 工具面常量、可见/隐藏清单、catalog 紧凑签名 | — |
-| `lib/cua.js` | `CUA_BIN`、`CUA_SESSION`、`cuaCall`、`cuaDeliver`、`isUnverified`、`normalizeMcp`、`cuaDriverCapabilities` | 驱动 facade：会话自愈、请求映射、响应归一化、三级投递链、错误分类 | `lib/driver/*` |
+| `lib/cua.js` | `CUA_BIN`、`CUA_SESSION`、`cuaCall`、`cuaDeliver`、`isUnverified`、`normalizeMcp`、`cuaDriverCapabilities` | 驱动 facade：会话自愈、请求映射、响应归一化、三级投递链、错误分类（分类/前台恢复抽出到 classify/foreground） | `lib/driver/*` / classify / foreground |
+| `lib/classify.js` | `isBackgroundUnavailable`、`isForegroundUnavailable`、`isUipiBlocked`、`isUnverified`、`deliveryFailure`、`firstLine` | 驱动回执分类纯函数 | — |
+| `lib/foreground.js` | `bringToFrontAndRun`、`restoreForeground` | preflight/escalate 共用的 bring_to_front → 动作 → 恢复原前台 | classify / engine / windowMap |
+| `lib/capture.js` | `ensureCaptureContext` | 0.52+ 像素动作 screenshot context 预取共享实现 | cua / snapshot |
+| `lib/inputGap.js` | `needsInputGap`、`inputGapGate` | 可选 inputGap 门禁（click/type/key/scroll/drag/activate/hover real/launch 前置） | backgroundInput |
+| `lib/sidecar.js` | `runSidecarJson`、`createPersistentSidecar`、`powershellArgv`、`IS_WINDOWS` | PowerShell sidecar 唯一进程边界（one-shot/persistent、UTF-8、超时、DSH_POWERSHELL） | node:child_process |
+| `lib/actionMeta.js` | `ACTION_META` | 动作语义隐藏元数据 symbol（无依赖共享） | — |
 | `lib/driver/transport.js` | `resolveBin`、`createTransport`、`DriverCallError`、`defaultTransport` | **唯一 spawn**：超时/退出码/JSON/contract/session/结构化拒绝分类；`runOnce` 只读版本/状态探测 | node:child_process |
 | `lib/driver/capabilities.js` | `parseVersionText`、`capabilitiesFor`、`mapRequest`、`learnFromResponse`、`learnFromError`、`capabilitySummary`、`probeVersion` | 版本/能力标志；`tree_format`/`session` 注入；响应/错误自适应；`--version` 超时重试 5s→15s | — |
 | `lib/driver/normalize.js` | `normalizeWindowState`、`normalizeWindowList`、`normalizeZoom`、`normalizeReceipt`、`unwrapDriverPayload` | 0.23.2/0.52/0.53 形态 → 内部规范；保留未知字段；frame 空间校准 | — |
 | `lib/driver/info.js` | `configureDriver`、`ensureDriverInfo`、`driverStatusLine`、`resetDriverInfo` | 进程级驱动信息缓存、generation guard（迟到探测不覆盖新缓存）与 status 文本 | transport / capabilities |
 | `lib/vision.js` | `routeImageCapable`、`modelImageCapable`、`deepseekVisionDescribe`、`glmVisionDescribe`、`glmVisionConfigured` | 当前 route 的 image 能力探测；DeepSeek 观察者；GLM 兜底 | 宿主 `llm`；GLM 需 `fetch` |
-| `lib/passwordScan.js` | `scanPasswords`、`markElementsFromScan`、`IS_WINDOWS` | Windows UIA sidecar 结构密码扫描与坐标标记 | `powershell.exe` |
+| `lib/passwordScan.js` | `scanPasswords`、`markElementsFromScan`、`IS_WINDOWS` | Windows UIA sidecar 结构密码扫描与坐标标记（跟随 DSH_POWERSHELL） | sidecar |
 | `lib/roles.js` | `isPasswordCandidate`、`isMaskedValue`、`isActionableRole` | 跨平台角色语义：密码三态、可交互过滤 | — |
 | `lib/attach.js` | `saveImageAttachment` | 图片持久化到宿主 attachments 的统一出口 | — |
 | `lib/keyFallback.js` | `canonicalKey`、`isFallbackKey`、`tryXamlKeyFallback`、`xamlKeyGuidance` | XAML/WinUI 组合键的菜单/token 回退；唯一标签、歧义即停 | cua / snapshot / windowMap |
@@ -115,19 +136,22 @@ flowchart LR
 
 `apply()` 做四件事：
 
-1. 把配置装配成内部 `cfg`（`extremePatterns` → `extremeRes` 等）；
+1. 把配置装配成内部 `cfg`（`extremePatterns` → `extremeRes` 等）；`surfaceMode=expand` 在缺少 0.3 注册能力时先降级为 `dispatcher` 并记录 warning；
 2. 用 `defineTool(raw)` 包装每个定义（**必须使用返回值**，见 §11 第 8 条）；
-3. 按 `visibleToolsForMode(cfg.surfaceMode)` 只注册可见工具；
+3. `dispatcher`/`hybrid` 按 `visibleToolsForMode(cfg.surfaceMode)` 全局注册可见工具；`expand`（仅 dsh 0.3）把 23 个原生定义注册进一个 `AgentToolRegistry` 并 `ctx.tools.include()`，按 Agent `set()` 初始 2 个稳定入口；
 4. 把全部定义存到 `lastToolDefs`，通过 `toolDefinitions()` 暴露给测试/诊断（不面向前台模型）。
 
-### 4.2 两种稳定面
+### 4.2 工具面模式
 
-| 模式 | 可见 | 隐藏 | 说明 |
+| 模式 | 初始可见 | 隐藏 | 说明 |
 |---|---|---:|---|
 | `dispatcher`（默认） | `computer_do`、`screen_observe` | 21 | 所有动作经 dispatcher 路由 |
 | `hybrid` | 上面 2 个 + `HOT_TOOLS` 5 个 | 16 | 热工具直接调用，长尾路由 |
+| `expand`（实验性，仅 0.3） | `computer_do`、`screen_observe` | 21 | `computer_do({action:"expand",groups?})` 按组追加为直接可见；per-Agent、只增不减、幂等、下一步生效 |
 
-`HOT_TOOLS = [computer_click, computer_type, computer_key, computer_scroll, computer_verify]`。`screen_zoom` 与 `computer_activate` 在两种模式下都隐藏。`catalogOf` 生成 `name(required,optional?)` 紧凑签名，最多 24 条。`PTC_ONLY_TOOLS = [computer_cua]` 被排除在可见/隐藏清单与 catalog 之外。
+`HOT_TOOLS = [computer_click, computer_type, computer_key, computer_scroll, computer_verify]`。`screen_zoom` 与 `computer_activate` 在三种模式下初始都隐藏。`catalogOf` 生成 `name(required,optional?)` 紧凑签名，最多 24 条。`PTC_ONLY_TOOLS = [computer_cua]` 被排除在可见/隐藏清单与 catalog 之外。
+
+`expand` 的 21 个隐藏工具分为 `observe`(1)/`actions`(9)/`apps`(3)/`verify`(2)/`ops`(5)/`task`(1)——定义在 `lib/dispatcher.js` 的 `EXPAND_GROUPS`。`lib/surface-expand.js` 在 `WeakMap<Agent, Set<group>>` 中保存展开状态；`expand` 动作把各组的工具名并入该 Agent 的 `AgentToolRegistry.set()` 可见集。`agent/created`、`session/event: agent-preset/selected` 与 `agents.list()` 初始化/恢复时同步；插件重新 `apply`/重载后回到折叠态。展开工具就是 `toolDefinitions()` 里的同一批 `defineTool()` 对象，仍走 `wrap`/`guard`/`policy`/`repeat`/`stop`/`ACTION_META`；`computer_do` 的 `status`/`catalog`/`call` 按该 Agent 的当前可见集计算。0.2.2 没有 `AgentToolRegistry`/`include`，配置 `expand` 时记录 warning 并降级为 `dispatcher`。完整语义与真机/缓存验证状态见 [DYNAMIC-SURFACE](DYNAMIC-SURFACE.md)；2026-12-15 mock host 已验证重启/fork toolHistory、PTC `run_code` 下一步 SDK 与 0.2.2 降级（EVIDENCE §47）；真实模型 opencode-go/deepseek-v4.1-flash 3×3 实测 9/9 pass 但无重复收益/非 toolUpdate 路由，保持 opt-in、默认 `dispatcher`（EVIDENCE §49）。
 
 ### 4.3 隐藏工具仍然走完整管线
 
@@ -150,8 +174,9 @@ const r = await def.execute(hiddenArgs, exec)
 ### 4.4 路由约束
 
 - 不能路由 `computer_do` 自身（禁止递归）。
-- 不能路由当前模式已直接可见的工具（提示直接调用）。
-- 未知工具返回可用清单。
+- 不能路由当前模式（`expand` 下为当前 Agent）已直接可见的工具（提示直接调用）。
+- 未知工具返回可用清单；`expand` 下清单只含仍隐藏的工具。
+- `expand` 动作只在 `expand` 模式的 schema 中出现；默认模式的 `computer_do` 参数仍只有 `action`/`tool`/`args`/`query`。非 Agent 上下文的 `expand` 被拒（不展开全局工具面）。
 - `screen_zoom` 的 `image` 字段经 dispatcher 透传，`renderWithImage` 生成图片块。
 - `action` 缺省按 `catalog` 处理（schema 仍要求显式 `action`）；`args` 非普通对象会被静默当成 `{}`。
 - PTC / `run_code` 模式下，SDK 只绑定直接可见的工具；隐藏工具仍需 `tools.computer_do({action:'call', tool, args})` 路由（`tools.computer_task` 为 `undefined` 是预期行为，不是注册失败）。
@@ -320,13 +345,13 @@ flowchart TD
 
 命中时返回 `summary`（前 10 个 `index:role` 摘要 + 关键控件 `[编号] 角色 "标签" 值=...`）或 `brief`（单行）；结构化 `elements` 复用上次映射结果，模型不必为“编号在哪”再 force/native。全量与 stub 都带 `自上次观察` 差分和 `changedSinceLast`；`force=true` 走全量并刷新哈希。`dedupReset()` 在每次 `apply()` 调用时清空降噪/差分/权限缓存。
 
-### 6.5 快照是全局单例
+### 6.5 快照是 per-Agent 单例
 
-`lib/snapshot.js` 只有一个模块级 `snapshot`。任意成功全量观察（ax/vision/native，含其它窗口）都会替换 `snapshot_id`；native/vision 文本会回显当前 id 与“全局单例”，`snapshot_mismatch` 拒绝文本带当前快照的 app/title/pid/window_id。动作回执不携带 snapshot id；观察回执是唯一 id 来源。
+`lib/runtimeState.js` 用 `WeakMap<Agent, RuntimeState>` + AsyncLocalStorage 为每个 Agent 维护独立 `snapshot`（无 Agent 的嵌入/测试调用使用 defaultRuntime；模块顶层不再有全局可变 snapshot）。同一 Agent 内任意成功全量观察（ax/vision/native，含其它窗口）都会替换该 Agent 的 `snapshot_id`；不同 Agent/子 Agent 的快照、降噪/差分、loopGuard、委派预算互不影响；插件重载 `resetRuntimeState()` 后旧快照立即失效。native/vision 文本会回显当前 id，`snapshot_mismatch` 拒绝文本带当前快照的 app/title/pid/window_id。动作回执不携带 snapshot id；观察回执是唯一 id 来源。
 
 ## 7. 快照与新鲜度
 
-单会话单窗口模型：`snapshot = { at, pid, windowId, appName, snapshotId, entries, mode, … }`。
+每 Agent 单窗口模型：`snapshot = { at, pid, windowId, appName, snapshotId, entries, mode, … }`。
 
 | 函数 | 行为 |
 |---|---|
@@ -421,7 +446,7 @@ stateDiagram-v2
 7. **隐藏工具不裸奔**：dispatcher 路由到的是包装后的 `def.execute`，不是裸实现。
 8. **注册必须用 `defineTool()` 返回值**：它把作者面 schema 投影成宿主强制子集；直接传原始字面量会被 `assertSupportedJsonSchema` 拒绝，导致整棵插件树加载失败。
 9. **不要订阅 waterfall 事件**：`tools/post-execute` 是 cordis waterfall，监听器不调用 `next()` 会让工具注册表崩溃；仅观测用 `tools/result`。
-10. **快照全局单例**：任意成功全量观察替换 id；动作/回执不得假设“每窗口一个快照”。
+10. **快照 per-Agent 单例**：同一 Agent 任意成功全量观察替换 id；动作/回执不得假设“每窗口一个快照”；跨 Agent 不共享快照。
 11. **工具面可机械校验**：描述/参数/输出 schema/render 的变更要过 schema conformance、dispatcher 测试与 `npm run docs:check`。
 12. **策略纯函数**：`evaluatePolicy` 不读全局快照、不 spawn、不网络、不询问；auto/locked 零 `userQuestions`，guarded 只在 `resolvePolicyDecision` 询问。
 
@@ -463,7 +488,7 @@ stateDiagram-v2
 
 ## 14. 测试与证据
 
-- 离线：33 套、1060 项检查（2026-12-14；schema 52 场景；PTC 185 项）。分层、失败模式与新增测试方法见 [TESTING](TESTING.md)；驱动版本兼容层见 [DRIVER-SDK](DRIVER-SDK.md)；完整运行时链路见 [RUNTIME-PIPELINE](RUNTIME-PIPELINE.md)。
+- 离线：37 套、1182 项检查（2026-12-14；schema 52 场景；PTC 185 项；dynamic-surface 71 项；sidecar/tool-catalog/runtime-state 新增 30 项；结构收敛见 [STRUCTURE-REVIEW](STRUCTURE-REVIEW.md)）。分层、失败模式与新增测试方法见 [TESTING](TESTING.md)；驱动版本兼容层见 [DRIVER-SDK](DRIVER-SDK.md)；完整运行时链路见 [RUNTIME-PIPELINE](RUNTIME-PIPELINE.md)。
 - 真机：dsh 0.3.0-rc.1 Web 门控（Standard 35 工具、无 computer_cua/run_code；PTC run_code + computer_cua 声明）与 `verify-runtime` 18/18（2026-12-12）；历史 0.2.2-rc.1 headless 1 轮 5 步（2 可见/21 隐藏，2026-11-12 当时为 20）、`live-action.e2e` 33/33（2026-11-22）。
 - 评测：`evals/` 41 条任务，S1 10 / S2 5 / S3 26 / S4 17（成员 58，可重叠；含 x1 委派通道）+ oracle 双向验证（app/network 依赖任务可 SKIP）；t21/t22/a11y01 通过 `variants/<id>.json` 支持 `--variants` 参数化。
 - 反向证据：`evals/oracle-mutation.mjs` 对 37 条可变任务注入错误但像成功的产物，要求 oracle exit 1；`probe-ops`/`probe-launch`/`probe-modifier-drop` 覆盖原语、app_launch 收尾与 Explorer modifier drop；`ac6-summary` 汇总 token/步数。未覆盖项见 `evals/BLOCKED.md`。

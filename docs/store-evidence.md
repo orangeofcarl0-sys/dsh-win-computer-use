@@ -1,7 +1,7 @@
 # store-evidence — 安装 / 启动 / 卸载证据
 
 > 用途：DSH STORE 审查要求的一次性 profile 安装、启动、卸载证据与可复现步骤。
-> 状态：当前实现（最后核对 2026-11-23；包名 `dsh-win-computer-use`，`0.6.0` 已发布 npm）。
+> 状态：当前实现（最后核对 2026-12-14；包名 `dsh-win-computer-use`，npm 最新已发布 `0.6.0`；`main` = `0.7.0` 未发布）。
 > 权限面详见 [PERMISSIONS](../PERMISSIONS.md)；验证报告见 [VERIFICATION](../VERIFICATION.md)；安装细节见 [INSTALL](INSTALL.md)。
 
 ## 1. 一次性 profile 步骤（在 DSH 宿主执行）
@@ -37,11 +37,11 @@ rm -rf "$DSH_HOME"
 
 | 检查 | 命令 | 结果 |
 |---|---|---|
-| 语法 + 安装脚本 | `npm run check` | **62/62** JS + `bash -n install.sh/uninstall.sh` + 文档/任务一致性 |
+| 语法 + 安装脚本 | `npm run check` | **92/92** JS + `bash -n install.sh/uninstall.sh` + 文档/任务一致性 |
 | 入口可加载 | `node -e "import('./index.js')"` | 成功（导出 `name` / `inject` / `Config` / `apply` / `toolDefinitions`） |
-| 离线测试 | `npm test; echo $?` | **33 套 / 1060 ✅ / 0 ❌** |
+| 离线测试 | `npm test; echo $?` | **37 套 / 1182 ✅ / 0 ❌** |
 | dsh 真机加载 | `dsh --profile headless --patch <overlay> ...` | **✅ 2026-11-12**：dsh 0.2.2-rc.1，1 轮 5 步，2 可见/20 隐藏（当时），真实 `screen_observe` + dispatcher 路由 |
-| dsh 0.3 真机加载 | `dsh --profile web --patch <overlay> ...` | **✅ 2026-12-12**：dsh 0.3.0-rc.1，Standard 35 工具（computer_do/screen_observe）、无 computer_cua/run_code；PTC `run_code` + `computer_cua` 工具声明 |
+| dsh 0.3 真机加载 | `dsh --profile web --patch <overlay> ...` | **✅ 2026-12-12**：dsh 0.3.0-rc.1，Standard 35 工具（computer_do/screen_observe）、无 computer_cua/run_code；PTC `run_code` + `computer_cua` 工具声明；2026-12-15 临时隔离 mock host 补验 `expand` 的 toolHistory 重启/fork、PTC `run_code` 下一步 SDK（EVIDENCE §47） |
 | 工具定义面 | `toolDefinitions()`（测试/诊断） | **23 个**：`computer_do` / `screen_observe` / `screen_zoom` / click / double / right / type / set_value / key / scroll / drag / wait / verify / wait_for / clipboard / menu / hover / stop / resume / app_list / app_launch / computer_activate / computer_task；`ptcBridge:on` 时 +`computer_cua` |
 | 默认注册面 | `apply()` + 假注册表 | `dispatcher` 只注册 `computer_do` + `screen_observe`；隐藏 21 个经 dispatcher 路由；`hybrid` 注册 7 个 |
 | 安全护栏 | `guard()` / `wrap()` | 凭据硬保护、无快照/过期拒绝、`allowedApps`、极危注记、stop/resume 锁存 |
@@ -64,7 +64,7 @@ rm -rf "$DSH_HOME"
 
 ## 4. 打包内容
 
-> 本节以 `npm pack --dry-run --json` 的实际输出为准；新增/删除发布文件后必须同步本清单、`tests/docs.facts.json` 与 `tests/package-manifest.test.mjs`。当前基线为 **77 文件**。
+> 本节以 `npm pack --dry-run --json` 的实际输出为准；新增/删除发布文件后必须同步本清单、`tests/docs.facts.json` 与 `tests/package-manifest.test.mjs`。当前基线为 **105 文件**。
 
 ```text
 LICENSE
@@ -81,6 +81,7 @@ docs/COMPATIBILITY.md
 docs/CONFIGURATION.md
 docs/CU-RESEARCH.md
 docs/DRIVER-SDK.md
+docs/DYNAMIC-SURFACE.md
 docs/ERRORS.md
 docs/EVIDENCE.md
 docs/FAQ.md
@@ -89,16 +90,22 @@ docs/PTC.md
 docs/README.md
 docs/RUNTIME-PIPELINE.md
 docs/SECURITY.md
-docs/store-evidence.md
+docs/STRUCTURE-REVIEW.md
 docs/TESTING.md
 docs/TOOLS.md
 docs/TRAJECTORY-ANALYSIS.md
 docs/TROUBLESHOOTING.md
 docs/WINDOWS.md
+docs/store-evidence.md
 index.js
+lib/actionMeta.js
 lib/actions.js
-lib/backgroundInput.js
 lib/attach.js
+lib/authorize.js
+lib/backgroundInput.js
+lib/capture.js
+lib/classify.js
+lib/config.js
 lib/cua.js
 lib/dispatcher.js
 lib/driver/capabilities.js
@@ -106,42 +113,64 @@ lib/driver/info.js
 lib/driver/normalize.js
 lib/driver/transport.js
 lib/engine.js
+lib/foreground.js
 lib/guard.js
 lib/human.js
+lib/inputGap.js
 lib/keyFallback.js
 lib/loopGuard.js
 lib/menu.js
 lib/menuPath.js
+lib/nativeButtonTrigger.js
 lib/nativeDialogs.js
 lib/nativeMenus.js
-lib/nativeButtonTrigger.js
 lib/observe.js
+lib/observe/diff.js
+lib/observe/format.js
+lib/observe/render.js
+lib/observe/target.js
 lib/ops.js
 lib/passwordScan.js
+lib/pipeline.js
 lib/policy.js
+lib/privateDrag.js
 lib/ptc/facade.d.ts
 lib/ptc/facade.js
 lib/ptc/native.js
 lib/ptc/protocol.js
+lib/ptc/tool-app.js
+lib/ptc/tool-core.js
+lib/ptc/tool-interact.js
+lib/ptc/tool-support.js
 lib/ptc/tool.js
-lib/privateDrag.js
 lib/receipt.js
 lib/roles.js
+lib/runtimeState.js
+lib/sidecar.js
 lib/snapshot.js
+lib/surface-expand.js
 lib/task.js
+lib/tool-defs/actions.js
+lib/tool-defs/meta.js
+lib/tool-defs/observe.js
+lib/tool-defs/ops.js
+lib/tool-defs/shared.js
+lib/tool-defs/task.js
+lib/toolCatalog.js
 lib/trajectory.js
 lib/vision.js
 lib/windowMap.js
 package.json
 tools/background-input.ps1
 tools/make_theme.py
+tools/native-button.ps1
 tools/native-dialog.ps1
 tools/native-menu.ps1
-tools/native-button.ps1
 tools/password-probe.ps1
 tools/private-drag.ps1
 tools/uia-password-scan.ps1
 tools/uia-scroll.ps1
+tools/uia-text.ps1
 verify-runtime.mjs
 ```
 

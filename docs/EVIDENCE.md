@@ -862,3 +862,124 @@ dsh --profile headless --patch "<workspace>/_probe-win-cu-deepseek.yml" \
 - 修复：`uia-text.ps1` 增加 `Add-Type -AssemblyName UIAutomationTypes`，枚举改为 `System.Windows.Automation.Text.TextPatternRangeEndpoint` / `System.Windows.Automation.Text.TextUnit`；复跑：`text=beta`、`prefix/suffix=gamma`、`cursor_before/after` 均 `ok:true`（selectedText 空，符合光标语义）、`nosuch` → `text_not_found`。可复用探针 `evals/probe-uia-text.mjs`：**8/8 PASS**。
 - `hold_ms` 真机（2026-12-14，同一 fixture 直接走真实 `cua-driver 0.52.13`）：`click` 返回结构化拒绝 `invalid_arguments`，message 明确列出 accepted 参数且不含 `hold_ms`。据此 `capabilitiesFor` 对已知版本设 `clickHold=false`，`humanClick` 在发送前返回 `[click_hold_unavailable]`（PTC `CAPABILITY_OPTION_UNAVAILABLE`）；不再声称按住可用。该测试未发送点击，fixture 后按精确 HWND 关闭。
 - 清理：仅向精确 HWND 27987984 发 `WM_CLOSE`，fixture 进程 40524 正常退出；未按进程名杀、未触碰用户窗口。
+
+## 43. 2026-12-14 `surfaceMode=expand` 动态展开面（离线实现；真机/缓存待做）
+
+- 规划落地：`surfaceMode` 新增 opt-in 取值 `expand`（仅 dsh 0.3；默认仍 `dispatcher`，不新增配置键，工具定义总数仍 23）。
+- 实现：`lib/dispatcher.js` 增加 `EXPAND_GROUPS`（`observe`1 / `actions`9 / `apps`3 / `verify`2 / `ops`5 / `task`1，互斥覆盖 21 个隐藏工具）、`expandToolsForGroups`、`resolveExpandGroups`、`hiddenToolsFor`。`index.js` 在 `expand` 模式把 23 个原生 `defineTool` 定义注册进一个 `AgentToolRegistry` 并 `ctx.tools.include()`，用闭包 `WeakMap<Agent, Set<group>>` 保存 per-Agent 展开状态；`agent/created`、`session/event: agent-preset/selected`、`agents.list()` 同步初始/恢复折叠集。`computer_do` 仅在 `expand` 模式暴露 `action:"expand"` + `groups` 枚举；`status` 返回 `surface=expand`/`groups`/仍隐藏清单，`catalog`/`call` 按当前 Agent 可见集计算；回执返回 `addedTools`/`effective` 并明确“下一条模型请求生效、当前步骤 `UNKNOWN_TOOL`”。展开工具与 `toolDefinitions()` 是同一批包装对象；非 Agent 调用 `expand` 被拒；首期无自动回落/回收。
+- 兼容：0.2.2 缺少 `AgentToolRegistry`/`ctx.tools.include`/`agents` 服务时记录 warning 并降级为 `dispatcher`（`status` 文本附降级提示、schema 回到稳定 dispatcher 面）；不复活旧 `surface.js` 的全局兜底。PTC `computer_cua` 注册表与 expand 注册表共存（离线验证两套 `AgentToolRegistry` 均 include、PTC/Standard 可见集互不污染）。
+- 离线测试：新增 `tests/dynamic-surface.test.mjs` **71 项**（使用真实 `@deepseek-ai/dsh-tools/pipeline` 的 `AgentToolRegistry`/`ToolStep` + 假 events/agents）；`npm test` **34 套 / 1131 项 / 0 失败**；`npm run check` **907 项**（语法 62/62）；`npm pack --dry-run --json` **78 文件**（新测试不进包）。
+- 未完成（不得写成 pass）：真实 dsh 0.3.0-rc.1/rc.2 进程内的 `request/header`、`developer/message tool-addition/headerSeq`、`Session.toolHistory()` 重启/fork 投影、PTC preset `run_code` 下一步 SDK 绑定探针；以及 `deepseek-flash`（`addition-only`）/`deepseek-v4-pro`（无 `toolUpdate`）上的真机缓存与成本实验。因此 `expand` 保持实验 opt-in，默认仍 `dispatcher`；详见 [DYNAMIC-SURFACE](DYNAMIC-SURFACE.md) §5。
+
+## 44. 2026-12-14 结构收敛实施（阶段 0/1/2/4 + 阶段 3 部分；离线）
+
+- 依据：[STRUCTURE-REVIEW](STRUCTURE-REVIEW.md)；范围：P0 正确性修复、sidecar/foreground/capture 去重、toolCatalog/surface-expand/结构化错误、per-Agent RuntimeState；未改默认 `surfaceMode`，未改 PTC 业务语义，未 push/tag/publish。
+- P0：`launch_path`/`launchArgsFor` 修复 PTC 启动策略绕过（policy P27-P28、ptc E31/E32b-E32e）；guarded subagent 检查前置与 per-Agent 批准缓存（policy P29-P31）；`apply()` 清快照/身份缓存与 `DEDUP_STATE` 上限 64（observe.dedup R1-R3）；inputGap 收口 click/type/key/scroll/drag/activate/hover real/launch 前置（background-input J1-J9）；CONFIGURATION/AUTONOMY 漂移修正 + `docs:check` 16 项（新增 `METHOD_SUPPORT` core 状态断言）。
+- 去重：新增 `lib/sidecar.js`（one-shot `runSidecarJson` + persistent `createPersistentSidecar`），迁移 nativeDialogs/nativeMenus/nativeButtonTrigger/passwordScan/ptc.native/backgroundInput/privateDrag；新增 `tests/sidecar.test.mjs` 17 项（超时/非零/坏 JSON/缺脚本/UTF-8/`DSH_POWERSHELL`/冷启动/空闲退出）；抽出 `lib/classify.js`/`lib/foreground.js`/`lib/capture.js`，`cuaDeliver` preflight/escalate 与 pointer capture 预取共用实现。
+- 目录/错误/展开：新增 `lib/toolCatalog.js` 派生 dispatcher/guard/policy/driver 集合（`tests/tool-catalog.test.mjs` 6 项）；`lib/surface-expand.js` 抽出 expand 状态机，默认模式 `computer_do` 输出 schema 不再含 expand 字段，`supportsAgentScopedTools` 放宽为 `AgentToolRegistry + include + on`；`lib/actionMeta.js` 破 receipt/trajectory/cua 环；`receiptToPtcError` 优先 `meta.code`，`trajectory.errorFlags` 读结构化 meta。
+- 运行时状态：新增 `lib/runtimeState.js`（`WeakMap<Agent, RuntimeState>` + AsyncLocalStorage），snapshot/inputGuards/dedup/observeHistory/lastZoom/appIdentityCache/accessCache/loopGuard/taskCalls 迁入；`wrap`/`wrapPtc` 绑定运行时，`apply()` 一次 `resetRuntimeState()`；新增 `tests/runtime-state.test.mjs` 7 项（两个 Agent 交替观察不同窗口/动作不串窗、快照 id 隔离、预算字段隔离、apply 重载清空旧快照）。
+- 门禁：`npm test` **37 套 / 1182 项 / 0 失败**；`npm run check` **907 项**（语法 **71/71**）；`npm run docs:check` **16 项**；`npm pack --dry-run --json` **88 文件**（新增 9 个 lib 模块，无 tests/evals）；配置键仍 34、工具仍 23。
+- 未完成（不得写成已验收）：阶段 3 的 `observe.js`/`ptc/protocol.js`/`ptc/tool.js`/`index.js` 全量拆分；真实 dsh 0.3 进程 `tool-addition`/缓存实验；`paste`/`inputGap` 真机 live。
+
+## 45. 2026-12-14 结构收敛阶段 3（大文件按域拆分；离线）
+
+- 依据：[STRUCTURE-REVIEW](STRUCTURE-REVIEW.md) §9.1；本轮继续完成阶段 3 剩余拆分（未改默认行为/工具面语义；未 push/tag/publish）。
+- `observe.js` 拆出 `lib/observe/format.js`（角色/字符串/几何/renderLine）、`target.js`（选窗/排序/别名/覆盖层与 shell 过滤）、`diff.js`（差分/降噪/身份缓存）、`render.js`（元素映射/文本渲染）；`screenZoom` 因与 `screenObserve` 共享降级链保留在 observe.js 编排。
+- `ptc/protocol.js`：`validateRequest` switch 改为 `VALIDATORS` 表驱动，逐方法校验体保持一致。
+- `ptc/tool.js` 1,110 行拆为 `tool-core.js`（231）、`tool-app.js`（217）、`tool-interact.js`（485）、`tool-support.js`（104），`tool.js` 139 行组合 + dispatch；`lib/authorize.js` 统一 runGuarded 与 PTC native 授权。
+- `index.js` 1,638 行拆出 `lib/config.js`（Config + normalizeConfig）、`lib/tool-defs/{shared,observe,actions,task,ops,meta}.js`、`lib/pipeline.js`（runGuarded/wrap/wrapPtc），组合根降到 **314 行**；`tests/config.plumbing.mjs`、`tests/docs.check.mjs`、`tests/tool-catalog.test.mjs`、`tests/posture.smoke.mjs` 适配新文件位置并保留原断言（posture E1/E2 恢复）。
+- 门禁：`npm test` **37 套 / 1182 项 / 0 失败**；`npm run check` **907 项**（语法 **88/88**）；`docs:check` **16 项**；`npm pack --dry-run --json` **105 文件**（新增 17 个 lib 模块；无 tests/evals）。
+- 未完成：真实 dsh 0.3 host `tool-addition`/缓存实验、`paste`/`inputGap` 真机 live；observe zoom 未独立成 `observe/zoom.js`（因共享降级链）。
+
+## 46. 2026-12-14 `surfaceMode=expand` 真实 dsh 0.3.0-rc.1 host 集成探针（mock provider；缓存未测）
+
+- 目的：补 [DYNAMIC-SURFACE](DYNAMIC-SURFACE.md) §5.2 的核心宿主契约证据；不涉及真实模型/缓存（§5.3 仍未完成）。
+- 环境：本机 `dsh 0.3.0-rc.1`（`~/.dsh` 未被修改）；临时 `DSH_HOME` + 临时 profile（bundles `@deepseek-ai/dsh-base`/`@deepseek-ai/dsh-headless`，profile `node_modules/dsh-win-computer-use` junction 到当前工作树 0.7.0）；overlay 插入插件 `surfaceMode: expand` 并启用 `llm-pi-ai` 的 `mock` provider（`api: openai-completions`，`baseURL` 指向本地 127.0.0.1 临时 HTTP 服务，mock 模型 `input:[text]`）；`--permission-mode read-only --approval-policy never --json` 运行；不触碰真实桌面/用户数据/密钥。
+- 过程（脚本化 SSE 响应，记录 host 发来的 `/chat/completions` 请求 `tools` 列表与 JSONL `tool_result`）：
+  1. 初始 agent 请求：`tools` 25 个（host 基础工具 + `computer_do` + `screen_observe`），**不含** `screen_zoom`。
+  2. 同一 assistant step 发出 `computer_do({action:"expand",groups:["observe"]})` 和 `screen_zoom({window_id:999999,...})`：expand `tool_result` completed，文本“已展开分组：observe（本次新增 1 个：screen_zoom）…”；同一步 `screen_zoom` 返回 `status:"error"`、`error:{name:"ToolNotFoundError",code:"UNKNOWN_TOOL"}`。
+  3. 下一步 agent 请求：`tools` 26 个，包含 `screen_zoom`；脚本让模型直接调用 `screen_zoom`，它进入插件实现并返回 `[model_image_unsupported] screen_zoom 需要当前对话模型支持图片输入…`（非 `UNKNOWN_TOOL`；因 mock 模型只声明 text 输入）。
+- 结论：真实 dsh 0.3.0-rc.1 宿主下，`expand` 的 `AgentToolRegistry` 工具追加在下一步请求生效、同一步不存在、下一步可直接解析执行；与离线契约一致。
+- 边界与未完成：mock provider 仅验证宿主工具协议，**不证明真实模型行为/缓存收益**；`Session.toolHistory()` 重启/fork 投影、PTC preset `run_code` 下一步 SDK 绑定、0.2.2 真实宿主降级、0.3.0-rc.2（本机未安装）未测。缓存实验所需本地代理 `127.0.0.1:7866` 当前连接被拒（ECONNREFUSED），真实模型缓存测量未执行，保持 ENV/未验证，不写成 pass。
+- 清理：临时 `DSH_HOME`/overlay/mock server 均在脚本退出时关闭/删除；无测量产物入库。
+
+## 47. 2026-12-15 剩余真机验证：toolHistory 重启/fork、PTC 下一步 SDK、0.2.2 降级、paste/inputGap live
+
+- 环境：Windows 11 x64；宿主全局 `dsh 0.3.0-rc.1`（未改动）；隔离临时安装 `dsh 0.2.2-rc.5` 仅用于降级探针（完成后删除）；`cua-driver 0.52.13`；Node 24.22.3（探针运行环境）；PowerShell 5.1 / `tools/background-input.ps1`。所有宿主探针使用临时 `DSH_HOME` + 临时 profile + 当前工作树 `dsh-win-computer-use` junction + 本地 127.0.0.1 脚本化 OpenAI-completions mock provider；不读写 `~/.dsh`，不打印/存储密钥，不访问真实模型或外网。
+- 新增可复现探针（不进入 npm 包，不落测量产物）：
+  - `evals/lib/host-probe.mjs`：临时宿主/profile/overlay、本地 mock SSE provider、headless/Web RPC、临时 `toolHistory` 探针插件；
+  - `evals/probe-expand-host.mjs`：`--mode restart|fork|ptc|downgrade`；
+  - `evals/probe-ptc-live.mjs`：`--case paste|inputgap`（自建 WPF fixture，真实 cua-driver / `background-input.ps1`）。
+- 结果（下列均为脚本化 mock provider / 自建 fixture，不是真实模型或真实用户窗口）：
+  1. **toolHistory 重启**（`node evals/probe-expand-host.mjs --mode restart`，**12/12 PASS**）：
+     - headless 首轮：初始 agent 请求 25 工具（`computer_do`/`screen_observe` 在、无 `screen_zoom`）；expand observe 后下一步请求 26 工具含 `screen_zoom`；expand 回执“已展开分组：observe（本次新增 1 个：screen_zoom）”。
+     - 探针插件观察到 `request/header` 变化与 `developer/message` 的 addition：`toolHistory()` 在首轮完成后记录遗留基线 25 + `updates[].additions=["screen_zoom"]`（同一 messageId）。
+     - 进程退出后 `--session-id` 重启：`agent/created`（source=`resume`）读取 `Session.toolHistory()` 成功重建 `tools=25` + 同一 messageId 的 addition `screen_zoom`，无 `SESSION_STATE_UNREGISTERED` 等错误；恢复后下一步请求回到折叠态 25 工具（per-Agent 展开状态随进程重置），记录 tool-removal developer message（`additions:[]`），历史 addition 仍保留；最终答案 `RESUME-TURN-DONE`。
+  2. **toolHistory fork**（`--mode fork`，**10/10 PASS**）：
+     - 临时 Web profile（standard preset）基线 34 工具（Web 内置工具集）→ expand 后父请求 35 工具含 `screen_zoom`；父 `toolHistory()` 含 `screen_zoom` addition。
+     - 真实 RPC `session/fork` 返回子会话；子 `agent/created`（source=`startup`）的 `toolHistory()` 继承 `tools=34` + 父 addition `screen_zoom`；子首请求 header 为 34 工具（独立折叠，不继承父展开状态），`developer/message` 继承事件存在。
+     - 父会话日志末 seq 前后均为 26（未被 fork/子轮次修改）；子轮次最终答案包含 `CHILD-DONE`。
+  3. **PTC preset `run_code` 下一步 SDK**（`--mode ptc`，**8/8 PASS**）：
+     - 临时 Web profile（`surfaceMode: expand` + `ptcBridge:on`），PTC session 根 `request/header` 仅 `["run_code"]`；mock 的 3 个 agent 请求均只看到 1 个根工具 `run_code`。
+     - step 1 `run_code` 调用 `tools.computer_do({action:"expand",groups:["observe"]})`：回执 `ok:true`、`addedTools:["screen_zoom"]`、`effective:"next-step"`；同一步 `typeof tools.screen_zoom === "undefined"`（回执提示当前步骤直接调用会 UNKNOWN_TOOL）。
+     - step 2 `run_code`：`typeof tools.screen_zoom === "function"`，调用 `tools.screen_zoom({window_id:999999})` 进入插件实现并返回 `[model_image_unsupported] screen_zoom 需要当前对话模型支持图片输入（原生直读）…`（不是宿主 `UNKNOWN_TOOL`）；`tool/ptc-dispatch` 事件记录 `computer_do`、`screen_zoom`；最终 `PTC-DONE`。
+  4. **dsh 0.2.2 真实宿主降级**（隔离安装 `0.2.2-rc.5`，`--mode downgrade`，**8/8 PASS**）：
+     - overlay 显式配置 `surfaceMode: expand`；宿主进程退出 0；`computer_do status` 返回 `当前：dispatcher 模式（直接可见：computer_do, screen_observe；隐藏 21 个...）` + `提示：surfaceMode=expand 需要 dsh 0.3 的 AgentToolRegistry + ctx.tools.include + ctx.on 事件；当前宿主缺少这些能力，已降级为 dispatcher 稳定面。`
+     - `computer_do` 的真实请求 schema：`action.enum=["call","catalog","status"]`，无 `groups`、无 `expand`；首请求工具数 25；最终 `DOWNGRADE-DONE`。
+  5. **paste 真机 live**（`node evals/probe-ptc-live.mjs --case paste`，**8/8 PASS**）：
+     - 自建 WPF fixture（TextBox 初值 `SEED`，唯一标题，精确 PID/HWND，仅按精确 HWND 关闭）；真实 cua-driver；`ptcBridge:on`。
+     - `computer_cua({method:"paste",params:{appHandle:"pid:<pid>",windowId:<hwnd>,text:"LIVE-PASTE-<stamp>"}})` 返回 `dispatched:true, clipboardOverwritten:true, actionSent:true, dispatchStatus:"possibly_sent", retry:"reobserve", effect:"unverifiable", delivery:"foreground", suspectedNoop:false, foregroundChanged:null`；TextBox 读回 `LIVE-PASTE-…SEED`（含标记），剪贴板读回含该标记。
+     - `format:"html"` 返回 `CAPABILITY_OPTION_UNAVAILABLE`，剪贴板与 TextBox 文本保持不变；`clipboardOverwritten` 副作用如实声明，探针运行前保存纯文本剪贴板并在结束后恢复（本机原剪贴板有文本，恢复成功；非文本剪贴板无法由 text-only 接口恢复的边界保留）。
+  6. **inputGap 真机 live**（`--case inputgap`，**8/8 PASS**）：
+     - 同一 WPF fixture 的 `ClickMe` Button（`screen_observe` 找到 index=8 按钮）；`inputGapMs:3000`、`actionGuard:"off"`。
+     - `tools/background-input.ps1` 探针读到初始 `inputIdleMs=20735`；受控注入一次无害 F24 键后 `inputIdleMs=156`（合成输入确实刷新 `GetLastInputInfo`）。
+     - 紧随其后的 `computer_click(element=8,foreground:true)` 返回失败回执 `✗ [USER_ACTIVE] 最近键鼠输入 2109ms < 要求 3000ms；本次未发送点击。请先停止键鼠或等待用户；不要连续重试。`；fixture `clicks=0`（未投递）。
+     - 等待空闲到 `inputIdleMs=3109 >= 3000` 后再次前台点击成功，fixture `clicks=1`（结果 `effect:unverifiable` 但按钮点击计数独立证明已送达）。`GetLastInputInfo` 不是安全边界的既有说明不变。
+  7. **真实模型缓存/成本实验**：2026-12-15 复核 `fetch("http://127.0.0.1:7866/v1/models")` → `ENV: ECONNREFUSED`；§5.3 全部保持 ENV/未验证，不写成 pass。`surfaceMode=expand` 默认仍为 `dispatcher`；未测 `deepseek-flash`/`deepseek-v4-pro` 的真实缓存命中/成本。
+  8. **0.3.0-rc.2**：本机未安装，按用户决定暂缓，未测；本报告中的 0.3 结论仅来自本机 `0.3.0-rc.1`。
+- 清理：临时 `DSH_HOME`/profile/overlay/mock HTTP server/WPF fixture 均由探针 `finally` 清理；WPF fixture 仅按精确 HWND `WM_CLOSE`/精确子进程 PID 收尾；无进程名杀、无用户窗口操作、无测量产物入库；未 commit/push/publish。
+
+## 48. 2026-12-15 当前工作树发布前检查补齐（verify-runtime / live-action / S4 oracle）
+
+- 目的：在 2026-12-15 的 0.7.0 未提交工作树上复跑 `PUBLISH.md §3` 的发布前检查项；不改代码、不提交/推送/发布。
+- **真驱动运行时**：`node verify-runtime.mjs` → **18/18 通过**（exit 0；只读观察当前桌面，screen_observe/native/zoom/vision 降级/dispatcher 路由/坐标一致性均通过）。
+- **真桌面动作闭环**：`node tests/live-action.e2e.mjs 3` → **33/33 步通过，0 失败**（3 轮 Notepad `LIVE-E2E-871007.txt` observe/type/UIA readback/verify/clipboard/wait；`app_launch` 真机路径通过）。脚本按既有约定不杀进程、不关窗口；收尾时枚举两个测试标签（`无标题` 与 `LIVE-E2E-871007.txt`，均 `未修改`、无其它标签），仅按精确 HWND 用 UIA `WindowPattern.Close` 关闭；复核 `notepad_count=0`。未触碰用户其它窗口。
+- **S4 oracle 验证**：`node evals/verify-oracles.mjs --stage S4` →
+  - `verify-oracles: 14/17 PASS + 2 ENV tasks=17 variants=1 stage=S4`（exit 0）；`t13` 仍按预期 `SKIP`（真实网络、ac2:none）。
+  - **ENV 1：t12** — `setup=false`，`PowerPoint/browser unavailable: new app window not found (existing window was not touched)`（未触碰既有窗口；cleanup=true）。
+  - **ENV 2：combo01** — setup 成功（Excel/PowerPoint/Chrome fixture），`simulate` 因 PowerPoint 弹出既有“文档恢复”面板（恢复列表含用户文件 `测距系统长期稳定性与工业化可靠性.pptx`）而无法关闭 setup PowerPoint 窗口；`cleanup` 记录 `test PowerPoint window left open`（`summary.pptx - PowerPoint`）与 `sentinel closed=true`。这是测试环境遇到用户 PowerPoint 文档恢复状态，不是插件动作断言失败；未关闭/未修改该 PowerPoint 或恢复文档，留给用户手动处理恢复提示。
+  - tabstate：S4 运行前 `tabstate backup ... moved=49`，运行结束时 `_tabstate-active.json` 已不存在（restore 正常完成）；Notepad 无残留进程。
+  - 因上述 PowerPoint 文档恢复对话框属于用户状态，未继续运行全量 41 任务 oracle（避免进一步触碰 Office/恢复文档）；不能把本次 S4 写成历史基线 `16/17 PASS + t13 SKIP`，也不能写成全量通过。
+- **真实模型代理**：再次 `fetch("http://127.0.0.1:7866/v1/models")` → `ENV: ECONNREFUSED`；§5.3 真实模型缓存/成本实验仍未执行。
+- 结论边界：当前工作树离线/语法/文档门禁、`verify-runtime` 18/18、`live-action` 33/33 已通过；发布门禁仍未闭合的项为：(a) §5.3 真实模型缓存/成本实验 ENV；(b) S4 oracle 因本机 PowerPoint 文档恢复状态出现 2 ENV，且全量 oracle 未跑；(c) 工作树未提交（发布物必须是干净提交）。0.3.0-rc.2 按用户决定暂缓。
+
+## 49. 2026-12-15 真实模型缓存/成本实验（opencode-go/deepseek-v4.1-flash）
+
+- 背景：原计划通过本机 OmniGate 代理 `127.0.0.1:7866` 访问 DeepSeek 官方路由，但该端口持续 `ECONNREFUSED`。按用户明确指令，真实模型实验改用 `opencode-go/deepseek-v4.1-flash`，API key 运行时从 `~/.zcode/v2/provider_config.json` 的 `opencode go 6649` 规则读取（仅注入子进程 env `OPENCODE_GO_API_KEY`；不打印、不落盘、不入库；未把 key 写入任何仓库文件）。`config.json` 中的 3 个 67 字符 opencode key 实测 `/models` 返回 401，未使用；`provider_config.json` 的 51 字符 key 实测 200 且模型列表含 `deepseek-v4.1-flash`。
+- 探针：新增 `evals/probe-cache-ab.mjs`（不进入 npm 包；报告写入已 gitignore 的 `evals/headless-runs/cache-ab/`）。每轮新建自建 WPF fixture（固定窗口标题 `CUA-CACHE-AB-FIXTURE`，Input/Submit/Status 三个控件，状态文件由 fixture 写入），固定 prompt（363 字符，目标文本 `CUA-TARGET-7K2`，只允许桌面工具，expand 模式按要求先展开 `actions` 分组），经临时隔离 `DSH_HOME` + 临时 profile（当前工作树 junction）+ dsh `0.3.0-rc.1` headless `--json` 运行；只使用 `cua-driver 0.52.13`。
+- 路由元数据/价格：`opencode-go/deepseek-v4.1-flash` 的自定义 overlay 未声明 `supportsMidConvoToolAdditions`/`toolUpdate`，按**回退完整工具列表**路由记录（本地 `~/.cache/opencode/models.json` 快照价格：input $0.15/M、cache_read $0.003/M、output $0.60/M；成本按 `inputTokens*0.15 + cacheReadTokens*0.003 + outputTokens*0.60` / 1M 估算，非账单凭证）。usage 字段来自 dsh `status/step_end.usage`（`inputTokens` 为非缓存输入，`cacheReadTokens` 为缓存读取，`totalTokens` 含缓存；`cacheHitRate = cacheRead / (input+cacheRead+cacheWrite)`）。
+- 矩阵：3 个工具面 × 3 轮，全部 exit 0、oracle pass（fixture 终态 `text=CUA-TARGET-7K2`、`status=SUBMITTED:CUA-TARGET-7K2`、`submits>=1`）；9 次运行均只调用桌面工具（`computer_do`/`screen_observe`/展开后的 `computer_set_value`/`computer_click` 等，无命令行/文件工具）。
+
+| 工具面 | 轮 | 结果 | 步数 | 工具调用 | wall(s) | 非缓存 input | cacheRead | output | cache hit | 估算 USD |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| dispatcher | r1 | pass | 7 | 6 | 47.57 | 3351 | 62464 | 416 | 94.9% | 0.000940 |
+| dispatcher | r2 | pass | 7 | 6 | 57.82 | 4840 | 65664 | 550 | 93.1% | 0.001253 |
+| dispatcher | r3 | pass | 7 | 6 | 56.29 | 3045 | 62848 | 453 | 95.4% | 0.000917 |
+| hybrid | r1 | pass | 6 | 5 | 53.08 | 11646 | 57216 | 500 | 83.1% | 0.002219 |
+| hybrid | r2 | pass | 5 | 4 | 42.15 | 1938 | 53760 | 279 | 96.5% | 0.000619 |
+| hybrid | r3 | pass | 8 | 7 | 69.50 | 3651 | 90624 | 559 | 96.1% | 0.001155 |
+| expand | r1 | pass | 7 | 6 | 53.15 | 19481 | 67584 | 325 | 77.6% | 0.003320 |
+| expand | r2 | pass | 7 | 6 | 52.68 | 2323 | 85120 | 415 | 97.3% | 0.000853 |
+| expand | r3 | pass | 7 | 6 | 51.07 | 2268 | 84992 | 387 | 97.4% | 0.000827 |
+
+- 汇总（中位数，n=3/格）：dispatcher 步数 7、wall 56.29s、非缓存 input 3351、total 66346、cache hit 94.91%、估算 $0.000940；hybrid 步数 6、wall 53.08s、input 3651、total 69362、hit 96.13%、$0.001155；expand 步数 7、wall 52.68s、input 2323、total 87647、hit 97.34%、$0.000853。九轮合计估算约 **$0.012103**。
+- 观察：9/9 pass，无成功率回退；expand 每轮都只调用 1 次 `computer_do({action:"expand",groups:["actions"]})`（每次新增 9 个动作工具），之后直接调用 `computer_set_value`/`computer_click` 成功；expand 展开后的工具定义使后续 prompt 总 token 中位数（87647）高于 dispatcher（66346），cacheRead 也更高；非缓存 input 中位数较低但 r1 冷启动/缓存未命中（19481 input，77.6% hit）抵消；hybrid r1 同样有首步冷缓存（1152 cacheRead），显示跨轮/跨会话 provider 前缀缓存存在冷热状态影响；步数没有可重复收益，wall/成本差异在 n=3 与冷启动方差内。任务为单 fixture 简单桌面任务（实际模型步数 5–8，nominal 4 步路径），不是重桌面动作任务；本机同时存在用户 PowerPoint 恢复状态，但 fixture 任务未触碰它。
+- 按 [DYNAMIC-SURFACE §5.3](DYNAMIC-SURFACE.md) 预置判定规则：真实 `deepseek-flash`（`addition-only`）主路由未测（用户指定改用 opencode）；opencode 自定义路由未声明 `toolUpdate`，属于回退路由，**不能作为 "expanded works" 的正面证据**；实测无缓存/成功率回退，但没有可重复步数或输入收益，总 token 更高。因此 **`surfaceMode=expand` 保持 opt-in 实验面、默认仍 `dispatcher`，不默认启用、不宣称缓存优化**；若要升级为默认或保留为发布卖点，仍需在支持 `toolUpdate` 的主路由与更重桌面任务上复跑。
+
+## 50. 2026-12-15 S4 / 全量 oracle 清理环境后复跑（通过）
+
+- 前提：用户已处理本机 PowerPoint 文档恢复面板；复跑前确认无 PowerPoint/Excel/Word/Notepad/Chrome 测试残留窗口或进程，`_tabstate-active.json` 不存在。
+- **S4**：`node evals/verify-oracles.mjs --stage S4` → **16/17 PASS + t13 SKIP**（exit 0，与历史基线一致；0 FAIL/ENV/dirty；17 项全部 setup/emptyFail/simPass/repeat/cleanup 通过，t13 为 `ac2:none` 预期 SKIP）。日志：`evals/verify-runs/2026-12-14T16-53-47`（已 gitignore）。
+- **全量**：`node evals/verify-oracles.mjs` → **40/41 PASS + t13 SKIP**（exit 0；0 FAIL/ENV/dirty；41 任务全部通过除 t13 预期 SKIP）。日志：`evals/verify-runs/2026-12-14T17-00-57`（已 gitignore）。
+- 运行前后：tabstate backup `moved=49`；结束时 `_tabstate-active.json` 不存在（restore 正常）；PowerPoint/Excel/Word/Notepad/Chrome 残留窗口 0、残留进程 0；未按进程名杀进程，清理全部按任务 state 中的精确窗口/进程归属执行。
+- 结论：§48 的 S4 ENV/dirty 与全量未跑项已在环境清理后闭环；此前 §48 保留为失败样本/环境态记录，不覆盖。当前工作树剩余发布前项为工作树未提交（发布物必须是干净提交）与真实 DeepSeek `deepseek-flash` addition-only 主路由缓存实验未测（opencode 回退路由 3×3 已完成，见 §49）；0.3.0-rc.2 继续暂缓。

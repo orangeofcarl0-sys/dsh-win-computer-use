@@ -1,7 +1,7 @@
 # VERIFICATION — 当前验证矩阵
 
 > 目的：把“声称支持”变成可复现的当前证据；逐轮历史见 [docs/EVIDENCE.md](docs/EVIDENCE.md)。
-> 代码快照：`main` @ 2026-11-23（`package.json` 0.6.0；npm `0.6.0`，tag `v0.6.0`）。0.6.0 起 main 与已发布版本一致。
+> 代码快照：`main` @ 2026-12-15（`package.json` 0.7.0 未发布；上一发布 `v0.6.0` / npm `dsh-win-computer-use@0.6.0`）。
 > 环境：Windows 11 x64 · 双物理屏 150%+100% · cua-driver **0.23.2 基线 + 0.52.13 canary**（宿主当前实测 0.52.13）· dsh 兼容基线 **0.3.0-rc.1**（0.2.2 路径保留）/ 宿主 **0.3.0-rc.1** · Node 22。
 > 测试方法见 [docs/TESTING.md](docs/TESTING.md)；Windows 专项见 [docs/WINDOWS.md](docs/WINDOWS.md)；驱动层见 [docs/DRIVER-SDK.md](docs/DRIVER-SDK.md)。
 
@@ -9,25 +9,26 @@
 
 | 验证面 | 结果 | 平台 | 证据 |
 |---|---|---|---|
-| 离线测试 | **33 套 / 1060 ✅ / 0 ❌** | Windows（跨平台 Node 可跑） | `npm test; echo $?` |
+| 离线测试 | **37 套 / 1182 ✅ / 0 ❌** | Windows（跨平台 Node 可跑） | `npm test; echo $?` |
 | 自治策略 | 2026-12-14：`policy.test` **46 项**；auto 零提示、locked fail-closed、guarded 会话缓存、子 Agent 真实指针 deny、relative 坐标/图像预检、aumid:/path: 身份 | Windows（离线） | `node tests/policy.test.mjs` |
 | PTC 真机 | 2026-11-23：headless `run_code` **38/38**；WPF scroll **7/7**（moved/percent/offset、at-limit、多轴）；Web 四阶段 **25/25**（gating、onImage、实际滚动、show/stop/resume）；驱动 `--version` 超时重试恢复 `0.52.13 (modern)` | Windows 11 + dsh 0.2.2-rc.5 | [EVIDENCE §38](docs/EVIDENCE.md) |
-| PTC 0.7.0 兼容面 | 2026-12-14 离线 **1060/0**（PTC 185）；2026-12-14 WPF TextBox `selectText` 真机 8/8（text/prefix+cursor/not_found）；`hold_ms` 被 0.52.13 schema 拒绝并 fail-closed；**paste/inputGap 未 live** | Windows 11 | [EVIDENCE §42](docs/EVIDENCE.md) |
-| 语法/安装脚本 | **62/62 JS + 2 个 bash -n** | Windows | `npm run check` |
+| PTC 0.7.0 兼容面 | 2026-12-14 离线 **1182/0**（PTC 185）；WPF TextBox `selectText` 真机 8/8；`hold_ms` 被 0.52.13 schema 拒绝并 fail-closed；**2026-12-15 `paste` 真机 live 8/8**（WPF TextBox 落字、剪贴板覆盖/恢复、html 拒绝）与 **`inputGap` 真机 live 8/8**（合成输入刷新 idle→`USER_ACTIVE` 拒绝未投递；等待 3s 后成功点击） | Windows 11 / cua-driver 0.52.13 | [EVIDENCE §42](docs/EVIDENCE.md)、[EVIDENCE §47](docs/EVIDENCE.md) |
+| `expand` 动态展开面（实验性） | 2026-12-14 离线 `dynamic-surface.test` **71 项**；真实 `dsh 0.3.0-rc.1` headless/Web mock provider 验证 25→26 工具、同一步不可调用、下一步进入插件；2026-12-15 host 续测：`toolHistory` 重启 12/12、fork 10/10、PTC `run_code` 下一步 SDK 8/8、dsh `0.2.2-rc.5` 真实宿主降级 8/8；**真实 `opencode-go/deepseek-v4.1-flash` 3×3 缓存/成本实验**：9/9 pass，dispatcher/hybrid/expand 中位 hit 94.91%/96.13%/97.34%、估算 $0.000940/$0.001155/$0.000853，无重复步数收益且 expand total token 更高 → 保持 opt-in、默认 `dispatcher`（EVIDENCE §49）；真实 `deepseek-flash` addition-only 主路由未测；`0.3.0-rc.2` 暂缓 | Windows 11 / dsh 0.3.0-rc.1、0.2.2-rc.5 / opencode-go | [EVIDENCE §46](docs/EVIDENCE.md)、[EVIDENCE §47](docs/EVIDENCE.md)、[EVIDENCE §49](docs/EVIDENCE.md)、[DYNAMIC-SURFACE](docs/DYNAMIC-SURFACE.md) §5.2/§5.3 |
+| 语法/安装脚本 | **92/92 JS + 2 个 bash -n** | Windows | `npm run check` |
 | 文档/任务一致性 | **✅**（工具/配置/错误码/链接/过期数字 + S1-S4 阶段/脚本/AC2） | 跨平台 | `npm run check` |
-| 真驱动运行时 | **18/18**（0.23.2 与 0.52.13 均通过；含 native 文本快照 id）；2026-11-22 在 0.52.13 复跑 **18/18**，副屏 Firefox 窗口 `screenOrigin={x:2560,y:0,w:2560,h:1440}` | Windows 11 | `node verify-runtime.mjs` |
+| 真驱动运行时 | **18/18**（0.23.2 与 0.52.13 均通过；含 native 文本快照 id）；2026-11-22 在 0.52.13 复跑 **18/18**；**2026-12-15 当前 0.7.0 工作树复跑 18/18**（exit 0） | Windows 11 | `node verify-runtime.mjs`；[EVIDENCE §48](docs/EVIDENCE.md) |
 | 驱动兼容层 | **✅**：0.23.2 与 0.53 fixtures 归一化一致；fake spawn 传输错误；真实 observe/refresh 端到端 | Windows（离线） | `tests/driver.*.mjs` |
 | 0.52.13 canary 形态 | **✅**：默认 markdown/显式 elements、session 归属、capture-only 截图上下文、结构化非零退出 | Windows 11 / 0.52.13 | `evals/probe-driver-shape.mjs` |
 | 手势探针 | click element/坐标的 Ctrl 到达；0.52.13 原生 modifier drag delivered；私有拖拽 3/3；from_zoom 命中 | Windows 11 | `probe-modifier` / `probe-private-drag` / `probe-from-zoom` |
 | 组合键前台 | blocker 前台时插件 `key()` 自动前台目标并把 Ctrl+V 送进 WinForms | Windows 11 | `probe-combo-foreground.mjs` |
 | native freshness | WinForms 文本变化窗口未复现“AX 已变而 PNG 不变” | Windows 11 | `probe-native-freshness.mjs` |
-| 真桌面动作闭环 | **23/23**（2026-09-17 重设计后）；0.52.13 canary **33/33**；2026-11-22 发布前复跑 **33/33 步**（3 轮） | Windows 11 | `node tests/live-action.e2e.mjs 3` |
-| eval oracle 双向验证（全量） | 2026-11-20 基线：**22/23 PASS + t13 SKIP**（0 FAIL/ENV/dirty；t13 真实网络 `ac2:none`） | Windows 11 | `node evals/verify-oracles.mjs` |
+| 真桌面动作闭环 | **23/23**（2026-09-17 重设计后）；0.52.13 canary **33/33**；2026-11-22 发布前复跑 **33/33 步**（3 轮）；**2026-12-15 当前 0.7.0 工作树复跑 33/33 步**（残留测试 Notepad 标签按精确 HWND 关闭并复核 0 残留） | Windows 11 | `node tests/live-action.e2e.mjs 3`；[EVIDENCE §48](docs/EVIDENCE.md) |
+| eval oracle 双向验证（全量） | 2026-11-20 基线：**22/23 PASS + t13 SKIP**（0 FAIL/ENV/dirty；t13 真实网络 `ac2:none`）；**2026-12-15 环境清理后复跑：40/41 PASS + t13 SKIP**（0 FAIL/ENV/dirty，残留窗口/进程 0） | Windows 11 | `node evals/verify-oracles.mjs`；[EVIDENCE §48](docs/EVIDENCE.md)、[EVIDENCE §50](docs/EVIDENCE.md) |
 | eval oracle（P0/P1 新增） | 2026-11-21：**19/19 模式运行 PASS**（t21/t22/t23 clean+dirty/w01/w02/sec01–sec04/rec01/rec02/combo01/combo02/rec03/dpi01/term01/b01/a11y01；每条 setup→empty-fail→simulate→oracle×2→cleanup） | Windows 11 | `node evals/verify-oracles.mjs --tasks <id> --isolation clean|dirty` |
 | eval 参数化（variant） | 2026-11-21：t21/t22/a11y01 × variant 1-3 AC2 **9/9 PASS**；mutation t22/a11y01 **2/2 PASS**（固定 variant 1） | Windows 11 | `node evals/verify-oracles.mjs --tasks t21,t22,a11y01 --variants 3` |
 | 跨屏模型任务 | 2026-11-22：dpi01 **pass**（3 步、inner 3、oracle `clicks=1`、0 dirty；wall 70s，total 33,038 tokens；plugin 0.5.8 + dsh 0.2.2-rc.5 + opencode-go） | Windows 11 / 双物理屏 150%+100% | `node evals/headless-run.mjs --tasks dpi01 --isolation clean --timeout-min 8 --patch evals/headless-patch.opencode.yml` |
 | eval oracle（S1 + x1 clean 组） | 2026-11-15：**10/10**；2026-11-22 发布前复跑 **10/10**（t01/t03/t04/t05/t06/t07/t09/t10/wa2/x1） | Windows 11 | `node evals/verify-oracles.mjs --tasks t01,t03,t04,t05,t06,t07,t09,t10,wa2,x1` |
-| eval oracle（S4 dirty 组） | 2026-11-19：t12/t14/t17/t18 **PASS**（AC2 full；t18 本地下载）；t15 sentinel **PASS**；t13 真实网络 **SKIP**（不是 PASS）。2026-11-22 发布前复跑 `--stage S4`：**16/17 PASS + t13 SKIP**（0 FAIL/ENV/dirty） | Windows 11 | `node evals/verify-oracles.mjs --stage S4` |
+| eval oracle（S4 dirty 组） | 2026-11-19：t12/t14/t17/t18 **PASS**（AC2 full；t18 本地下载）；t15 sentinel **PASS**；t13 真实网络 **SKIP**（不是 PASS）。2026-11-22 发布前复跑 `--stage S4`：**16/17 PASS + t13 SKIP**（0 FAIL/ENV/dirty）；2026-12-15 首次复跑受 PowerPoint 恢复面板影响 14/17+2 ENV（§48，环境态）；**用户处理面板后复跑：16/17 PASS + t13 SKIP**（0 FAIL/ENV/dirty；17 项 cleanup 全部通过） | Windows 11 | `node evals/verify-oracles.mjs --stage S4`；[EVIDENCE §48](docs/EVIDENCE.md)、[EVIDENCE §50](docs/EVIDENCE.md) |
 | S2 像素任务 | 2026-11-19：p01/p02/p03 AC2 **3/3 PASS** | Windows 11 | `node evals/verify-oracles.mjs --tasks p01,p02,p03` |
 | S3 导航/对话框 | 2026-11-20 题面修改后：t19/t20 AC2 **2/2 PASS**（setup → empty-fail → simulate ×2 → cleanup） | Windows 11 | `node evals/verify-oracles.mjs --tasks t19,t20` |
 | 安全运行时探针 | 2026-11-20：**13/13 PASS**（密码拒绝、TTL 过期、stop/resume、驱动错误恢复；root 由 import.meta.url 推导） | Windows 11 | `node evals/probe-safety-runtime.mjs` |
@@ -113,7 +114,9 @@ opencode / deepseek-v4.1-flash，重复请求同一前缀：
 | WinUI3 hotkey/menu | 部分可达 | 4s 超时 + 找不到 AcceleratorKey（#3908）；`invoke_menu` 可能不可用 | 默认给控件指引；`xamlKeyFallback: auto` 实验性；上游跟踪 |
 | `app_launch` 清理 | 路径相关 | 0.52.13 实测 daemon High 但 PowerShell 子进程 Medium；alt+F4 可关闭，无残留。旧版本/其他路径仍可能 High | 按实际子进程 IL 决定清理；高完整性残留写 leftover，不按进程名杀 |
 | 委派工具约束 | 宿主相关 | 0.2.2 `startActivation` 没有 `toolFilter` | 插件如实说明；严格限制用宿主 Agent Preset |
-| A11 手势原语 | 未做 | 无 `selectText`/key hold/mouse down-up；drag 无元素源 | 评估；见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) §13 |
+| 真实模型缓存/成本实验 | opencode 回退路由已完成（2026-12-15） | 3×3 = 9/9 pass；expand 无重复收益、total token 更高，且该路由无 `toolUpdate` 声明 → 保持 opt-in、默认 dispatcher；`deepseek-flash` addition-only 主路由与 `deepseek-v4-pro` 对照未测 | 若要把 `expand` 升级/默认启用，需在主路由与更重桌面任务复跑 |
+| 当前工作树提交 / 发布 | 未闭合 | 当前 0.7.0 工作树未提交；发布物必须是干净提交；S4/全量 oracle 已复跑通过（§50） | 用户明确授权后 commit/tag/publish，并在提交上按 `PUBLISH §3` 复核 |
+| A11 手势原语 | 部分 | `selectText` 已实现并真机 8/8；`hold_ms` 被 0.52.13 schema 拒绝并 fail-closed；`sendKeyEvent`/key hold/mouse down-up 未实现 | 评估；见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) §13 |
 | A17 私有拖拽 drop 真机 | 部分 | WinForms 探针 + Explorer Ctrl+drag 已回归；Excel `--excel` 分支已实现但 E2 未复制 → BLOCKED；PPT 无分支 | 下一轮真机项：Excel 边框拖拽命中点/手势 |
 | A19 实验性后台输入 | ✅ 真机（提权轮 14/0） | B0/B1/B3 真机通过；B1 touch-only 收到 `WMTOUCH`；`syntheticPointer:promote` 的 mouse-only 普通窗口收到 `MOUSEDOWN/MOUSEUP`；严格 B2 默认非提权失败关闭，`--elevated` 125ms PASS；`cursor-clip` PASS；B1 光标用 helper `cursorDrift=0` 归因，外部漂移不再误判；B2/B3 会动光标/窗口 | 默认不自动提权；只对显式 `allowedApps` 启用 |
 | A20 经典 HMENU 后端 | ✅ 真机 fixture 通过 | `nativeMenus:auto`（默认 off）离线 18 项通过；`probe-ops` 的 SetMenu fixture 自检 `GetMenu`/menu-count 后通过（commandId/marker）；MenuStrip/WPF/WinUI 明确不支持 | 用 regedit/MFC 交叉验证；MenuStrip 仍走 UIA |
@@ -137,16 +140,24 @@ dsh --profile headless --patch "<repo>/evals/headless-patch.yml" \
   "调用 computer_do(action='status')，把返回原文贴出来"
 ```
 
+# 2026-12-15 新增可复现探针（不进入 npm 包；临时 DSH_HOME/fixture，结果不落仓库）
+node evals/probe-expand-host.mjs --mode restart
+node evals/probe-expand-host.mjs --mode fork
+node evals/probe-expand-host.mjs --mode ptc
+node evals/probe-expand-host.mjs --mode downgrade --dsh-bin "<isolated-0.2.2>/.../dsh/lib/bin.js"
+node evals/probe-ptc-live.mjs --case paste
+node evals/probe-ptc-live.mjs --case inputgap
+
 判据：
 
-- `npm test` 退出码 0，且最后每套都打印“全部通过”；总数 **1060**。
-- `npm run check` 退出码 0：语法 **62/62** + 文档/任务一致性（S1-S4 阶段、脚本、AC2）。
+- `npm test` 退出码 0，且最后每套都打印“全部通过”；总数 **1182**。
+- `npm run check` 退出码 0：语法 **92/92** + 文档/任务一致性（S1-S4 阶段、脚本、AC2）。
 - `verify-runtime` 输出 `结果：18/18 通过`。
 - `live-action` 输出 **33/33**（会打开临时记事本窗口；不杀进程，残留标签人工关闭）。
 - `verify-oracles` S1 + x1 clean 组 **10/10**；S4 dirty 组的 SKIP 要单独看，不要写成 PASS。
 - 阶段成员：S1 10 / S2 5 / S3 26 / S4 17（成员 58，唯一 41）；`node tests/tasks.check.mjs` 必须通过。
 - `npm pack --dry-run --json` 的文件数与 `tests/docs.facts.json` / `docs/store-evidence.md` 一致。
-- headless 探针的 `status` 返回 `dispatcher` / 2 可见 / 21 隐藏。
+- headless 探针的 `status` 返回 `dispatcher` / 2 可见 / 21 隐藏（如需 `expand` 实验面，必须在 dsh 0.3 上显式设 `surfaceMode: expand` 并用 `status` 核对；0.2.2 会显示降级提示）。
 - 若 `verify-oracles` 的 PowerShell 报 `Add-Type` 找不到 `C:\Windows\TEMP\*.cs`，先设 `TEMP`/`TMP` 到 `%LOCALAPPDATA%\Temp`。
 
 ## 4. 证据约定

@@ -1,7 +1,7 @@
 # 文档索引 — dsh-win-computer-use
 
 > 目的：按“读者要做什么”组织全部文档，并明确每篇文档描述的是**当前实现**、**历史证据**还是**研究分析**。
-> 状态：当前索引（最后核对 2026-11-23）。
+> 状态：当前索引（最后核对 2026-12-14）。
 > 入口：[README](../README.md) · [INSTALL](INSTALL.md) · [FAQ](FAQ.md) · [TOOLS](TOOLS.md) · [CONFIGURATION](CONFIGURATION.md) · [AUTONOMY](AUTONOMY.md) · [PTC](PTC.md) · [TROUBLESHOOTING](TROUBLESHOOTING.md)。
 
 ## 1. 按读者选择
@@ -26,6 +26,8 @@
 | 改配置、查环境变量、看配置交互 | [CONFIGURATION](CONFIGURATION.md) |
 | 配 auto/locked/guarded 策略、敏感应用与真实指针 | [AUTONOMY](AUTONOMY.md) |
 | 在 PTC 中用对象层 / 原始协议 / 能力诊断 | [PTC](PTC.md) |
+| 配置/评估 `surfaceMode=expand` 动态展开面（dsh 0.3 工具更新协议） | [DYNAMIC-SURFACE](DYNAMIC-SURFACE.md) |
+| 审查结构复杂度、耦合与分阶段重构规划 | [STRUCTURE-REVIEW](STRUCTURE-REVIEW.md) |
 | 查错误码含义和下一步动作 | [ERRORS](ERRORS.md) |
 | 按现象排查（驱动/窗口/快照/投递/复核） | [TROUBLESHOOTING](TROUBLESHOOTING.md) |
 | 理解安全边界和外发面 | [SECURITY](SECURITY.md) · [PERMISSIONS](../PERMISSIONS.md) |
@@ -64,10 +66,10 @@
 
 | 状态 | 含义 | 文档 |
 |---|---|---|
-| **当前参考** | 只描述现在为真的行为；数字与代码一致；由 `npm run docs:check` 校验 | [README](../README.md)、[INSTALL](INSTALL.md)、[FAQ](FAQ.md)、[TOOLS](TOOLS.md)、[CONFIGURATION](CONFIGURATION.md)、[AUTONOMY](AUTONOMY.md)、[PTC](PTC.md)、[ERRORS](ERRORS.md)、[TROUBLESHOOTING](TROUBLESHOOTING.md)、[SECURITY](SECURITY.md)、[COMPATIBILITY](COMPATIBILITY.md)、[ARCHITECTURE](ARCHITECTURE.md)、[RUNTIME-PIPELINE](RUNTIME-PIPELINE.md)、[DRIVER-SDK](DRIVER-SDK.md)、[WINDOWS](WINDOWS.md)、[BACKGROUND-INPUT](BACKGROUND-INPUT.md)、[TESTING](TESTING.md)、[PERMISSIONS](../PERMISSIONS.md)、[VERIFICATION](../VERIFICATION.md)、[store-evidence](store-evidence.md) |
+| **当前参考** | 描述现在为真的行为；数字与代码一致；由 `npm run docs:check` 校验；`DYNAMIC-SURFACE` 另含待完成的真机/缓存验证 | [README](../README.md)、[INSTALL](INSTALL.md)、[FAQ](FAQ.md)、[TOOLS](TOOLS.md)、[CONFIGURATION](CONFIGURATION.md)、[AUTONOMY](AUTONOMY.md)、[PTC](PTC.md)、[DYNAMIC-SURFACE](DYNAMIC-SURFACE.md)、[ERRORS](ERRORS.md)、[TROUBLESHOOTING](TROUBLESHOOTING.md)、[SECURITY](SECURITY.md)、[COMPATIBILITY](COMPATIBILITY.md)、[ARCHITECTURE](ARCHITECTURE.md)、[RUNTIME-PIPELINE](RUNTIME-PIPELINE.md)、[DRIVER-SDK](DRIVER-SDK.md)、[WINDOWS](WINDOWS.md)、[BACKGROUND-INPUT](BACKGROUND-INPUT.md)、[TESTING](TESTING.md)、[PERMISSIONS](../PERMISSIONS.md)、[VERIFICATION](../VERIFICATION.md)、[store-evidence](store-evidence.md) |
 | **维护** | 环境、发布、路线、版本历史；部分文件不进入 npm 包 | [MAINTAINING](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/MAINTAINING.md)、[PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md)、[ROADMAP](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/ROADMAP.md)、[CHANGELOG](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/CHANGELOG.md) |
 | **历史证据** | 按日期追加，描述当时环境与结果，不代表当前行为 | [EVIDENCE](EVIDENCE.md)、[COMPATIBILITY-0.2.2](COMPATIBILITY-0.2.2.md)（别名页） |
-| **研究分析** | 对模型行为、社区方案的分析；结论可能随版本变化 | [TRAJECTORY-ANALYSIS](TRAJECTORY-ANALYSIS.md)、[CU-RESEARCH](CU-RESEARCH.md) |
+| **研究分析** | 对模型行为、社区方案、内部结构的分析/规划；结论可能随版本变化 | [TRAJECTORY-ANALYSIS](TRAJECTORY-ANALYSIS.md)、[CU-RESEARCH](CU-RESEARCH.md)、[STRUCTURE-REVIEW](STRUCTURE-REVIEW.md)（审查与实施记录：阶段 0/1/2/4 已实施，阶段 3 部分） |
 | **内部** | 评测/开发手册，不进入 npm 包 | [evals/README](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/evals/README.md) |
 
 ## 5. 术语表
@@ -76,7 +78,7 @@
 |---|---|
 | **观察** | `screen_observe`：读取目标窗口的 AX/UIA 树、native 截图或视觉描述。 |
 | **快照** | 一次成功全量观察建立的编号表 + 窗口元数据；动作依赖它。默认 TTL 60s。 |
-| **全局单例** | 同一会话只有一个快照；任意窗口的新全量观察都会替换 `snapshot_id`，旧 id 失效。 |
+| **per-Agent 单快照** | 每个 Agent 只有一个快照（RuntimeState 隔离）；同一 Agent 内任意窗口的新全量观察都会替换 `snapshot_id`，不同 Agent/子 Agent 互不影响。 |
 | **编号** | `screen_observe` 输出的 `[N]`，即 `element_index`；动作里用 `element: N`。 |
 | **`element_token`** | 驱动侧的稳定元素句柄；编号动作最终走它，不依赖坐标。 |
 | **回执** | 工具返回给模型的文本/结构化结果；成功、拒绝、未送达、未验证都在这里表达。 |
@@ -126,7 +128,7 @@ S1-S4 现在表示**测试阶段**：S1 基础功能、S2 像素定位、S3 覆�
 
 ```bash
 npm run docs:check    # 工具/配置/错误码覆盖、链接、过期数字、标题结构
-npm run check         # 语法 62/62 + 文档/任务一致性
+npm run check         # 语法 92/92 + 文档/任务一致性
 ```
 
 改工具、配置键、错误码、权限面或发布文件时，按 [MAINTAINING](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/MAINTAINING.md) 的检查清单同步文档，并更新 `tests/docs.facts.json`。

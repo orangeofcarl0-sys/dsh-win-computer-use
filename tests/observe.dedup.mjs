@@ -63,12 +63,18 @@ export async function cuaCall(tool, args = {}) {
       }
     }
     case 'get_desktop_state': return { screenshot_width: 800, screenshot_height: 600 }
+    case 'list_apps': {
+      globalThis.__dedupListApps = (globalThis.__dedupListApps || 0) + 1
+      return { apps: [] }
+    }
     default: return { ok: true }
   }
 }
 `)
 
 const plugin = await loadPlugin(work)
+const snapMod = await import(pathToFileURL(join(work, 'lib', 'snapshot.js')).href)
+const observeMod = await import(pathToFileURL(join(work, 'lib', 'observe.js')).href)
 
 const { check, state: checkState } = makeChecks()
 const raw = (o) => o.result || ''
@@ -171,6 +177,34 @@ for (const [mode, label] of [
   const o4 = await call('screen_observe', { window: 'Stub' })
   check('AC4 动作后第一次观察全量、之后恢复降噪', !isStub(o3) && isStub(o4),
     `动作后 len=${raw(o3).length} 再观察 len=${raw(o4).length}`)
+}
+
+// ── R1：apply 重载清空快照/缓存 + DEDUP 有界 ─────────────────────────
+{
+  process.env.CUA_STUB_MUTATE = 'none'
+  const cfg = { ttlMs: 60000, maxElements: 120, deliveryMode: 'auto', passwordScan: 'off', surfaceMode: 'hybrid' }
+  const call = await fresh({ allowedApps: ['aumid:com.stub.App'] })
+  await call('screen_observe', { window: 'Stub' })
+  const before = Boolean(snapMod.getSnapshot())
+  const { ctx: ctx2 } = makeCtx()
+  plugin.apply(ctx2, cfg)
+  check('R1 apply 重载立即清空旧快照', before && snapMod.getSnapshot() === null)
+  globalThis.__dedupListApps = 0
+  const callA = await fresh({ allowedApps: ['aumid:com.stub.App'] })
+  await callA('screen_observe', { window: 'Stub' })
+  await callA('screen_observe', { window: 'Stub' })
+  const first = globalThis.__dedupListApps
+  const callB = await fresh({ allowedApps: ['aumid:com.stub.App'] })
+  await callB('screen_observe', { window: 'Stub' })
+  check('R2 apply 重载清空应用身份缓存', first === 1 && globalThis.__dedupListApps === 2,
+    `first=${first} after=${globalThis.__dedupListApps}`)
+  for (let i = 0; i < 90; i++) {
+    observeMod.dedupEvaluate({ observeDedup: 'summary' },
+      { pid: 100 + i, window_id: 200 + i }, 'ax', {},
+      [{ index: 0, role: 'Button', label: 'x' }], `s${i}`)
+  }
+  check('R3 DEDUP 缓存有界 ≤64', observeMod.dedupStateSize() > 0 && observeMod.dedupStateSize() <= 64,
+    `size=${observeMod.dedupStateSize()}`)
 }
 
 console.log(`\n结果：${checkState.failures ? '❌ ' + checkState.failures + ' 项失败' : '✅ 全部通过'}`)
