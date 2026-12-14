@@ -119,7 +119,7 @@ check('S4 powershellArgv 顺序稳定',
   const calls = []
   let writes = []
   const s = createPersistentSidecar({
-    scriptPath: 'p.ps1', exists: () => true, label: 'test helper', readyRequired: true, readyTimeoutMs: 200,
+    scriptPath: 'p.ps1', exists: () => true, platform: 'win32', label: 'test helper', readyRequired: true, readyTimeoutMs: 200,
     codes: { unavailable: 't_unavailable', timeout: 't_timeout', exited: 't_exited', badResponse: 't_bad', failed: 't_failed' },
     spawnFn: (cmd, argv, opts) => {
       calls.push({ cmd, argv, opts })
@@ -148,7 +148,7 @@ check('S4 powershellArgv 顺序稳定',
 {
   let spawns = 0
   const s = createPersistentSidecar({
-    scriptPath: 'p.ps1', exists: () => true, label: 'idle helper', readyRequired: false, idleMs: 20,
+    scriptPath: 'p.ps1', exists: () => true, platform: 'win32', label: 'idle helper', readyRequired: false, idleMs: 20,
     codes: { unavailable: 't_unavailable', timeout: 't_timeout', exited: 't_exited', badResponse: 't_bad', failed: 't_failed' },
     spawnFn: () => {
       spawns++
@@ -172,7 +172,7 @@ check('S4 powershellArgv 顺序稳定',
 {
   let spawns = 0
   const s = createPersistentSidecar({
-    scriptPath: 'p.ps1', exists: () => true, label: 'timeout helper', readyRequired: false,
+    scriptPath: 'p.ps1', exists: () => true, platform: 'win32', label: 'timeout helper', readyRequired: false,
     codes: { unavailable: 't_unavailable', timeout: 't_timeout', exited: 't_exited', badResponse: 't_bad', failed: 't_failed' },
     spawnFn: () => {
       spawns++
@@ -187,7 +187,7 @@ check('S4 powershellArgv 顺序稳定',
 
 {
   const s = createPersistentSidecar({
-    scriptPath: 'p.ps1', exists: () => true, label: 'bad helper', readyRequired: false,
+    scriptPath: 'p.ps1', exists: () => true, platform: 'win32', label: 'bad helper', readyRequired: false,
     codes: { unavailable: 't_unavailable', timeout: 't_timeout', exited: 't_exited', badResponse: 't_bad', failed: 't_failed' },
     resolveBadResponse: () => ({ ok: false, code: 't_bad', error: 'custom bad' }),
     spawnFn: () => childFrom({
