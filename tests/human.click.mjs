@@ -200,5 +200,24 @@ try {
 check('H17: modifier 非数组被宿主 schema 拒绝', Boolean(schemaErr)
   && /modifier.*array/i.test(String(schemaErr.message || '')), String(schemaErr?.message || '').slice(0, 90))
 
+;({ call, obs } = await fresh({ deliveryMode: 'background' }))
+r = await call('computer_click', { element: 0, snapshot_id: obs.snapshotId, hold_ms: 250 })
+check('H18: hold_ms 透传到 driver click', r.ok === true
+  && stub.clicks.length === 1 && stub.clicks[0].hold_ms === 250, JSON.stringify(stub.clicks[0]))
+
+;({ call, obs } = await fresh({ deliveryMode: 'background' }))
+r = await call('computer_click', { element: 0, snapshot_id: obs.snapshotId, hold_ms: 5001 })
+check('H19: hold_ms 超上限拒绝且不发送', r.ok === false
+  && /hold_ms 超过上限/.test(String(r.result || '')) && stub.clicks.length === 0,
+String(r.result || '').slice(0, 90))
+
+process.env.CUA_STUB_CLICK_HOLD = '0'
+;({ call, obs } = await fresh({ deliveryMode: 'background' }))
+r = await call('computer_click', { element: 0, snapshot_id: obs.snapshotId, hold_ms: 100 })
+check('H20: 驱动 clickHold=false → 拒绝且不发普通点击', r.ok === false
+  && /click_hold_unavailable/.test(String(r.result || '')) && stub.clicks.length === 0,
+String(r.result || '').slice(0, 120))
+delete process.env.CUA_STUB_CLICK_HOLD
+
 cleanupWork(work)
 process.exit(checkState.failures > 0 ? 1 : 0)

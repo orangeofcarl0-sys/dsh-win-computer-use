@@ -166,6 +166,7 @@ anchoredInput: off         # off | cursor | cursor-clip | window（B2/B3）
 | `background_input_window_changed_externally` | 窗口被外部移动；未抢回、未继续 |
 | `background_input_block_input_denied` | B2 `BlockInput` 被当前会话拒绝；未移动光标；回执带 `win32_error`/`diagnostics`（`helperElevated`/`helperUIAccess`/session/desktop） |
 | `background_input_desktop_busy` | 静默预检发现光标仍在移动；未发送；回执带 `drift` |
+| `background_input_input_recent` | 可选 `inputGapMs>0` 时最近键鼠输入仍活跃；未发送；回执带 `idleMs`/`gapMs`。仅插件侧/前台 opt-in 预检，不是安全边界 |
 | `background_input_clip_anchor_failed` | `cursor-clip` 的 `ClipCursor` 失败；未移动光标/未发送 |
 | `background_input_synthetic_unavailable` | 系统不支持合成触控 |
 | `background_input_injection_failed` | 合成触控/注入失败，结果未知或未完整 |

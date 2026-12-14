@@ -156,6 +156,20 @@ check('C14 错误学习：无关错误不改变能力', () => {
   assert.equal(c.treeFormat, true)
 })
 
+check('C14b 错误学习：click hold_ms 未知字段 → clickHold=false', () => {
+  const c = baseCapabilities()
+  assert.equal(c.clickHold, null)
+  const changed = learnFromError(c, 'click', new Error('unknown field hold_ms'))
+  assert.equal(changed, true)
+  assert.equal(c.clickHold, false)
+})
+
+check('C14c 已知驱动版本 clickHold=false（0.52.13 schema 不接受 hold_ms）', () => {
+  assert.equal(capabilitiesFor({ version: '0.52.13' }).clickHold, false)
+  assert.equal(capabilitiesFor({ version: '0.53.0' }).clickHold, false)
+  assert.equal(capabilitiesFor({ profile: 'latest' }).clickHold, false)
+})
+
 const fakeTransport = (versionText, statusText = '') => ({
   bin: 'fake-cua',
   async runOnce(argv) {

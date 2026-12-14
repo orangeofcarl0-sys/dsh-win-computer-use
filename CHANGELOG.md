@@ -1,8 +1,35 @@
 # Changelog
 
-> **版本状态（2026-11-23）**：`v0.6.0` 已发布并推送 npm（`dsh-win-computer-use@0.6.0`）；`main` = 0.6.0，dsh 兼容基线为 **0.2.2-rc.1**。web profile 已安装 0.6.0（运行中的 web 进程需重启）。
+> **版本状态（2026-12-13）**：`main` = 0.7.0（未发布；新增官方 CUA 兼容面，默认工具面不变）；上一发布为 `v0.6.0`（npm `dsh-win-computer-use@0.6.0`）。dsh 兼容基线为 **0.2.2-rc.1–0.3.0-rc.1**。web profile 仍安装 0.6.0，部署需重新安装并重启。
 > 各版本条目内的测试/文件计数是**当时快照**；当前值以 `tests/docs.facts.json` 与 [VERIFICATION](VERIFICATION.md) 为准。
 > 逐轮步数、探针输出与失败样本见 [docs/EVIDENCE.md](docs/EVIDENCE.md)；当前契约见 [docs/TOOLS.md](docs/TOOLS.md)、[docs/CONFIGURATION.md](docs/CONFIGURATION.md)、[docs/ERRORS.md](docs/ERRORS.md)。
+
+## 0.7.0 (2026-12-13)
+
+**主题**：dsh 0.3.0-rc.1 兼容 + 官方 CUA 兼容面（PTC 结构化回执/useSystemInput/launchApp/getActionSchema/holdMs/paste/selectText/showDiff）；默认工具面不变。
+
+### Added
+
+- PTC 动作回执新增 `actionSent`/`dispatchStatus`/`retry`/`effect`/`delivery`/`foregroundChanged`（`ACTION_META` symbol，不改变宿主输出 schema）；超时按 `possibly_sent`，拒绝/未送达按 `not_sent`。
+- PTC 新增 `launchApp`/`getActionSchema`；`paste`（text-only，写剪贴板 + Ctrl+V，覆盖不恢复）；`selectText`（`tools/uia-text.ps1`，UIA TextPattern）；`click.holdMs` 协议接线（`maxClickHoldMs` 默认 5000）；真机 0.52.13 的 click schema 不接受 `hold_ms`，已知版本 `clickHold=false`，返回 `CAPABILITY_OPTION_UNAVAILABLE` 且不降级为普通点击。
+- `useSystemInput`/`systemInput`：动作映射前台，mouseMove 映射真实指针；`mouseMove` 虚拟覆盖层改报 `hoverRoute:'virtual-overlay'`，不再虚报 accessibility；`show.foregroundChanged` 缺省返回 `null`。
+- `screen_observe({diff:'full'})` 输出 `changes.lines`（≤20，`truncated`）；PTC `getState` 返回 `elements`/`changes`，支持 `showDiff`/`disableDiffing`。
+- 策略身份支持 `aumid:`/`path:` 名单项；快照在需要时补充 `bundleId`/`launchPath`（3s 缓存，普通 name 名单不额外查询）。
+- 可选 `inputGapMs`（默认 0）：`background-input.ps1` 返回 `inputIdleMs`，前台/系统输入动作前可等待键鼠空闲；不足返回 `USER_ACTIVE`。
+
+### Changed
+
+- 0.3 的 `ctx.tools.register()` 不再接受 `{ when }`；`computer_cua` 改走 `AgentToolRegistry` + `ctx.tools.include()`，在 `agent/created` 与 `session/event: agent-preset/selected` 时按 `agentPresets.composedPreset()` 增删。0.2.2 继续使用 `{ when }`；`ptcBridge` 仍默认 off。
+- `peerDependencies` 扩到 `>=0.2.2-rc.1 <0.4.0-0`，`engines.dsh` 同步；devDependencies 切到 `@deepseek-ai/dsh-tools 0.3.0-rc.1` / `schemastery 3.20.0`。
+- PTC `run_code` 在 0.3 为 TypeScript REPL：不支持顶层 `return`，用 `inspect(...)` 展示值，`console` 不可用；`docs/PTC.md` 与桥接提示迁移。
+- `computer_click` 新增 `hold_ms`；`maxClickHoldMs`/`inputGapMs` 为 0.7.0 新配置键（共 34 键）。
+
+### Tests / Docs
+
+- 新增 PTC 兼容/回执/selectText/runner 用例与 diff/identity/inputGap 用例：PTC 166→185，离线 1027→1060，配置键 32→34，pack 76→77。
+- 0.3 Web 门控探针：Standard 35 工具且无 `computer_cua`/`run_code`；PTC header `run_code`，系统提示工具声明含 `computer_cua`；`evals/probe-ptc-web.mjs` 按宿主版本自适应（0.3 `inspect` + `description` / 0.2.2 `return`）。
+- `verify-runtime` 18/18（0.3 依赖）；COMPATIBILITY/EVIDENCE/VERIFICATION/TESTING/PTC/TOOLS/CONFIGURATION 同步。
+- selectText 真机已在 WPF TextBox 通过（text/prefix+cursor/not_found，8/8 probe）；`hold_ms` 真机被 0.52.13 schema 拒绝，已 fail-closed；`paste`/`inputGap` 未 live，桩测试不等同于 pass。
 
 ## 0.6.0 (2026-11-23)
 

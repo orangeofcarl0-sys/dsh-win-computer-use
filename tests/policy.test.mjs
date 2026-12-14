@@ -68,6 +68,18 @@ check('P19 子 Agent 不能再委派',
   allow({}, { tool: 'computer_task', args: { goal: 'x' }, snapshot: null, origin: 'subagent' }).code === 'policy_delegation_denied')
 check('P20 locked 拒绝剪贴板',
   allow({ mode: 'locked' }, { tool: 'computer_clipboard', args: { action: 'read' }, snapshot: null }, ['Stub']).code === 'policy_locked')
+
+const snapId = { ...snap, bundleId: 'com.stub.App', launchPath: 'C:\\Stub\\stub.exe' }
+const clickId = { tool: 'computer_click', args: { x: 10, y: 10 }, snapshot: snapId }
+check('P21 blockedApps aumid: 前缀匹配快照身份',
+  allow({ blockedApps: ['aumid:com.stub.App'] }, clickId).code === 'policy_blocked_app')
+check('P22 blockedApps path: 前缀大小写不敏感',
+  allow({ blockedApps: ['path:c:\\stub\\STUB.exe'] }, clickId).code === 'policy_blocked_app')
+check('P23 allowedApps path: 命中允许',
+  allow({ mode: 'locked' }, clickId, ['path:C:\\Stub\\stub.exe']).decision === 'allow')
+check('P24 app_launch bundle_id 可被 aumid: 名单拦截',
+  allow({ blockedApps: ['aumid:com.stub.App'] },
+    { tool: 'app_launch', args: { name: 'Stub', bundle_id: 'com.stub.App' }, snapshot: null }).code === 'policy_blocked_app')
 check('P21 auto 剪贴板不额外限制',
   allow({}, { tool: 'computer_clipboard', args: { action: 'read' }, snapshot: null }).decision === 'allow')
 

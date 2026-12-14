@@ -134,6 +134,22 @@ for (const [mode, label] of [
   check('D2 仅时间/行列文本变化 → 仍 stub', !isStub(a) && isStub(b), `len ${raw(a).length}→${raw(b).length}`)
 }
 
+// ── D3/D4：diff=full 变化行；diff=false 关闭但更新基线 ───────────────
+{
+  process.env.CUA_STUB_MUTATE = 'none'
+  const call = await fresh()
+  await call('screen_observe', { window: 'Stub' })
+  process.env.CUA_STUB_MUTATE = 'value'
+  const full = await call('screen_observe', { window: 'Stub', diff: 'full' })
+  check('D3 diff=full → 变化行 + changes.lines', /自上次观察：/.test(raw(full))
+    && /\[1\].*→/.test(raw(full))
+    && Array.isArray(full.changes?.lines) && full.changes.lines.length > 0,
+  JSON.stringify({ text: raw(full).slice(0, 160), lines: full.changes?.lines }))
+  const off = await call('screen_observe', { window: 'Stub', diff: false })
+  check('D4 diff=false → changes=null 且无差分行', off.changes === null && !/自上次观察：/.test(raw(off)),
+    JSON.stringify({ changes: off.changes, text: raw(off).slice(0, 120) }))
+}
+
 // ── AC3：force 恒全量 ──────────────────────────────────────────────
 {
   process.env.CUA_STUB_MUTATE = 'none'

@@ -122,8 +122,9 @@
 | `POLICY_DENIED` | autonomy 策略拒绝 | 换应用/改配置；观察仍可用 |
 | `APPROVAL_DENIED` / `APPROVAL_UNAVAILABLE` | guarded 询问被拒/不可用 | 不要重复询问；交回主 Agent |
 | `OPERATION_LOCKED` | `computer_stop` 锁存 | 用户明示继续后 `computer_resume` |
-| `CAPABILITY_UNAVAILABLE` | `selectText/paste/sendKeyEvent`；`performAction` 未映射 action；`scroll` 目标无 UIA ScrollPattern（含 subtree 搜索后仍无） | 看 `details.alternatives`/`availableActions`/`details.code`；不要用坐标点击/输入猜 |
-| `CAPABILITY_OPTION_UNAVAILABLE` | 选项不支持（holdMs/middle/useSystemPointer/details 等） | 去掉该选项或用替代路径 |
+| `CAPABILITY_UNAVAILABLE` | `sendKeyEvent`；`performAction` 未映射 action；`scroll` 目标无 UIA ScrollPattern（含 subtree 搜索后仍无）；`selectText` 目标无 TextPattern | 看 `details.alternatives`/`availableActions`/`details.code`；不要用坐标点击/输入猜 |
+| `CAPABILITY_OPTION_UNAVAILABLE` | 选项不支持（middle、holdMs+双击、驱动 clickHold=false 的 holdMs、html paste、details、useSystemInput 被策略拒绝等） | 去掉该选项或用替代路径 |
+| `USER_ACTIVE` | `inputGapMs>0` 时最近键鼠输入仍活跃 | 先停止键鼠/等待；不要连续重试 |
 | `REPEAT_SUPPRESSED` | 重复点击抑制 | 先观察；不要重复同一目标 |
 | `DELIVERY_FAILED` / `OPERATION_TIMEOUT` | 输入未送达/结果未知 | 不要重复；先重新观察 |
 | `OPERATION_FAILED` | 其他执行失败（含 `scroll_no_effect` 无移动、`scroll_partial` 部分轴/部分步进；`scroll_unverified` 则成功返回但 effect 未证明） | 按 message 与 `details.code`/`details.axisMoved`/`percentBefore/After` 处理 |

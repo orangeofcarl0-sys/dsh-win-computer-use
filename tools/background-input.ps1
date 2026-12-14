@@ -95,6 +95,9 @@ public static class DshInput
     public struct RECT { public int Left; public int Top; public int Right; public int Bottom; }
 
     [StructLayout(LayoutKind.Sequential)]
+    public struct LASTINPUTINFO { public uint cbSize; public uint dwTime; }
+
+    [StructLayout(LayoutKind.Sequential)]
     public struct GUITHREADINFO
     {
         public int cbSize;
@@ -203,6 +206,8 @@ public static class DshInput
     [DllImport("user32.dll")] static extern bool CloseTouchInputHandle(IntPtr handle);
     [DllImport("user32.dll", SetLastError = true)] static extern bool SetCursorPos(int x, int y);
     [DllImport("user32.dll", SetLastError = true)] static extern bool GetCursorPos(out POINT pt);
+    [DllImport("user32.dll", SetLastError = true)] static extern bool GetLastInputInfo(ref LASTINPUTINFO plii);
+    [DllImport("kernel32.dll")] static extern uint GetTickCount();
     [DllImport("user32.dll", SetLastError = true)] static extern bool GetClipCursor(out RECT rect);
     [DllImport("user32.dll", SetLastError = true)] static extern bool ClipCursor(ref RECT rect);
     [DllImport("user32.dll", SetLastError = true)] static extern bool BlockInput(bool block);
@@ -440,6 +445,16 @@ public static class DshInput
             a = b;
         }
         return drift > 2;
+    }
+
+    static int InputIdleMs()
+    {
+        LASTINPUTINFO li = new LASTINPUTINFO();
+        li.cbSize = (uint)Marshal.SizeOf(typeof(LASTINPUTINFO));
+        if (!GetLastInputInfo(ref li)) return -1;
+        uint now = GetTickCount();
+        uint elapsed = now >= li.dwTime ? now - li.dwTime : (uint)(0xFFFFFFFFu - li.dwTime + now + 1u);
+        return elapsed > int.MaxValue ? int.MaxValue : (int)elapsed;
     }
 
     // ---- validation ----
@@ -1247,6 +1262,7 @@ public static class DshInput
         d["clientRect"] = RectDict(clientRect);
         d["clientOrigin"] = PointDict(clientOrigin);
         d["cursor"] = PointDict(cursor);
+        d["inputIdleMs"] = InputIdleMs();
         d["clipCursor"] = RectDict(clip);
         d["virtualScreen"] = RectDict(virtualRect);
         Dictionary<string, object> diag = Diagnostics();

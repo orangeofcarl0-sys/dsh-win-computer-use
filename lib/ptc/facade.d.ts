@@ -6,6 +6,10 @@
 export interface CuaError extends Error {
   code: string
   details?: unknown
+  /** 动作是否可能已经下发；null = 无法判断。 */
+  actionSent?: boolean | null
+  dispatchStatus?: 'accepted' | 'possibly_sent' | 'not_sent'
+  retry?: 'reobserve' | 'retry' | 'never'
 }
 
 export interface CuaCapabilities {
@@ -13,6 +17,8 @@ export interface CuaCapabilities {
   permissions: { accessibility: boolean; screenRecording: boolean }
   appLevelAccessibility: boolean
   systemPointer: boolean
+  systemInput: boolean
+  systemInputMode?: 'foreground'
   keyboard: Array<'app' | 'window'>
   sessionLocked: boolean | null
   methods: string[]
@@ -49,10 +55,16 @@ export interface CuaWindowInfo {
 export interface CuaActionResult {
   dispatched: boolean
   foregroundChanged?: boolean | null
+  actionSent?: boolean | null
+  dispatchStatus?: 'accepted' | 'possibly_sent' | 'not_sent'
+  retry?: 'reobserve' | 'retry' | 'never'
+  effect?: string
+  delivery?: string
+  suspectedNoop?: boolean
 }
 
 export interface CuaHoverResult extends CuaActionResult {
-  hoverRoute: 'accessibility' | 'system-pointer'
+  hoverRoute: 'accessibility' | 'system-pointer' | 'virtual-overlay'
   systemPointerMoved: boolean
 }
 
@@ -70,6 +82,8 @@ export interface CuaAxOptions extends CuaObservationOptions {
   maxDepth?: number
   includeMenus?: boolean
   details?: boolean
+  showDiff?: boolean
+  disableDiffing?: boolean
 }
 export interface CuaCoordinateOptions { relative?: boolean }
 export interface CuaClickOptions extends CuaCoordinateOptions {
@@ -77,10 +91,12 @@ export interface CuaClickOptions extends CuaCoordinateOptions {
   clickCount?: 1 | 2
   modifiers?: string[]
   holdMs?: number
+  useSystemInput?: boolean
 }
 export interface CuaDragOptions extends CuaCoordinateOptions {
   mouseButton?: 'left' | 'right' | 'middle'
   modifiers?: string[]
+  useSystemInput?: boolean
 }
 export interface CuaScrollOptions extends CuaCoordinateOptions {
   x: number
@@ -112,13 +128,14 @@ export interface CuaSurface {
   show(): Promise<CuaActionResult & { windowId: number | null; foregroundChanged: boolean | null }>
   getAccessibilityTree(options?: CuaAxOptions): Promise<string>
   listActions(elementId: string): Promise<string[]>
+  getActionSchema(action: string, elementId?: string): Promise<unknown>
   performAction(elementId: string, action: string, argument?: unknown): Promise<CuaActionResult>
   invoke(elementId: string): Promise<CuaActionResult>
   setValue(elementId: string, value: string | number | boolean): Promise<CuaActionResult>
   selectText(elementId: string, text: string, options?: CuaSelectTextOptions): Promise<CuaActionResult>
-  typeText(text: string): Promise<CuaActionResult>
+  typeText(text: string, options?: { useSystemInput?: boolean }): Promise<CuaActionResult>
   paste(text: string, options?: CuaPasteOptions): Promise<CuaActionResult>
-  pressKey(key: string, modifiers?: string[]): Promise<CuaActionResult>
+  pressKey(key: string, modifiers?: string[], options?: { useSystemInput?: boolean }): Promise<CuaActionResult>
   sendKeyEvent(key: string, direction: 'down' | 'up'): Promise<CuaActionResult>
 }
 
@@ -126,7 +143,7 @@ export interface CuaWindow extends CuaSurface {
   readonly windowId: number
   getScreenshot(options?: CuaObservationOptions): Promise<CuaScreenshot>
   mouseMove(target: string | readonly [number, number],
-    options?: CuaCoordinateOptions & { useSystemPointer?: boolean }): Promise<CuaHoverResult>
+    options?: CuaCoordinateOptions & { useSystemPointer?: boolean; useSystemInput?: boolean }): Promise<CuaHoverResult>
   click(target: string | readonly [number, number], options?: CuaClickOptions): Promise<CuaActionResult>
   scroll(options: CuaScrollOptions): Promise<CuaScrollResult>
   drag(from: readonly [number, number], to: readonly [number, number],
@@ -136,6 +153,12 @@ export interface CuaWindow extends CuaSurface {
 export interface CuaApp extends CuaSurface {
   readonly appHandle: string
   activate(): Promise<CuaActionResult>
+  launch(options?: { bringToFront?: boolean; createsNewInstance?: boolean }): Promise<{
+    launched: boolean
+    appHandle: string | null
+    pid: number | null
+    windowId: number | null
+  }>
   getWindows(options?: CuaObservationOptions): Promise<CuaWindowInfo[]>
   getWindow(windowId: number): Promise<CuaWindow>
 }

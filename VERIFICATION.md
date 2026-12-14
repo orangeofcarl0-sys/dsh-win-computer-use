@@ -2,16 +2,17 @@
 
 > 目的：把“声称支持”变成可复现的当前证据；逐轮历史见 [docs/EVIDENCE.md](docs/EVIDENCE.md)。
 > 代码快照：`main` @ 2026-11-23（`package.json` 0.6.0；npm `0.6.0`，tag `v0.6.0`）。0.6.0 起 main 与已发布版本一致。
-> 环境：Windows 11 x64 · 双物理屏 150%+100% · cua-driver **0.23.2 基线 + 0.52.13 canary**（宿主当前实测 0.52.13）· dsh 兼容基线 **0.2.2-rc.1** / 宿主 **0.2.2-rc.5** · Node 22。
+> 环境：Windows 11 x64 · 双物理屏 150%+100% · cua-driver **0.23.2 基线 + 0.52.13 canary**（宿主当前实测 0.52.13）· dsh 兼容基线 **0.3.0-rc.1**（0.2.2 路径保留）/ 宿主 **0.3.0-rc.1** · Node 22。
 > 测试方法见 [docs/TESTING.md](docs/TESTING.md)；Windows 专项见 [docs/WINDOWS.md](docs/WINDOWS.md)；驱动层见 [docs/DRIVER-SDK.md](docs/DRIVER-SDK.md)。
 
 ## 1. 当前验证矩阵
 
 | 验证面 | 结果 | 平台 | 证据 |
 |---|---|---|---|
-| 离线测试 | **33 套 / 1021 ✅ / 0 ❌** | Windows（跨平台 Node 可跑） | `npm test; echo $?` |
-| 自治策略 | 2026-11-23：`policy.test` **42 项**；auto 零提示、locked fail-closed、guarded 会话缓存、子 Agent 真实指针 deny、relative 坐标/图像预检 | Windows（离线） | `node tests/policy.test.mjs` |
+| 离线测试 | **33 套 / 1060 ✅ / 0 ❌** | Windows（跨平台 Node 可跑） | `npm test; echo $?` |
+| 自治策略 | 2026-12-14：`policy.test` **46 项**；auto 零提示、locked fail-closed、guarded 会话缓存、子 Agent 真实指针 deny、relative 坐标/图像预检、aumid:/path: 身份 | Windows（离线） | `node tests/policy.test.mjs` |
 | PTC 真机 | 2026-11-23：headless `run_code` **38/38**；WPF scroll **7/7**（moved/percent/offset、at-limit、多轴）；Web 四阶段 **25/25**（gating、onImage、实际滚动、show/stop/resume）；驱动 `--version` 超时重试恢复 `0.52.13 (modern)` | Windows 11 + dsh 0.2.2-rc.5 | [EVIDENCE §38](docs/EVIDENCE.md) |
+| PTC 0.7.0 兼容面 | 2026-12-14 离线 **1060/0**（PTC 185）；2026-12-14 WPF TextBox `selectText` 真机 8/8（text/prefix+cursor/not_found）；`hold_ms` 被 0.52.13 schema 拒绝并 fail-closed；**paste/inputGap 未 live** | Windows 11 | [EVIDENCE §42](docs/EVIDENCE.md) |
 | 语法/安装脚本 | **62/62 JS + 2 个 bash -n** | Windows | `npm run check` |
 | 文档/任务一致性 | **✅**（工具/配置/错误码/链接/过期数字 + S1-S4 阶段/脚本/AC2） | 跨平台 | `npm run check` |
 | 真驱动运行时 | **18/18**（0.23.2 与 0.52.13 均通过；含 native 文本快照 id）；2026-11-22 在 0.52.13 复跑 **18/18**，副屏 Firefox 窗口 `screenOrigin={x:2560,y:0,w:2560,h:1440}` | Windows 11 | `node verify-runtime.mjs` |
@@ -57,6 +58,7 @@
 | headless eval smoke | **7/8（两轮；Round 2 4/4）** | Windows 11 / dsh 0.2.2-rc.1 | 见 EVIDENCE §26.3 |
 | 阶段过滤 | **S1 10 / S2 5 / S3 26 / S4 17**（成员 58，唯一 41）；`--stage` 无匹配退出非 0 | 跨平台（静态） | `node tests/tasks.check.mjs` |
 | dsh 0.2.2 兼容升级 | **✅ P0/P1/P2**（`startActivation` / vision 默认 / 附件限额 / PTC） | Windows 11 / dsh 0.2.2-rc.1 | 见 EVIDENCE §26.4；契约矩阵见 [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) |
+| dsh 0.3.0-rc.1 适配 | **✅**（PTC 门控走 AgentToolRegistry；Standard 无 computer_cua/run_code） | Windows 11 / dsh 0.3.0-rc.1 | 见 EVIDENCE §41；契约矩阵见 [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) |
 | 打包面 | 以 `npm pack --dry-run --json` 为准；当前值见 `tests/docs.facts.json` | — | `npm pack --dry-run --json` |
 | npm / 部署 | **npm 已发布 `dsh-win-computer-use@0.6.0`；web profile 已安装 0.6.0（运行中的 web 进程需重启）** | — | `npm view dsh-win-computer-use version`；[PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md) |
 
@@ -137,7 +139,7 @@ dsh --profile headless --patch "<repo>/evals/headless-patch.yml" \
 
 判据：
 
-- `npm test` 退出码 0，且最后每套都打印“全部通过”；总数 **1021**。
+- `npm test` 退出码 0，且最后每套都打印“全部通过”；总数 **1060**。
 - `npm run check` 退出码 0：语法 **62/62** + 文档/任务一致性（S1-S4 阶段、脚本、AC2）。
 - `verify-runtime` 输出 `结果：18/18 通过`。
 - `live-action` 输出 **33/33**（会打开临时记事本窗口；不杀进程，残留标签人工关闭）。

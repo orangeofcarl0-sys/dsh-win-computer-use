@@ -25,6 +25,7 @@
  */
 import z from '@deepseek-ai/schemastery'
 import { defineTool as rawDefineTool } from '@deepseek-ai/dsh-tools'
+import * as dshPipeline from '@deepseek-ai/dsh-tools/pipeline'
 
 /**
  * defineTool 薄包装：登记每个工具的合法参数名。
@@ -53,13 +54,58 @@ const defineTool = (options) => {
   return rawDefineTool(options)
 }
 
+/**
+ * PTC 桥接的 preset 可见性。
+ *
+ * dsh 0.2.2 通过 `ctx.tools.register(def, { when })` 在步骤激活时求值；
+ * dsh 0.3 移除了该选项，改为 `AgentToolRegistry` 按 Agent 增删工具。
+ * 两条路径共用这一个判定，避免行为分叉。
+ */
+function cuaPresetVisible(ctx, agent) {
+  const presets = ctx.get?.('agentPresets')
+  if (!presets?.composedPreset) return true
+  try { return presets.composedPreset(agent?.ctx) === 'ptc' } catch { return false }
+}
+
+/**
+ * 注册 computer_cua：0.3 走 AgentToolRegistry，0.2.2 走 when 选项。
+ *
+ * 0.3 的 `ctx.tools.register()` 只接受一个参数，传入的 `{ when }` 会被静默忽略；
+ * 若继续走旧路径，Standard Agent 会看到 computer_cua。这里以 `ctx.tools.include`
+ * 是否存在区分宿主代际（0.2.2 没有 include）。
+ */
+function installCuaTool(ctx, cuaDef) {
+  const Registry = dshPipeline?.AgentToolRegistry
+  const agents = ctx.get?.('agents')
+  if (typeof Registry === 'function' && typeof ctx.tools?.include === 'function'
+    && typeof ctx.on === 'function' && agents?.list) {
+    const registry = new Registry()
+    registry.register(cuaDef)
+    ctx.tools.include(registry)
+    const update = (agent) => {
+      if (!agent) return
+      registry.set(agent, cuaPresetVisible(ctx, agent) ? [cuaDef.name] : [])
+    }
+    ctx.on('agent/created', ({ agent }) => update(agent))
+    // 空白会话切 preset 不会触发 agent/created；与宿主 plan-mode 同一事件路径。
+    ctx.on('session/event', (session, event) => {
+      if (event?.type !== 'agent-preset/selected') return
+      const agent = agents.get?.(session?.id)
+      if (agent) update(agent)
+    })
+    for (const agent of agents.list()) update(agent)
+    return
+  }
+  ctx.tools.register(cuaDef, { when: (context) => cuaPresetVisible(ctx, context?.agent) })
+}
+
 import { screenObserve, screenZoom, dedupReset } from './lib/observe.js'
 import { resetCursorMotion } from './lib/human.js'
 import { resetBackgroundInput } from './lib/backgroundInput.js'
 import { resetNativeButtonTrigger } from './lib/nativeButtonTrigger.js'
 import { resetLoopGuard, checkRepeat, noteObserveChange } from './lib/loopGuard.js'
 import { getSnapshot, markConsumed, markSuspect, resetInputGuard } from './lib/snapshot.js'
-import { timeoutReceipt } from './lib/receipt.js'
+import { ACTION_META, timeoutReceipt } from './lib/receipt.js'
 import { resetWindowMap } from './lib/windowMap.js'
 import { trajectoryStart, runTool as runTrajectoryTool, logPolicyDecision } from './lib/trajectory.js'
 import { runComputerTask, resetTaskCalls } from './lib/task.js'
@@ -207,6 +253,10 @@ export const Config = z.object({
    * 工具级 foreground=true 可对单次动作强制前台。
    */
   deliveryMode: z.union(['background', 'auto', 'foreground']).default('auto'),
+  /** 单次 click 显式按住时长上限（毫秒）；hold_ms 超过此值直接拒绝。默认 5000。 */
+  maxClickHoldMs: z.number().min(0).max(5000).default(5000),
+  /** 可选输入空隙（毫秒）：>0 时，前台/系统输入动作前等待用户停止键鼠输入。默认 0=off。 */
+  inputGapMs: z.number().min(0).max(10000).default(0),
   /**
    * 实验性插件侧后台输入（B0，默认 off）：
    *   auto = 当快照没有可交互 UIA 元素（Button/Edit/MenuItem 等）、目标非 native-dialog 时，
@@ -366,6 +416,7 @@ const DESKTOP_FALLBACK_FIELDS = {
         properties: {
           pid: { type: 'integer' }, windowId: { type: 'integer' },
           app: { type: 'string' }, title: { type: 'string' },
+          bundleId: { type: 'string' }, launchPath: { type: 'string' },
         },
       },
       { type: 'null' },
@@ -565,6 +616,13 @@ function observeToolDefs(ctx, cfg, wrap) {
       },
       query: { type: 'string', description: '只读过滤视图：按控件标签过滤界面树，不建立动作快照，并清除旧动作快照；动作前请不带 query 重新观察。' },
       maxElements: { type: 'integer', description: '最多返回的编号元素数（默认 120）。' },
+      diff: {
+        oneOf: [
+          { type: 'string', enum: ['summary', 'full'] },
+          { type: 'boolean' },
+        ],
+        description: '自上次观察的变化形态：summary（默认，一行摘要）/ full（附加变化元素行）/ false（关闭差分但仍更新基线）。',
+      },
       force: { type: 'boolean', description: '强制完整界面树（界面未变时默认只回极简回执以省上下文）；只跳过降噪，不取消 query；需要全量快照时不要传 query。' },
     },
     output: { ...OUT({
@@ -587,11 +645,13 @@ function observeToolDefs(ctx, cfg, wrap) {
               removed: { type: 'integer' },
               changedCount: { type: 'integer' },
               summary: { type: 'string' },
+              lines: { type: 'array', items: { type: 'string' } },
+              truncated: { type: 'boolean' },
             },
           },
           { type: 'null' },
         ],
-        description: '状态差分摘要（标题/输入值/状态栏/元素增删）；用于确认上一步动作是否生效。',
+        description: '状态差分摘要（标题/输入值/状态栏/元素增删）；用于确认上一步动作是否生效。diff=full 时 lines 带变化元素行。',
       },
       ...SCREEN_ORIGIN_FIELDS,
       ...IMAGE_FIELD,
@@ -648,7 +708,7 @@ function actionToolDefs(ctx, cfg, wrap) {
   {
     name: 'computer_click',
     description: '点击：传入 screen_observe 输出的元素编号（element），或窗口截图像素坐标（x,y）。图内坐标来自 screen_zoom 时加 from_zoom=true，由驱动换算。modifier 用于 Ctrl+click 多选等手势（Windows 必须前台注入，插件自动升级并恢复原前台）。点击的是 cua-driver 的虚拟光标，不抢真实鼠标。默认后台投递（后台/最小化/隐藏窗口也可点，不抢焦点）；后台不可用时按 deliveryMode（默认 auto）自动升级投递并恢复原前台。Explorer 文件项的单选请用 foreground=true：后台点击可能走 UIA Invoke 直接打开文件。不要无条件加 foreground=true（前台点击更慢且会移动指针）。native-dialog 快照的按钮只支持单次左键（BM_CLICK，异步/未验证）；不支持 modifier/count>1/from_zoom；不要自动选择 Yes/No。实验性 backgroundInput/syntheticPointer/anchoredInput（默认 off）可在无 UIA 目标上走插件侧消息/合成触控/光标或窗口锚定；syntheticPointer:promote 对普通 message 窗口用无 anchor 单点合成触控（系统提升为鼠标消息，应用语义未验证）；失败不自动前台，先观察。实验性 nativeButtonTrigger（默认 off）只对能唯一匹配的标准 Win32/WinForms Button 发 BM_CLICK（未验证）；明确未匹配会回退 driver，owner_disabled/超时不回退。',
-    parameters: { ...TARGET_PARAMS, ...SNAPSHOT_ID_PARAM, ...FOREGROUND_PARAM, ...FROM_ZOOM_PARAM, ...RELATIVE_PARAM, ...MODIFIER_PARAM, count: { type: 'integer', description: '可选：点击次数（1-3），默认 1。' } },
+    parameters: { ...TARGET_PARAMS, ...SNAPSHOT_ID_PARAM, ...FOREGROUND_PARAM, ...FROM_ZOOM_PARAM, ...RELATIVE_PARAM, ...MODIFIER_PARAM, count: { type: 'integer', description: '可选：点击次数（1-3），默认 1。' }, hold_ms: { type: 'integer', description: '可选：按住时长毫秒（0-5000）；仅标准 driver click 路径，native-dialog/后台输入路径不支持。' } },
     output: OUT(),
     execute: wrap('computer_click', (args, cfg2) => click(args, cfg2)),
   },
@@ -822,7 +882,7 @@ function actionToolDefs(ctx, cfg, wrap) {
       window_id: { oneOf: [{ type: 'integer' }, { type: 'null' }] },
       pid: { oneOf: [{ type: 'integer' }, { type: 'null' }] },
     }),
-    execute: wrap('computer_activate', (args) => activate(args)),
+    execute: wrap('computer_activate', (args, cfg2) => activate(args, cfg2)),
   },
   ]
 }
@@ -1173,6 +1233,8 @@ export function apply(ctx, config) {
     nativeMenus: config.nativeMenus || 'off',
     nativeButtonTrigger: config.nativeButtonTrigger || 'off',
     deliveryMode: config.deliveryMode || 'auto',
+    maxClickHoldMs: config.maxClickHoldMs ?? 5000,
+    inputGapMs: config.inputGapMs ?? 0,
     backgroundInput: config.backgroundInput || 'off',
     syntheticPointer: config.syntheticPointer || 'off',
     anchoredInput: config.anchoredInput || 'off',
@@ -1244,9 +1306,23 @@ export function apply(ctx, config) {
    * rethrow=true：PTC 外壳用（错误 → PtcError），让 PTC 里的 tools.computer_cua reject。
    */
   const runGuarded = async (toolName, args, exec, impl, { rethrow = false } = {}) => {
+    const failureMeta = (code) => ({
+      actionSent: false,
+      dispatchStatus: 'not_sent',
+      retry: /REPEAT|SNAPSHOT|OBSERVE/i.test(String(code)) ? 'reobserve' : 'never',
+      code,
+    })
     const fail = (code, message, details = undefined) => {
-      if (rethrow) throw new PtcError(code, String(message || code), details)
-      return { ok: false, result: `✗ ${message}` }
+      const meta = failureMeta(code)
+      if (rethrow) {
+        throw new PtcError(code, String(message || code), {
+          ...(details && typeof details === 'object' ? details : {}),
+          ...meta,
+        })
+      }
+      const out = { ok: false, result: `✗ ${message}` }
+      out[ACTION_META] = meta
+      return out
     }
     try {
       // computer_do 本身只是路由壳：stop 锁存必须由被路由的隐藏工具自己判定
@@ -1309,14 +1385,38 @@ export function apply(ctx, config) {
         markConsumed(toolName)
         const timeoutCtx = await timeoutContextFor()
         const receipt = timeoutReceipt(toolName, err, timeoutCtx)
-        if (rethrow) throw new PtcError('OPERATION_TIMEOUT', receipt, { kind: 'timeout' })
-        return { ok: false, result: receipt }
+        const meta = {
+          actionSent: true,
+          dispatchStatus: 'possibly_sent',
+          retry: 'reobserve',
+          code: 'OPERATION_TIMEOUT',
+          effect: null,
+          delivery: null,
+          suspectedNoop: false,
+          foregroundChanged: null,
+        }
+        if (rethrow) throw new PtcError('OPERATION_TIMEOUT', receipt, { kind: 'timeout', ...meta })
+        const out = { ok: false, result: receipt }
+        out[ACTION_META] = meta
+        return out
       }
       if (rethrow) {
         if (err instanceof PtcError) throw err
-        throw receiptToPtcError(err?.message || String(err))
+        throw receiptToPtcError(err?.message || String(err), {
+          actionSent: null,
+          dispatchStatus: 'possibly_sent',
+          retry: 'reobserve',
+          code: 'OPERATION_FAILED',
+        })
       }
-      return { ok: false, result: `✗ ${err.message}` }
+      const out = { ok: false, result: `✗ ${err.message}` }
+      out[ACTION_META] = {
+        actionSent: null,
+        dispatchStatus: 'possibly_sent',
+        retry: 'reobserve',
+        code: 'OPERATION_FAILED',
+      }
+      return out
     }
   }
 
@@ -1352,14 +1452,9 @@ export function apply(ctx, config) {
     }))
     allDefs.push(cuaDef)
     defsByName.set(cuaDef.name, cuaDef)
-    // 服务可能在 apply() 时还没挂载（Web 组合的加载顺序）；when 里再解析，
-    // 避免把 computer_cua 退化成全局注册。无 agentPresets 时保持 standalone 全局。
-    const when = (context) => {
-      const presets = ctx.get?.('agentPresets')
-      if (!presets?.composedPreset) return true
-      try { return presets.composedPreset(context?.agent?.ctx) === 'ptc' } catch { return false }
-    }
-    ctx.tools.register(cuaDef, { when })
+    // 0.2.2 的 when 在步骤激活时求值；0.3 的 register 不再接受 options，
+    // 走 AgentToolRegistry 按 Agent 增删（见 installCuaTool）。
+    installCuaTool(ctx, cuaDef)
     const sp = ctx.get?.('systemPrompt')
     if (sp?.section) {
       const bridgeUrl = new URL('./lib/ptc/facade.js', import.meta.url).href
@@ -1371,17 +1466,18 @@ export function apply(ctx, config) {
           + '否则普通工具面不受影响。\n'
           + '```ts\n'
           + `var { connectCua } = await import(${JSON.stringify(bridgeUrl)});\n`
-          + 'var cua = connectCua(() => tools.computer_cua, { onText: t => console.log(t) });\n'
+          + 'var cua = connectCua(() => tools.computer_cua);\n'
           + 'var app = await cua.getApp("Notepad");\n'
           + 'var windows = await app.getWindows({ emit: false });\n'
           + 'var win = await app.getWindow(windows[0].windowId);\n'
-          + 'await win.getAccessibilityTree({ emit: true });\n'
+          + 'var tree = await win.getAccessibilityTree({ emit: false });\n'
           + 'await win.typeText("hello");\n'
           + '```\n'
-          + '核心方法：getCapabilities/listApps/findApps/getApp/listWindows/getState/activate/listActions/'
-          + 'invoke/setValue/typeText/pressKey/mouseMove/click/drag/screenshot/show/scroll/performAction。'
+          + 'dsh 0.3 的 run_code 不支持顶层 return、没有 console：用 inspect(...) 查看返回值；0.2.2 可用 console.log。\n'
+          + '核心方法：getCapabilities/listApps/findApps/getApp/launchApp/listWindows/getState/activate/listActions/'
+          + 'getActionSchema/invoke/setValue/typeText/pressKey/mouseMove/click/drag/screenshot/show/scroll/selectText/performAction/paste。'
           + 'getAccessibilityTree() 返回树文本；元素 ID 由树头 "快照 <id>" 与行首 "[index]" 组合为 <id>:<index>。'
-          + 'selectText/paste/sendKeyEvent 返回 CAPABILITY_UNAVAILABLE 与替代路径，不要用坐标点击/输入去猜。'
+          + 'selectText 依赖 UIA TextPattern；paste 为 text-only 且覆盖剪贴板；sendKeyEvent 返回 CAPABILITY_UNAVAILABLE 与替代路径，不要用坐标点击/输入去猜。'
           + '所有动作仍受 autonomy 策略、stop 锁存与 Windows 投递阶梯约束；'
           + '不要绕过 facade 直接调 cuaCall 或驱动。',
       })

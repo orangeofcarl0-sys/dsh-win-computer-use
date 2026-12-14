@@ -10,10 +10,10 @@
 - **名称**：`dsh-win-computer-use`（原名 `dsh-computer-use`，2026-11-10 更名）。
 - **定位**：Windows-first Computer Use 插件，DeepSeek Harness（dsh）的桌面操作层；个人项目，MIT。
 - **仓库**：`github.com/orangeofcarl0-sys/dsh-win-computer-use`，默认分支 `main`。
-- **版本**：`v0.6.0` 已发布（2026-11-23；npm `dsh-win-computer-use@0.6.0`，tag `v0.6.0`）；`main` = 0.6.0，含 PTC 对象桥接（`ptcBridge` 默认 off）/`autonomy` 策略/relative 坐标。
+- **版本**：`v0.6.0` 已发布（2026-11-23；npm `dsh-win-computer-use@0.6.0`，tag `v0.6.0`）；`main` = **0.7.0（未发布）**：dsh 0.3 兼容 + PTC 官方兼容面（`actionSent/retry`、`useSystemInput`、`launchApp`、`getActionSchema`、`holdMs`、`paste`、`selectText`、`showDiff`）。
 - **工具面**：23 工具 = 22 桌面能力 + 1 dispatcher；默认 `dispatcher` 可见 2 / 隐藏 21；`hybrid` 可见 7 / 隐藏 16；`ptcBridge:on` 时 PTC preset 额外有 `computer_cua`。
 - **安全姿态**：无感自治——零审批、零打断；凭据硬保护是唯一内容级硬拒绝；极危只注记。
-- **测试基线**：`npm test` 33 套 / **1021** 项；`npm run check` 语法 **62/62** + 文档/任务一致性；`verify-runtime` **18/18**（0.23.2 与 0.52.13 均通过）。
+- **测试基线**：`npm test` 33 套 / **1060** 项；`npm run check` 语法 **62/62** + 文档/任务一致性；`verify-runtime` **18/18**（0.23.2 与 0.52.13 均通过）。
 
 ## 2. 环境
 
@@ -21,7 +21,7 @@
 |---|---|
 | 工作副本 | `<repo>`（目录名未改；分支 `main`） |
 | cua-driver | `C:\Users\<user>\.cua-driver\packages\current\cua-driver.exe`（canary **0.52.13**；基线 0.23.2 在 `packages/releases/`；daemon 由 `autostart kick` 的 `serve` 持有） |
-| dsh | 全局 `0.2.2-rc.1`（自带 `@deepseek-ai/dsh-tools 0.2.2-rc.1` / `schemastery 3.19.0`）；兼容基线 `>=0.2.2-rc.1 <0.3.0` |
+| dsh | 全局 `0.3.0-rc.1`（自带 `@deepseek-ai/dsh-tools 0.3.0-rc.1` / `schemastery 3.20.0`）；兼容基线 `>=0.2.2-rc.1 <0.4.0-0` |
 | 重启 harness | 本机脚本（不入库）；把当前 boot 的 tokened URL 落盘 |
 | URL/token | `~/.dsh/web-latest.log` 最后一条 |
 | 模型通道 | `~/.dsh/settings.yaml`：`agent-default-model` 可指向 `opencode-go / deepseek-v4.1-flash / high`；`llm-pi-ai.providers.opencode-go` 需 `baseURL=https://opencode.ai/zen/go/v1` + 请求头 `x-opencode-session` |

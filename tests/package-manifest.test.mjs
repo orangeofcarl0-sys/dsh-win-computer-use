@@ -1,7 +1,7 @@
 /**
  * 包清单契约测试（P0-6，2026-11-09）。
  *
- * 背景：宿主 dsh 已是 0.2.2-rc.1，自带 dsh-tools 0.2.2-rc.1 / schemastery 3.19.0；
+ * 背景：宿主 dsh 已是 0.3.0-rc.1，自带 dsh-tools 0.3.0-rc.1 / schemastery 3.20.0；
  * 旧清单把 dsh-tools 固定 0.1.1-rc.2 且放在 dependencies，干净 checkout 无法复现测试。
  * 本测试锁定：宿主包只走 peerDependencies（由宿主提供），devDependencies 固定实测版本，
  * dsh 兼容下限、发布文件清单与权限声明不被误删。
@@ -35,8 +35,8 @@ check('宿主包没有出现在 dependencies', () => {
   assert.equal(Object.keys(deps).filter((k) => k.startsWith('@deepseek-ai/')).length, 0, JSON.stringify(deps))
 })
 
-check('dsh-tools 走 peerDependencies 且基线为 0.2.2-rc.1', () => {
-  assert.equal(pkg.peerDependencies?.['@deepseek-ai/dsh-tools'], '>=0.2.2-rc.1 <0.3.0')
+check('dsh-tools 走 peerDependencies 且覆盖 0.2.2-rc.1 ~ 0.3', () => {
+  assert.equal(pkg.peerDependencies?.['@deepseek-ai/dsh-tools'], '>=0.2.2-rc.1 <0.4.0-0')
 })
 
 check('schemastery 走 peerDependencies 且基线为 3.19.0', () => {
@@ -44,12 +44,13 @@ check('schemastery 走 peerDependencies 且基线为 3.19.0', () => {
 })
 
 check('devDependencies 固定实测宿主版本', () => {
-  assert.equal(pkg.devDependencies?.['@deepseek-ai/dsh-tools'], '0.2.2-rc.1')
-  assert.equal(pkg.devDependencies?.['@deepseek-ai/schemastery'], '3.19.0')
+  assert.equal(pkg.devDependencies?.['@deepseek-ai/dsh-tools'], '0.3.0-rc.1')
+  assert.equal(pkg.devDependencies?.['@deepseek-ai/schemastery'], '3.20.0')
 })
 
-check('dsh 兼容基线（0.2.2-rc.1 ~ 0.3.0）', () => {
-  assert.equal(pkg.dsh?.compatibility?.dsh, '>=0.2.2-rc.1 <0.3.0')
+check('dsh 兼容基线（0.2.2-rc.1 ~ 0.4.0-0）', () => {
+  assert.equal(pkg.engines?.dsh, '>=0.2.2-rc.1 <0.4.0-0')
+  assert.equal(pkg.dsh?.compatibility?.dsh, '>=0.2.2-rc.1 <0.4.0-0')
 })
 
 check('发布文件清单包含运行必需项与文档入口', () => {
@@ -64,10 +65,12 @@ check('dsh 权限声明仍在', () => {
   assert.ok(p && typeof p.summary === 'string' && Array.isArray(p.commands), 'permissions 缺失')
 })
 
-check('权限声明包含 PTC scroll helper', () => {
+check('权限声明包含 PTC scroll/selectText helper', () => {
   const p = pkg.dsh?.permissions
   assert.ok(Array.isArray(p?.commands) && p.commands.some((c) => /uia-scroll\.ps1/.test(String(c))),
     'permissions.commands 缺少 tools/uia-scroll.ps1')
+  assert.ok(p.commands.some((c) => /uia-text\.ps1/.test(String(c))),
+    'permissions.commands 缺少 tools/uia-text.ps1')
 })
 
 check('测试脚本包含 P0 边界、dispatcher 与清单测试', () => {

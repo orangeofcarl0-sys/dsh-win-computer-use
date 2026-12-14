@@ -69,6 +69,7 @@ export async function tryBackgroundClick(args) {
 }
 export async function tryBackgroundType(args) { state.typeCalls.push(args); return state.typeResult }
 export async function tryBackgroundKey(args) { state.keyCalls.push(args); return state.keyResult }
+export async function waitForInputGap() { return { ok: true, skipped: true } }
 export async function stopBackgroundInput() { state.stopCalls++ }
 export function resetBackgroundInput() { state.resetCalls++ }
 export async function showWindowNative() { return { ok: false, code: 'unavailable', error: 'stub' } }
@@ -305,6 +306,15 @@ try {
       show?.dispatched === true && show?.windowId === 200 && show?.foregroundChanged === false
         && show?.effect === 'confirmed' && show?.warning_code === 'show_incomplete',
       JSON.stringify(show))
+    const idleClient = { available: true, probe: async () => ({ ok: true, inputIdleMs: 120 }) }
+    const idleProfile = await real.probeTarget({ pid: 43, windowId: 201 }, idleClient)
+    check('H1d: probe inputIdleMs 进入 profile', idleProfile?.inputIdleMs === 120, JSON.stringify(idleProfile))
+    const gapOk = await real.waitForInputGap({ inputGapMs: 100 }, { pid: 43, windowId: 201 }, { client: idleClient })
+    check('H1e: inputGap 满足 → ok', gapOk.ok === true && gapOk.idleMs === 120, JSON.stringify(gapOk))
+    const busyClient = { available: true, probe: async () => ({ ok: true, inputIdleMs: 1 }) }
+    const gapBusy = await real.waitForInputGap({ inputGapMs: 20 }, { pid: 43, windowId: 201 }, { client: busyClient })
+    check('H1f: inputGap 不足 → USER_ACTIVE', gapBusy.ok === false && gapBusy.code === 'USER_ACTIVE',
+      JSON.stringify(gapBusy))
     await client.stop()
     check('H2: stop 发送 restore/shutdown', requests.some((x) => x.cmd === 'restore') && requests.some((x) => x.cmd === 'shutdown'))
 

@@ -71,6 +71,7 @@
 | `mode` | string | 否 | `ax` | `ax` / `vision` / `native` |
 | `query` | string | 否 | — | 只读过滤视图：只显示匹配元素；**不建立动作快照，并清除旧动作快照** |
 | `maxElements` | integer | 否 | 配置 `120` | 最多返回的编号元素数 |
+| `diff` | string/boolean | 否 | `summary` | `summary` 一行摘要 / `full` 附加变化元素行与 `changes.lines` / `false` 关闭差分但仍更新基线 |
 | `force` | boolean | 否 | `false` | 跳过降噪，强制全量；**不取消 query** |
 
 行为：
@@ -81,7 +82,8 @@
 - **原生对话框后端（Windows，`nativeDialogs:auto`）**：UIA 树为空且目标是同 pid 的标准 `#32770` 模态对话框时，用 Win32 子控件枚举返回 `mode:native-dialog` 的按钮（含控件 ID/标签/enabled）；只读按钮，不读 Edit/密码。按钮用 `computer_click(element=编号)` 走 `BM_CLICK`（异步/未验证），只支持单次左键；不支持 modifier/count>1/from_zoom；不自动选择 Yes/No。`nativeDialogs:off` 禁用（零 PowerShell spawn）。
 - **query**：驱动返回过滤树后跳过差分/缓存/降噪，并 `clearSnapshot()`；输出 `snapshotId:null`，回执明确“旧动作快照已清除”。需要动作时不要带 query 重新观察。
 - **降噪**：同窗口、同模式、界面哈希未变、上次观察后无动作消费、无 `force`/`query` 时，返回 `summary`/`brief` 极简回执；结构化 `elements` 复用上次映射，编号仍有效。
-- **状态差分**：回执带 `自上次观察：...`（标题/输入值/状态栏/元素增删）；时间/行列噪声归一。这是 `unverifiable` 动作的主要状态证据。
+- **状态差分**：回执带 `自上次观察：...`（标题/输入值/状态栏/元素增删）；时间/行列噪声归一。这是 `unverifiable` 动作的主要状态证据。`diff:full` 额外给 `changes.lines`（最多 20 条变化元素行，`truncated` 标记截断）；`diff:false` 返回 `changes:null` 但基线仍更新。
+- **身份字段**：当 `autonomy`/`allowedApps` 含 `aumid:`/`path:` 或可执行路径项时，观察会按 pid 查一次 `list_apps`（3s 缓存），在 `window` 上补充可选 `bundleId`/`launchPath`；普通 name 名单不做额外查询。
 - **密码**：Windows 结构位扫描（`passwordScan: auto`）标记 `is_password`；文本不显示密码值，Document/AXTextArea 不展示正文。
 
 输出：`ok`、`result`、`snapshotId`、`changedSinceLast`、`changes`、`window`/`elementCount`/`mode`/`elements` 等；`native` 还带 `image`。完整字段见 [ARCHITECTURE](ARCHITECTURE.md) §6。
@@ -117,6 +119,7 @@
 | `relative` | boolean | 否 | `false` | `x/y` 为窗口宽高 0–999 千分比；与 `from_zoom`/`element` 互斥；需要快照带截图尺寸 |
 | `modifier` | string[] | 否 | — | `ctrl`/`shift`/`alt`/`win`；Ctrl+click 多选等 |
 | `count` | integer | 否 | `1` | 仅 `computer_click`；1–3 |
+| `hold_ms` | integer | 否 | — | 仅 `computer_click`；0–`maxClickHoldMs`（默认 5000）。显式按住；0.52.13 驱动 schema 不接受 hold_ms，已知版本返回选项诊断；native-dialog/原生 Button/实验后台输入路径也不支持；超限直接拒绝 |
 
 行为：
 
@@ -126,6 +129,7 @@
 - 实验性兜底通道（后台输入/原生 Button，默认 off）统一见 §4.2。
 - 坐标点击按快照条目中心 24px 内取最近元素，回执回显目标（编号/角色/标签/当前值；密码值隐藏）。
 - 非空 `modifier` 在 Windows 上自动 `forceForeground`（SendInput 前台注入）并恢复原前台。
+- `hold_ms` 仅在标准 driver click 路径尝试；0.52.13 驱动不接受 `hold_ms`（schema accepted 列表无此字段），已知版本 `clickHold=false` 直接返回 `CAPABILITY_OPTION_UNAVAILABLE`，**不会退化为普通点击**；`hold_ms` + `count>1` 拒绝。
 - **Explorer 文件项单选请用 `foreground=true`**：后台坐标点击可能走 UIA Invoke 直接打开文件。
 - `double_click` 不参与重复点击抑制；`click`/`right_click` 参与。
 - 回执：`ok:false` 表示拒绝/未送达；`ok:true` 仍可能 `effect:unverifiable`，需 observe/verify 复核。
@@ -418,12 +422,14 @@
 
 ### 11.2 核心方法
 
-- `getCapabilities`：平台、权限、`methods`、`methodSupport`（缺口状态/替代路径）。
-- `listApps` / `findApps` / `getApp`：运行中/已安装应用；`getApp` 返回 `appHandle: pid:<n>`。
-- `listWindows` / `getState`：窗口 bounds、AX 树文本、`snapshotId`。
-- `listActions` / `invoke` / `setValue`：元素动作；元素 ID 必须是 `<snapshotId>:<index>`。
-- `typeText` / `pressKey`：无匹配快照时自动观察绑定窗口。
-- `mouseMove` / `click` / `drag`：仅虚拟覆盖层；`relative`/modifier 透传。
+- `getCapabilities`：平台、权限、`methods`、`methodSupport`（缺口状态/替代路径）、`systemInput/systemPointer`。
+- `listApps` / `findApps` / `getApp` / `launchApp`：运行中/已安装应用；`getApp` 返回 `appHandle: pid:<n>`；`launchApp` 显式启动并同时保留 name/bundle 身份。
+- `listWindows` / `getState`：窗口 bounds、AX 树文本、`snapshotId`、`elements`、`changes`。
+- `listActions` / `getActionSchema` / `invoke` / `setValue`：元素动作；元素 ID 必须是 `<snapshotId>:<index>`。
+- `typeText` / `pressKey`：无匹配快照时自动观察绑定窗口；`useSystemInput:true` 映射前台。
+- `selectText`：UIA `TextPattern` 查找并 Select；无 pattern/找不到文本时诊断。
+- `paste`：text-only；写剪贴板 + Ctrl+V，覆盖且不恢复，回执 `clipboardOverwritten:true`。
+- `mouseMove` / `click` / `drag`：默认虚拟覆盖层；`useSystemInput:true` 映射真实指针（mouseMove）或前台（动作），`relative`/modifier/holdMs 透传。
 - `screenshot`：返回 `data` base64 + `attachment` + 像素尺寸；render 输出模型图片块。
 - `show`：Win32 `SW_SHOWNOACTIVATE` 非激活恢复；返回 `windowId`/`foregroundChanged`。
 - `scroll`：UIA `ScrollPattern` 点滚动；无 pattern/不可滚返回 `CAPABILITY_UNAVAILABLE` + `computer_scroll`/PageDown 替代。
@@ -432,15 +438,17 @@
 ### 11.3 输出与错误
 
 - 成功返回官方形状 JSON（数组或对象）；失败抛 `CODE: message`，PTC 中表现为 tool rejection。
-- 缺口方法：`selectText/paste/sendKeyEvent` 返回 `CAPABILITY_UNAVAILABLE`，`details` 带 `method/status/reason/alternatives/probe`。
-- `performAction` 的未映射 action、`scroll` 的无 ScrollPattern 目标也返回 `CAPABILITY_UNAVAILABLE`（带 `availableActions`/替代）。
-- 选项缺口：`CAPABILITY_OPTION_UNAVAILABLE`（`holdMs`、middle click、`useSystemPointer`、`details` 等）。
+- 动作回执带 `actionSent`、`dispatchStatus`（accepted/possibly_sent/not_sent）、`retry`（reobserve/retry/never）、`effect`/`delivery`；`dispatched:true` 不等于效果发生。
+- 缺口方法：`sendKeyEvent` 返回 `CAPABILITY_UNAVAILABLE`，`details` 带 `method/status/reason/alternatives/probe`。
+- `performAction` 的未映射 action、`scroll` 的无 ScrollPattern 目标、`selectText` 的 `text_pattern_missing` 也返回 `CAPABILITY_UNAVAILABLE`（带 `availableActions`/替代）。
+- 选项缺口：`CAPABILITY_OPTION_UNAVAILABLE`（middle click、`holdMs`+双击、html paste、`details` 等）。
+- `inputGapMs>0` 且最近键鼠仍活跃：`USER_ACTIVE`，本次未发送。
 - 快照/策略/stop 错误：`OBSERVE_REQUIRED`、`STALE_SNAPSHOT`、`POLICY_DENIED`、`OPERATION_LOCKED`。
 
 ### 11.4 约束
 
 - 不注册 `computerUse` provider，不提供 `cuaAccess`/权限页。
 - 单快照：切换应用/窗口后旧元素 ID 失效。
-- `show`/`scroll` 是 direct native 动作，使用同一 `autonomy` 策略重新授权；`show` 失败/仍最小化时如实报告，`scroll` 无 pattern 时诊断。
-- `selectText/paste/sendKeyEvent` 本轮不近似；`performAction` 仅窄子集。
+- `show`/`scroll`/`selectText` 是 direct native 动作，使用同一 `autonomy` 策略重新授权；`show` 失败/仍最小化时如实报告，`scroll` 无 pattern 时诊断。
+- `sendKeyEvent` 本轮不近似；`performAction` 仅窄子集；`paste` 覆盖剪贴板且 text-only。
 - 所有动作仍受 `autonomy`、stop 锁存、重复抑制与 Windows 投递阶梯约束。

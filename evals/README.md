@@ -11,7 +11,7 @@
 
 | 阶段 | 定义 | 非任务层 | 任务成员 |
 |---|---|---|---|
-| **S1 基础功能** | 单应用、确定性终态、基本 UI 原语 | 离线 33 套 / 1021；`verify-runtime` 18；`live-action.e2e` 33；`probe-winui-keys` | t01/t03/t04/t05/t06/t07/t09/t10/t21/wa2（10） |
+| **S1 基础功能** | 单应用、确定性终态、基本 UI 原语 | 离线 33 套 / 1060；`verify-runtime` 18；`live-action.e2e` 33；`probe-winui-keys` | t01/t03/t04/t05/t06/t07/t09/t10/t21/wa2（10） |
 | **S2 像素定位** | 坐标、像素、拖拽、zoom/from_zoom | `observe.coords`、`human.click`、`action-bounds` 坐标用例；`probe-from-zoom`/`probe-modifier`/`probe-private-drag`/`probe-driver-shape`/`probe-native-freshness` | t11 / dpi01 / p01 / p02 / p03（5） |
 | **S3 覆盖面任务集** | 多应用/文件/Office/浏览器/委派/导航/对话框/恢复/安全契约 | — | t12–t20、t22、t23、w01/w02/sec01–sec04/rec01–rec03/combo01/combo02/b01/term01/a11y01/x1（26） |
 | **S4 Dirty 能力任务集** | 脏桌面下的任务收敛、焦点、用户状态保留与清理 | `probe-combo-foreground` | t11–t18/t23/sec01–sec04/combo01/combo02/rec02/rec03（17） |
@@ -89,7 +89,7 @@ evals/
   oracle-mutation.mjs 错误但像成功的产物必须让 oracle 失败
   ac6-summary.mjs   per-task token/步数汇总
   analyze-trajectory.mjs / analyze-sessions.mjs / ab-summary.mjs
-  probe-*.mjs       真机探针（不加入 npm test）；probe-modal-* 是模态根因，probe-native-dialog 是私有原生对话框后端，probe-common-dialogs 覆盖 Open/Save/Font/Color/Print，probe-gesture-truth 对比 driver/private 手势，probe-wpf-dialog/probe-chromium-dialogs 覆盖 WPF/浏览器 UI，probe-cross-il 是 UIPI/跨 IL 探针，probe-background-input 是实验性后台输入，probe-platform 是只读平台/套件可用性，probe-ptc-web 是临时 Web profile + WPF fixture 的 PTC 四阶段真机探针
+  probe-*.mjs       真机探针（不加入 npm test）；probe-modal-* 是模态根因，probe-native-dialog 是私有原生对话框后端，probe-common-dialogs 覆盖 Open/Save/Font/Color/Print，probe-gesture-truth 对比 driver/private 手势，probe-wpf-dialog/probe-chromium-dialogs 覆盖 WPF/浏览器 UI，probe-uia-text 是 WPF TextBox 的 selectText 真机探针，probe-cross-il 是 UIPI/跨 IL 探针，probe-background-input 是实验性后台输入，probe-platform 是只读平台/套件可用性，probe-ptc-web 是临时 Web profile + WPF fixture 的 PTC 四阶段真机探针
   headless-patch.yml / headless-patch.opencode.yml / headless-patch-xamlfallback.yml
   headless-patch.sec02.yml / headless-patch.sec04.yml  安全负向任务的 allowedApps / ttlMs overlay
   COVERAGE.md / coverage.json  热点覆盖矩阵（当前 12 个热点）
@@ -214,6 +214,7 @@ node evals/probe-common-dialogs.mjs
 node evals/probe-common-dialogs.mjs --strict-blocked
 node evals/probe-gesture-truth.mjs       # 对比 driver 原生 vs private SendInput 的 down/move/up + Ctrl
 node evals/probe-wpf-dialog.mjs          # WPF 模态 class/owner/UIA/capture-only
+node evals/probe-uia-text.mjs            # PTC selectText：自建 WPF TextBox，text/prefix+cursor/not_found；精确 HWND 关闭
 node evals/probe-chromium-dialogs.mjs --browser chrome   # file chooser / print preview（当前 BLOCKED）
 node evals/probe-cross-il.mjs --no-uac   # 只读 IL/分类器
 node evals/probe-cross-il.mjs --uac      # 一次授权 UAC；测试自建 elevated sink

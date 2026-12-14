@@ -35,6 +35,8 @@
 | C18 | 经典 HMENU 菜单兜底（nativeMenus） | 已实现，默认 off；真机通过 | 驱动 `invoke_menu` 结构化拒绝后 `GetMenu` 精确路径 + `PostMessage(WM_COMMAND)`；离线 18 项 + `probe-ops` SetMenu fixture 通过 |
 | C19 | 原生 Button 触发（nativeButtonTrigger） | 已实现，默认 off；自建探针通过 | 标准 Win32/WinForms Button 唯一匹配 + `BM_CLICK`；t20 形态 1.2s、opened=1、latch 生效；t20 需显式 overlay 复跑 |
 | C20 | Excel modifier drop 真机探针 | 分支已实现；复制仍 BLOCKED | `probe-modifier-drop --excel` 检测 Excel/COM/UIA、创建临时 xlsx、UIA `DataItem` 几何、Ctrl+drag、Ctrl+S、OOXML 校验、精确 HWND 关闭；当前拖拽已投递但 E2 未复制 → BLOCKED，不冒充 PASS |
+| C21 | dsh 0.3.0-rc.1 适配 | 已实现，待发布 | PTC 门控改为 `AgentToolRegistry`（0.2.2 保留 `when`）；离线 1060 / runtime 18/18；0.3 Web 门控实测；真实 PTC `run_code` 待模型端点 |
+| C22 | 官方 CUA 兼容面（0.7.0） | 已实现，待发布 | PTC `actionSent/retry`、`useSystemInput`、`launchApp`、`getActionSchema`、`holdMs`（0.52.13 拒绝，fail-closed）、`paste`、`selectText`、`showDiff`、`aumid:/path:` 身份、可选 `inputGap`；离线 1060；selectText 真机 8/8，paste/inputGap 待 live |
 
 > 0.5.7 的 C1–C5、C7–C11 已完成（文档体系、install 配置、task 描述、toolFilter 删除、scroll/drag snapshot_id、headless 加载、zoom 坐标语义、Web runner 退役、wa2 归因、dsh 0.2.2 升级）；细节见 CHANGELOG 与 EVIDENCE。
 

@@ -20,6 +20,12 @@ import { randomUUID } from 'node:crypto'
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)))
 const DSH_BIN = process.env.DSH_BIN
   || join(process.env.APPDATA || '', 'npm', 'node_modules', '@deepseek-ai', 'dsh', 'lib', 'bin.js')
+const DSH_VERSION = (() => {
+  try { return JSON.parse(readFileSync(join(dirname(dirname(DSH_BIN)), 'package.json'), 'utf8')).version || '' } catch { return '' }
+})()
+const [DSH_MAJOR, DSH_MINOR] = String(DSH_VERSION).split('.').map((n) => Number(n))
+// 0.3 起 run_code 是 TypeScript REPL：无顶层 return，用 inspect(...)；0.2.2 仍用 return。
+const MODERN_PTC = DSH_MAJOR > 0 || DSH_MINOR >= 3
 const POWERSHELL = process.env.DSH_POWERSHELL || 'powershell.exe'
 const DSH_HOME = process.env.DSH_HOME || join(homedir(), '.dsh')
 const STAMP = new Date().toISOString().replace(/[-:.TZ]/g, '').slice(0, 14)
@@ -601,7 +607,9 @@ function buildCode(phase, pid, hwnd, title, nonce) {
     .replace('__NONCE__', JSON.stringify(nonce))
     + `\nconst checks = [];\nconst fmt = (v) => typeof v === 'string' ? v : (() => { try { return JSON.stringify(v); } catch { return String(v); } })();\nconst ck = (name, ok, detail) => checks.push({ name, ok: Boolean(ok), detail: detail === undefined || detail === null ? '' : fmt(detail).slice(0, 300) });\n`
     + phaseBody(phase)
-    + `\nconst failed = checks.filter((c) => !c.ok);\nreturn JSON.stringify({ phase: ${JSON.stringify(phase)}, nonce: NONCE, ok: failed.length === 0, checks });\n`
+    + (MODERN_PTC
+      ? `\nconst failed = checks.filter((c) => !c.ok);\ninspect(JSON.stringify({ phase: ${JSON.stringify(phase)}, nonce: NONCE, ok: failed.length === 0, checks }));\n`
+      : `\nconst failed = checks.filter((c) => !c.ok);\nreturn JSON.stringify({ phase: ${JSON.stringify(phase)}, nonce: NONCE, ok: failed.length === 0, checks });\n`)
 }
 
 function phaseBody(phase) {
@@ -741,8 +749,8 @@ try {
     const nonce = `PTC-WEB-${phase}-${STAMP}`
     const code = buildCode(phase, fixture.pid, fixture.hwnd, fixture.title, nonce)
     const prompt = [
-      'Call the run_code tool exactly once with the exact code below, verbatim. Do not edit the code.',
-      'Do not call any other tool. After run_code returns, reply with the returned JSON.',
+      `Call the run_code tool exactly once with the exact code below, verbatim${MODERN_PTC ? ', plus a short description argument' : ''}. Do not edit the code.`,
+      'Do not call any other tool. After run_code completes, reply with the JSON result.',
       '',
       '```js',
       code,

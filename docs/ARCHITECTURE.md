@@ -76,7 +76,7 @@ flowchart LR
 | `lib/dispatcher.js` | `SURFACE_MODES`、`STABLE_TOOLS`、`HOT_TOOLS`、`PTC_ONLY_TOOLS`、`visibleToolsForMode`、`hiddenToolNames`、`catalogOf` | 工具面常量、可见/隐藏清单、PTC-only 排除、catalog 紧凑签名 | — |
 | `lib/ptc/protocol.js` | `PtcError`、`validateRequest`、`parseAppHandle`、`parseElementId`、`receiptToPtcError`、`METHOD_SUPPORT`、`CORE_METHODS` | PTC 协议校验、稳定错误码、能力矩阵/缺口诊断 | — |
 | `lib/ptc/tool.js` | `createCuaToolDef` | `computer_cua` 方法映射：应用/窗口解析、快照绑定、截图、show/scroll native、performAction 子集；输入动作经现有工具 | protocol / cua / observe / snapshot / policy / trajectory / native |
-| `lib/ptc/native.js` | `showWindow`、`scrollAt`、`createShowWindow`、`createScrollRunner` | PTC 原生桥：show 复用 background-input helper；scroll 固定 argv 调 `tools/uia-scroll.ps1`；工厂用于 fake spawn 测试 | backgroundInput / node:child_process |
+| `lib/ptc/native.js` | `showWindow`、`scrollAt`、`selectTextAt`、`createShowWindow`、`createScrollRunner`、`createTextRunner` | PTC 原生桥：show 复用 background-input helper；scroll 固定 argv 调 `tools/uia-scroll.ps1`；selectText 固定 argv 调 `tools/uia-text.ps1`；工厂用于 fake spawn 测试 | backgroundInput / node:child_process |
 | `lib/ptc/facade.js` | `connectCua`、`connectWinCua`、`CuaError` | PTC 对象层：app/window 对象、每 app snapshot 跟踪、元素 ID 前缀、截图 bytes | node:buffer |
 | `lib/windowMap.js` | `rememberWindows`、`pidOfWindow`、`resetWindowMap` | list_windows 的 window_id→pid 缓存；L3 恢复原前台查 pid | — |
 | `lib/receipt.js` | `receipt`、`refusalReceipt`、`timeoutReceipt`、`settleAction`、`UNVERIFIED_NOTE`、`SUSPECTED_NOOP_NOTE`、`INPUT_UNVERIFIED_NOTE`、`SET_VALUE_NOTE` | 动作回执唯一出口：规范化 → 判拒绝 → 标快照 → 紧凑文本；驱动超时的工具特定下一步 | cua / engine / snapshot |
@@ -449,7 +449,7 @@ stateDiagram-v2
 | A7 | `lib/actions.js` 像素路径 | 驱动 0.23.2 在混合 DPI 下像素点击落点有实测偏差（三种语义假设均有反例） | 像素点击 best-effort；element 路径不受影响 | 等上游修复；文档已降级表述 |
 | A8 | `computer_drag` schema/payload | 0.23.2 的 drag `modifier` 不读取；0.39+ 驱动原生支持 modifier，插件优先原生；`dragEngine:private`/旧驱动/`dwell_ms>0` 走私有 SendInput helper，无 modifier 仍走 driver | 私有路径不支持 `from_zoom`（明确报错）；`modifier` 是原子手势，不做失败后重试 | WinForms 探针通过；Explorer Ctrl+drag 已由 `probe-modifier-drop` 回归；Excel/PPT drop 仍 BLOCKED |
 | A10 | native observe | `probe-native-freshness` 在 WinForms 文本变化窗口未复现“AX 已变而 PNG hash 不变”；t11 轨迹里的陈旧感可能是特定应用/去重路径 | 不能把一次轨迹现象当成普适缓存 bug | 保留探针；若后续在 Paint/Office 复现，再按 `force`/去重键定位 |
-| A11 | 手势原语 | 无 `selectText`、`key hold`、`mouse_down/up`；drag 无元素源 | PowerPoint 文本选择/格式、Paint 自由笔迹、PPT 形状拖拽仍靠坐标；t17 的单行 PDF 句子已用三击 + Ctrl+C 覆盖 | 评估 selectText/key hold/down-up；drag 支持 from_element |
+| A11 | 手势原语 | PTC `selectText` 已用 UIA TextPattern；仍无 `key hold`、`mouse_down/up`；drag 无元素源 | PowerPoint 文本选择/格式、Paint 自由笔迹、PPT 形状拖拽仍靠坐标；t17 的单行 PDF 句子已用三击 + Ctrl+C 覆盖 | 评估 key hold/down-up；drag 支持 from_element |
 | A12 | 前台手势 | foreground 动作结束恢复原前台；多步画布/格式操作要反复 activate | t11 用 activate+画布焦点 click 后通过；t15 文件单选用 foreground=true 后不再误开应用 | 保持“显式 activate + 焦点 click + foreground 单选”的题面纪律，暂不新增 keep-foreground 原语 |
 | A13 | 组合键前台语义 | background synthetic 不更新 OS 修饰键状态，`Ctrl+V` 只落 `v`；插件对组合键自动前台并恢复原前台 | 普通按键仍可后台；XAML hotkey 失败仍走原指引 | 回归 t12/t15；真机探针 `probe-combo-foreground` |
 | A14 | 输入真实性 | 无 Document/TextArea 的聚焦输入保留快照，避免每格 observe；有回读控件仍逐字复核 | Excel/PPT 连续输入不再 snapshot churn | 单测 D-bg/F17-F20/E29-E30；t14/t17 复跑观察 |
@@ -463,8 +463,8 @@ stateDiagram-v2
 
 ## 14. 测试与证据
 
-- 离线：33 套、1021 项检查（2026-11-23；schema 52 场景；PTC 160 项）。分层、失败模式与新增测试方法见 [TESTING](TESTING.md)；驱动版本兼容层见 [DRIVER-SDK](DRIVER-SDK.md)；完整运行时链路见 [RUNTIME-PIPELINE](RUNTIME-PIPELINE.md)。
-- 真机：dsh 0.2.2-rc.1 headless 1 轮 5 步（2 可见/21 隐藏，2026-11-12 当时为 20）；`verify-runtime.mjs` 18/18；`tests/live-action.e2e.mjs` 最近一次 33/33（2026-11-22）。
+- 离线：33 套、1060 项检查（2026-12-14；schema 52 场景；PTC 185 项）。分层、失败模式与新增测试方法见 [TESTING](TESTING.md)；驱动版本兼容层见 [DRIVER-SDK](DRIVER-SDK.md)；完整运行时链路见 [RUNTIME-PIPELINE](RUNTIME-PIPELINE.md)。
+- 真机：dsh 0.3.0-rc.1 Web 门控（Standard 35 工具、无 computer_cua/run_code；PTC run_code + computer_cua 声明）与 `verify-runtime` 18/18（2026-12-12）；历史 0.2.2-rc.1 headless 1 轮 5 步（2 可见/21 隐藏，2026-11-12 当时为 20）、`live-action.e2e` 33/33（2026-11-22）。
 - 评测：`evals/` 41 条任务，S1 10 / S2 5 / S3 26 / S4 17（成员 58，可重叠；含 x1 委派通道）+ oracle 双向验证（app/network 依赖任务可 SKIP）；t21/t22/a11y01 通过 `variants/<id>.json` 支持 `--variants` 参数化。
 - 反向证据：`evals/oracle-mutation.mjs` 对 37 条可变任务注入错误但像成功的产物，要求 oracle exit 1；`probe-ops`/`probe-launch`/`probe-modifier-drop` 覆盖原语、app_launch 收尾与 Explorer modifier drop；`ac6-summary` 汇总 token/步数。未覆盖项见 `evals/BLOCKED.md`。
 - 当前矩阵：[VERIFICATION](../VERIFICATION.md)；按日期证据：[EVIDENCE](EVIDENCE.md)；模型行为：[TRAJECTORY-ANALYSIS](TRAJECTORY-ANALYSIS.md)。

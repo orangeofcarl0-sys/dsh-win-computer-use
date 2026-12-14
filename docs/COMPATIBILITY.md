@@ -19,10 +19,10 @@
 | 依赖/平台 | 版本 | 级别 | 说明 |
 |---|---|---|---|
 | Node.js | `>=22.18.0` | 已实测 | `engines` 与 `dsh.compatibility.node`；CI 目标 Node 22 |
-| dsh | `0.2.2-rc.1` | 已实测 | 兼容范围 `>=0.2.2-rc.1 <0.3.0` |
-| dsh | `0.2.2-rc.2` | 支持 | 运行时形状按 rc.2 实测过 `startActivation`；类型声明与运行时不一致，以运行时为准 |
-| `@deepseek-ai/dsh-tools` | `0.2.2-rc.1` | 已实测 | peer `>=0.2.2-rc.1 <0.3.0` |
-| `@deepseek-ai/schemastery` | `3.19.0` | 已实测 | peer `>=3.19.0 <4` |
+| dsh | `0.3.0-rc.1` | 已实测 | 兼容范围 `>=0.2.2-rc.1 <0.4.0-0`；0.3 的 `ctx.tools.register` 无 `when`，PTC 门控走 `AgentToolRegistry` |
+| dsh | `0.2.2-rc.1` / `rc.5` | 支持（兼容路径） | 0.2.2 走 `register(def,{when})`；离线 B11-B18 覆盖，0.3 不再使用该选项 |
+| `@deepseek-ai/dsh-tools` | `0.3.0-rc.1` | 已实测 | peer `>=0.2.2-rc.1 <0.4.0-0`；devDependencies 固定 `0.3.0-rc.1` |
+| `@deepseek-ai/schemastery` | `3.20.0` | 已实测 | peer `>=3.19.0 <4`；devDependencies 固定 `3.20.0` |
 | cua-driver | `0.23.2` | 已实测（基线） | 旧请求/响应形态；像素缩放不能整窗；modifier drag 不读取（走私有） |
 | cua-driver | `0.52.13` | 已实测（canary） | 默认 markdown、session 归属、capture-only、原生 modifier drag |
 | cua-driver | `0.53.x` | 预期 | 按发布说明预留 `screenshot_frame`/flat window；未真机验证 |
@@ -32,7 +32,7 @@
 | 模型 image 输入 | 由 route 声明 | 已实测 | `native`/`screen_zoom` 要求 `inputModalities` 含 `image` |
 | 模型工具调用 | 宿主要求 | 已实测 | 没有工具调用能力的模型无法使用 |
 
-## 3. dsh 0.2.2 契约
+## 3. dsh 契约（0.2.2 / 0.3）
 
 | 契约 | 事实 | 插件处理 | 状态 |
 |---|---|---|---|
@@ -45,9 +45,19 @@
 | llm | `resolveModelInfo`/`stream` | native/vision 真机通过 | ✅ |
 | subagents | `startActivation(spec)` 扁平 spec | `delivery:'caller'`；结果映射；`outputSchema` 降级 | ✅ P0 已修 |
 | `toolFilter` | 0.2.2 没有 | 不假装限制；回执写“同级能力” | ✅ 明确限制 |
-| PTC / `run_code` | SDK 只绑定可见工具 | 隐藏工具走 `tools.computer_do`；`ptcBridge:on` 时 PTC preset 额外有 `computer_cua` 对象层（非 provider） | ✅ 离线 1021；2026-11-23 headless `run_code` 38/38；WPF scroll 7/7（实际 percent/offset）；Web 四阶段 25/25（gating、onImage、实际滚动、show/stop/resume） |
+| PTC / `run_code` | SDK 只绑定可见工具 | 隐藏工具走 `tools.computer_do`；`ptcBridge:on` 时 PTC preset 额外有 `computer_cua` 对象层（非 provider） | ✅ 离线 1060；0.3 Web 门控实测（Standard 无 computer_cua/run_code；PTC 工具声明含 computer_cua）；2026-11-23 headless `run_code` 38/38（0.2.2）、WPF scroll 7/7、Web 四阶段 25/25（0.2.2） |
 | Web runner | 基于 0.1.5 UI，0.2.2 失效 | `evals/run.mjs` 默认拒绝，指向 `headless-run.mjs` | ⛔ 退役 |
 | `dsh.compatibility.dsh` | 无上限 | 补 `<0.3.0` | ✅ |
+
+### 3.1 dsh 0.3 契约
+
+| 契约 | 0.3 事实 | 插件处理 | 状态 |
+|---|---|---|---|
+| 工具注册 | `ctx.tools.register(tool)` 只接受一个参数；按 Agent 的工具用 `AgentToolRegistry` + `ctx.tools.include()` | 0.3 走 `AgentToolRegistry`，在 `agent/created` 与 `session/event: agent-preset/selected` 时 `set(agent,names)`；0.2.2 保留 `{when}` | ✅ 离线 B19-B24 + Web 门控 |
+| `defineTool` | 参数/输出 schema 投影保留；0.3 的 `ToolDefinition` 必带 canonical `output` | 现有定义全部经 `defineTool` 返回值注册；`assertSupportedJsonSchema` 通过 | ✅ 离线 1060 全过 |
+| PTC `run_code` | TypeScript REPL；不支持顶层 `return`；用 `inspect(...)` 展示值；`console` 不可用 | 对象层 facade 不变；提示/文档改用 `inspect`，不再示例 `console.log` | ✅ 代码；文档已迁移 |
+| `systemPrompt` | `section()` / `getSectionOrder()` 保留 | `ptc-cua` 段继续注册 | ✅ 0.3 Web 系统提示可见 |
+| attachments / llm / subagents | `saveImage`/`imageLimits`、`resolveModelInfo`/`stream`、`startActivation` 保留 | 无行为改动 | ✅ 类型与运行时核对 |
 
 ## 4. cua-driver 兼容层
 
@@ -137,8 +147,9 @@ node verify-runtime.mjs
 - 0.52 的截图与 `window_bounds` 仍可能差 1–2px；精确像素任务用 `screen_zoom + from_zoom`。
 - 0.23.2 混合 DPI 像素点击有实测偏差；element 路径可靠。
 - dsh 0.2.2 没有 `toolFilter`；委派工具集无法按调用限制。
+- dsh 0.3 的 `ctx.tools.register()` 不再接受 `when`；本插件 0.3 走 `AgentToolRegistry`，0.2.2 走 `when`。0.3 的 `run_code` 不支持顶层 `return`/`console`，程序需用 `inspect(...)`。
 - PTC SDK 只绑定可见工具；隐藏工具必须经 `computer_do`。
-- PTC 对象桥接 `computer_cua` 默认 off；开启后仅 PTC preset 可见（2026-11-23 Web gating 实测），单快照、无应用级 AX；`show` 已实现；`scroll` 在 WPF `ScrollViewer` 上已证实际移动（percent/offset 双 oracle），WinForms/PowerShell 托管目标对 PowerShell UIA 不暴露 ScrollPattern，按 capability 记录；`moved:null`（百分比不支持）为 unverified；`performAction` 仅 Invoke/SetValue；`selectText/paste/sendKeyEvent` 仍为能力诊断，不是官方 provider。
+- PTC 对象桥接 `computer_cua` 默认 off；开启后仅 PTC preset 可见（2026-11-23 Web gating 实测），单快照、无应用级 AX；`show` 已实现；`scroll` 在 WPF `ScrollViewer` 上已证实际移动（percent/offset 双 oracle），WinForms/PowerShell 托管目标对 PowerShell UIA 不暴露 ScrollPattern，按 capability 记录；`moved:null`（百分比不支持）为 unverified；`performAction` 仅 Invoke/SetValue；`selectText` 已用 UIA TextPattern、`paste` 为 text-only 覆盖剪贴板；`sendKeyEvent` 仍为能力诊断，不是官方 provider。0.7.0 增加 `actionSent/retry`、`useSystemInput`、`launchApp`、`getActionSchema`、`holdMs`（0.52.13 拒绝，选项诊断）、`showDiff`。
 - macOS/Linux 的 Windows 专属行为不适用或未验证。
 
 ## 9. 复现
@@ -148,6 +159,7 @@ npm test; echo "test=$?"
 npm run check; echo "check=$?"
 node verify-runtime.mjs
 node evals/probe-driver-shape.mjs
+node evals/probe-uia-text.mjs
 node evals/probe-modifier.mjs
 node evals/probe-private-drag.mjs
 node evals/verify-oracles.mjs

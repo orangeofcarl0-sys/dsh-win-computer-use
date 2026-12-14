@@ -842,3 +842,23 @@ dsh --profile headless --patch "<workspace>/_probe-win-cu-deepseek.yml" \
 - 发布提交 `1ad3b97`（`0.6.0 发布：PTC 对象桥接 L1/L2 与自治策略契约`）；注解 tag `v0.6.0` 已推送。
 - `npm publish --access public` 返回 `+ dsh-win-computer-use@0.6.0`（76 文件，sha1 `e8f0c05b…`）；registry 约 12 分钟后可见（期间直查 `registry.npmjs.org` 为 404，非 npm 缓存）；`latest=0.6.0`，shasum 一致。
 - web profile：`dsh plugin --profile web add dsh-win-computer-use@0.6.0` 成功；安装物 `0.6.0`，`--dump-config` 含插件块；备份 `dsh-win-computer-use.0.5.9-kept`。当前 3080 未监听，下次启动加载 0.6.0；会话内冒烟待做。
+
+## 41. 2026-12-12 dsh 0.3.0-rc.1 兼容审计
+
+- 宿主 `dsh 0.3.0-rc.1`，自带 `@deepseek-ai/dsh-tools 0.3.0-rc.1` / `schemastery 3.20.0`。插件原 peer `<0.3.0` 因 `0.3.0-rc.1 < 0.3.0` 被宿主兼容检查放行，但 API 已变。
+- 差异：`ctx.tools.register(tool)` 去掉 `{ when }`；按 Agent 的工具改 `AgentToolRegistry` + `ctx.tools.include()`，在 `agent/created` 与 `session/event: agent-preset/selected` 时 `set(agent,names)`。`systemPrompt.section`、`attachments.saveImage/imageLimits`、`llm.resolveModelInfo/stream`、`subagents.startActivation` 保留。
+- 修复：`installCuaTool()` 双路径（0.3 AgentToolRegistry / 0.2.2 when）；门控 B19-B24；PTC 160→166；离线 33 套 / **1027** / 0；`npm run check` **907**；`verify-runtime` **18/18**（0.3 依赖）。
+- 0.3 Web 门控探针（临时 profile + junction，`ptcBridge:on`）：Standard header **35 工具**，`computer_do`/`screen_observe` 在、`computer_cua`/`run_code` 不在；PTC header 仅 `run_code`，系统提示工具类型声明含 `computer_cua`。
+- 边界：模型端点 `127.0.0.1:7866` ECONNREFUSED，未执行真实 `run_code`；不把门控当动作 pass。PTC `run_code` 在 0.3 是 TypeScript REPL（无顶层 `return`、用 `inspect(...)`、无 `console`）；`evals/probe-ptc-web.mjs` 已按宿主版本自适应（0.3 用 `inspect` + `description`，0.2.2 用 `return`），但模型端点不可用，未在 0.3 复跑。
+
+## 42. 2026-12-13 0.7.0 官方 CUA 兼容面（离线 + selectText 真机）
+
+- 版本：0.7.0 minor；新增 PTC `actionSent`/`dispatchStatus`/`retry`/`foregroundChanged`、`useSystemInput`/`systemInput`、`launchApp`、`getActionSchema`、`holdMs`、`paste`、`selectText`、`changes.lines/showDiff`、`elements`；新增 `maxClickHoldMs`/`inputGapMs` 配置（32→34 键）。
+- 实现要点：`ACTION_META` symbol 挂在 `settleAction` 返回值上，`runGuarded` spread 保留、宿主 JSON/schema 忽略；`humanClick` 三条路径统一写 `hold_ms`，native-dialog/原生 Button/实验后台输入路径拒绝 hold；`uia-text.ps1` 固定 argv + base64 文本；`background-input.ps1` 增加 `GetLastInputInfo`/`inputIdleMs`。
+- 离线：`npm test` 33 套 / **1060** / 0 失败；`npm run check` **907**；`verify-runtime` **18/18**；`npm pack --dry-run --json` **77 文件**、version 0.7.0、含 `tools/uia-text.ps1`、不含 tests/evals/node_modules。
+- 专项：`ptc.test.mjs` 185（含 `actionSent/retry`、launchApp、getActionSchema、paste、selectText 成功/缺口矩阵、text runner fake spawn）；`observe.dedup` 19（diff full/false）；`human.click` 26（hold_ms 透传/上限/驱动 clickHold=false 拒绝）；`policy.test` 46（aumid:/path:）；`background-input` 60（inputIdleMs/USER_ACTIVE）；`driver.capabilities` 27（clickHold 学习/已知版本 false）。
+- 未做 live：`paste` 实际粘贴、`inputGap` 真实键鼠空闲；需在空闲桌面与可用模型端点复跑，不以桩结果冒充 pass。
+- selectText 真机（2026-12-14，自建 WPF TextBox fixture，标题 `CUA-TEXT-FIXTURE`、精确 HWND 27987984 / PID 40524，文本 `alpha beta gamma delta`）：`uia-text.ps1` 首轮 `text` 成功（selectedText=`beta`），但 `prefix/suffix` 与 `cursor_before/after` 因 PowerShell 5.1 未加载 `UIAutomationTypes` 且枚举命名空间错误而失败（`找不到类型 [System.Windows.Automation.TextPatternRangeEndpoint]`）。
+- 修复：`uia-text.ps1` 增加 `Add-Type -AssemblyName UIAutomationTypes`，枚举改为 `System.Windows.Automation.Text.TextPatternRangeEndpoint` / `System.Windows.Automation.Text.TextUnit`；复跑：`text=beta`、`prefix/suffix=gamma`、`cursor_before/after` 均 `ok:true`（selectedText 空，符合光标语义）、`nosuch` → `text_not_found`。可复用探针 `evals/probe-uia-text.mjs`：**8/8 PASS**。
+- `hold_ms` 真机（2026-12-14，同一 fixture 直接走真实 `cua-driver 0.52.13`）：`click` 返回结构化拒绝 `invalid_arguments`，message 明确列出 accepted 参数且不含 `hold_ms`。据此 `capabilitiesFor` 对已知版本设 `clickHold=false`，`humanClick` 在发送前返回 `[click_hold_unavailable]`（PTC `CAPABILITY_OPTION_UNAVAILABLE`）；不再声称按住可用。该测试未发送点击，fixture 后按精确 HWND 关闭。
+- 清理：仅向精确 HWND 27987984 发 `WM_CLOSE`，fixture 进程 40524 正常退出；未按进程名杀、未触碰用户窗口。

@@ -1,6 +1,6 @@
 # CONFIGURATION — 配置与环境变量
 
-> 目的：32 个配置键、环境变量、优先级、交互与已知陷阱。
+> 目的：34 个配置键、环境变量、优先级、交互与已知陷阱。
 > 读者：部署者、集成者、排障者。
 > 状态：当前实现（最后核对 2026-11-23；由 `npm run docs:check` 校验键数）。
 > 相关：[INSTALL](INSTALL.md) · [TOOLS](TOOLS.md) · [ERRORS](ERRORS.md) · [DRIVER-SDK](DRIVER-SDK.md)。
@@ -20,7 +20,7 @@
 
 ## 2. 配置键总表
 
-> **版本可用性**：`nativeMenus`、`nativeButtonTrigger`、`backgroundInput`、`syntheticPointer`、`anchoredInput` 这 5 个实验键在 0.5.9 已可用；`autonomy`、`ptcBridge` 自 0.6.0 起可用（`ptcBridge` 默认 off）。其余 25 键在 0.5.8/0.5.9 均已可用。发布状态以 [CHANGELOG](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/CHANGELOG.md) 0.6.0 节为准。
+> **版本可用性**：`nativeMenus`、`nativeButtonTrigger`、`backgroundInput`、`syntheticPointer`、`anchoredInput` 这 5 个实验键在 0.5.9 已可用；`autonomy`、`ptcBridge` 自 0.6.0 起可用（`ptcBridge` 默认 off）；`maxClickHoldMs`、`inputGapMs` 自 0.7.0 起可用。发布状态以 [CHANGELOG](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/CHANGELOG.md) 0.7.0 节为准。
 
 ### 2.1 观察与工具面
 
@@ -40,6 +40,8 @@
 | 键 | 类型 | 默认 | 枚举/范围 | 作用 |
 |---|---|---|---|---|
 | `deliveryMode` | string | `auto` | `background`/`auto`/`foreground` | 后台优先；`auto` 命中 `background_unavailable` 自动前台，必要时 L3 绕锁并恢复原前台 |
+| `maxClickHoldMs` | number | `5000` | 0–5000 | `computer_click.hold_ms` 的上限；超过直接拒绝，不静默退化为普通点击 |
+| `inputGapMs` | number | `0` | 0–10000 | >0 时，前台/系统输入动作前等待最近键鼠输入空闲至少该毫秒数；默认 0=off，零开销 |
 | `actionGuard` | string | `on` | `on`/`off` | 同窗口+同目标+同投递模式 5s 内重复且观察未变 → `[repeat_suppressed]`；只作用于 click/right_click |
 | `verifyAfterAction` | string | `off` | `off`/`auto` | 实验性：click 家族/key 的 unverifiable/suspected_noop 后抓一次无截图状态，把差分写进回执；每次约 +2s，会刷新快照 token/TTL |
 | `supersession` | string | `note` | `off`/`note`/`enforce` | 同快照连击：`note` 附一致性注记，`enforce` 第二次动作拒绝 `[snapshot_consumed]`，`off` 全关 |

@@ -11,7 +11,7 @@
 |---|---|---|
 | 操作系统 | Windows 10/11 x64 | Windows 是深度实测目标；macOS 与 Linux 未验证 |
 | Node.js | `>=22.18.0` | `package.json` 的 `engines` 与 `dsh.compatibility.node` |
-| dsh | `>=0.2.2-rc.1 <0.3.0` | 兼容基线 `0.2.2-rc.1`（宿主 `0.2.2-rc.5` 亦实测可用）；宿主自带 `@deepseek-ai/dsh-tools 0.2.2-rc.1` 与 `schemastery 3.19.0` |
+| dsh | `>=0.2.2-rc.1 <0.4.0-0` | 兼容基线 `0.3.0-rc.1`（0.2.2 路径保留）；宿主自带 `@deepseek-ai/dsh-tools 0.3.0-rc.1` 与 `schemastery 3.20.0` |
 | cua-driver | `0.23.2` 基线 / `0.52.13` canary | 驱动 CLI 与 daemon 必须同版本；兼容层见 [DRIVER-SDK](DRIVER-SDK.md) |
 | 图形会话 | 有可见窗口 | 无窗口时 `screen_observe` 会返回候选为空；headless 环境不适合桌面动作 |
 | 模型 | 支持工具调用 | `native`/`screen_zoom` 还要求当前模型声明 image 输入 |
@@ -147,7 +147,7 @@ node verify-runtime.mjs
 | 插件包内 `cordis.patch.yml` | bundle 默认值 | 低 |
 | `--patch <file>` | 一次性 overlay（评测/探针） | 最高（按加载顺序覆盖） |
 
-完整 32 键说明见 [CONFIGURATION](CONFIGURATION.md)。只改 `surfaceMode` 等少量键时，保留其余默认值即可。
+完整 34 键说明见 [CONFIGURATION](CONFIGURATION.md)。只改 `surfaceMode` 等少量键时，保留其余默认值即可。
 
 ## 6. 升级
 

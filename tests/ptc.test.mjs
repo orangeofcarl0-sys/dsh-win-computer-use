@@ -70,6 +70,17 @@ export async function scrollAt(args) {
   if (mode === 'scroll_failed') return { ok: false, code: 'scroll_failed', error: 'helper failed' }
   return { ok: true, scrolled: Math.max(Math.abs(args.deltaX), Math.abs(args.deltaY)) }
 }
+export async function selectTextAt(args) {
+  globalThis.__ptcTextCall = { ...args }
+  const mode = process.env.CUA_STUB_TEXT || ''
+  if (mode === 'missing') return { ok: false, code: 'text_pattern_missing', error: 'no text pattern' }
+  if (mode === 'notfound') return { ok: false, code: 'text_not_found', error: 'not found' }
+  if (mode === 'timeout') return { ok: false, code: 'timeout', error: 'timeout' }
+  return {
+    ok: true, code: 'ok', source: 'subtree', selectionType: args.selectionType || 'text',
+    selectedText: args.text, role: 'Edit', name: 'body',
+  }
+}
 `)
 
 writeStubDriver(work, `
@@ -79,7 +90,7 @@ export const withSession = (a = {}) => a
 export function normalizeMcp(v) { return v }
 export function isBackgroundUnavailable() { return false }
 export function isForegroundUnavailable() { return false }
-export function isUnverified() { return false }
+export function isUnverified(v) { return Boolean(v && v.effect === 'unverifiable') }
 export function deliveryFailure() { return null }
 
 const PNG1x1 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg=='
@@ -141,13 +152,28 @@ export async function cuaCall(tool, args = {}) {
     }
   }
   if (tool === 'launch_app') return { pid: 5151, running: true, windows: [W3] }
+  if (tool === 'click' && process.env.CUA_STUB_PTC_CLICK === 'refused') {
+    return { ok: false, effect: 'refused', code: 'element_not_visible', error: 'element not visible' }
+  }
+  if (tool === 'click' && process.env.CUA_STUB_PTC_CLICK === 'unverified') {
+    return { ok: true, effect: 'unverifiable', delivery: { mode: 'background' } }
+  }
+  if (tool === 'clipboard_write') return { ok: true, supported: true }
+  if (tool === 'clipboard_read') return { ok: true, supported: true, text: '' }
   if (tool === 'get_desktop_state') return {
     screenshot_png_b64: PNG1x1, screenshot_mime_type: 'image/png', screenshot_width: 2560, screenshot_height: 1600,
   }
   if (tool === 'zoom') return { screenshot_png_b64: PNG1x1, width: 200, height: 150 }
   return { ok: true, effect: 'confirmed', delivery: { mode: 'background' } }
 }
-export async function cuaDeliver(tool, payload) { return { value: await cuaCall(tool, payload), note: '' } }
+export async function cuaDeliver(tool, payload) {
+  if (process.env.CUA_STUB_PTC_TIMEOUT === '1') {
+    const err = new Error('stub timeout')
+    err.kind = 'timeout'
+    throw err
+  }
+  return { value: await cuaCall(tool, payload), note: '' }
+}
 `)
 
 const plugin = await loadPlugin(work)
@@ -233,19 +259,24 @@ function errorCode(result) {
   const routed = await call(s, 'computer_do', { action: 'call', tool: 'computer_cua', args: { method: 'getCapabilities', params: {} } })
   check('B6 on：computer_do 不能路由 computer_cua', routed.ok === false && /未知工具/.test(routed.result), String(routed.result).slice(0, 80))
   const caps = await cuaCall(s, 'getCapabilities')
-  check('B7 capabilities：methods 含 show/scroll/performAction', Array.isArray(caps.methods)
+  check('B7 capabilities：methods 含 show/scroll/performAction/selectText', Array.isArray(caps.methods)
     && caps.methods.includes('screenshot') && caps.methods.includes('show')
     && caps.methods.includes('scroll') && caps.methods.includes('performAction')
-    && !caps.methods.includes('selectText'), JSON.stringify(caps.methods))
-  check('B8 capabilities：缺口诊断只剩 selectText/paste/sendKeyEvent',
-    caps.methodSupport?.selectText?.status === 'probe'
-      && caps.methodSupport?.paste?.status === 'probe'
+    && caps.methods.includes('selectText') && !caps.methods.includes('sendKeyEvent'), JSON.stringify(caps.methods))
+  check('B8 capabilities：缺口诊断只剩 sendKeyEvent',
+    caps.methodSupport?.selectText?.status === 'core'
       && caps.methodSupport?.sendKeyEvent?.status === 'probe'
+      && caps.methodSupport?.paste?.status === 'core'
+      && caps.methodSupport?.launchApp?.status === 'core'
+      && caps.methodSupport?.getActionSchema?.status === 'core'
       && caps.methodSupport?.show?.status === 'core'
       && caps.methodSupport?.scroll?.status === 'core'
       && caps.methodSupport?.performAction?.status === 'core',
     JSON.stringify({ show: caps.methodSupport?.show, scroll: caps.methodSupport?.scroll, performAction: caps.methodSupport?.performAction }))
-  check('B9 capabilities：systemPointer=false / appLevel=false', caps.systemPointer === false && caps.appLevelAccessibility === false)
+  check('B9 capabilities：systemInput=true / systemPointer=true / appLevel=false',
+    caps.systemInput === true && caps.systemPointer === true
+      && caps.systemInputMode === 'foreground' && caps.appLevelAccessibility === false,
+    JSON.stringify({ systemInput: caps.systemInput, systemPointer: caps.systemPointer, mode: caps.systemInputMode }))
   const sampleIssues = validateSchema(cua.output.schema, caps)
   check('B10 capabilities 值通过输出 schema', sampleIssues.length === 0, sampleIssues.join(' | '))
 }
@@ -289,6 +320,50 @@ function errorCode(result) {
       && lateEntry.options.when({ agent: { ctx: { preset: 'standard' } } }) === false)
 }
 
+// ── B19-B24. dsh 0.3：register 不再接受 when，改走 AgentToolRegistry ──
+{
+  const { AgentToolRegistry } = await import('@deepseek-ai/dsh-tools/pipeline')
+  if (typeof AgentToolRegistry !== 'function') {
+    check('B19 0.3 AgentToolRegistry 可用（当前依赖为 0.2.2，跳过）', true)
+  } else {
+    const std = { id: 'std', ctx: { preset: 'standard' } }
+    const ptc = { id: 'ptc', ctx: { preset: 'ptc' } }
+    const agents = [std, ptc]
+    const registrations = []
+    const handlers = new Map()
+    let included = null
+    const services = {
+      agentPresets: { composedPreset: (c) => c?.preset },
+      agents: { list: () => agents, get: (id) => agents.find((a) => a.id === id) },
+    }
+    const ctx = {
+      get: (n) => services[n],
+      logger: { info() {}, error() {} },
+      tools: {
+        register(def, options = {}) { registrations.push({ def, options }); return () => {} },
+        include(reg) { included = reg; return () => {} },
+      },
+      on(ev, fn) { handlers.set(ev, fn); return () => {} },
+    }
+    plugin.apply(ctx, {
+      ttlMs: 60000, maxElements: 120, observeDedup: 'off', passwordScan: 'off', deliveryMode: 'auto', ptcBridge: 'on',
+    })
+    const names = (a) => included.getAll(a).map((d) => d.name)
+    check('B19 0.3：computer_cua 走 AgentToolRegistry include', included instanceof AgentToolRegistry)
+    check('B20 0.3：Standard agent 不可见 computer_cua', !names(std).includes('computer_cua'), names(std))
+    check('B21 0.3：PTC agent 可见 computer_cua', names(ptc).includes('computer_cua'), names(ptc))
+    check('B22 0.3：computer_cua 未走全局 register',
+      !registrations.some((r) => r.def.name === 'computer_cua'), registrations.map((r) => r.def.name))
+    const fresh = { id: 'fresh', ctx: { preset: 'ptc' } }
+    agents.push(fresh)
+    handlers.get('agent/created')?.({ agent: fresh })
+    check('B23 0.3：新 PTC agent 创建后可见', names(fresh).includes('computer_cua'), names(fresh))
+    std.ctx.preset = 'ptc'
+    handlers.get('session/event')?.({ id: 'std' }, { type: 'agent-preset/selected' })
+    check('B24 0.3：preset 切换后可见', names(std).includes('computer_cua'), names(std))
+  }
+}
+
 // ── C. 应用/窗口/观察 ────────────────────────────────────────────────
 {
   const s = session({ ptcBridge: 'on' })
@@ -306,6 +381,11 @@ function errorCode(result) {
   check('C6 listWindows bounds/isOnScreen', Array.isArray(windows) && windows.length === 2 && windows[0].bounds.width === 800 && windows[0].isOnScreen === true, JSON.stringify(windows))
   const st = await cuaCall(s, 'getState', { appHandle: 'pid:4242', windowId: 77 })
   check('C7 getState snapshotId/tree/windows', st.snapshotId === 's00000001' && /Save/.test(st.tree) && st.windows.length === 2, JSON.stringify({ sid: st.snapshotId, tree: String(st.tree).slice(0, 50) }))
+  const stDiff = await cuaCall(s, 'getState', { appHandle: 'pid:4242', windowId: 77, showDiff: true })
+  check('C7b getState 返回 elements/changes', Array.isArray(stDiff.elements) && stDiff.elements.length > 0
+    && stDiff.changes && typeof stDiff.changes.summary === 'string', JSON.stringify({ elements: stDiff.elements?.length, changes: stDiff.changes }))
+  const stNoDiff = await cuaCall(s, 'getState', { appHandle: 'pid:4242', windowId: 77, disableDiffing: true })
+  check('C7c getState disableDiffing → changes=null', stNoDiff.changes === null, JSON.stringify(stNoDiff.changes))
   const badOpt = await cuaCall(s, 'getState', { appHandle: 'pid:4242', windowId: 77, details: true })
   check('C8 getState details=true → option 诊断', errorCode(badOpt) === 'CAPABILITY_OPTION_UNAVAILABLE', errorCode(badOpt))
   const actions = await cuaCall(s, 'listActions', { appHandle: 'pid:4242', snapshotId: 's00000001', elementId: 's00000001:0' })
@@ -359,13 +439,16 @@ function errorCode(result) {
   const middle = await cuaCall(s, 'click', { appHandle: 'pid:4242', windowId: 77, x: 10, y: 10, mouseButton: 'middle' })
   check('D5 middle click → option 诊断', errorCode(middle) === 'CAPABILITY_OPTION_UNAVAILABLE', errorCode(middle))
   const hold = await cuaCall(s, 'click', { appHandle: 'pid:4242', windowId: 77, x: 10, y: 10, holdMs: 100 })
-  check('D6 holdMs → option 诊断', errorCode(hold) === 'CAPABILITY_OPTION_UNAVAILABLE', errorCode(hold))
+  const holdCall = globalThis.__ptcCalls.filter((c) => c.tool === 'click').pop()
+  check('D6 holdMs → driver hold_ms', hold.dispatched === true && holdCall?.args?.hold_ms === 100,
+    JSON.stringify(holdCall?.args))
   const drag = await cuaCall(s, 'drag', { appHandle: 'pid:4242', windowId: 77, fromX: 1, fromY: 1, toX: 9, toY: 9 })
   check('D7 drag → dispatched', drag.dispatched === true, JSON.stringify(drag))
   const move = await cuaCall(s, 'mouseMove', { appHandle: 'pid:4242', windowId: 77, x: 10, y: 10 })
-  check('D8 mouseMove 虚拟光标', move.dispatched === true && move.hoverRoute === 'accessibility' && move.systemPointerMoved === false, JSON.stringify(move))
+  check('D8 mouseMove 虚拟光标', move.dispatched === true && move.hoverRoute === 'virtual-overlay' && move.systemPointerMoved === false, JSON.stringify(move))
   const real = await cuaCall(s, 'mouseMove', { appHandle: 'pid:4242', windowId: 77, x: 10, y: 10, useSystemPointer: true })
-  check('D9 useSystemPointer → option 诊断', errorCode(real) === 'CAPABILITY_OPTION_UNAVAILABLE', errorCode(real))
+  check('D9 useSystemPointer → 真实指针路径', real.dispatched === true
+    && real.hoverRoute === 'system-pointer' && real.systemPointerMoved === true, JSON.stringify(real))
 }
 
 // ── D2. 无快照时自动观察（typeText/pressKey/click）──────────────────
@@ -609,12 +692,32 @@ function errorCode(result) {
   check('E29 驱动 set_value action 接受 ValuePattern.SetValue', driverSet.dispatched === true, JSON.stringify(driverSet))
 }
 
-// ── E2. 仍为缺口的动作 ──────────────────────────────────────────────
+// ── E2. 仍为缺口的动作 / selectText 成功矩阵 ───────────────────────
 {
   const s = session({ ptcBridge: 'on' })
+  await cuaCall(s, 'getState', { appHandle: 'pid:4242', windowId: 77 })
+  const st = await cuaCall(s, 'selectText', {
+    appHandle: 'pid:4242', snapshotId: 's00000001', elementId: 's00000001:1', text: 'hello',
+    prefix: '>', suffix: '<', selectionType: 'text',
+  })
+  check('E2-selectText 成功', st.dispatched === true && st.selectedText === 'hello'
+    && st.selectionType === 'text' && globalThis.__ptcTextCall?.prefix === '>',
+  JSON.stringify(st))
+  await withEnv('CUA_STUB_TEXT', 'missing', async () => {
+    const miss = await cuaCall(s, 'selectText', {
+      appHandle: 'pid:4242', snapshotId: 's00000001', elementId: 's00000001:1', text: 'hello',
+    })
+    check('E2-selectText 无 TextPattern → CAPABILITY_UNAVAILABLE',
+      errorCode(miss) === 'CAPABILITY_UNAVAILABLE', errorCode(miss))
+  })
+  await withEnv('CUA_STUB_TEXT', 'notfound', async () => {
+    const nf = await cuaCall(s, 'selectText', {
+      appHandle: 'pid:4242', snapshotId: 's00000001', elementId: 's00000001:1', text: 'hello',
+    })
+    check('E2-selectText 文本不存在 → OPERATION_FAILED',
+      errorCode(nf) === 'OPERATION_FAILED', errorCode(nf))
+  })
   for (const [method, params] of [
-    ['selectText', { appHandle: 'pid:4242', snapshotId: 's00000001', elementId: 's00000001:1', text: 'hello' }],
-    ['paste', { appHandle: 'pid:4242', windowId: 77, text: 'x' }],
     ['sendKeyEvent', { appHandle: 'pid:4242', windowId: 77, key: 'a', direction: 'down' }],
   ]) {
     const r = await cuaCall(s, method, params)
@@ -623,6 +726,62 @@ function errorCode(result) {
       errorCode(r) === 'CAPABILITY_UNAVAILABLE' && Array.isArray(detail?.alternatives) && detail.alternatives.length > 0,
       `${errorCode(r)} ${JSON.stringify(detail?.alternatives)}`)
   }
+}
+
+// ── E3. 官方兼容：launchApp/getActionSchema/paste/actionSent ────────
+{
+  const s = session({ ptcBridge: 'on' })
+  await withEnv('CUA_STUB_PTC_EXTRA', '1', async () => {
+    globalThis.__ptcCalls = []
+    const launched = await cuaCall(s, 'launchApp', { appHandle: 'pid:7001' })
+    check('E30 launchApp → launched/pid/windowId', launched.launched === true
+      && launched.pid === 5151 && launched.windowId === 91 && launched.appHandle === 'pid:5151', JSON.stringify(launched))
+    const launchCall = globalThis.__ptcCalls.filter((c) => c.tool === 'launch_app').pop()
+    check('E31 launchApp driver payload 使用 bundle_id', /tool\.exe/i.test(String(launchCall?.args?.bundle_id || '')),
+      JSON.stringify(launchCall?.args))
+  })
+
+  const blocked = session({ ptcBridge: 'on', autonomy: { mode: 'auto', blockedApps: ['Widget'] } })
+  const denied = await cuaCall(blocked, 'launchApp', { name: 'Widget' })
+  check('E32 launchApp 受 blockedApps 约束', errorCode(denied) === 'POLICY_DENIED', errorCode(denied))
+
+  const inv = await cuaCall(s, 'getActionSchema', { action: 'Invoke' })
+  check('E33 getActionSchema Invoke', inv.supported === true && inv.argument?.required === false, JSON.stringify(inv))
+  const setv = await cuaCall(s, 'getActionSchema', { action: 'ValuePattern.SetValue' })
+  check('E34 getActionSchema SetValue', setv.supported === true && setv.argument?.required === true, JSON.stringify(setv))
+  const unknown = await cuaCall(s, 'getActionSchema', { action: 'TextPattern' })
+  check('E35 getActionSchema 未知 → 诊断', errorCode(unknown) === 'CAPABILITY_UNAVAILABLE'
+    && Array.isArray(unknown.__error?.details?.availableActions), JSON.stringify(unknown.__error?.details))
+
+  globalThis.__ptcCalls = []
+  const pasted = await cuaCall(s, 'paste', { appHandle: 'pid:4242', windowId: 77, text: 'x' })
+  const tools = globalThis.__ptcCalls.map((c) => c.tool)
+  check('E36 paste 覆盖剪贴板 + ctrl+v', pasted.dispatched === true
+    && pasted.clipboardOverwritten === true && tools.includes('clipboard_write') && tools.includes('hotkey'),
+  JSON.stringify({ tools, pasted }))
+  const html = await cuaCall(s, 'paste', { appHandle: 'pid:4242', windowId: 77, text: 'x', format: 'html' })
+  check('E37 paste html → option 诊断', errorCode(html) === 'CAPABILITY_OPTION_UNAVAILABLE', errorCode(html))
+
+  const okClick = await cuaCall(s, 'click', { appHandle: 'pid:4242', windowId: 77, x: 100, y: 100 })
+  check('E38 成功动作 → actionSent accepted', okClick.actionSent === true
+    && okClick.dispatchStatus === 'accepted', JSON.stringify(okClick))
+  await withEnv('CUA_STUB_PTC_CLICK', 'unverified', async () => {
+    const un = await cuaCall(s, 'click', { appHandle: 'pid:4242', windowId: 77, x: 200, y: 200 })
+    check('E39 unverifiable → possibly_sent + reobserve', un.actionSent === true
+      && un.dispatchStatus === 'possibly_sent' && un.retry === 'reobserve', JSON.stringify(un))
+  })
+  await withEnv('CUA_STUB_PTC_CLICK', 'refused', async () => {
+    const ref = await cuaCall(s, 'click', { appHandle: 'pid:4242', windowId: 77, x: 300, y: 300 })
+    check('E40 element_not_visible → actionSent null', errorCode(ref) === 'OPERATION_FAILED'
+      && ref.__error?.details?.actionSent === null && ref.__error?.details?.retry === 'reobserve',
+    JSON.stringify(ref.__error?.details))
+  })
+  await withEnv('CUA_STUB_PTC_TIMEOUT', '1', async () => {
+    const to = await cuaCall(s, 'click', { appHandle: 'pid:4242', windowId: 77, x: 400, y: 400 })
+    check('E41 timeout → possibly_sent + actionSent true', errorCode(to) === 'OPERATION_TIMEOUT'
+      && to.__error?.details?.actionSent === true && to.__error?.details?.retry === 'reobserve',
+    JSON.stringify(to.__error?.details))
+  })
 }
 
 // ── F. 策略/stop 继承 ────────────────────────────────────────────────
@@ -729,8 +888,8 @@ function errorCode(result) {
   check('H8 facade show 成功', shown instanceof facade.CuaError === false && shown.dispatched === true, JSON.stringify(shown))
   const scrolled = await win.scroll({ x: 10, y: 10, deltaLinesY: -1 }).catch((e) => e)
   check('H9 facade scroll 成功', scrolled instanceof facade.CuaError === false && scrolled.dispatched === true, JSON.stringify(scrolled))
-  const unsupported = await win.selectText('s00000001:1', 'hello').catch((e) => e)
-  check('H10 facade 仍缺口方法 → CAPABILITY_UNAVAILABLE', unsupported instanceof facade.CuaError && unsupported.code === 'CAPABILITY_UNAVAILABLE', unsupported?.code)
+  const selected = await win.selectText('s00000001:1', 'hello').catch((e) => e)
+  check('H10 facade selectText 成功', selected?.dispatched === true && selected?.selectedText === 'hello', JSON.stringify(selected))
   const actions = await win.listActions('s00000001:0')
   check('H11 facade listActions', Array.isArray(actions) && actions.includes('Invoke'), JSON.stringify(actions))
   const set = await win.setValue('s00000001:1', 'v')
@@ -949,6 +1108,38 @@ function errorCode(result) {
   const shown = await fakeShow({ pid: 1, hwnd: 2 }, { timeoutMs: 7 })
   check('K11 show 原生响应原样透传', shown.effect === 'unverifiable' && shown.warning_code === 'show_incomplete'
     && seen?.payload?.hwnd === 2 && seen?.opts?.timeoutMs === 7, JSON.stringify({ shown, seen }))
+
+  const textArgs = { pid: 4242, hwnd: 77, screenX: 110, screenY: 120, text: 'hello', prefix: '>', suffix: '<', selectionType: 'text' }
+  let textCaptured = null
+  const textRunner = native.createTextRunner({
+    platform: 'win32', scriptPath: 'fake-uia-text.ps1', exists: () => true,
+    spawnFn: (cmd, argv, opts) => {
+      textCaptured = { cmd, argv, opts }
+      return child({ stdout: 'noise\n{"ok":true,"selectedText":"hello"}\n' })
+    },
+  })
+  const textOk = await textRunner(textArgs)
+  const textArgv = textCaptured?.argv || []
+  check('K12 selectText 固定 argv / base64 / 无 shell',
+    textArgv.includes('-File') && textArgv[textArgv.indexOf('-File') + 1] === 'fake-uia-text.ps1'
+      && textArgv[textArgv.indexOf('-Hwnd') + 1] === '77'
+      && textArgv[textArgv.indexOf('-TargetPid') + 1] === '4242'
+      && textArgv[textArgv.indexOf('-ScreenX') + 1] === '110'
+      && textArgv[textArgv.indexOf('-ScreenY') + 1] === '120'
+      && Buffer.from(textArgv[textArgv.indexOf('-TextB64') + 1], 'base64').toString('utf8') === 'hello'
+      && textArgv.includes('-PrefixB64') && textArgv.includes('-SuffixB64')
+      && textCaptured.opts.shell === false && textCaptured.opts.windowsHide === true,
+    JSON.stringify(textCaptured))
+  check('K13 selectText 成功 JSON 取最后一行', textOk.ok === true && textOk.selectedText === 'hello', JSON.stringify(textOk))
+  const textLinux = native.createTextRunner({ platform: 'linux' })
+  const textLinuxR = await textLinux(textArgs)
+  check('K14 selectText 非 Windows → unavailable', textLinuxR.ok === false && textLinuxR.code === 'unavailable', JSON.stringify(textLinuxR))
+  const textSlow = native.createTextRunner({
+    platform: 'win32', scriptPath: 'x.ps1', exists: () => true, minTimeoutMs: 5,
+    spawnFn: () => child({ silent: true }),
+  })
+  const textSlowR = await textSlow(textArgs, { timeoutMs: 5 })
+  check('K15 selectText 超时 → timeout', textSlowR.ok === false && textSlowR.code === 'timeout', JSON.stringify(textSlowR))
 }
 
 if (!state.failures) cleanupWork(work)
