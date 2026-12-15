@@ -15,7 +15,7 @@
 - 密码扫描：`tools/uia-password-scan.ps1` 持久 sidecar（ready + 逐行 JSON、Add-Type 一次），`lib/passwordScan.js` 复用 `createPersistentSidecar`；失败/超时仍 `null`；`apply`/`computer_stop` 调 `stopPasswordScan()`。
 - PTC：请求内共享并并行 `list_apps`/`list_windows`（请求作用域现位于中性 `lib/request-scope.js`）；`getApp` 不再二次 `appRecord`；launch 后失效；无跨调用缓存。
 - 坐标/输入：`previous_fg_hwnd == 目标 window_id` 时跳过恢复自己；坐标点击的 `move_cursor` 与 capture-only 并行；无 element `type_text` 在最近同窗口点击后最多 300ms 焦点 settle（MCP 快速路径暴露 WPF 丢首字符）。
-- 测量：新增 `evals/probe-plugin-perf.mjs`（默认/消融/PTC 配置 + 精确一次 oracle + `--instrument` 驱动调用分解）；默认路径中位（3 轮）`ax_full` 4,543→762ms、`element_actions` 16,564→2,955ms、`coordinate_click` 14,351→1,541ms、`ptc_getState` 7,014→2,109ms、`ptc_paste` 24,002→5,021ms；详见 [docs/CU-COMPARE.md](docs/CU-COMPARE.md) §7、[docs/EVIDENCE.md](docs/EVIDENCE.md) §56。
+- 测量：新增 `evals/probe-plugin-perf.mjs`（默认/消融/PTC 配置 + 精确一次 oracle + `--instrument` 驱动调用分解）；默认路径中位（3 轮）`ax_full` 4,543→762ms、`element_actions` 16,564→2,955ms、`coordinate_click` 14,351→1,541ms、`ptc_getState` 7,014→2,109ms、`ptc_paste` 24,002→5,021ms；详见 [docs/EVIDENCE.md](docs/EVIDENCE.md) §56 与附录 A。
 
 ### Fixed / Structure（0.7.0 后复审，2026-12-15）
 
@@ -32,7 +32,7 @@
 - 真机：`verify-runtime` **18/18**（MCP 与 `CUA_DRIVER_TRANSPORT=cli` 均通过）、`live-action.e2e 3` **33/33**、`probe-safety-runtime` **13/13**、`probe-ptc-live paste/inputgap` 各 **8/8**、对比探针选定插件用例 3/3 全 PASS；测试 Notepad 窗口按精确 HWND 关闭，用户 Notepad 窗口保留，未按进程名杀；无残留 helper/MCP 进程；见 EVIDENCE §56/§57。
 - 工具面文案修正：`screen_observe` 描述/native/vision 回执由“全局单例”改为 `per-Agent 单例`（与 RuntimeState 实现一致）；`computer_drag.modifier` 参数描述改为“驱动支持 dragModifier 时优先原生，旧驱动/`dragEngine:private`/`dwell_ms>0` 走私有 helper”，与 `computer_drag` 工具描述一致。
 - 文档体系重写（2026-12-15）：以 [docs/README.md](docs/README.md) 为唯一索引建立“当前参考/维护/历史证据/研究分析”分层与事实来源表；重写 README、安装、工具、配置、安全/权限、架构、运行时、驱动、兼容、Windows、后台输入、PTC、动态面、错误、排障、测试、验证、打包证据与维护/发布/路线图文档；修正 INSTALL 过期版本、全局单例表述、过时计数与过期链接；历史 EVIDENCE 保持 append-only 并在文末记录本次文档重写验证。
-- 对比/发布前门禁重跑（2026-12-15，EVIDENCE §59，当时工作树 1234 项；A22 修复后离线 1240 见 EVIDENCE §60）：check 907、test 37/1234、pack 108、verify-runtime 18/18（MCP+CLI）、safety 13/13、live 33/33、perf 72/72 均通过；官方 CUA 对比 L1 插件 17/17（官方 15/17：WPF `background_click` 已知限制 + 用户 Notepad 前台环境导致 `show_activate` 0/3）、L2 双臂各 9/9 通过。eval oracle 默认 S4/全量因用户 Notepad 运行被 TabState 备份保护阻塞（S4 dirty 兼容替代跑 13 PASS + t13 SKIP + 2 ENV + 1 FAIL），未计入 pass；详见 [docs/EVIDENCE.md](docs/EVIDENCE.md) §59、[VERIFICATION](VERIFICATION.md) §1.1、[docs/CU-COMPARE.md](docs/CU-COMPARE.md) §8。该轮工作树未达干净提交上的完整发布前门禁；后续优化/复审修复/文档重写已推送 `2de2ac9`（未发布），A22 修复已推送 `00971d5`（未发布，见 EVIDENCE §60）。
+- 对比/发布前门禁重跑（2026-12-15，EVIDENCE §59，当时工作树 1234 项；A22 修复后离线 1240 见 EVIDENCE §60）：check 907、test 37/1234、pack 108、verify-runtime 18/18（MCP+CLI）、safety 13/13、live 33/33、perf 72/72 均通过；官方 CUA 对比 L1 插件 17/17（官方 15/17：WPF `background_click` 已知限制 + 用户 Notepad 前台环境导致 `show_activate` 0/3）、L2 双臂各 9/9 通过。eval oracle 默认 S4/全量因用户 Notepad 运行被 TabState 备份保护阻塞（S4 dirty 兼容替代跑 13 PASS + t13 SKIP + 2 ENV + 1 FAIL），未计入 pass；详见 [docs/EVIDENCE.md](docs/EVIDENCE.md) §59、[VERIFICATION](VERIFICATION.md) §1.1、[docs/CU-COMPARE.md](docs/CU-COMPARE.md) §2–§3。该轮工作树未达干净提交上的完整发布前门禁；后续优化/复审修复/文档重写已推送 `2de2ac9`（未发布），A22 修复已推送 `00971d5`（未发布，见 EVIDENCE §60）。
 - 本轮未发布。
 
 ## 0.7.0 (2026-12-15)

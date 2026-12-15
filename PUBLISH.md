@@ -14,7 +14,7 @@
 | 仓库 | `https://github.com/orangeofcarl0-sys/dsh-win-computer-use`（public，MIT） |
 | 默认分支 | `main`（单分支；旧 `v0.3` 已合并/删除） |
 | 最新发布 tag | `v0.7.0`（注解 tag，指向提交 `7ef6827`） |
-| `main` HEAD | 以 `git log -1` 为准（2026-12-15 当前推送提交 `00971d5`；不要写死提交号） |
+| `main` HEAD | 以 `git log -1` 为准；不要写死提交号 |
 | `package.json` version | `0.7.0`（已发布；当前工作树未 bump） |
 | npm | 已发布 `dsh-win-computer-use@0.7.0`（latest）；`npm view dsh-win-computer-use version dist-tags` 复核 |
 | 当前工作树 | **干净/未发布**：0.7.0 后优化 + 复审修复 + 文档重写（`2de2ac9`）+ A22 修复（`00971d5`）已推送 `main`；`package.json` 仍为 0.7.0，未 tag/npm publish/部署 |

@@ -85,7 +85,7 @@
 | `probe-ptc-live` | 2026-12-15 | paste 8/8、inputgap 8/8 | 自建 WPF fixture 无模型真机验证（EVIDENCE §47） |
 | `probe-expand-host` | 2026-12-15 | restart 12/12、fork 10/10、ptc 8/8（rc.2）；downgrade 8/8（0.2.2-rc.5） | 临时 `DSH_HOME` + mock provider；不触碰用户会话（EVIDENCE §47/§51） |
 | `probe-cache-ab` | 2026-12-15 | 3×3 = 9/9 pass | `opencode-go/deepseek-v4.1-flash` 回退路由：dispatcher/hybrid/expand 缓存命中 94.91%/96.13%/97.34%；expand 无重复步数收益且 total token 更高，维持 opt-in（EVIDENCE §49） |
-| `probe-cu-compare` / `probe-cu-compare-model` | 2026-12-15 | 前序：插件 17/17、官方 16/17；L2 visual 两臂各 3/3；二次复跑：插件 L1 17/17、官方 15/17（用户 Notepad 前台）、L2 双臂 9/9 | 同一台 Windows 11/同一 fixture/同一模型；官方 WPF `background_click` 已知限制（EVIDENCE §52/§53/§59，详见 [CU-COMPARE](CU-COMPARE.md) §8） |
+| `probe-cu-compare` / `probe-cu-compare-model` | 2026-12-15 | 前序：插件 17/17、官方 16/17；L2 visual 两臂各 3/3；二次复跑：插件 L1 17/17、官方 15/17（用户 Notepad 前台）、L2 双臂 9/9 | 同一台 Windows 11/同一 fixture/同一模型；官方 WPF `background_click` 已知限制（EVIDENCE §52/§53/§59，详见 [CU-COMPARE](CU-COMPARE.md) §2/§3） |
 
 ## 3. 离线套件（`npm test`）
 
@@ -425,7 +425,7 @@ node evals/headless-run.mjs --tasks t15 --repeats 5 --timeout-min 20 --patch eva
 |---|---|---|
 | 离线/检查/打包 | ✅ check 907、test 37/1240、pack 108（A22 修复后；前一轮 §59 为 1234） | 全过 |
 | 运行时/真桌面/安全 | ✅ runtime MCP/CLI 18/18、live 33/33、safety 13/13、perf 72/72 | 测试 Notepad 窗口按精确 HWND 关闭；用户 Notepad 未动 |
-| 对比测试 | 插件 L1 17/17；官方 L1 15/17（WPF `background_click` 已知 + 用户 Notepad 前台导致 `show_activate` 0/3）；L2 双臂 9/9（EVIDENCE §59） | 108+18 fixture 全部精确关闭；详见 [CU-COMPARE](CU-COMPARE.md) §8 与 [VERIFICATION](../VERIFICATION.md) §1.1 |
+| 对比测试 | 插件 L1 17/17；官方 L1 15/17（WPF `background_click` 已知 + 用户 Notepad 前台导致 `show_activate` 0/3）；L2 双臂 9/9（EVIDENCE §59） | 108+18 fixture 全部精确关闭；详见 [CU-COMPARE](CU-COMPARE.md) §2/§3 与 [VERIFICATION](../VERIFICATION.md) §1.1 |
 | eval oracle | ⛔ 默认 S4 exit 2 / 全量未运行（TabState 备份因用户 Notepad 运行被拒） | 替代跑 `--stage S4 --isolation dirty`：13 PASS + t13 SKIP + 2 ENV（sec02/sec04）+ 1 FAIL（t23 cleanup dirty）；不冒充 pass |
 | 发布结论 | **未达完整发布前门禁** | A22 修复已推送但未发布；需关闭用户 Notepad、bump + 干净提交后重跑默认 oracle 全部门禁并取得发布授权 |
 
@@ -433,10 +433,10 @@ node evals/headless-run.mjs --tasks t15 --repeats 5 --timeout-min 20 --patch eva
 
 | 日期 | 里程碑/证据 | 位置 |
 |---|---|---|
-| 2026-12-15 | 对比与发布前门禁重跑（当前工作树）：离线/runtime/live/safety/perf/L1/L2 通过；oracle 因用户 Notepad 环境阻塞 | [EVIDENCE](EVIDENCE.md) §59、[CU-COMPARE](CU-COMPARE.md) §8 |
+| 2026-12-15 | 对比与发布前门禁重跑（当前工作树）：离线/runtime/live/safety/perf/L1/L2 通过；oracle 因用户 Notepad 环境阻塞 | [EVIDENCE](EVIDENCE.md) §59、[CU-COMPARE](CU-COMPARE.md) §2–§4 |
 | 2026-12-15 | 0.7.0 发布前门禁复核：18/18、33/33、oracle 40/41（S4 16/17）、离线 1205 | [EVIDENCE](EVIDENCE.md) §54、§55 |
 | 2026-12-15 | A22 修复：selectText 策略重授权与密码硬化；离线 37/1240、PTC 209、语法 100/100、pack 108 | [EVIDENCE](EVIDENCE.md) §60 |
-| 2026-12-15 | 0.7.0 后默认路径优化与复审修复：37/1234、语法 100/100、pack 108、runtime 18/18（MCP+CLI） | [EVIDENCE](EVIDENCE.md) §56、§57、[CU-COMPARE](CU-COMPARE.md) §7 |
+| 2026-12-15 | 0.7.0 后默认路径优化与复审修复：37/1234、语法 100/100、pack 108、runtime 18/18（MCP+CLI） | [EVIDENCE](EVIDENCE.md) §56、§57、[CU-COMPARE](CU-COMPARE.md) §4 |
 | 2026-12-15 | 官方 CUA vs 本插件 L1/L2 对比与 P1–P5 修复复验 | [EVIDENCE](EVIDENCE.md) §52、§53、[CU-COMPARE](CU-COMPARE.md) |
 | 2026-12-15 | S4/全量 oracle 清理环境后复跑；host 探针；真实模型缓存实验 | [EVIDENCE](EVIDENCE.md) §47–§51 |
 | 2026-12-13/14 | 0.7.0 官方 CUA 兼容面、结构收敛阶段 0–4、expand 离线实现 | [EVIDENCE](EVIDENCE.md) §42–§46 |

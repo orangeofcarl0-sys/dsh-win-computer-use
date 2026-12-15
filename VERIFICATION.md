@@ -7,7 +7,7 @@
 
 ## 1. 当前基线、最近重跑与环境
 
-- **代码/发布状态**：npm 已发布 `dsh-win-computer-use@0.7.0`（tag `v0.7.0`，指向提交 `7ef6827`）；`main` 已推送至 `00971d5`（含 0.7.0 后未发布优化、2026-12-15 复审修复、文档重写与 A22 `selectText` 策略重授权/密码硬化，均未发布）。A22 离线 37 套/1240 项、PTC 209 项、`probe-uia-text` 8/8；`package.json` 仍为 0.7.0，未 tag/npm publish/部署，工作树干净。
+- **代码/发布状态**：npm 已发布 `dsh-win-computer-use@0.7.0`（tag `v0.7.0`，指向提交 `7ef6827`）；`main` 已推送（含 `2de2ac9`、`00971d5` 等；以 `git log -1` 为准），包含 0.7.0 后未发布优化、2026-12-15 复审修复、文档重写与 A22 `selectText` 策略重授权/密码硬化，均未发布。A22 离线 37 套/1240 项、PTC 209 项、`probe-uia-text` 8/8；`package.json` 仍为 0.7.0，未 tag/npm publish/部署，工作树干净。
 - **部署状态**：web profile 已安装 `dsh-win-computer-use@0.7.0`（备份 `dsh-win-computer-use.0.6.0-kept`；旧 `dsh-computer-use` 0.5.6 已移除）并已重启（3080 监听；`--dump-config` 含插件块；重启日志无本插件加载错误）；会话内 UI 冒烟待用户侧执行。
 - **环境**：Windows 11 x64 · 双物理屏 150%+100% · cua-driver **0.23.2 基线 + 0.52.13 canary**（当前宿主实测 0.52.13）· dsh 兼容基线 **0.3.0-rc.2**（0.2.2 路径保留）/ 宿主 **0.3.0-rc.2** · Node 22+。
 - **测试方法**：详见 [docs/TESTING.md](docs/TESTING.md)；Windows 专项见 [docs/WINDOWS.md](docs/WINDOWS.md)；驱动层见 [docs/DRIVER-SDK.md](docs/DRIVER-SDK.md)。
@@ -44,8 +44,8 @@
 | eval oracle（S4 dirty） | **16/17 PASS + t13 SKIP**（0 FAIL/ENV/dirty；17 项 cleanup 全部通过） | Windows 11 | [EVIDENCE §50](docs/EVIDENCE.md)（同上） |
 | 评测参数化/像素 | p01-p03 AC2 **3/3 PASS**；t21/t22/a11y01 × variant 1-3 AC2 **9/9 PASS** | Windows 11 | 历史记录（EVIDENCE）、`node tests/tasks.check.mjs` |
 | 任务/阶段元数据 | 41 条任务：S1 10 / S2 5 / S3 26 / S4 17（成员 58）；`tasks.check` **907 项通过** | 跨平台（静态） | `node tests/tasks.check.mjs` |
-| 官方 CUA 对比复验 | 插件 **17/17 PASS**；官方 **16/17 PASS**（干净桌面前序轮次，仅 WPF `background_click` 已知限制）、**15/17**（本轮含用户 Notepad 前台环境，见 §1.1）；L2 双臂各 **9/9 PASS**（§59） | Windows 11 / dsh 0.3.0-rc.2 / opencode-go | [docs/CU-COMPARE.md](docs/CU-COMPARE.md) §6/§8、[EVIDENCE §53](docs/EVIDENCE.md)、[EVIDENCE §59](docs/EVIDENCE.md) |
-| 默认路径优化（未发布工作树） | ✅ 默认路径中位 `ax_full` 4,543→762ms、`element_actions` 16,564→2,955ms、`coordinate_click` 14,351→1,541ms、`ptc_paste` 24,002→5,021ms；本轮复跑 72/72 PASS（default 中位 `ax_full` 741.9ms 等，见 §59） | Windows 11 / cua-driver 0.52.13 | `probe-plugin-perf.mjs`；[EVIDENCE §56](docs/EVIDENCE.md)、[EVIDENCE §59](docs/EVIDENCE.md)、[docs/CU-COMPARE.md](docs/CU-COMPARE.md) §7/§8 |
+| 官方 CUA 对比复验 | 插件 **17/17 PASS**；官方 **16/17 PASS**（干净桌面前序轮次，仅 WPF `background_click` 已知限制）、**15/17**（本轮含用户 Notepad 前台环境，见 §1.1）；L2 双臂各 **9/9 PASS**（§59） | Windows 11 / dsh 0.3.0-rc.2 / opencode-go | [docs/CU-COMPARE.md](docs/CU-COMPARE.md) §2/§3、[EVIDENCE §53](docs/EVIDENCE.md)、[EVIDENCE §59](docs/EVIDENCE.md) |
+| 默认路径优化（未发布工作树） | ✅ 默认路径中位 `ax_full` 4,543→762ms、`element_actions` 16,564→2,955ms、`coordinate_click` 14,351→1,541ms、`ptc_paste` 24,002→5,021ms；本轮复跑 72/72 PASS（default 中位 `ax_full` 741.9ms 等，见 §59） | Windows 11 / cua-driver 0.52.13 | `probe-plugin-perf.mjs`；[EVIDENCE §56](docs/EVIDENCE.md)、[EVIDENCE §59](docs/EVIDENCE.md)、[docs/CU-COMPARE.md](docs/CU-COMPARE.md) §4/§2–§3 |
 | 持久进程/状态隔离复审修复（未发布工作树） | ✅ sidecar/MCP 代际与 stop/队列 deadline、lifecycle 清理、`lastClickTarget` 入 RuntimeState、移除 `lastActive`、request-scope 中性化与死代码清理；离线 37/1234、语法 100/100、pack 108、runtime MCP/CLI 18/18、safety 13/13、live 33/33 | Windows 11 / cua-driver 0.52.13 | [EVIDENCE §57](docs/EVIDENCE.md) |
 
 > `1240`、`18/18`、`108 文件`、`100/100`、`16 项`、`907 项` 与当前门禁输出对齐；逐轮原始日志（`evals/verify-runs/`、`evals/headless-runs/`、`%TEMP%` 报告）不入库。
@@ -226,7 +226,7 @@ node evals/probe-ptc-live.mjs --case inputgap
 - `live-action` 输出 **33/33**（会打开临时记事本窗口；按精确 HWND 清理，不按进程名杀，残留需如实报告）。
 - `probe-safety-runtime` 输出 **13/13**。
 - `verify-oracles` 全量 **40/41 PASS + t13 SKIP**；S4 **16/17 PASS + t13 SKIP**；SKIP 不是 PASS，dirty/ENV 不计入 pass。若桌面有用户 Notepad 运行，默认门禁会因 TabState 保护拒绝备份（exit 2）；不要关闭用户窗口，保存后重跑。`--isolation dirty` 的替代结果用于定位，不冒充默认/全量门禁通过（§1.1、EVIDENCE §59）。
-- 对比/性能探针：L1 插件 17/17 为当前基线；官方受桌面/fixture 限制以实际记录为准（干净环境 16/17；用户 Notepad 前台时 `show_activate` 可失败）；L2 两臂目标均 9/9，无 ENV/timeout；perf **72/72 PASS**、cleanupFailures=0。详见 [docs/CU-COMPARE.md](docs/CU-COMPARE.md) §8 与 EVIDENCE §59。
+- 对比/性能探针：L1 插件 17/17 为当前基线；官方受桌面/fixture 限制以实际记录为准（干净环境 16/17；用户 Notepad 前台时 `show_activate` 可失败）；L2 两臂目标均 9/9，无 ENV/timeout；perf **72/72 PASS**、cleanupFailures=0。详见 [docs/CU-COMPARE.md](docs/CU-COMPARE.md) §2–§4 与 EVIDENCE §59。
 - 阶段成员：S1 10 / S2 5 / S3 26 / S4 17（成员合计 58，唯一 41）；`node tests/tasks.check.mjs` 必须通过。
 - `npm pack --dry-run --json` 的文件数与 `tests/docs.facts.json` / [docs/store-evidence.md](docs/store-evidence.md) 一致（当前 **108 文件**）。
 - headless 探针的 `status` 返回 `dispatcher` / 2 可见 / 21 隐藏（`expand` 仅在 dsh 0.3 上显式设 `surfaceMode: expand` 并核对；0.2.2 会显示降级提示）。

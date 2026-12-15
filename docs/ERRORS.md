@@ -236,7 +236,7 @@
 
 - `sendinput_blocked`：私有拖拽 helper 当前把 SendInput 失败报成 `exception`；回执判断仍兼容旧码，但不要据此作为当前根因。
 - `background_delivery_failed` 曾被整段 JSON 子串误判成硬失败（历史 `t14 r1` 误报）；现在只按词边界与顶层硬信号识别 `delivery_failed`，`escalation.reason` 只作升级建议。
-- 0.52.13 `press_key` background 的 `escalation.reason:"delivery_failed"` 曾把已送达按键误报成 `DELIVERY_FAILED`；现在按 `possibly_sent` 成功未验证处理（见 [CU-COMPARE](CU-COMPARE.md) §4.2）。
+- 0.52.13 `press_key` background 的 `escalation.reason:"delivery_failed"` 曾把已送达按键误报成 `DELIVERY_FAILED`；现在按 `possibly_sent` 成功未验证处理（见 [EVIDENCE](EVIDENCE.md) 附录 A（原 CU-COMPARE §4.2））。
 - `[snapshot_stale_tokens]` 只与 0.23.2 的像素预取路径有关；0.52+ 的 capture-only 保留 token，不再标记。
 
 人工升级路径：
