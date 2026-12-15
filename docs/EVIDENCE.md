@@ -1054,3 +1054,13 @@ dsh --profile headless --patch "<workspace>/_probe-win-cu-deepseek.yml" \
   - 插件：**17/17 PASS**（`element_actions` 3/3 `submits=1`；`background_click` WPF/WinForms 3/3 `clicks=1`；`background_text` `keyReceiptOk=true`；`ax_diff` `changed=true`；54 fixture 精确关闭、`forced=0`；剪贴板 3/3 恢复）。
   - 关键中位（插件修复前→修复后）：element_actions 22.4s→17.6s、background_click 12.3s→8.8s、ax_full 6.16s→4.83s、select_text 1.63s→0.30s；coordinate_click 32.8s→36.2s、screenshot 4.53s→4.97s、show_activate 7.3s→9.0s 等受脏桌面/并发负载与残余 CLI spawn 影响，未宣称整体追平官方（官方对照：AX 986ms、screenshot 568ms、selectText 55.9ms、paste 1.36s）。
 - 门禁与清理：`npm test` **37 套 / 1205 项 / 0 失败**；`node tests/syntax.check.mjs` **97/97**；`node tests/docs.check.mjs` **16 项**；`npm pack --dry-run --json` **106 文件**（无 tests/evals）；真机 fixture 均精确关闭，临时 helper/profile/work 目录清理；未 commit/push/tag/publish。
+
+## 54. 2026-12-15 0.7.0 发布前门禁复核（af27c84）
+
+- 提交/CI：`af27c84`（`0.7.0 对比修复：官方 CUA 实测对比与 P1–P5 修复`）已推送 `origin/main`；GitHub Actions CI run `49473779978` **success**；本条在发布动作前追加，未创建 tag / npm publish / web profile 部署。
+- 离线与打包：`npm test` 37 套/1205 项（0 失败，exit 0）；`npm run check` 907 项（语法 97/97、docs 16、tasks）；`npm pack --dry-run --json` 106 文件（无 `tests/`/`evals/`，含 `docs/CU-COMPARE.md`）；`git diff --check` 通过。
+- `node verify-runtime.mjs`：**18/18 通过**（exit 0，当前提交真实驱动）。
+- `node tests/live-action.e2e.mjs 3`：**33/33 步通过，0 失败**（exit 0）；运行前无 Notepad 进程；结束后按精确 HWND 通过 UIA 关闭测试文件窗口与本轮空 Notepad 窗口（未按进程名杀进程），复核无残留 Notepad/UIA sidecar 进程。
+- `node evals/verify-oracles.mjs --stage S4`：**16/17 PASS + t13 SKIP**（0 FAIL/ENV，exit 0）；日志 `evals/verify-runs/2026-12-15T05-56-34`（已 gitignore）；tabstate 备份/恢复由脚本完成。
+- `node evals/verify-oracles.mjs`（全阶段）：**40/41 PASS + t13 SKIP**（0 FAIL/ENV，exit 0）；日志 `evals/verify-runs/2026-12-15T06-03-58`（已 gitignore）；tabstate 备份/恢复由脚本完成。
+- 边界：严格发布仍需用户明确“发布”授权后才执行 tag `v0.7.0`/推送 tag/npm publish/部署；本复核不改变已知非阻塞边界（P4 单次 CLI spawn 成本、visual n=3、DeepSeek 官方主路由缓存实验未测、官方 WPF `background_click` 已知限制）。
