@@ -1,12 +1,12 @@
 # Changelog
 
-> **版本状态（2026-12-15）**：`v0.7.0` 已发布并推送 npm（`dsh-win-computer-use@0.7.0`，tag `v0.7.0`）；`main` = 0.7.0（已推送；含官方 CUA 兼容面 + opt-in `surfaceMode=expand` 实验面，默认工具面仍 `dispatcher`）。**0.7.0 后未发布改动（默认路径优化、复审修复、文档体系重写）已提交并推送到 `main`（`2de2ac9`）；A22 修复（PTC selectText 策略重授权与密码硬化）已提交并推送到 `main`（`00971d5`）。未 bump 版本、未 tag/npm publish/部署；工作树干净。** dsh 兼容基线为 **0.2.2-rc.1–0.3.0-rc.2**。web profile 已安装 0.7.0（备份 `dsh-win-computer-use.0.6.0-kept`）并已重启加载；会话内冒烟待做。
+> **版本状态（2026-12-15）**：`main` = 0.8.0（**未发布，发布前门禁进行中**；默认路径持久化 MCP/PowerShell sidecar 优化、生命周期/状态隔离复审修复、A22 `selectText` 策略与密码硬化、文档体系重写与对比统计）；上一发布为 `v0.7.0`（npm `dsh-win-computer-use@0.7.0`，tag `v0.7.0` 指向 `7ef6827`）。dsh 兼容基线为 **0.2.2-rc.1–0.3.0-rc.2**。web profile 当前仍为 0.7.0（备份 `dsh-win-computer-use.0.6.0-kept`）。
 > 各版本条目内的测试/文件计数是**当时快照**；当前值以 `tests/docs.facts.json` 与 [VERIFICATION](VERIFICATION.md) 为准。
 > 逐轮步数、探针输出与失败样本见 [docs/EVIDENCE.md](docs/EVIDENCE.md)；当前契约见 [docs/TOOLS.md](docs/TOOLS.md)、[docs/CONFIGURATION.md](docs/CONFIGURATION.md)、[docs/ERRORS.md](docs/ERRORS.md)。
 
-## 0.7.0 后未发布改动（2026-12-15）
+## 0.8.0 (2026-12-15)
 
-**主题**：默认路径与调用链优化、持久进程生命周期/状态隔离修复与文档体系重写；不改变公开工具名/参数 schema/配置键/默认配置/审批/安全/快照/投递语义。
+**主题**：默认路径持久化与调用链优化、持久进程生命周期/状态隔离修复、A22 `selectText` 策略与密码硬化、文档体系重写与对比统计；不改变公开工具名/参数 schema/配置键/默认配置/审批/安全/快照/投递语义。
 
 ### Changed
 
@@ -17,7 +17,7 @@
 - 坐标/输入：`previous_fg_hwnd == 目标 window_id` 时跳过恢复自己；坐标点击的 `move_cursor` 与 capture-only 并行；无 element `type_text` 在最近同窗口点击后最多 300ms 焦点 settle（MCP 快速路径暴露 WPF 丢首字符）。
 - 测量：新增 `evals/probe-plugin-perf.mjs`（默认/消融/PTC 配置 + 精确一次 oracle + `--instrument` 驱动调用分解）；默认路径中位（3 轮）`ax_full` 4,543→762ms、`element_actions` 16,564→2,955ms、`coordinate_click` 14,351→1,541ms、`ptc_getState` 7,014→2,109ms、`ptc_paste` 24,002→5,021ms；详见 [docs/EVIDENCE.md](docs/EVIDENCE.md) §56 与附录 A。
 
-### Fixed / Structure（0.7.0 后复审，2026-12-15）
+### Fixed / Structure
 
 - 持久 sidecar（`lib/sidecar.js`）：ready 前非 JSON 统一 kill/reset 不泄漏旧子进程；readyTimer/代际保护使 stop/restart 后旧 timer 不重置新进程；stop 结算 pending start；`request(...,{timeoutFromEnqueue:true})` 支持入队 deadline 与队列条目取消；`lib/passwordScan.js` 改用单一入队 deadline（最坏仍约 5s、失败→`null`）。
 - MCP transport（`lib/driver/transport.js`）：握手/stop/readiness 超时 generation 保护，显式 stop reject pending 且不触发 CLI 回退；真正初始化失败仍回退 CLI 并记忆；删除 `__logWarning` 死调用；`mode` getter 反映回退状态。
