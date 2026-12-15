@@ -2,7 +2,7 @@
 
 > 目的：把 2026-12-14 全仓结构审查与 2026-12-15 复审的问题、根因、修复与分阶段收敛记录固化成可追溯文档，避免后续功能继续堆在耦合点上。
 > 读者：维护者、要改运行时/工具面/PTC 层的人、发布决策者。
-> 状态：研究分析与实施记录（2026-12-14 阶段 0–4 已实施；2026-12-15 优化后复审与修复已实施，见 §11；当前门禁 `npm test` 37 套 / 1234 项、`npm run check` 907 项（语法 100/100）、`docs:check` 16 项、`npm pack` 108 文件）。
+> 状态：研究分析与实施记录（2026-12-14 阶段 0–4 已实施；2026-12-15 优化后复审与修复已实施，见 §11；当前门禁 `npm test` 37 套 / 1240 项、`npm run check` 907 项（语法 100/100）、`docs:check` 16 项、`npm pack` 108 文件）。
 > 相关：[ARCHITECTURE](ARCHITECTURE.md) · [RUNTIME-PIPELINE](RUNTIME-PIPELINE.md) · [AUTONOMY](AUTONOMY.md) · [PTC](PTC.md) · [TESTING](TESTING.md) · [DYNAMIC-SURFACE](DYNAMIC-SURFACE.md) · [EVIDENCE](EVIDENCE.md) · [ROADMAP](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/ROADMAP.md)
 
 ## 1. 结论摘要
@@ -159,7 +159,7 @@ index.js（组合根：配置、宿主注册、PTC 桥接、生命周期 hook）
 
 当前基线（2026-12-15，未发布工作树）：
 
-- `npm test`：**37 套 / 1234 项 / 0 失败**（exit 0）。
+- `npm test`：**37 套 / 1240 项 / 0 失败**（exit 0）。
 - `npm run check`：**907 项**（语法 **100/100** + docs/tasks 一致性；`docs:check` **16 项**）。
 - `npm pack --dry-run --json`：**108 文件**（含 `lib/lifecycle.js`、`lib/request-scope.js`，无 `tests/`/`evals/`）。
 - 真机：`verify-runtime` 18/18（MCP 与 `CUA_DRIVER_TRANSPORT=cli` 各一次）、`probe-safety-runtime` 13/13、`live-action.e2e 3` 33/33；全量 oracle 40/41 PASS + t13 SKIP（S4 16/17 + t13 SKIP）；见 [EVIDENCE](EVIDENCE.md) §57。
@@ -212,7 +212,7 @@ index.js（组合根：配置、宿主注册、PTC 桥接、生命周期 hook）
 | 1.2 foreground/capture | ✅ | 抽出 `lib/classify.js`、`lib/foreground.js`、`lib/capture.js` | delivery.foreground/failures、action-bounds、observe/coords 全绿 |
 | 2.1 toolCatalog | ✅ | `lib/toolCatalog.js` 单一来源派生 dispatcher/guard/policy/driver 集合 | `tests/tool-catalog.test.mjs` TC1–TC6 |
 | 2.2 surface-expand | ✅ | 抽出 `lib/surface-expand.js`；默认/非 expand 输出 schema 不声明 expand 字段；`agents` 晚挂载安全；删除 `toolParamNames` 双源 | dynamic-surface 71 项、legacy 降级 |
-| 2.3 结构化错误 | ✅ | `lib/actionMeta.js` 破环；`receiptToPtcError` 优先映射 `meta.code`；`trajectory.errorFlags` 读结构化 meta；`lib/authorize.js` 统一授权 | PTC 203、trajectory、schema 全绿 |
+| 2.3 结构化错误 | ✅ | `lib/actionMeta.js` 破环；`receiptToPtcError` 优先映射 `meta.code`；`trajectory.errorFlags` 读结构化 meta；`lib/authorize.js` 统一授权 | PTC 209、trajectory、schema 全绿 |
 | 3 大文件拆分 | ✅（zoom 保留 observe 编排） | `observe.js` 拆 `observe/{format,target,diff,render}.js`；`ptc/protocol.js` VALIDATORS；`ptc/tool.js` 拆四模块；`index.js` 拆 config/pipeline/tool-defs（308 行组合根） | 全量测试 |
 | 4 per-Agent RuntimeState | ✅ | `lib/runtimeState.js`（WeakMap<Agent> + AsyncLocalStorage）；snapshot/inputGuards/dedup/observeHistory/lastZoom/appIdentityCache/accessCache/loopGuard/taskCalls 迁移；`wrap`/`wrapPtc` 绑定；`apply()` 一次换代 | `tests/runtime-state.test.mjs` RS1–RS11 |
 
@@ -256,6 +256,6 @@ index.js（组合根：配置、宿主注册、PTC 桥接、生命周期 hook）
 ### 11.3 验证与结论
 
 - 回归测试：`tests/sidecar.test.mjs` 17→**20**（S18 ready 前非 JSON 清理、S19 stop 期间启动/旧 timer、S20 队列 deadline）；`tests/driver.transport.mjs` 19→**21**（T18 握手期间 stop、T19 readiness timeout fallback）；`tests/posture.smoke.mjs` 42→**43**（H4f 并发/排队密码扫描）；`tests/tools.smoke.mjs` 28→**29**（A1b stop 清理 privateDrag/MCP）；`tests/runtime-state.test.mjs` 7→**11**（RS8–RS11）；`tests/observe.coords.mjs` C19 更新为 per-Agent 单一断言。
-- 门禁：`npm test` **37 套 / 1234 项 / 0 失败**；`npm run check` 907 项（语法 **100/100**）；`docs:check` 16 项；`npm pack --dry-run --json` **108 文件**；`git diff --check` 通过。
+- 门禁：`npm test` **37 套 / 1240 项 / 0 失败**；`npm run check` 907 项（语法 **100/100**）；`docs:check` 16 项；`npm pack --dry-run --json` **108 文件**；`git diff --check` 通过。
 - 真机：`verify-runtime` 18/18（MCP 与 `CUA_DRIVER_TRANSPORT=cli` 各一次）、`probe-safety-runtime` 13/13、`live-action.e2e 3` 33/33（测试 Notepad 窗口按精确 HWND 关闭，用户 Notepad 窗口保留，未按进程名杀）；无残留 helper/MCP 进程；详见 [EVIDENCE](EVIDENCE.md) §57。
 - 未做：可选 perf 探针 `probe-plugin-perf.mjs` 未重跑（改动为生命周期/状态/分层清理，不改变默认路径调用次数）；未 commit/push/tag/npm publish/部署。

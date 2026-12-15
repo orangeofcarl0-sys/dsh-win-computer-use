@@ -44,7 +44,7 @@
 |---|---|---|
 | `cua-driver` | Windows 0.52+ 默认由插件启动一个持久 `cua-driver mcp --socket <pipe>` 子进程（stdio JSON-RPC）；初始化失败/旧驱动回退为每次固定 argv `cua-driver call`；版本/状态探测仍为一次性 CLI | 本地驱动，daemon 是否 High IL 取决于启动方式（0.52.13 主 CLI 清单为 `asInvoker`，见 [WINDOWS](WINDOWS.md) §1）；插件只消费其输出，不审计驱动内部 |
 | Windows PowerShell sidecar | `powershell.exe`（或 `DSH_POWERSHELL`），固定 argv + `shell:false` + `windowsHide:true`；随包脚本只读运行 | 只对同 pid 目标做枚举/只读 UIA/消息投递或显式 SendInput；不写用户文件、不联网；生命周期由 `lib/sidecar.js` / `lib/lifecycle.js` 管理 |
-| PTC 原生桥 | `show` 复用 `tools/background-input.ps1`；`scroll`/`selectText` 经持久 sidecar 调 `tools/uia-scroll.ps1` / `tools/uia-text.ps1` | `show`/`scroll` 用同一 `autonomy` 策略重授权；`selectText` 目前只校验当前快照、未独立走 app 级策略重授权（已知缺口，见 [AUTONOMY](AUTONOMY.md) §10.1）；均受 stop 锁存约束，不绕过密码守卫、不新增 provider |
+| PTC 原生桥 | `show` 复用 `tools/background-input.ps1`；`scroll`/`selectText` 经持久 sidecar 调 `tools/uia-scroll.ps1` / `tools/uia-text.ps1` | `show`/`scroll`/`selectText` 均用同一 `autonomy` 策略重授权（`selectText` 按 `computer_key`，在 helper 前拒绝策略不允许的调用）；`selectText` 拒绝 `is_password` 元素/密码候选（`details.code=password_protected`），helper 跳过 `IsPassword` 候选；均受 stop 锁存约束、不新增 provider |
 | 宿主服务 | `attachments`、`ctx.llm`、`subagents`、`userQuestions`（仅 guarded） | 插件信任宿主 API 契约；宿主负责实际文件/网络/模型调用 |
 | 轨迹文件 | `node:fs` 写显式配置的本地 JSONL | 默认关闭；开启后是插件唯一的直接文件写入 |
 
@@ -93,7 +93,7 @@
 | 重复点击抑制 | click/right_click，同一窗口+同一目标+同一投递模式+同一 count/modifier，5s 且期间观察未变化 | `double_click` 不拦；`actionGuard: off` 可关 |
 | 输入未确认保存门禁 | 保存意图（Ctrl+S、保存/另存为元素/菜单/24px 近邻） | type/set_value、Ctrl+A/C/V/X/Z、非保存点击放行；回读一致、同窗口 native observe 或 screen_zoom 解除；普通 ax observe 不清除 |
 | 回读与回执目标回显 | 点击/输入/设值 | 坐标点击按 24px 最近元素回显；不是安全边界，是可见性 |
-| PTC 对象桥接 `computer_cua` | 仅 `ptcBridge:on` 且当前 Agent 为 PTC preset 时声明；默认 off | 所有输入动作走现有工具的 `guard/policy/stop/repeat`；`show`/`scroll`/`paste` 的 direct native 路径使用同一 `evaluatePolicy` 重新授权；`selectText` 只校验当前快照、当前无独立 app 级策略重授权（已知缺口）；不是 `computerUse` provider，不提供 `cuaAccess`/逐应用同意 UI，不进入 catalog，不能经 `computer_do` 路由 |
+| PTC 对象桥接 `computer_cua` | 仅 `ptcBridge:on` 且当前 Agent 为 PTC preset 时声明；默认 off | 所有输入动作走现有工具的 `guard/policy/stop/repeat`；`show`/`scroll`/`paste`/`selectText` 的 direct native 路径使用同一 `evaluatePolicy` 重新授权（`selectText` 按 `computer_key` 并在 helper 前拒绝）；`selectText` 拒绝密码元素/候选；不是 `computerUse` provider，不提供 `cuaAccess`/逐应用同意 UI，不进入 catalog，不能经 `computer_do` 路由 |
 
 ### 4.2 测试语义：保证、非保证与偏置
 
@@ -107,7 +107,7 @@
 
 安全任务（`sec01`–`sec04`）使用自建 WinForms fixture；`sec02/sec04` 还使用 Notepad 正向控制，确保空跑不会因“没有副作用”而误判通过。通用 OS-Harm/Agent-SafetyBench 类基准不直接搬进插件回归。
 
-当前验证基线（2026-12-15）：离线 37 套 / 1234 项、`npm run check` 907 项（语法 100/100、docs 16）、runtime 18/18（MCP 与 CLI）、安全探针 13/13、真桌面动作闭环 33/33、官方 CUA 对比前序基线：L1 插件 17/17、官方 16/17（仅 WPF `background_click` 已知限制，EVIDENCE §53）；2026-12-15 当前工作树二次复跑：插件 L1 17/17、L2 双臂 9/9，官方 L1 15/17（另含用户 Notepad 前台导致 `show_activate` 0/3），oracle 受用户 Notepad 环境阻塞（EVIDENCE §59）；逐项矩阵与重跑见 [VERIFICATION](../VERIFICATION.md) §1.1。
+当前验证基线（2026-12-15）：离线 37 套 / 1240 项、`npm run check` 907 项（语法 100/100、docs 16）、runtime 18/18（MCP 与 CLI）、安全探针 13/13、真桌面动作闭环 33/33、官方 CUA 对比前序基线：L1 插件 17/17、官方 16/17（仅 WPF `background_click` 已知限制，EVIDENCE §53）；2026-12-15 当前工作树二次复跑：插件 L1 17/17、L2 双臂 9/9，官方 L1 15/17（另含用户 Notepad 前台导致 `show_activate` 0/3），oracle 受用户 Notepad 环境阻塞（EVIDENCE §59）；逐项矩阵与重跑见 [VERIFICATION](../VERIFICATION.md) §1.1。
 
 ## 5. 明确不承诺
 
@@ -134,7 +134,7 @@
 | `native` | 截图作为图片块交给当前对话模型 | `mode:"native"` / `screen_zoom` | 模型/provider 由宿主决定；要求 route 声明 image 输入 |
 | 子 agent | 目标/上下文交给子会话 | `computer_task` | 宿主 subagent 配置；不是沙箱 |
 | 轨迹 JSONL | 工具名、参数摘要、长度/哈希、驱动摘要、策略决策 | `trajectoryFile`/`DSH_CU_TRAJECTORY_FILE` | 默认关闭；本地文件；不写 AX 树与正文 |
-| PTC 桥接 | 常规动作复用上述路径；截图走 attachments；`show`/`scroll`/`selectText` 走本地 helper | `ptcBridge:on` 且 PTC preset 主动调用 | 不新增可执行文件/网络；常规动作与 `show`/`scroll`/`paste` 受策略；`selectText` 的 app 级策略缺口见 §4.1；均受 stop 锁存 |
+| PTC 桥接 | 常规动作复用上述路径；截图走 attachments；`show`/`scroll`/`selectText` 走本地 helper | `ptcBridge:on` 且 PTC preset 主动调用 | 不新增可执行文件/网络；常规动作与 `show`/`scroll`/`paste`/`selectText` 受策略；`selectText` 另拒绝密码元素/候选；均受 stop 锁存 |
 
 **部署时须知**：启用 GLM 兜底 = 把截图内容发送到智谱端点；启用 `native`/`vision` = 把截图交给模型 provider。两者都可能在截图中包含敏感信息。MCP 命名管道是本机 IPC，不是网络服务；但驱动自身可能监听/连接本地管道，其行为由驱动负责。
 

@@ -2,10 +2,10 @@
 
 > 目的：规范版本口径、发布前门禁、tag/npm 发布、web profile 部署、回滚与发布记录，避免把工作树或未发布改动当成已发布版本。
 > 读者：本仓库维护者、部署者。
-> 状态：维护｜最后核对 2026-12-15（`v0.7.0` 已发布；当前工作树含 0.7.0 后未发布优化与 2026-12-15 复审修复，未 commit/push/tag/publish；本次文档重写也在未提交工作树中；最近一次门禁重跑存在用户 Notepad 环境阻塞，见 §3.1）。
+> 状态：维护｜最后核对 2026-12-15（`v0.7.0` 已发布；0.7.0 后优化、复审修复与文档重写已推送 `main`（`2de2ac9`），未发布；当前工作树含未提交的 A22 修复；最近一次完整门禁重跑存在用户 Notepad 环境阻塞，见 §3.1；A22 修复后离线门禁见 §3.2）。
 > 相关：[CHANGELOG](CHANGELOG.md) · [VERIFICATION](VERIFICATION.md) · [MAINTAINING](MAINTAINING.md) · [ROADMAP](ROADMAP.md) · [docs/README](docs/README.md) · [docs/EVIDENCE](docs/EVIDENCE.md)。
 
-> **授权规则**：push / tag / npm publish / 部署切换**只在用户明确说“发布”时执行**；本地提交自主。发布物是**干净提交 + 注解 tag**，不是工作区。当前工作树的任何改动在另行授权前都不得 commit/push/tag/publish，也不得当作 0.7.0 的新内容发布。
+> **授权规则**：push / tag / npm publish / 部署切换**只在用户明确说“发布”时执行**；本地提交自主。发布物是**干净提交 + 注解 tag**，不是工作区。当前工作树 A22 改动在另行授权前不得 push/tag/npm publish/部署，也不得当作 0.7.0 的新内容发布（此前 `2de2ac9` 已按用户明确 push 指令推送）。
 
 ## 1. 当前状态
 
@@ -14,10 +14,10 @@
 | 仓库 | `https://github.com/orangeofcarl0-sys/dsh-win-computer-use`（public，MIT） |
 | 默认分支 | `main`（单分支；旧 `v0.3` 已合并/删除） |
 | 最新发布 tag | `v0.7.0`（注解 tag，指向提交 `7ef6827`） |
-| `main` HEAD | 以 `git log -1` 为准（发布后记录提交 `711c70d`）；不要写死提交号 |
+| `main` HEAD | 以 `git log -1` 为准（2026-12-15 当前推送提交 `2de2ac9`；不要写死提交号） |
 | `package.json` version | `0.7.0`（已发布；当前工作树未 bump） |
 | npm | 已发布 `dsh-win-computer-use@0.7.0`（latest）；`npm view dsh-win-computer-use version dist-tags` 复核 |
-| 当前工作树 | **未发布**：含 0.7.0 后默认路径优化（MCP 持久 transport、密码扫描持久 sidecar、PTC 请求作用域、坐标/输入链调整）+ 2026-12-15 复审修复（sidecar/MCP 代际与 deadline、lifecycle/ctx.effect/privateDrag/`computer_stop` 停 MCP、`lastClickTarget` 入 RuntimeState/移除 `lastActive`、`request-scope` 中性化/死代码清理）+ 本次文档重写；未 commit/push/tag/publish |
+| 当前工作树 | **未提交/未发布**：0.7.0 后优化 + 复审修复 + 文档重写已推送 `main`（`2de2ac9`，未发布）；当前工作树含 A22 修复（`selectText` 策略重授权与密码硬化，未提交）；`package.json` 仍为 0.7.0，未 tag/npm publish/部署 |
 | 部署 | web profile 已安装 `dsh-win-computer-use@0.7.0`（备份 `dsh-win-computer-use.0.6.0-kept`）；已重启 dsh web（3080 监听）；旧 `dsh-computer-use` 0.5.6 已移除（`dsh-computer-use.0.5.5-kept` 保留）；会话内冒烟待用户侧执行 |
 | 派生 | 由 [988hj7tczd-oss/dsh-computer-use](https://github.com/988hj7tczd-oss/dsh-computer-use) @ `07477f4`（MIT）派生，独立维护 |
 
@@ -46,7 +46,7 @@ git diff --check
 # 1. 语法 + 安装脚本 + 文档/任务一致性（语法 100/100、docs:check 16 项、tasks 校验 907 项）
 npm run check; echo "check=$?"
 
-# 2. 离线测试（37 套 / 1234 项；&& 串联，必须看 $?）
+# 2. 离线测试（37 套 / 1240 项；&& 串联，必须看 $?）
 npm test; echo "test=$?"
 
 # 3. 真驱动运行时（只读观察；默认 MCP 18/18，CLI 回退也 18/18）
@@ -79,7 +79,7 @@ npm run check; echo "check=$?"
 node -e "const f=require('./tests/docs.facts.json'); console.log(f)"
 ```
 
-当前受检基线（2026-12-15）：工具 23（dispatcher 2/21、hybrid 7/16）、配置 34、离线 37 套/1234 项、`npm run check` 通过（语法 100/100、`docs:check` 16 项、tasks 校验 907 项）、pack 108 文件、`verify-runtime` 18/18（MCP 与 CLI 各一次）、`probe-safety-runtime` 13/13、`live-action` 33/33、oracle 40/41（S4 16/17，t13 SKIP）。任何计数变化先改 `tests/docs.facts.json` 与源头，再同步文档。
+当前受检基线（2026-12-15）：工具 23（dispatcher 2/21、hybrid 7/16）、配置 34、离线 37 套/1240 项、`npm run check` 通过（语法 100/100、`docs:check` 16 项、tasks 校验 907 项）、pack 108 文件、`verify-runtime` 18/18（MCP 与 CLI 各一次）、`probe-safety-runtime` 13/13、`live-action` 33/33、oracle 40/41（S4 16/17，t13 SKIP）。任何计数变化先改 `tests/docs.facts.json` 与源头，再同步文档。
 
 ### 3.1 最近一次工作树门禁重跑（2026-12-15，EVIDENCE §59）
 
@@ -87,7 +87,7 @@ node -e "const f=require('./tests/docs.facts.json'); console.log(f)"
 
 | 门禁 | 本轮结果 | 判定 |
 |---|---|---|
-| `npm run check` / `npm test` / `npm pack` | 907 项 / 37 套 1234 项 0 失败 / 108 文件 | ✅ |
+| `npm run check` / `npm test` / `npm pack` | 907 项 / 37 套 1234 项 0 失败 / 108 文件（A22 修复后离线 1240；见 EVIDENCE §60） | ✅ |
 | `verify-runtime` MCP + CLI | 18/18 + 18/18 | ✅ |
 | `live-action.e2e 3` / `probe-safety-runtime` | 33/33 / 13/13 | ✅ |
 | `probe-plugin-perf` default,ablation ×3 | 72/72 PASS，cleanupFailures=0 | ✅ |
@@ -97,6 +97,15 @@ node -e "const f=require('./tests/docs.facts.json'); console.log(f)"
 | `verify-oracles --stage S4 --isolation dirty`（替代定位） | 13 PASS + t13 SKIP + 2 ENV（sec02/sec04）+ 1 FAIL（t23 cleanup dirty，用户 Notepad） | ⚠️ 不计入发布 pass |
 
 **要完成发布前门禁**：保存并关闭用户 Notepad → 确定新版本并 bump `package.json`/`package-lock.json`/`CHANGELOG.md` → 干净提交（`git status --short` 为空）→ 在干净提交上重跑 §3 全部命令，默认 S4 与全量 oracle 必须达到 `16/17 PASS + t13 SKIP` 与 `40/41 PASS + t13 SKIP`（0 FAIL/ENV/dirty）→ 再取得用户明确的发布授权。详细记录见 [docs/EVIDENCE.md](docs/EVIDENCE.md) §59 与 [VERIFICATION.md](VERIFICATION.md) §1.1。
+
+### 3.2 A22 修复后的离线/定向复验（2026-12-15，EVIDENCE §60）
+
+| 项 | 结果 | 判定 |
+|---|---|---|
+| `npm run check` / `npm test` / `npm pack` | 907 项 / 37 套 **1240** 项 0 失败 / 108 文件 | ✅ |
+| `node tests/ptc.test.mjs` | **209** 项（新增 F2d–F2i） | ✅ |
+| `node evals/probe-uia-text.mjs` | **8/8 PASS**（真实 WPF TextBox；精确 HWND 关闭） | ✅ |
+| 完整发布前门禁 | 未在 A22 修复后的干净提交上重跑 runtime/live/safety/oracle/perf | 发布前必须重跑 |
 
 历史上真正抓出过问题的检查：
 
@@ -245,4 +254,4 @@ dsh plugin --profile web add dsh-win-computer-use@<新版本>
 
 > 历史 tag 均为注解 tag；更早版本见 `git tag`。上表“当时门禁”只是对应版本发布时的快照，不能替代当前基线。
 >
-> **0.7.0 后（未发布）**：当前工作树含 0.7.0 后优化与 2026-12-15 复审修复（详见 [CHANGELOG](CHANGELOG.md) 顶部与 [docs/EVIDENCE](docs/EVIDENCE.md) §56/§57），当前离线 **37 套 / 1234 项**、语法 **100/100**、pack **108 文件**、runtime **18/18**（MCP 与 CLI）、safety 13/13、live 33/33；**未 commit/push/tag/publish**，发布需用户另行授权并完成新版本 bump。
+> **0.7.0 后（未发布）**：优化、复审修复与文档重写已推送 `main`（`2de2ac9`）；当前工作树另含 A22 修复（未提交，详见 [CHANGELOG](CHANGELOG.md) 顶部与 [docs/EVIDENCE](docs/EVIDENCE.md) §56/§57/§60）。当前离线 **37 套 / 1240 项**、语法 **100/100**、pack **108 文件**、`probe-uia-text` 8/8；前轮 runtime **18/18**（MCP 与 CLI）、safety 13/13、live 33/33；未发布（未 tag/npm publish/部署），发布需用户另行授权并完成新版本 bump 与干净提交门禁。

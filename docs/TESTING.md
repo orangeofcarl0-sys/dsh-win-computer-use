@@ -2,7 +2,7 @@
 
 > 目的：说明如何用最低成本、可复现地验证每一层行为：离线单元/契约、真实驱动运行时、真桌面闭环、任务级 eval 与真机探针。
 > 读者：贡献者、维护者、评测者。
-> 状态：当前参考｜最后核对 2026-12-15（`npm test` 37 套 / **1234** 项 / 0 失败；`npm run check` 通过：语法 100/100 + `docs:check` 16 项 + tasks 校验 907 项；`verify-runtime` **18/18**，MCP 与 CLI 两种 transport 各一次；最近一次当前工作树重跑因用户 Notepad 占用存在 oracle 环境阻塞，见 §11.2 与 [EVIDENCE §59](EVIDENCE.md)）。
+> 状态：当前参考｜最后核对 2026-12-15（`npm test` 37 套 / **1240** 项 / 0 失败；`npm run check` 通过：语法 100/100 + `docs:check` 16 项 + tasks 校验 907 项；`verify-runtime` **18/18**，MCP 与 CLI 两种 transport 各一次；最近一次当前工作树重跑因用户 Notepad 占用存在 oracle 环境阻塞，见 §11.2 与 [EVIDENCE §59](EVIDENCE.md)）。
 > 相关：[VERIFICATION](../VERIFICATION.md) · [EVIDENCE](EVIDENCE.md) · [WINDOWS](WINDOWS.md) · [DRIVER-SDK](DRIVER-SDK.md) · [docs/README](README.md) · [MAINTAINING](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/MAINTAINING.md) · [evals/README](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/evals/README.md)。
 
 ## 1. 原则
@@ -22,7 +22,7 @@
 | 层 | 阶段 | 命令 | 规模/最近结果 | 能抓住什么 |
 |---|---|---|---|---|
 | 语法/安装脚本/文档一致性 | S1 | `npm run check` | 100 JS（含 `lib/driver/`、`lib/lifecycle.js`、`request-scope.js`、eval runner、`tasks.check` 与探针入口）+ `bash -n install.sh uninstall.sh` + `docs:check` 16 项 + tasks 校验 907 项 | 语法错误、Windows glob 失效、安装/卸载脚本语法、文档/工具/配置/错误码/链接/计数/标题漂移、评测元数据漂移 |
-| 离线单元/契约 | S1 | `npm test` | 37 套 / **1234** 项检查 | 守卫、快照、schema、投递链、配置接线、自治策略、dispatcher、`expand` 动态展开面、边界、坐标一致性、观察值/差分、query 只读、元素点击 TTL、from_zoom、modifier/私有拖拽、capture-only、回执真实性、eval 安全、驱动归一化/传输、原生对话框/菜单/按钮、实验后台输入、sidecar 生命周期 |
+| 离线单元/契约 | S1 | `npm test` | 37 套 / **1240** 项检查 | 守卫、快照、schema、投递链、配置接线、自治策略、dispatcher、`expand` 动态展开面、边界、坐标一致性、观察值/差分、query 只读、元素点击 TTL、from_zoom、modifier/私有拖拽、capture-only、回执真实性、eval 安全、驱动归一化/传输、原生对话框/菜单/按钮、实验后台输入、sidecar 生命周期 |
 | 运行时（真驱动） | S1 | `node verify-runtime.mjs` | 18 项；2026-12-15 MCP 与 `CUA_DRIVER_TRANSPORT=cli` 各 **18/18** | 引擎契约、真实截图/图片块、dispatcher 路由、坐标一致、native 快照 id |
 | 真桌面动作闭环 | S1 | `node tests/live-action.e2e.mjs 3` | **33/33**（2026-12-15，EVIDENCE §54/§57） | 真实输入/焦点/窗口选择/剪贴板/独立 UIA 回读/验证/等待 |
 | 安全运行时 | S1/S4 | `node evals/probe-safety-runtime.mjs` | **13/13**（2026-12-15，EVIDENCE §57） | 密码拒绝、TTL 过期、stop/resume 锁存、驱动错误恢复 |
@@ -38,7 +38,7 @@
 
 | 阶段 | 定义 | 非任务层 | 任务成员 |
 |---|---|---|---|
-| **S1 基础功能** | 单应用、确定性终态、基本 UI 原语 | 离线 37/1234、`verify-runtime` 18、`live-action` 33、`probe-winui-keys` | t01/t03/t04/t05/t06/t07/t09/t10/t21/wa2（10） |
+| **S1 基础功能** | 单应用、确定性终态、基本 UI 原语 | 离线 37/1240、`verify-runtime` 18、`live-action` 33、`probe-winui-keys` | t01/t03/t04/t05/t06/t07/t09/t10/t21/wa2（10） |
 | **S2 像素定位** | 坐标、像素、拖拽、zoom/from_zoom | `observe.coords`、`human.click`、`action-bounds` 坐标用例；from_zoom/modifier/private-drag/driver-shape/native-freshness 探针 | t11 / dpi01 / p01 / p02 / p03（5） |
 | **S3 覆盖面任务集** | 多应用/文件/Office/浏览器/委派/导航/对话框/恢复/安全契约 | `probe-uia-text`、`probe-common-dialogs`、`probe-wpf-dialog`、`probe-cross-il` | t12–t20、t22、t23、w01/w02/sec01–sec04/rec01–rec03/combo01/combo02/b01/term01/a11y01/x1（26） |
 | **S4 Dirty 能力任务集** | 脏桌面下的任务收敛、焦点、用户状态保留与清理 | `probe-combo-foreground`、`probe-modal-*` | t11–t18/t23/sec01–sec04/combo01/combo02/rec02/rec03（17） |
@@ -91,7 +91,7 @@
 
 ### 3.1 套件清单
 
-> 套件按 `package.json` 的 `npm test` 顺序串联；断言数取自 2026-12-15 实际输出，合计 **1234**。新增/删除断言后以实际输出为准，并同步 `tests/docs.facts.json`。
+> 套件按 `package.json` 的 `npm test` 顺序串联；断言数取自 2026-12-15 实际输出，合计 **1240**。新增/删除断言后以实际输出为准，并同步 `tests/docs.facts.json`。
 
 | 套件 | 断言 | 主要覆盖 |
 |---|---:|---|
@@ -131,7 +131,7 @@
 | `sidecar.test.mjs` | 20 | 统一 PowerShell sidecar：last-JSON/UTF-8/DSH_POWERSHELL/固定 argv/超时/非零/坏 JSON/缺脚本/非 Windows；persistent ready/请求/stop/空闲冷启动/超时/坏响应 hook；ready 前非 JSON 清理旧子进程/stop 期间启动与旧 readyTimer/队列 deadline |
 | `tool-catalog.test.mjs` | 6 | `toolCatalog` 覆盖 23 工具；分组互斥覆盖 21 隐藏工具；guard/policy/driver 派生集合与旧集合一致 |
 | `runtime-state.test.mjs` | 11 | per-Agent RuntimeState：两个 Agent 交替观察各自窗口/不串窗、快照 id 隔离、委派预算字段隔离、apply 重载清空旧快照、无 lastActive 串扰、lastClickTarget 隔离/清零、apply 注册卸载清理 |
-| `ptc.test.mjs` | 203 | `ptcBridge` off/on、`when` preset gating（含 boot-order 延迟解析）、0.3 `AgentToolRegistry` 门控（Standard/PTC/新建/preset 切换）、computer_cua schema、应用/窗口/快照、元素 ID 生命周期、动作映射、show/scroll/performAction（含 `set_value`/ValuePattern.SetValue 别名、moved/percent/axis、scroll_no_effect/unverified/subtree 诊断）、show/scroll native 错误矩阵、scroll 参数/relative 边界、截图错误与尺寸基准、策略/stop 继承、`ptc_call` 轨迹、能力诊断、facade 对象层、pressKey advisory、setValue→showDiff 顺序、请求级预取去重（不跨调用缓存）、持久 UIA/密码 sidecar 生命周期/超时/停止 |
+| `ptc.test.mjs` | 209 | `ptcBridge` off/on、`when` preset gating（含 boot-order 延迟解析）、0.3 `AgentToolRegistry` 门控（Standard/PTC/新建/preset 切换）、computer_cua schema、应用/窗口/快照、元素 ID 生命周期、动作映射、show/scroll/performAction（含 `set_value`/ValuePattern.SetValue 别名、moved/percent/axis、scroll_no_effect/unverified/subtree 诊断）、show/scroll native 错误矩阵、scroll 参数/relative 边界、截图错误与尺寸基准、策略/stop 继承、selectText 策略重授权（blocked/sensitive/guarded/locked/审计）与密码保护（F2d–F2i）、`ptc_call` 轨迹、能力诊断、facade 对象层、pressKey advisory、setValue→showDiff 顺序、请求级预取去重（不跨调用缓存）、持久 UIA/密码 sidecar 生命周期/超时/停止 |
 
 ### 3.2 共享脚手架
 
@@ -400,7 +400,7 @@ node evals/headless-run.mjs --tasks t15 --repeats 5 --timeout-min 20 --patch eva
 - **Linux**：仅 Ubuntu CI 跑 `npm run check` / `npm test`；`probe-platform.mjs` 在非 Windows 只报 BLOCKED。无 Linux 任务套件，`verify-runtime` 可选；Linux 不作为发布门禁，文档不写“已支持”。
 - **Windows 专项**：`probe-display` 已记录 2 屏/混合 DPI；`dpi01` AC2 已过，真实模型跨屏点击 2026-11-22 PASS（历史样本）；`probe-common-dialogs` 对 Open/Save/Font/Color/Print 标准 `#32770` 6/6 PASS；`probe-wpf-dialog` WPF 模态 7/7 PASS；`probe-gesture-truth` private PASS、driver 中间 move BLOCKED；Chromium file chooser/print preview 仍 BLOCKED；虚拟桌面无驱动原语且 `win` 组合键 fail-closed → BLOCKED；UAC/安装器、Protected View、IME、Electron、Settings、VLC 仍在 [evals/BLOCKED](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/evals/BLOCKED.md)。
 - **真实模型缓存/成本**：`expand` 的 opencode 回退路由 3×3 已完成；真实 `deepseek-flash` addition-only 主路由与 `deepseek-v4-pro` 对照未测；默认仍 `dispatcher`。
-- **当前工作树**：含 0.7.0 后未发布优化与 2026-12-15 复审修复（MCP 持久 transport、密码扫描持久 sidecar、PTC 请求作用域、sidecar/MCP 代际与 deadline、`lifecycle.js`/`ctx.effect`/privateDrag/`computer_stop` 停 MCP、`lastClickTarget` 入 per-Agent `RuntimeState`/移除 `lastActive`、`request-scope` 中性化/死代码清理）；未 commit/push/tag/publish。
+- **分支/工作树**：0.7.0 后未发布优化、2026-12-15 复审修复与文档重写已推送 `main`（`2de2ac9`，未发布）；当前工作树含未提交的 A22 修复（`selectText` 策略重授权/密码硬化；离线 1240、PTC 209、`probe-uia-text` 8/8，EVIDENCE §60）。
 
 ## 11. 当前基线（2026-12-15）与历史索引
 
@@ -409,7 +409,7 @@ node evals/headless-run.mjs --tasks t15 --repeats 5 --timeout-min 20 --patch eva
 | 项 | 当前值 |
 |---|---|
 | 工具/配置 | 23 个工具（dispatcher 2 可见 / 21 隐藏；hybrid 7 可见 / 16 隐藏）；34 个 Config 键 |
-| 离线 | `npm test` **37 套 / 1234 项 / 0 失败**（断言数以本次实际输出为准） |
+| 离线 | `npm test` **37 套 / 1240 项 / 0 失败**（断言数以本次实际输出为准） |
 | 检查/语法 | `npm run check` 通过：语法 **100/100** JS + `bash -n` 两脚本 + `docs:check` 16 项 + tasks 校验 **907 项** |
 | 运行时 | `verify-runtime` **18/18**（默认 MCP）；`CUA_DRIVER_TRANSPORT=cli` **18/18** |
 | 真桌面/安全 | `live-action.e2e.mjs 3` **33/33**；`probe-safety-runtime` **13/13** |
@@ -423,7 +423,7 @@ node evals/headless-run.mjs --tasks t15 --repeats 5 --timeout-min 20 --patch eva
 
 | 项 | 本轮结果 | 说明 |
 |---|---|---|
-| 离线/检查/打包 | ✅ check 907、test 37/1234、pack 108 | 全过 |
+| 离线/检查/打包 | ✅ check 907、test 37/1240、pack 108（A22 修复后；前一轮 §59 为 1234） | 全过 |
 | 运行时/真桌面/安全 | ✅ runtime MCP/CLI 18/18、live 33/33、safety 13/13、perf 72/72 | 测试 Notepad 窗口按精确 HWND 关闭；用户 Notepad 未动 |
 | 对比测试 | 插件 L1 17/17；官方 L1 15/17（WPF `background_click` 已知 + 用户 Notepad 前台导致 `show_activate` 0/3）；L2 双臂 9/9（EVIDENCE §59） | 108+18 fixture 全部精确关闭；详见 [CU-COMPARE](CU-COMPARE.md) §8 与 [VERIFICATION](../VERIFICATION.md) §1.1 |
 | eval oracle | ⛔ 默认 S4 exit 2 / 全量未运行（TabState 备份因用户 Notepad 运行被拒） | 替代跑 `--stage S4 --isolation dirty`：13 PASS + t13 SKIP + 2 ENV（sec02/sec04）+ 1 FAIL（t23 cleanup dirty）；不冒充 pass |
@@ -435,6 +435,7 @@ node evals/headless-run.mjs --tasks t15 --repeats 5 --timeout-min 20 --patch eva
 |---|---|---|
 | 2026-12-15 | 对比与发布前门禁重跑（当前工作树）：离线/runtime/live/safety/perf/L1/L2 通过；oracle 因用户 Notepad 环境阻塞 | [EVIDENCE](EVIDENCE.md) §59、[CU-COMPARE](CU-COMPARE.md) §8 |
 | 2026-12-15 | 0.7.0 发布前门禁复核：18/18、33/33、oracle 40/41（S4 16/17）、离线 1205 | [EVIDENCE](EVIDENCE.md) §54、§55 |
+| 2026-12-15 | A22 修复：selectText 策略重授权与密码硬化；离线 37/1240、PTC 209、语法 100/100、pack 108 | [EVIDENCE](EVIDENCE.md) §60 |
 | 2026-12-15 | 0.7.0 后默认路径优化与复审修复：37/1234、语法 100/100、pack 108、runtime 18/18（MCP+CLI） | [EVIDENCE](EVIDENCE.md) §56、§57、[CU-COMPARE](CU-COMPARE.md) §7 |
 | 2026-12-15 | 官方 CUA vs 本插件 L1/L2 对比与 P1–P5 修复复验 | [EVIDENCE](EVIDENCE.md) §52、§53、[CU-COMPARE](CU-COMPARE.md) |
 | 2026-12-15 | S4/全量 oracle 清理环境后复跑；host 探针；真实模型缓存实验 | [EVIDENCE](EVIDENCE.md) §47–§51 |

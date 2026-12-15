@@ -157,7 +157,7 @@
 | `CAPABILITY_OPTION_UNAVAILABLE` | middle click、holdMs+双击/右键双击、驱动 clickHold=false 的 holdMs、html paste、getState details/maxDepth/includeMenus、command/fn 修饰键、缺 screenOrigin 等 | 去掉该选项或改用替代路径；`click.holdMs` 不会降级成普通点击 |
 | `USER_ACTIVE` | `inputGapMs>0` 且最近键鼠仍活跃 | 先停止输入/等待；不要连续重试 |
 | `scroll` 返回 `moved:false` / effect unverified | 目标点没有可滚动 UIA pattern 或其百分比不可读；WinForms/PowerShell 托管目标可能不暴露 pattern | 改用 `computer_scroll`/PageDown/滚动条；WPF `ScrollViewer` 已实测可滚；不要把 `unverified` 当 pass |
-| `selectText` 返回 `OPERATION_FAILED`（`text_not_found`）或缺口错误 | 文本不在 TextPattern 文档/目标无 TextPattern/无坐标或窗口原点 | 修正文本/先确认控件；可改用 `setValue()` 或 `click()+pressKey("ctrl+a")`；当前 `selectText` 没有独立 app 级策略重授权，`blockedApps` 场景需注意 |
+| `selectText` 返回 `OPERATION_FAILED`（`text_not_found`）或缺口错误 | 文本不在 TextPattern 文档/目标无 TextPattern/无坐标或窗口原点；密码元素/候选返回 `password_protected`；策略拒绝返回 `POLICY_DENIED` | 修正文本/先确认控件；可改用 `setValue()` 或 `click()+pressKey("ctrl+a")`；密码控件必须由用户本人操作；`POLICY_DENIED` 按策略配置处理 |
 | `OPERATION_LOCKED` | `computer_stop` 锁存 | 用户明示继续后 `computer_resume`；stop 会停 UIA/密码/privateDrag/MCP transport 并 reject pending；resume 后先观察 |
 | `surfaceMode=expand` 同一步调用新增工具报 `UNKNOWN_TOOL` | 工具更新从下一条模型请求生效 | 当前步骤先用 `computer_do({action:"call"})` 路由；下一步再直接调用 |
 | `surfaceMode=expand` 重载/恢复后工具变少 | per-Agent 展开状态随进程/apply 重置，恢复为折叠态 | 预期；需要时重新 `computer_do({action:"expand"})`；`Session.toolHistory` 保留历史 addition 并记录 tool-removal |

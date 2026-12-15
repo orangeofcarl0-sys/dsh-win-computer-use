@@ -1,6 +1,6 @@
 # Changelog
 
-> **版本状态（2026-12-15）**：`v0.7.0` 已发布并推送 npm（`dsh-win-computer-use@0.7.0`，tag `v0.7.0`）；`main` = 0.7.0（已推送；含官方 CUA 兼容面 + opt-in `surfaceMode=expand` 实验面，默认工具面仍 `dispatcher`）。**当前工作树另含 0.7.0 后未发布改动：默认路径优化（MCP 持久 transport、密码扫描持久 sidecar、PTC 请求作用域、坐标/输入链调整）、复审修复（持久 sidecar/MCP 代际与队列 deadline、生命周期清理、状态隔离、分层死代码）与文档体系重写；未 bump 版本、未 commit/push/tag/publish。** dsh 兼容基线为 **0.2.2-rc.1–0.3.0-rc.2**。web profile 已安装 0.7.0（备份 `dsh-win-computer-use.0.6.0-kept`）并已重启加载；会话内冒烟待做。
+> **版本状态（2026-12-15）**：`v0.7.0` 已发布并推送 npm（`dsh-win-computer-use@0.7.0`，tag `v0.7.0`）；`main` = 0.7.0（已推送；含官方 CUA 兼容面 + opt-in `surfaceMode=expand` 实验面，默认工具面仍 `dispatcher`）。**0.7.0 后未发布改动（默认路径优化、复审修复、文档体系重写）已提交并推送到 `main`（`2de2ac9`）；当前工作树另含 A22 修复（PTC selectText 策略重授权与密码硬化，未提交）。未 bump 版本、未 tag/npm publish/部署。** dsh 兼容基线为 **0.2.2-rc.1–0.3.0-rc.2**。web profile 已安装 0.7.0（备份 `dsh-win-computer-use.0.6.0-kept`）并已重启加载；会话内冒烟待做。
 > 各版本条目内的测试/文件计数是**当时快照**；当前值以 `tests/docs.facts.json` 与 [VERIFICATION](VERIFICATION.md) 为准。
 > 逐轮步数、探针输出与失败样本见 [docs/EVIDENCE.md](docs/EVIDENCE.md)；当前契约见 [docs/TOOLS.md](docs/TOOLS.md)、[docs/CONFIGURATION.md](docs/CONFIGURATION.md)、[docs/ERRORS.md](docs/ERRORS.md)。
 
@@ -24,14 +24,15 @@
 - 生命周期：新增 `lib/lifecycle.js` 集中 apply/卸载/stop 清理；`ctx.effect` 注册卸载清理（无 effect 的宿主/测试安全跳过）；`stopPrivateDrag` 接入 apply/stop/unload；`computer_stop` 在 `end_session` 后停止 MCP transport，`resume` 重建会话/transport。
 - 状态归属：`lastClickTarget` 迁入 per-Agent `RuntimeState`（apply/stop 清零；主路径与 native-dialog/native-button/backgroundInput 点击均记录；注释修正为 300ms）；移除 `runtimeState.lastActive` 回退，无上下文只读 `defaultRuntime`；相关测试改用无 Agent 上下文或显式 RuntimeState。
 - 分层/死代码：`lib/ptc/request-scope.js` 迁为中性 `lib/request-scope.js`（`runWithRequestScope`/`scopeLookup`/`invalidateRequestScope`/`withPrefetchedWindows`），`observe` 不再反向依赖 `ptc`；删除 `listWindowsFor`、`currentPtcScope`、`__logWarning`；合并 `foreground.js` 重复 preflight 分支。
+- A22 修复（2026-12-15）：PTC `selectText` 在调用 UIA helper 前按 `computer_key` 规则走 `authorizeNative`（`blockedApps`/`sensitiveApps`/`locked`/`allowedApps`/guarded/策略审计全部覆盖，策略拒绝不产生选区副作用）；对 `is_password`/密码候选返回 `CAPABILITY_UNAVAILABLE`（`details.code=password_protected`）；`tools/uia-text.ps1` 跳过 `UIA Current.IsPassword` 候选。新增 `tests/ptc.test.mjs` F2d–F2i（203→209 项），离线 37 套/**1240** 项。
 
 ### Tests / Docs
 
-- `npm test` **37 套 / 1234 项 / 0 失败**（posture 43、tools 29、sidecar 20、driver.transport 21、runtime-state 11）；`node tests/syntax.check.mjs` **100/100**；`npm pack --dry-run --json` **108 文件**（含新增 `lib/lifecycle.js` / `lib/request-scope.js`，无 tests/evals）。
+- `npm test` **37 套 / 1240 项 / 0 失败**（posture 43、tools 29、sidecar 20、driver.transport 21、runtime-state 11、PTC 209）；`node tests/syntax.check.mjs` **100/100**；`npm pack --dry-run --json` **108 文件**（含新增 `lib/lifecycle.js` / `lib/request-scope.js`，无 tests/evals）。
 - 真机：`verify-runtime` **18/18**（MCP 与 `CUA_DRIVER_TRANSPORT=cli` 均通过）、`live-action.e2e 3` **33/33**、`probe-safety-runtime` **13/13**、`probe-ptc-live paste/inputgap` 各 **8/8**、对比探针选定插件用例 3/3 全 PASS；测试 Notepad 窗口按精确 HWND 关闭，用户 Notepad 窗口保留，未按进程名杀；无残留 helper/MCP 进程；见 EVIDENCE §56/§57。
 - 工具面文案修正：`screen_observe` 描述/native/vision 回执由“全局单例”改为 `per-Agent 单例`（与 RuntimeState 实现一致）；`computer_drag.modifier` 参数描述改为“驱动支持 dragModifier 时优先原生，旧驱动/`dragEngine:private`/`dwell_ms>0` 走私有 helper”，与 `computer_drag` 工具描述一致。
 - 文档体系重写（2026-12-15）：以 [docs/README.md](docs/README.md) 为唯一索引建立“当前参考/维护/历史证据/研究分析”分层与事实来源表；重写 README、安装、工具、配置、安全/权限、架构、运行时、驱动、兼容、Windows、后台输入、PTC、动态面、错误、排障、测试、验证、打包证据与维护/发布/路线图文档；修正 INSTALL 过期版本、全局单例表述、过时计数与过期链接；历史 EVIDENCE 保持 append-only 并在文末记录本次文档重写验证。
-- 对比/发布前门禁重跑（2026-12-15，当前未提交工作树）：check 907、test 37/1234、pack 108、verify-runtime 18/18（MCP+CLI）、safety 13/13、live 33/33、perf 72/72 均通过；官方 CUA 对比 L1 插件 17/17（官方 15/17：WPF `background_click` 已知限制 + 用户 Notepad 前台环境导致 `show_activate` 0/3）、L2 双臂各 9/9 通过。eval oracle 默认 S4/全量因用户 Notepad 运行被 TabState 备份保护阻塞（S4 dirty 兼容替代跑 13 PASS + t13 SKIP + 2 ENV + 1 FAIL），未计入 pass；详见 [docs/EVIDENCE.md](docs/EVIDENCE.md) §59、[VERIFICATION](VERIFICATION.md) §1.1、[docs/CU-COMPARE.md](docs/CU-COMPARE.md) §8。当前工作树未 commit/push/tag/publish，未达干净提交上的完整发布前门禁。
+- 对比/发布前门禁重跑（2026-12-15，EVIDENCE §59，当时工作树 1234 项；A22 修复后离线 1240 见 EVIDENCE §60）：check 907、test 37/1234、pack 108、verify-runtime 18/18（MCP+CLI）、safety 13/13、live 33/33、perf 72/72 均通过；官方 CUA 对比 L1 插件 17/17（官方 15/17：WPF `background_click` 已知限制 + 用户 Notepad 前台环境导致 `show_activate` 0/3）、L2 双臂各 9/9 通过。eval oracle 默认 S4/全量因用户 Notepad 运行被 TabState 备份保护阻塞（S4 dirty 兼容替代跑 13 PASS + t13 SKIP + 2 ENV + 1 FAIL），未计入 pass；详见 [docs/EVIDENCE.md](docs/EVIDENCE.md) §59、[VERIFICATION](VERIFICATION.md) §1.1、[docs/CU-COMPARE.md](docs/CU-COMPARE.md) §8。该轮工作树未达干净提交上的完整发布前门禁；后续优化/复审修复/文档重写已推送 `2de2ac9`（未发布），当前 A22 修复见 EVIDENCE §60（未提交）。
 - 本轮未发布。
 
 ## 0.7.0 (2026-12-15)

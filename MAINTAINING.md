@@ -2,7 +2,7 @@
 
 > 目的：让维护者在干净工作区重新开始时，凭本文件 + 仓库内文档获得足够上下文；集中记录项目状态、环境、硬知识、工作约定、部署现实与文档维护规则。
 > 读者：本仓库维护者。
-> 状态：维护｜最后核对 2026-12-15（npm `dsh-win-computer-use@0.7.0` 已发布，tag `v0.7.0`；当前工作树含 0.7.0 后未发布优化与 2026-12-15 复审修复，未 commit/push/tag/publish；本次文档重写也在未提交工作树中）。
+> 状态：维护｜最后核对 2026-12-15（npm `dsh-win-computer-use@0.7.0` 已发布，tag `v0.7.0`；0.7.0 后优化、复审修复与文档重写已推送 `main`（`2de2ac9`），未发布；当前工作树含未提交的 A22 修复）。
 > 相关：[docs/README](docs/README.md)（唯一文档索引与事实来源）· [CHANGELOG](CHANGELOG.md) · [docs/EVIDENCE](docs/EVIDENCE.md) · [docs/TESTING](docs/TESTING.md) · [VERIFICATION](VERIFICATION.md) · [PUBLISH](PUBLISH.md) · [ROADMAP](ROADMAP.md)。
 
 ## 1. 项目状态
@@ -11,13 +11,14 @@
 - **定位**：Windows-first Computer Use 插件，DeepSeek Harness（dsh）的桌面操作层；个人项目，MIT。
 - **仓库**：`github.com/orangeofcarl0-sys/dsh-win-computer-use`，默认分支 `main`；由 `988hj7tczd-oss/dsh-computer-use` @ `07477f4`（MIT）派生并独立维护。
 - **已发布版本**：`v0.7.0`（2026-12-15；npm `dsh-win-computer-use@0.7.0`，注解 tag `v0.7.0` 指向提交 `7ef6827`；发布后记录提交 `711c70d`；`main` 已推送）。0.7.0 内容：dsh 0.3.0-rc.2 兼容 + 官方 CUA 兼容面（`actionSent/retry`、`useSystemInput`、`launchApp`、`getActionSchema`、`holdMs`、`paste`、`selectText`、`showDiff`）+ 对比问题 P1–P5 修复 + opt-in 实验面 `surfaceMode=expand`（默认仍 `dispatcher`）。
-- **当前工作树（0.7.0 后，未发布）**：
+- **当前工作树/分支（0.7.0 后，未发布；分支已推送 `2de2ac9`）**：
   - 默认路径优化：官方 `cua-driver mcp --socket` 持久 transport（旧驱动/失败回退 CLI）、密码扫描持久 sidecar、PTC 请求作用域（`lib/request-scope.js`，单请求内 apps/windows 并行去重、无跨调用缓存）、坐标 `restore` 跳过 + capture/move 并行、无 element `type_text` 焦点 settle。
   - 2026-12-15 复审修复：sidecar/MCP 代际与 stop/队列 deadline、`lib/lifecycle.js` 集中 apply/卸载/`computer_stop` 清理（`ctx.effect`、privateDrag、`computer_stop` 停 MCP）、`lastClickTarget` 迁入 per-Agent `RuntimeState` 并移除 `lastActive` 回退、`request-scope` 中性化（`observe` 不再依赖 `ptc`）、死代码清理。
-  - 状态：**未 commit/push/tag/publish**，`package.json` 版本仍为 `0.7.0`；本次文档重写也未提交。不要把工作树当作已发布版本。
+  - 2026-12-15 A22 修复（当前工作树未提交）：`selectText` 在 helper 前按 `computer_key` 走 `authorizeNative`；拒绝 `is_password`/密码候选（`password_protected`）；`uia-text.ps1` 跳过 `IsPassword`；离线 37 套/1240 项、PTC 209、`probe-uia-text` 8/8。
+  - 状态：A22 修复**未提交/未发布**；此前优化/复审修复/文档重写已推送 `2de2ac9`（未 tag/npm publish/部署），`package.json` 版本仍为 `0.7.0`。不要把工作树或未发布分支改动当作已发布版本。
 - **工具面**：23 工具 = 22 桌面能力 + 1 dispatcher；默认 `dispatcher` 可见 2 / 隐藏 21；`hybrid` 可见 7 / 隐藏 16；`expand`（实验，仅 dsh 0.3）初始 2 / 隐藏 21，按组 per-Agent 追加；`ptcBridge:on` 时 PTC preset 额外有 `computer_cua`（默认 off）。
 - **安全姿态**：无感自治——零审批、零打断；凭据硬保护是唯一内容级硬拒绝；极危只注记。
-- **测试/验证基线（2026-12-15 当前工作树）**：`npm test` 37 套 / **1234** 项 / 0 失败；`npm run check` 通过（语法 **100/100** + `docs:check` 16 项 + tasks 校验 **907 项**）；`verify-runtime` **18/18**（MCP 与 `CUA_DRIVER_TRANSPORT=cli` 各一次）；`live-action.e2e.mjs 3` **33/33**；`probe-safety-runtime` **13/13**；`npm pack --dry-run --json` **108 文件**；oracle 全量 **40/41 PASS + t13 SKIP**（S4 **16/17 PASS + t13 SKIP**，0 FAIL/ENV/dirty）；p01-p03 **3/3**；t21/t22/a11y01 variants **9/9**；官方 CUA 对比前序基线：插件 **17/17**、官方 **16/17**（WPF `background_click` 已知限制）、L2 visual 两臂各 **3/3**（EVIDENCE §53）；2026-12-15 当前工作树二次复跑：插件 L1 17/17、L2 双臂 9/9，官方 L1 15/17（用户 Notepad 前台），oracle 默认/全量因用户 Notepad 阻塞（S4 dirty 兼容 13 PASS + t13 SKIP + 2 ENV + 1 FAIL），未达完整发布前门禁；见 [VERIFICATION](VERIFICATION.md) §1.1 与 EVIDENCE §59。
+- **测试/验证基线（2026-12-15 当前工作树）**：`npm test` 37 套 / **1240** 项 / 0 失败；`npm run check` 通过（语法 **100/100** + `docs:check` 16 项 + tasks 校验 **907 项**）；`verify-runtime` **18/18**（MCP 与 `CUA_DRIVER_TRANSPORT=cli` 各一次）；`live-action.e2e.mjs 3` **33/33**；`probe-safety-runtime` **13/13**；`npm pack --dry-run --json` **108 文件**；oracle 全量 **40/41 PASS + t13 SKIP**（S4 **16/17 PASS + t13 SKIP**，0 FAIL/ENV/dirty）；p01-p03 **3/3**；t21/t22/a11y01 variants **9/9**；官方 CUA 对比前序基线：插件 **17/17**、官方 **16/17**（WPF `background_click` 已知限制）、L2 visual 两臂各 **3/3**（EVIDENCE §53）；2026-12-15 当前工作树二次复跑：插件 L1 17/17、L2 双臂 9/9，官方 L1 15/17（用户 Notepad 前台），oracle 默认/全量因用户 Notepad 阻塞（S4 dirty 兼容 13 PASS + t13 SKIP + 2 ENV + 1 FAIL），未达完整发布前门禁；见 [VERIFICATION](VERIFICATION.md) §1.1 与 EVIDENCE §59。
 - **部署**：web profile 已安装 0.7.0（备份 `dsh-win-computer-use.0.6.0-kept`）并重启（3080 监听），会话内冒烟待用户侧执行。详见 [PUBLISH](PUBLISH.md) §10。
 
 ## 2. 环境
@@ -170,7 +171,7 @@ cua-driver autostart kick
 2. **结构直接简洁，严禁兼容层**；重构零行为变化需机械验证（parity/JSON diff）。唯一的兼容层是 `lib/driver/`（驱动版本差异），不要为业务动作写第二套语义。
 3. **测量驱动**：方案先实验；被数据否决的果断放弃（SoM、双原点、坐标三假设、动态工具面）。不要凭直觉复活。
 4. **权限面诚实**：PERMISSIONS / summary / 矩阵与实现一致；条件性网络不能写成“无网络”。
-5. **发布 gated**：push/tag/npm/部署切换只在用户明说“发布”时执行；本地提交自主。当前工作树改动未经授权不 commit/push/tag/publish。
+5. **发布 gated**：push/tag/npm/部署切换只在用户明确授权时执行；本地提交自主；此前 `2de2ac9` 已按用户 push 指令推送，当前 A22 修复待提交/待发布。
 6. **文档中文**；提交信息中文一句话（版本 + 主题）；LF/CRLF 警告忽略。
 7. **真值/实验产物不进仓库**：报告、探针、截图、`dsv4fv-exp/` 一律工作区/`%TEMP%`；仓库只进脚本与文档。
 8. **测试窗口用完即清**：探针自带超时自关 + 脚本末尾清理 + 复核残留；清理按**标题/HWND**匹配，绝不按进程名。
@@ -196,14 +197,14 @@ cua-driver autostart kick
 
 > 这些是当前真实状态。要么修代码，要么在文档中保留限制；不要写成“已支持”。
 
-缺口清单**统一维护在 [ARCHITECTURE](docs/ARCHITECTURE.md) §15**（A7 像素落点、A8 drag/modifier、A10 native observe freshness、A11 手势原语、A12–A19 动作/观察/拖拽/启动/后台输入边界、A22 PTC `selectText` 缺 app 级策略重授权、G6 平台、G7 部署）；解除阻塞后先在 §15 删行，再同步 [VERIFICATION](VERIFICATION.md) 与 [docs/EVIDENCE](docs/EVIDENCE.md)。当前未验证项另见 [VERIFICATION](VERIFICATION.md) §5；无法证明的能力不入 pass，见 [evals/BLOCKED](evals/BLOCKED.md)。
+缺口清单**统一维护在 [ARCHITECTURE](docs/ARCHITECTURE.md) §15**（A7 像素落点、A8 drag/modifier、A10 native observe freshness、A11 手势原语、A12–A19 动作/观察/拖拽/启动/后台输入边界、G6 平台、G7 部署；A22 已于 2026-12-15 修复关闭，见 EVIDENCE §60）；解除阻塞后先在 §15 删行，再同步 [VERIFICATION](VERIFICATION.md) 与 [docs/EVIDENCE](docs/EVIDENCE.md)。当前未验证项另见 [VERIFICATION](VERIFICATION.md) §5；无法证明的能力不入 pass，见 [evals/BLOCKED](evals/BLOCKED.md)。
 
 ## 7. 待办
 
 | 优先级 | 事项 |
 |---|---|
 | P1 | web profile 已安装 0.7.0（备份 `dsh-win-computer-use.0.6.0-kept`）并重启（3080 监听）；会话内 `computer_do(status)` / `screen_observe` 冒烟待用户侧执行 |
-| P1 | 当前工作树（0.7.0 后优化 + 2026-12-15 复审修复 + 本次文档重写）未 commit/push/tag/publish；若要发布，需先按 [PUBLISH](PUBLISH.md) 做新版本 bump、重跑门禁并取得用户“发布”授权 |
+| P1 | 0.7.0 后优化 + 复审修复 + 文档重写已推送 `main`（`2de2ac9`，未发布）；当前工作树 A22 修复未提交/未发布；若要发布，需先按 [PUBLISH](PUBLISH.md) 做新版本 bump、干净提交、重跑门禁并取得用户“发布”授权 |
 | P2 | AC6 长任务 5 轮（t01/t05 已完成；t11/t14/t15 待空闲桌面/模型额度） |
 | P2 | 真实模型 `deepseek-flash` addition-only 主路由与 `deepseek-v4-pro` 对照（`expand` 保持 opt-in；opencode 回退路由 3×3 已完成） |
 | P2 | daemon 提权/清理问题（#3607 上游已关闭）；0.52.13 实测 PowerShell 子进程 Medium，按实际 IL 判断 |

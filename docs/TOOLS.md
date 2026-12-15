@@ -449,7 +449,7 @@
 - `listWindows` / `getState`：窗口 bounds、AX 树文本、`snapshotId`、`elements`、`changes`。
 - `listActions` / `getActionSchema` / `invoke` / `setValue`：元素动作；元素 ID 必须是 `<snapshotId>:<index>`。
 - `typeText` / `pressKey`：无匹配快照时自动观察绑定窗口；`useSystemInput:true` 映射前台。
-- `selectText`：UIA `TextPattern` 查找并 Select；无 pattern/找不到文本时诊断。
+- `selectText`：UIA `TextPattern` 查找并 Select；按 `computer_key` 走同一 `autonomy` 重授权，策略拒绝不调用 helper；拒绝密码元素/候选（`CAPABILITY_UNAVAILABLE`，`details.code=password_protected`）；无 pattern/找不到文本或 helper 不可用时诊断。
 - `paste`：text-only；写剪贴板 + Ctrl+V，覆盖且不恢复，回执 `clipboardOverwritten:true`。
 - `mouseMove` / `click` / `drag`：默认虚拟覆盖层；`useSystemInput:true` 映射真实指针（mouseMove）或前台（动作），`relative`/modifier/holdMs 透传。
 - `screenshot`：返回 `data` base64 + `attachment` + 像素尺寸；render 输出模型图片块。
@@ -471,6 +471,6 @@
 
 - 不注册 `computerUse` provider，不提供 `cuaAccess`/权限页。
 - 单 Agent 单快照：同一 Agent 内切换应用/窗口后旧元素 ID 失效；不同 Agent 隔离。
-- `show`/`scroll`/`paste` 是 direct native 动作，使用同一 `autonomy` 策略重新授权（`show` 套 `computer_activate`，`scroll` 套 `computer_scroll`，`paste` 先按 `computer_key` 授权目标应用）；`selectText` 直接调用 UIA `TextPattern` helper，要求当前快照，但当前没有独立走 app 级策略重授权（已知缺口，见 [AUTONOMY](AUTONOMY.md) §10.1）。`show` 失败/仍最小化时如实报告，`scroll` 无 pattern 时诊断。
+- `show`/`scroll`/`paste`/`selectText` 是 direct native 动作，使用同一 `autonomy` 策略重新授权（`show` 套 `computer_activate`，`scroll` 套 `computer_scroll`，`paste` 与 `selectText` 按 `computer_key`）；`selectText` 还拒绝密码元素/候选（`CAPABILITY_UNAVAILABLE`，`details.code=password_protected`）。`show` 失败/仍最小化时如实报告，`scroll` 无 pattern 时诊断。
 - `sendKeyEvent` 不近似；`performAction` 仅窄子集；`paste` 覆盖剪贴板且 text-only。
 - 所有动作仍受 `autonomy`、stop 锁存、重复抑制与 Windows 投递阶梯约束。

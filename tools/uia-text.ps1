@@ -80,6 +80,7 @@ public static class DshTextNative {
 
   function Test-TextElement($el, [string]$source) {
     if (-not $el) { return $null }
+    try { if ($el.Current.IsPassword) { return $null } } catch { }
     $obj = $null
     try {
       if (-not $el.TryGetCurrentPattern([System.Windows.Automation.TextPattern]::Pattern, [ref]$obj)) { return $null }

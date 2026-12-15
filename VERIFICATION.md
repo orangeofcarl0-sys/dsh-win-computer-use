@@ -2,12 +2,12 @@
 
 > 目的：把“声称支持”变成可复现的当前证据；区分最近一次重跑、完整通过基线、条件/历史验证与未验证项，逐轮原始记录见 [docs/EVIDENCE.md](docs/EVIDENCE.md)。
 > 读者：使用者、集成者、维护者、安全审查者、评测者。
-> 状态：当前参考｜最后核对 2026-12-15（`main` 0.7.0 已发布；当前工作树含 0.7.0 后未发布优化、复审修复与文档重写；最近一次工作树门禁重跑因用户 Notepad 占用存在 oracle 环境阻塞，见 §1.1 与 [EVIDENCE §59](docs/EVIDENCE.md)）。
+> 状态：当前参考｜最后核对 2026-12-15（npm/`v0.7.0` 已发布；0.7.0 后优化、复审修复与文档重写已推送 `main`（`2de2ac9`），未发布；当前工作树另含 A22 修复（离线 1240、PTC 209、`probe-uia-text` 8/8），未提交/未发布；最近一次完整门禁重跑因用户 Notepad 占用存在 oracle 环境阻塞，见 §1.1 与 [EVIDENCE §59](docs/EVIDENCE.md)/§60）。
 > 相关：[docs/TESTING.md](docs/TESTING.md) · [docs/EVIDENCE.md](docs/EVIDENCE.md) · [docs/CU-COMPARE.md](docs/CU-COMPARE.md) · [docs/WINDOWS.md](docs/WINDOWS.md) · [docs/DRIVER-SDK.md](docs/DRIVER-SDK.md) · [MAINTAINING](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/MAINTAINING.md) · [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md) · [evals/README](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/evals/README.md)。
 
 ## 1. 当前基线、最近重跑与环境
 
-- **代码/发布状态**：npm 已发布 `dsh-win-computer-use@0.7.0`（tag `v0.7.0`，指向提交 `7ef6827`）；`main` 已推送。当前工作树包含 **0.7.0 后未发布优化**（MCP 持久 transport、密码扫描持久 sidecar、PTC 请求作用域、坐标/输入链调整）、**2026-12-15 复审修复**（sidecar/MCP 代际与队列 deadline、`lib/lifecycle.js`/`ctx.effect`/privateDrag/`computer_stop` 停 MCP、`lastClickTarget` 迁入 `RuntimeState`/移除 `lastActive`、`request-scope` 中性化/死代码清理）与文档重写，**未 commit/push/tag/publish**。
+- **代码/发布状态**：npm 已发布 `dsh-win-computer-use@0.7.0`（tag `v0.7.0`，指向提交 `7ef6827`）；`main` 已推送至 `2de2ac9`（含 0.7.0 后未发布优化、2026-12-15 复审修复与文档重写，未发布）。当前工作树另含 **A22 修复**（PTC `selectText` 策略重授权与密码硬化，未提交）：离线 37 套/1240 项、PTC 209 项、`probe-uia-text` 8/8；`package.json` 仍为 0.7.0，未 tag/npm publish/部署。
 - **部署状态**：web profile 已安装 `dsh-win-computer-use@0.7.0`（备份 `dsh-win-computer-use.0.6.0-kept`；旧 `dsh-computer-use` 0.5.6 已移除）并已重启（3080 监听；`--dump-config` 含插件块；重启日志无本插件加载错误）；会话内 UI 冒烟待用户侧执行。
 - **环境**：Windows 11 x64 · 双物理屏 150%+100% · cua-driver **0.23.2 基线 + 0.52.13 canary**（当前宿主实测 0.52.13）· dsh 兼容基线 **0.3.0-rc.2**（0.2.2 路径保留）/ 宿主 **0.3.0-rc.2** · Node 22+。
 - **测试方法**：详见 [docs/TESTING.md](docs/TESTING.md)；Windows 专项见 [docs/WINDOWS.md](docs/WINDOWS.md)；驱动层见 [docs/DRIVER-SDK.md](docs/DRIVER-SDK.md)。
@@ -18,7 +18,7 @@
 
 | 项 | 本轮结果 | 说明 |
 |---|---|---|
-| 离线检查/测试 | ✅ `npm run check` **907 项**（语法 100/100、docs 16）；`npm test` **37 套 / 1234 项 / 0 失败** | exit 0 |
+| 离线检查/测试 | ✅ `npm run check` **907 项**（语法 100/100、docs 16）；`npm test` **37 套 / 1240 项 / 0 失败** | exit 0 |
 | 打包面 | ✅ `npm pack --dry-run --json` **108 文件** | 无 tests/evals |
 | 真驱动运行时 | ✅ `verify-runtime` **18/18**（MCP）与 `CUA_DRIVER_TRANSPORT=cli` **18/18** | 0.52.13 |
 | 真桌面/安全 | ✅ `live-action.e2e 3` **33/33**；`probe-safety-runtime` **13/13** | live 测试窗口按精确 HWND 关闭，用户 Notepad 未动 |
@@ -28,13 +28,13 @@
 | eval oracle（S4 dirty 兼容模式） | ⚠️ **13 PASS + t13 SKIP + 2 ENV + 1 FAIL** | `sec02`/`sec04` ENV（已有 Notepad 窗口拒绝测试 tab）；`t23` setup/simulate PASS 但 cleanup dirty（无法关闭用户 Notepad）；t13 为预期 SKIP；日志 `evals/verify-runs/2026-12-15T12-37-34` |
 | eval oracle（默认 S4 / 全量） | ⛔ **环境阻塞** | `verify-oracles --stage S4` exit 2：TabState 备份拒绝在 Notepad 运行时执行；全量 41 任务同因未运行；不冒充 pass |
 
-**发布判断**：当前工作树未提交且本轮 oracle 未完整通过。按 [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md) §3，真实发布前需保存并关闭用户 Notepad、完成新版本 bump 与干净提交，并在干净工作树上重跑全部发布前门禁。详细结果见 [EVIDENCE §59](docs/EVIDENCE.md)。
+**发布判断**：当前工作树含未提交的 A22 修复，且本轮 oracle 未完整通过。按 [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md) §3，真实发布前需保存并关闭用户 Notepad、完成新版本 bump 与干净提交，并在干净工作树上重跑全部发布前门禁。详细结果见 [EVIDENCE §59](docs/EVIDENCE.md)。
 
 ### 1.2 最近一次完整通过基线（前序干净桌面轮次）
 
 | 基线项（2026-12-15） | 结果 | 平台 | 证据 |
 |---|---|---|---|
-| 离线测试 | **37 套 / 1234 ✅ / 0 ❌** | Windows（Node 跨平台可跑；Ubuntu CI 跑 check/test） | `npm test; echo $?` |
+| 离线测试 | **37 套 / 1240 ✅ / 0 ❌** | Windows（Node 跨平台可跑；Ubuntu CI 跑 check/test） | `npm test; echo $?` |
 | 检查/语法 | `npm run check` 通过：语法 **100/100** JS + `bash -n` 两脚本 + `docs:check` **16 项** + tasks 校验 **907 项** | 跨平台 | `npm run check` |
 | 打包面 | `npm pack --dry-run --json` **108 文件**（无 tests/evals/node_modules） | — | `npm pack --dry-run --json`、[docs/store-evidence.md](docs/store-evidence.md) |
 | 真驱动运行时 | `verify-runtime` **18/18**；默认 MCP transport 与 `CUA_DRIVER_TRANSPORT=cli` **各 18/18** | Windows 11 / cua-driver 0.52.13 | [EVIDENCE §56](docs/EVIDENCE.md)、[EVIDENCE §57](docs/EVIDENCE.md)、§59 |
@@ -48,7 +48,7 @@
 | 默认路径优化（未发布工作树） | ✅ 默认路径中位 `ax_full` 4,543→762ms、`element_actions` 16,564→2,955ms、`coordinate_click` 14,351→1,541ms、`ptc_paste` 24,002→5,021ms；本轮复跑 72/72 PASS（default 中位 `ax_full` 741.9ms 等，见 §59） | Windows 11 / cua-driver 0.52.13 | `probe-plugin-perf.mjs`；[EVIDENCE §56](docs/EVIDENCE.md)、[EVIDENCE §59](docs/EVIDENCE.md)、[docs/CU-COMPARE.md](docs/CU-COMPARE.md) §7/§8 |
 | 持久进程/状态隔离复审修复（未发布工作树） | ✅ sidecar/MCP 代际与 stop/队列 deadline、lifecycle 清理、`lastClickTarget` 入 RuntimeState、移除 `lastActive`、request-scope 中性化与死代码清理；离线 37/1234、语法 100/100、pack 108、runtime MCP/CLI 18/18、safety 13/13、live 33/33 | Windows 11 / cua-driver 0.52.13 | [EVIDENCE §57](docs/EVIDENCE.md) |
 
-> `1234`、`18/18`、`108 文件`、`100/100`、`16 项`、`907 项` 与当前门禁输出对齐；逐轮原始日志（`evals/verify-runs/`、`evals/headless-runs/`、`%TEMP%` 报告）不入库。
+> `1240`、`18/18`、`108 文件`、`100/100`、`16 项`、`907 项` 与当前门禁输出对齐；逐轮原始日志（`evals/verify-runs/`、`evals/headless-runs/`、`%TEMP%` 报告）不入库。
 
 ## 2. 当前验证矩阵（功能与契约）
 
@@ -56,6 +56,7 @@
 |---|---|---|---|
 | 自治策略 (`policy.test`) | 2026-12-15 当前工作树 **51 项**；auto 零提示、locked fail-closed、guarded 会话缓存与按 Agent 隔离、子 Agent 真实指针 deny、relative 坐标/图像预检、`aumid:`/`path:` 身份 | Windows（离线） | `node tests/policy.test.mjs`、[docs/AUTONOMY.md](docs/AUTONOMY.md) |
 | PTC 兼容面（0.7.0） | 离线 PTC 185→203 项；`selectText` 真机 **8/8**；`paste` 真机 live **8/8**；`inputGap` 真机 live **8/8**；`hold_ms` 被 0.52.13 schema 拒绝并 fail-closed（`CAPABILITY_OPTION_UNAVAILABLE`）；`probe-uia-text` 8/8 PASS | Windows 11 / cua-driver 0.52.13 | [EVIDENCE §42](docs/EVIDENCE.md)、[EVIDENCE §47](docs/EVIDENCE.md)、[EVIDENCE §53](docs/EVIDENCE.md)、[docs/PTC.md](docs/PTC.md) |
+| PTC selectText 策略/密码硬化（A22，当前工作树） | 离线 PTC **209 项**（203 + F2d–F2i 6 项）；`selectText` 按 `computer_key` 重授权（blocked/sensitive/guarded/locked/审计）且密码元素返回 `password_protected`；helper `uia-text.ps1` 跳过 `IsPassword`；`tests/ptc.test.mjs` 全过 | Windows（离线） | `node tests/ptc.test.mjs`、[EVIDENCE §60](docs/EVIDENCE.md) |
 | 动态展开面 `surfaceMode=expand`（实验性、opt-in） | 离线 `dynamic-surface.test` **71 项**；2026-12-15 dsh 0.3.0-rc.2 host 探针 restart **12/12**、fork **10/10**、ptc **8/8**；dsh 0.2.2-rc.5 真实宿主降级 **8/8**；真实模型 `opencode-go/deepseek-v4.1-flash` 3×3 缓存/成本实验 **9/9 pass**（dispatcher/hybrid/expand 中位 hit 94.91%/96.13%/97.34%；expand 无重复步数收益且 total token 更高；该路由无 `toolUpdate` 声明 → 保持 opt-in、默认 `dispatcher`）；DeepSeek 官方 `deepseek-flash` addition-only 主路由未测 | Windows 11 / dsh 0.3.0-rc.1/rc.2、0.2.2-rc.5 | [EVIDENCE §46](docs/EVIDENCE.md)、[EVIDENCE §47](docs/EVIDENCE.md)、[EVIDENCE §49](docs/EVIDENCE.md)、[EVIDENCE §51](docs/EVIDENCE.md)、[docs/DYNAMIC-SURFACE.md](docs/DYNAMIC-SURFACE.md) §5 |
 | dsh 兼容基线 | 兼容范围 `>=0.2.2-rc.1 <0.4.0-0`；0.3.0-rc.2 基础验证通过（工具注册/PTC/Session 契约无行为变化；内置 CUA 设置化迁移与本插件无交叉）；0.2.2 路径保留（`{ when }` 门控）；0.2.2-rc.1 兼容升级历史见 EVIDENCE §26.4 | Windows 11 / dsh 0.3.0-rc.2 | [EVIDENCE §41](docs/EVIDENCE.md)、[EVIDENCE §51](docs/EVIDENCE.md)、[docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) |
 | 驱动兼容层 | 0.23.2 与 0.53 fixtures 归一化一致；MCP 持久 transport 与 CLI 回退均通过；0.52.13 canary 形态（默认 markdown/显式 elements、session 归属、capture-only 截图上下文、结构化非零退出） | Windows 11 / cua-driver 0.52.13（0.53 仅 fixtures） | `tests/driver.*.mjs`、[EVIDENCE §56](docs/EVIDENCE.md)、[docs/DRIVER-SDK.md](docs/DRIVER-SDK.md) |
@@ -169,7 +170,7 @@ opencode / deepseek-v4.1-flash，重复请求同一前缀：
 | 项 | 状态 | 原因/影响 | 下一步 |
 |---|---|---|---|
 | web profile 会话内冒烟 | **待用户侧执行** | 0.7.0 已安装并重启（3080 监听、`--dump-config` 含插件块、无加载错误），但会话内 `computer_do status`/观察未在重启后验证 | 用户侧会话执行 `computer_do(action="status")`（期望 dispatcher / 2 可见 / 21 隐藏）与一次 `screen_observe` |
-| 当前工作树提交/发布 | **未 commit/push/tag/publish** | 工作树含 0.7.0 后未发布优化 + 2026-12-15 复审修复 + 文档重写 + 本轮测试记录；`package.json` 版本仍为 0.7.0，不能直接当作新版本发布 | 按 [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md) 走新版本 bump、干净提交门禁复核，并取得用户“发布”授权 |
+| 当前工作树提交/发布 | **未提交/未发布** | 0.7.0 后优化 + 复审修复 + 文档重写已推送 `main`（`2de2ac9`，未发布）；当前工作树含未提交的 A22 修复；`package.json` 版本仍为 0.7.0，不能直接当作新版本发布 | 按 [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md) 走新版本 bump、干净提交门禁复核，并取得用户“发布”授权 |
 | 标准发布前 oracle 门禁（当前桌面） | **环境阻塞（ENV/FAIL）** | 用户 `无标题 - Notepad` 运行导致 TabState 备份被拒（默认 S4 exit 2、全量未运行）；`--stage S4 --isolation dirty` 替代跑仅 13 PASS + t13 SKIP + 2 ENV（sec02/sec04）+ 1 FAIL（t23 cleanup dirty） | 保存并关闭用户 Notepad 后重跑 `node evals/verify-oracles.mjs --stage S4` 与 `node evals/verify-oracles.mjs`；发布前在干净提交上复核；详见 EVIDENCE §59 |
 | macOS 近期回归 | 未做 | 近期测试都在 Windows；macOS 证据多为 0.1–0.2 时期 | 有 macOS 环境时跑离线 + `verify-runtime` 并更新承诺矩阵 |
 | Linux | 未验证 | 桌面/accessibility 栈差异大；仅 Ubuntu CI 跑 check/test | 不在当前承诺范围 |
@@ -181,7 +182,7 @@ opencode / deepseek-v4.1-flash，重复请求同一前缀：
 | 真实模型缓存/成本实验（主路由） | 部分完成 | `opencode-go/deepseek-v4.1-flash` 回退路由 3×3 已完成（9/9 pass，expand 无重复收益、total token 更高，路由无 `toolUpdate` → 保持 opt-in、默认 dispatcher）；`deepseek-flash` addition-only 主路由与 `deepseek-v4-pro` 对照未测 | 若要把 `expand` 升级/默认启用，需在主路由与更重桌面任务复跑 |
 | 真实模型 Web PTC 四阶段探针 | 0.3.0-rc.2 未重跑 | `probe-ptc-web.mjs` 的 2026-11-23 结果保留，rc.2 上未复跑（EVIDENCE §51）；PTC 下一步 SDK 证据来自 mock host | 有需要时在 rc.2 复跑并补记 EVIDENCE |
 | A11 手势原语 | 部分 | `selectText` 已实现并真机 8/8；`hold_ms` 被 0.52.13 schema 拒绝并 fail-closed；`sendKeyEvent`/key hold/mouse down-up 未实现 | 评估；见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) §15 |
-| A22 PTC `selectText` 策略缺口 | 已知限制 | `selectText` 只要求当前快照，未独立走 app 级 `evaluatePolicy`；`blockedApps`/`sensitiveApps`/locked/guarded 的应用级拒绝对该方法不生效 | 评估补 `authorizeNative` + 回归；修复前按 [AUTONOMY](docs/AUTONOMY.md) §10.1 的说明使用 |
+| A22 PTC `selectText` 策略 | ✅ 已修复（2026-12-15，当前工作树） | `selectText` 在 helper 前按 `computer_key` 重授权（`blockedApps`/`sensitiveApps`/`locked`/`allowedApps`/guarded 均覆盖）；拒绝 `is_password`/密码候选（`password_protected`）；`uia-text.ps1` 跳过 `IsPassword`；回归 `tests/ptc.test.mjs` F2d–F2i 通过 | 见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) §15、[EVIDENCE §60](docs/EVIDENCE.md) |
 | A17 私有拖拽 drop 真机 | 部分 | WinForms 探针 + Explorer Ctrl+drag 已回归；Excel `--excel` 分支已实现但 E2 未复制 → BLOCKED；PPT 无分支 | 下一轮真机项：Excel 边框拖拽命中点/手势 |
 | 模态 click/press_key 30s 超时 | 根因已定位；标准通道已有兜底 | t20 历史 2/2 pass；标准 WinForms Button 可 `nativeButtonTrigger:auto` 1.2s 返回（默认 off）；标准 MessageBox 按钮由 `nativeDialogs:auto` 处理；WPF/WinUI/自定义 Button 仍走 driver，可能 30s | 上游 #5012/#5046 见 [docs/WINDOWS.md](docs/WINDOWS.md) §9；t20 需显式 overlay 复跑 |
 | 其他已知 BLOCKED | 见清单 | Chromium file chooser/print preview、WPF/WinUI/自定义模态边界、虚拟桌面、UAC/安装器、Protected View、IME、Electron、Settings、VLC 等 | 统一维护在 [evals/BLOCKED](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/evals/BLOCKED.md)，不计入 pass |
@@ -219,7 +220,7 @@ node evals/probe-ptc-live.mjs --case inputgap
 
 判据：
 
-- `npm test` 退出码 0，且最后每套都打印“全部通过”；总数 **1234**（各套断言数见 [docs/TESTING.md](docs/TESTING.md) §3.1）。
+- `npm test` 退出码 0，且最后每套都打印“全部通过”；总数 **1240**（含 A22 修复 6 项；各套断言数见 [docs/TESTING.md](docs/TESTING.md) §3.1；EVIDENCE §60）。
 - `npm run check` 退出码 0：语法 **100/100**（100 JS + 2 bash `-n`）+ `docs:check` 16 项 + tasks 校验 **907 项**（S1-S4 阶段、脚本、AC2、variant、coverage 引用）。
 - `verify-runtime` 输出 `结果：18/18 通过`；默认 MCP 与 `CUA_DRIVER_TRANSPORT=cli` 都必须通过。
 - `live-action` 输出 **33/33**（会打开临时记事本窗口；按精确 HWND 清理，不按进程名杀，残留需如实报告）。

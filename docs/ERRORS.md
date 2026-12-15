@@ -138,10 +138,10 @@
 | `APP_ACCESS_REQUIRED` | `appHandle` 缺失/格式无效 | 先 `getApp(selector)` |
 | `APP_NOT_FOUND` / `APP_AMBIGUOUS` / `APP_LAUNCH_FAILED` | 应用解析/启动失败 | 用 pid/完整路径；先 `findApps` |
 | `WINDOW_NOT_FOUND` | 窗口不属于应用或已关闭 | 重新 `getWindows()` |
-| `POLICY_DENIED` | autonomy 策略拒绝（`details.receipt` 保留 `[policy_*]` 原文；direct native 重授权可能带 `POLICY_APPROVAL_DENIED`/`POLICY_APPROVAL_UNAVAILABLE`） | 换应用/改配置；观察仍可用 |
+| `POLICY_DENIED` | autonomy 策略拒绝（`selectText`/`show`/`scroll`/`paste` 等 direct native 重授权也走同一策略；guarded 审批失败可能带 `POLICY_APPROVAL_DENIED`/`POLICY_APPROVAL_UNAVAILABLE`） | 换应用/改配置；观察仍可用 |
 | `APPROVAL_DENIED` / `APPROVAL_UNAVAILABLE` | 兼容错误形状的审批拒绝/不可用 | 不要重复询问；交回主 Agent |
 | `OPERATION_LOCKED` | `computer_stop` 锁存 | 用户明示继续后 `computer_resume` |
-| `CAPABILITY_UNAVAILABLE` | 缺口方法/目标能力缺失：`sendKeyEvent`；`performAction` 未映射 action；`scroll` 无可用 UIA ScrollPattern；`selectText` 无 TextPattern；`show` 不可用等 | 看 `details.alternatives`/`availableActions`/`details.code`；不要用坐标点击/输入猜 |
+| `CAPABILITY_UNAVAILABLE` | 缺口方法/目标能力缺失：`sendKeyEvent`；`performAction` 未映射 action；`scroll` 无可用 UIA ScrollPattern；`selectText` 无 TextPattern/密码元素（`details.code=password_protected`）；`show` 不可用等 | 看 `details.alternatives`/`availableActions`/`details.code`；不要用坐标点击/输入猜 |
 | `CAPABILITY_OPTION_UNAVAILABLE` | 选项不支持（middle、holdMs+双击、右键双击、驱动 clickHold=false 的 holdMs、html paste、getState details/maxDepth/includeMenus、不支持修饰键、缺窗口原点等） | 去掉该选项或用替代路径 |
 | `USER_ACTIVE` | `inputGapMs>0` 时最近键鼠输入仍活跃 | 先停止键鼠/等待；不要连续重试 |
 | `DELIVERY_FAILED` / `OPERATION_TIMEOUT` | 输入未送达/结果未知 | 不要重复；先重新观察 |

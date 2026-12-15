@@ -76,7 +76,7 @@ var shot = await win.getScreenshot({ emit: false });
 | `getActionSchema` | `surface.getActionSchema(action)` | `Invoke.Invoke` / `ValuePattern.SetValue` 静态 schema；其他 action 返回缺口诊断与 `availableActions` |
 | `invoke` | `surface.invoke(id)` | 映射到 `computer_click(element)` |
 | `setValue` | `surface.setValue(id, value)` | 字符串/数字/布尔 |
-| `selectText` | `surface.selectText(id, text, opts)` | UIA TextPattern 查找并 Select；支持 `prefix`/`suffix`/`selectionType`（`text`/`cursor_before`/`cursor_after`）；无 pattern/找不到文本时诊断 |
+| `selectText` | `surface.selectText(id, text, opts)` | UIA TextPattern 查找并 Select；支持 `prefix`/`suffix`/`selectionType`（`text`/`cursor_before`/`cursor_after`）；按 `computer_key` 走同一 `autonomy` 重授权；密码控件拒绝（`password_protected`）；无 pattern/找不到文本时诊断 |
 | `paste` | `surface.paste(text, opts)` | text-only：先授权目标应用，再写剪贴板 + Ctrl+V；覆盖且不恢复，回执 `clipboardOverwritten:true` |
 | `typeText` | `surface.typeText(text)` | 无快照时自动观察绑定窗口；`useSystemInput:true` 映射前台 |
 | `pressKey` | `surface.pressKey(key, mods, opts)` | `control→ctrl`、`option→alt`；`command/fn` 选项诊断；组合键由 `computer_key` 处理 |
@@ -91,7 +91,7 @@ var shot = await win.getScreenshot({ emit: false });
 补充说明：
 
 - 所有输入动作经现有隐藏工具执行，因此 `autonomy`、`computer_stop` 锁存、重复点击抑制、UIPI/投递阶梯、密码保护全部继承。
-- `show`、`scroll`、`paste` 是 direct native 动作，在桥接层使用同一 `evaluatePolicy` 重新授权（`show` 套 `computer_activate` 规则、`scroll` 套 `computer_scroll` 规则、`paste` 先按 `computer_key` 授权目标应用）。`selectText` 直接调用 UIA `TextPattern` helper，要求当前快照；当前实现没有为它再走一层 app 级策略判定，这是已知限制。
+- `show`、`scroll`、`paste`、`selectText` 是 direct native 动作，在桥接层使用同一 `evaluatePolicy` 重新授权（`show` 套 `computer_activate` 规则、`scroll` 套 `computer_scroll` 规则、`paste` 与 `selectText` 套 `computer_key` 规则；`paste` 在写剪贴板前授权，`selectText` 在调用 helper 前授权）。`selectText` 还拒绝 `is_password` 元素/密码候选控件（`CAPABILITY_UNAVAILABLE`，`details.code=password_protected`），helper 侧跳过 `UIA IsPassword` 候选。
 - `typeText`/`pressKey`/`click`/`drag` 的 `useSystemInput:true` 映射为前台投递；`mouseMove` 的 `useSystemPointer` 或 `useSystemInput` 映射为 `computer_hover(real=true)`，因此受 `autonomy.realPointer`、子 Agent 真实指针限制与 guarded 询问约束；缺少 `screenOrigin` 时返回缺口错误。
 - `click.holdMs` 在驱动 `clickHold=false`（0.52.13）时返回 `CAPABILITY_OPTION_UNAVAILABLE`，不会静默降级为普通点击。
 - `getCapabilities` 的 `methodSupport` 为非官方扩展字段；官方 bridge 解析时会忽略它。facade 用它解释缺口。
@@ -180,20 +180,20 @@ node evals/probe-uia-patterns.mjs --pid 4242 --window-id 77 --max 300 --json
 ## 9. 安全、生命周期与边界
 
 - `ptcBridge` 默认 `off`；普通 Agent 的工具面/prompt 不变。`on` 时只对 PTC preset 生效（standalone 无 `agentPresets` 时全局注册）。
-- `computer_cua` 不直接调驱动做输入；输入经现有工具与 `guard/policy/stop/repeat`。`show`/`scroll`/`paste` 的 native 路径重新走策略；`selectText` 的 app 级策略缺口见 §4。
+- `computer_cua` 不直接调驱动做输入；输入经现有工具与 `guard/policy/stop/repeat`。`show`/`scroll`/`paste`/`selectText` 的 native 路径重新走策略；`selectText` 另拒绝密码元素/候选（`password_protected`）。
 - 子 Agent 默认不能移动真实指针；`useSystemPointer`/`useSystemInput` 的真实指针路径仍受 `autonomy.realPointer` 与子 Agent 限制约束。
 - 截图经 attachments 限额检查；render 不输出 base64。
 - 没有新增可执行文件；`show` 复用 `tools/background-input.ps1`；`scroll`/`selectText` 使用持久 sidecar `tools/uia-scroll.ps1` / `tools/uia-text.ps1`（固定 argv、`shell:false`、按行 JSON 请求/响应、same-pid 校验、单请求超时重置、空闲退出）。`apply` / `computer_stop` / 卸载通过 `lib/lifecycle.js` 停止 UIA/密码/privateDrag sidecar 与 MCP transport。
 - 请求作用域：`lib/request-scope.js` 是中性 `AsyncLocalStorage` 模块，PTC 与 observe 共用；同一次请求内惰性复用 `apps`/`windows` Promise，`getState`/自动观察可预取窗口列表；不跨调用保留，不新增工具参数/schema。
 - 不是官方 provider：不注册 `computerUse`，不提供 `cuaAccess`/权限页/持久授权；官方 provider 与本插件可同时检测到桌面时 `status` 会提示只启用一套。
-- 已知限制：单快照（per-Agent）、无应用级 AX、缺口方法不冒充、`selectText` 无独立 app 级重授权、`sendKeyEvent` 不可用、`paste` 覆盖剪贴板、`performAction` 窄子集。
+- 已知限制：单快照（per-Agent）、无应用级 AX、缺口方法不冒充、`sendKeyEvent` 不可用、`paste` 覆盖剪贴板、`performAction` 窄子集。
 
 ## 10. 验证与证据
 
 | 范围 | 当前状态 |
 |---|---|
-| 离线 PTC | `tests/ptc.test.mjs` 203 项：门控/preset、协议校验、快照生命周期、动作映射、show/scroll/performAction/selectText/paste、缺口与选项错误矩阵、facade、策略/stop 继承、请求作用域与持久 UIA sidecar 生命周期 |
-| 离线基线 | 37 套 / 1234 项；`npm run check` 907 项（语法 100/100，文档 16）；`npm pack --dry-run --json` 108 文件 |
+| 离线 PTC | `tests/ptc.test.mjs` 209 项：门控/preset、协议校验、快照生命周期、动作映射、show/scroll/performAction/selectText/paste、selectText 策略重授权/sensitive/guarded/locked 与密码保护（F2d–F2i）、缺口与选项错误矩阵、facade、策略/stop 继承、请求作用域与持久 UIA sidecar 生命周期 |
+| 离线基线 | 37 套 / 1240 项；`npm run check` 907 项（语法 100/100，文档 16）；`npm pack --dry-run --json` 108 文件 |
 | 真机基线 | `node verify-runtime.mjs` 18/18；`node evals/probe-safety-runtime.mjs` 13/13；`node tests/live-action.e2e.mjs 3` 33/33 |
 | 真机 PTC | 自建 WPF fixture + 真实驱动：selectText（[EVIDENCE](EVIDENCE.md) §42）；paste 8/8、inputGap 8/8（§47）；WPF scroll 7/7 与 0.2.2 headless `run_code` 38/38、Web 四阶段 25/25（§38） |
 | 宿主集成 | dsh 0.3.0-rc.1/rc.2 mock host 的 PTC `run_code` 下一步 SDK 绑定 8/8（[EVIDENCE](EVIDENCE.md) §47/§51）；0.2.2 门控与降级见 §47 |

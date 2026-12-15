@@ -128,7 +128,7 @@ opsGate（computer_stop 锁存；computer_do 外壳自身跳过，由内层工�
 `ptcBridge:on` 时，PTC 程序通过 `computer_cua`/`connectCua` 调用同一批动作；**没有第二套授权**：
 
 - 所有输入动作经现有工具执行，因此 `computer_cua` 进入现有工具的 `guard → evaluatePolicy → checkRepeat`；`computer_do` 不能路由 `computer_cua`。
-- `show`、`scroll`、`paste` 是 direct native 动作，在桥接层用同一 `evaluatePolicy` 重新授权：`show` 按 `computer_activate`、`scroll` 按 `computer_scroll`、`paste` 先按 `computer_key` 授权目标应用再写剪贴板。`selectText` 直接调用 UIA `TextPattern` helper，要求当前快照；当前实现没有为它再走一层 app 级策略判定，这是已知限制。
+- `show`、`scroll`、`paste`、`selectText` 是 direct native 动作，在桥接层用同一 `evaluatePolicy` 重新授权：`show` 按 `computer_activate`、`scroll` 按 `computer_scroll`、`paste` 与 `selectText` 按 `computer_key`（`paste` 在写剪贴板前授权；`selectText` 在调用 helper 前授权，策略拒绝不产生选区副作用）。`selectText` 还拒绝 `is_password` 元素/密码候选控件（`CAPABILITY_UNAVAILABLE`，`details.code=password_protected`），helper 侧跳过 `UIA IsPassword` 候选。
 - `blockedApps` 观察允许、动作拒绝；`sensitiveApps` 在 auto 下只读；`locked` 只允许 `allowedApps`；`computer_stop` 锁存对 `computer_cua` 同样生效（`OPERATION_LOCKED`）。
 - 子 Agent 默认不能移动真实指针；`useSystemPointer`（以及 `mouseMove.useSystemInput`）映射到 `computer_hover(real=true)`，其余动作的 `useSystemInput` 映射前台投递，均受策略约束；缺少窗口原点时得到 `CAPABILITY_UNAVAILABLE` 缺口诊断。
 - `performAction` 仅支持 Invoke 与 ValuePattern.SetValue；`selectText`/`paste` 已落地（见 [PTC](PTC.md)）；`sendKeyEvent` 不近似，返回 `CAPABILITY_UNAVAILABLE`。替代路径是 `pressKey()`。
@@ -161,7 +161,7 @@ allowedApps: [Calculator, Notepad]
 | 层 | 证据 |
 |---|---|
 | 离线策略 | `tests/policy.test.mjs`：auto/locked/guarded 矩阵、`policy_subagent_app`、guarded 缓存按 Agent 隔离、子 Agent、委派预算、相对坐标、图像预检 |
-| 离线 PTC 策略 | `tests/ptc.test.mjs`：`launchApp` 的 blockedApps（name/path:/aumid:）、show/scroll 的 `POLICY_DENIED`、策略审计不改工具计数、`computer_cua` 继承 stop/guard/policy |
-| 机器检查 | `npm run check`（含 `docs:check` 校验配置键、错误码、链接与计数）；离线基线 37 套 / 1234 项 |
+| 离线 PTC 策略 | `tests/ptc.test.mjs`：`launchApp` 的 blockedApps（name/path:/aumid:）、show/scroll/selectText 的 `POLICY_DENIED`、sensitiveApps auto/guarded fail-closed、locked/allowedApps、selectText 策略审计与密码保护、`computer_cua` 继承 stop/guard/policy |
+| 机器检查 | `npm run check`（含 `docs:check` 校验配置键、错误码、链接与计数）；离线基线 37 套 / 1240 项 |
 | 真机基线 | `node verify-runtime.mjs` 18/18；`node tests/live-action.e2e.mjs 3` 33/33；安全探针 `node evals/probe-safety-runtime.mjs` 13/13（密码检测、拒绝、stop/resume） |
 | 历史/专项 | 安全与自治相关真机记录见 [EVIDENCE](EVIDENCE.md) §47；当前矩阵见 [VERIFICATION](../VERIFICATION.md) |

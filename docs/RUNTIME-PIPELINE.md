@@ -113,7 +113,7 @@ computer_cua({method, params})
 ```
 
 - 输入类方法通过 `callInner` 调现有工具（`screen_observe`/`computer_click`/`computer_type`/`computer_key`/`computer_scroll`/`computer_clipboard` 等），继承 guard/policy/stop/repeat/Windows 投递链与密码保护。
-- `show`/`scroll`/`paste` 是 direct native 动作：先 `authorizeNative` 用同一 `evaluatePolicy` 重新授权（`show` 按 `computer_activate`、`scroll` 按 `computer_scroll`、`paste` 先按 `computer_key`）。`selectText` 直接调用 UIA `TextPattern` helper（要求当前快照），当前没有独立走 app 级策略重授权，是已知缺口（见 [AUTONOMY](AUTONOMY.md) §10.1 与 [ARCHITECTURE](ARCHITECTURE.md) §15）。`show` 复用 `tools/background-input.ps1` 的 `SW_SHOWNOACTIVATE`，`scroll`/`selectText` 通过持久 sidecar 调 `tools/uia-scroll.ps1`/`tools/uia-text.ps1`。
+- `show`/`scroll`/`paste`/`selectText` 是 direct native 动作：先 `authorizeNative` 用同一 `evaluatePolicy` 重新授权（`show` 按 `computer_activate`、`scroll` 按 `computer_scroll`、`paste` 与 `selectText` 按 `computer_key`；`selectText` 在 helper 前授权，策略拒绝不产生选区副作用）。`selectText` 还拒绝 `is_password`/密码候选（`CAPABILITY_UNAVAILABLE`，`details.code=password_protected`），`tools/uia-text.ps1` 跳过 `IsPassword` 候选。`show` 复用 `tools/background-input.ps1` 的 `SW_SHOWNOACTIVATE`，`scroll`/`selectText` 通过持久 sidecar 调 `tools/uia-scroll.ps1`/`tools/uia-text.ps1`。
 - 元素 ID 必须带 `<snapshotId>:<index>` 前缀；快照是 per-Agent 单例，切换窗口/应用后旧 ID → `STALE_SNAPSHOT`；无快照 → `OBSERVE_REQUIRED`。动作结果带 `actionSent`/`dispatchStatus`/`retry`/`effect`/`delivery`。
 
 ## 4. 观察 pipeline
@@ -377,7 +377,7 @@ cleanup -> setup -> dsh headless -> oracle -> cleanup
 
 | 检查 | 当前结果（2026-12-15） | 命令/证据 |
 |---|---|---|
-| 离线测试 | 37 套 / 1234 项 | `npm test; echo $?`；[EVIDENCE §57](EVIDENCE.md) |
+| 离线测试 | 37 套 / 1240 项 | `npm test; echo $?`；[EVIDENCE §57](EVIDENCE.md) |
 | 语法/文档/任务一致性 | `npm run check` 907 项（语法 100/100、docs 16） | `npm run check` |
 | 打包面 | 108 文件（无 `tests/`/`evals/`） | `npm pack --dry-run --json`；[store-evidence](store-evidence.md) |
 | 真驱动运行时 | 18/18（MCP 与 `CUA_DRIVER_TRANSPORT=cli` 各 18/18） | `node verify-runtime.mjs`；[EVIDENCE §56/§57](EVIDENCE.md) |

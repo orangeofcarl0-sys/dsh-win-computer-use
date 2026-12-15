@@ -2,7 +2,7 @@
 
 > 目的：一张表看清 Node、dsh、驱动、OS、模型的“已实测/支持/预期/未验证”状态，以及驱动兼容层与传输形态的边界。
 > 读者：部署者、集成者、升级审查者、维护者。
-> 状态：当前实现｜最后核对 2026-12-15（npm `0.7.0` 已发布；当前工作树另含 0.7.0 后未发布优化：持久 MCP transport、持久密码扫描 sidecar、PTC 请求作用域、生命周期/状态隔离修复；未 commit/tag/publish）。
+> 状态：当前实现｜最后核对 2026-12-15（npm `0.7.0` 已发布；0.7.0 后优化、复审修复与文档重写已推送 `main`（`2de2ac9`，未发布）；当前工作树含未提交的 A22 修复（selectText 策略重授权/密码硬化）；未 tag/npm publish/部署）。
 > 相关文档：[DRIVER-SDK](DRIVER-SDK.md) · [INSTALL](INSTALL.md) · [WINDOWS](WINDOWS.md) · [PTC](PTC.md) · [DYNAMIC-SURFACE](DYNAMIC-SURFACE.md) · [VERIFICATION](../VERIFICATION.md) · [EVIDENCE](EVIDENCE.md)。
 
 ## 1. 支持级别
@@ -45,7 +45,7 @@
 | llm | `resolveModelInfo`/`stream` | native/vision 真机通过 | ✅ |
 | subagents | `startActivation(spec)` 扁平 spec | `delivery:'caller'`；结果映射；`outputSchema` 降级 | ✅ |
 | `toolFilter` | 0.2.2 没有 | 不假装限制；回执写“同级能力”；严格限制用宿主 Agent Preset | ✅ 明确限制 |
-| PTC / `run_code` | SDK 只绑定可见工具 | 隐藏工具走 `tools.computer_do`；`ptcBridge:on` 时 PTC preset 额外有 `computer_cua` 对象层（非 provider） | ✅ 离线 1234 项；0.3 Web 门控实测（Standard 无 `computer_cua`/`run_code`；PTC 工具声明含 `computer_cua`） |
+| PTC / `run_code` | SDK 只绑定可见工具 | 隐藏工具走 `tools.computer_do`；`ptcBridge:on` 时 PTC preset 额外有 `computer_cua` 对象层（非 provider） | ✅ 离线 1240 项；0.3 Web 门控实测（Standard 无 `computer_cua`/`run_code`；PTC 工具声明含 `computer_cua`） |
 | Web runner | 基于 0.1.5 UI，0.2.2 失效 | `evals/run.mjs` 默认拒绝，指向 `headless-run.mjs` | ⛔ 退役 |
 
 ### 3.1 dsh 0.3 契约与差异
@@ -53,7 +53,7 @@
 | 契约 | 0.3 事实 | 插件处理 | 状态 |
 |---|---|---|---|
 | 工具注册 | `ctx.tools.register(tool)` 只接受一个参数；按 Agent 的工具用 `AgentToolRegistry` + `ctx.tools.include()` | 0.3 走 `AgentToolRegistry`：`computer_cua` 按 preset 增删；`surfaceMode=expand` 时 23 个原生工具进入同一 per-Agent 注册表，`agent/created` 与 `session/event: agent-preset/selected` 时 `set(agent,names)`；0.2.2 保留 `{when}`（`expand` 降级 dispatcher） | ✅ 离线 + Web 门控 + dynamic-surface 用例 |
-| `defineTool` | 参数/输出 schema 投影保留；0.3 的 `ToolDefinition` 必带 canonical `output` | 现有定义全部经 `defineTool` 返回值注册；`assertSupportedJsonSchema` 通过 | ✅ 离线 1234 项全过 |
+| `defineTool` | 参数/输出 schema 投影保留；0.3 的 `ToolDefinition` 必带 canonical `output` | 现有定义全部经 `defineTool` 返回值注册；`assertSupportedJsonSchema` 通过 | ✅ 离线 1240 项全过 |
 | PTC `run_code` | TypeScript REPL；不支持顶层 `return`；用 `inspect(...)` 展示值；`console` 不可用 | 对象层 facade 不变；提示/文档改用 `inspect`，不再示例 `console.log` | ✅ 代码；文档已迁移 |
 | `systemPrompt` | `section()` / `getSectionOrder()` 保留 | `ptc-cua` 段继续注册 | ✅ 0.3 Web 系统提示可见 |
 | attachments / llm / subagents | `saveImage`/`imageLimits`、`resolveModelInfo`/`stream`、`startActivation` 保留 | 无行为改动 | ✅ 类型与运行时核对 |
@@ -176,7 +176,7 @@ node tests/live-action.e2e.mjs 3
 - dsh 0.3 的 `ctx.tools.register()` 不再接受 `when`；本插件 0.3 走 `AgentToolRegistry`，0.2.2 走 `when`。0.3 的 `run_code` 不支持顶层 `return`/`console`，程序需用 `inspect(...)`。
 - PTC SDK 只绑定可见工具；隐藏工具必须经 `computer_do`。
 - `surfaceMode=expand` 仅支持 dsh 0.3（`AgentToolRegistry` + `ctx.tools.include` + `agents` 服务）；0.2.2 记录 warning 并降级为 `dispatcher`。展开后新工具从下一条模型请求起生效；同一步调用会 `UNKNOWN_TOOL`；首期无回收/自动回落；默认仍 `dispatcher`。
-- 真实模型 3×3 缓存/成本实验在 `opencode-go/deepseek-v4.1-flash`（无 `toolUpdate` 声明的回退路由）完成：9/9 pass 但无重复步数收益且 expand total token 更高，保持 opt-in；DeepSeek 官方 addition-only 主路由未测（EVIDENCE §49）。2026-12-15 在 dsh 0.3.0-rc.2 复跑离线 1234、runtime 18/18、live-action 33/33 与 host 探针 restart 12/12、fork 10/10、PTC 8/8（EVIDENCE §51）。
+- 真实模型 3×3 缓存/成本实验在 `opencode-go/deepseek-v4.1-flash`（无 `toolUpdate` 声明的回退路由）完成：9/9 pass 但无重复步数收益且 expand total token 更高，保持 opt-in；DeepSeek 官方 addition-only 主路由未测（EVIDENCE §49）。2026-12-15 在 dsh 0.3.0-rc.2 复跑离线 1234、runtime 18/18、live-action 33/33 与 host 探针 restart 12/12、fork 10/10、PTC 8/8（EVIDENCE §51）；A22 修复后离线 1240。
 - PTC 对象桥接 `computer_cua` 默认 off；开启后仅 PTC preset 可见（Web gating 实测），单快照、无应用级 AX；`show` 已实现；`scroll` 依赖目标点 UIA `ScrollPattern`（WPF `ScrollViewer` 实测移动；WinForms/PowerShell 托管目标可能不暴露 pattern，按 capability 记录）；`selectText` 依赖 `TextPattern`（WPF TextBox 真机 8/8）；`paste` 为 text-only 覆盖剪贴板；`performAction` 仅 Invoke/SetValue；`sendKeyEvent` 仍返回能力诊断；不是官方 provider。`holdMs` 在 0.52.13 被拒绝并返回选项诊断（EVIDENCE §42）。
 - 官方 CUA 对比：前序干净环境 L1 插件 17/17、官方 16/17（仅 WPF `background_click` 已知 PostMessage 限制；EVIDENCE §53）；2026-12-15 当前工作树二次复跑插件仍 17/17、L2 双臂 9/9，官方 15/17（另含用户 Notepad 前台导致 `show_activate` 0/3），oracle 受用户 Notepad 环境阻塞（EVIDENCE §59）；L2 同 opencode 模型插件中位更快，不等同于所有真实模型/provider 的全面性能承诺。
 - macOS/Linux 的 Windows 专属行为不适用或未验证；macOS 近期未回归。
@@ -196,4 +196,4 @@ node evals/probe-private-drag.mjs
 node evals/verify-oracles.mjs --stage S4
 ```
 
-当前基线（2026-12-15）：离线 37 套 / 1234 项、`npm run check` 907 项（语法 100/100、docs 16）、pack 108 文件、runtime 18/18（MCP 与 CLI）、安全探针 13/13、真桌面闭环 33/33、L1 对比前序基线插件 17/17（EVIDENCE §53）/ 二次复跑 17/17，官方 16/17 干净环境 / 15/17 二次复跑（用户 Notepad 前台；EVIDENCE §59）；L2 双臂 9/9；oracle 二次复跑受用户 Notepad 环境阻塞（[VERIFICATION](../VERIFICATION.md) §1.1）。历史升级报告与逐轮证据见 [EVIDENCE](EVIDENCE.md)；旧 `COMPATIBILITY-0.2.2.md` 保留为别名页；版本记录见 [CHANGELOG](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/CHANGELOG.md) 与 [VERIFICATION](../VERIFICATION.md)。
+当前基线（2026-12-15）：离线 37 套 / 1240 项、`npm run check` 907 项（语法 100/100、docs 16）、pack 108 文件、runtime 18/18（MCP 与 CLI）、安全探针 13/13、真桌面闭环 33/33、L1 对比前序基线插件 17/17（EVIDENCE §53）/ 二次复跑 17/17，官方 16/17 干净环境 / 15/17 二次复跑（用户 Notepad 前台；EVIDENCE §59）；L2 双臂 9/9；oracle 二次复跑受用户 Notepad 环境阻塞（[VERIFICATION](../VERIFICATION.md) §1.1）。历史升级报告与逐轮证据见 [EVIDENCE](EVIDENCE.md)；旧 `COMPATIBILITY-0.2.2.md` 保留为别名页；版本记录见 [CHANGELOG](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/CHANGELOG.md) 与 [VERIFICATION](../VERIFICATION.md)。

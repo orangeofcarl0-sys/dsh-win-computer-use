@@ -153,7 +153,7 @@
   - 工具面隔离：展开前后 `AgentToolRegistry` 名字集合与 `ToolStep` 步骤捕获边界（旧 step 看不到新增工具）；隐藏工具直接调用不可解析；展开工具仍是 `toolDefinitions()` 同一对象，仍走未知参数/guard/stop 管线；`computer_do.call` 对可见工具提示直接调用。
   - 生命周期：`agent/created`、preset 切换、已有 agent 初始化、apply 重置、多 Agent 隔离、非预设事件无副作用；PTC 两套注册表共存；0.2.2 缺 `include` 的 warning + dispatcher 降级路径。
 - `tests/dispatcher.test.mjs` 覆盖 surfaceMode 枚举断言（`dispatcher/hybrid/expand`，无 `dynamic`）。
-- 当前基线：37 套 / 1234 项 / 0 失败；`npm run check` 907 项（语法 100/100，文档 16）；`npm pack --dry-run --json` 108 文件（无测试/探针入包）；`node verify-runtime.mjs` 18/18；安全探针 13/13；`live-action.e2e` 33/33。
+- 当前基线：37 套 / 1240 项 / 0 失败；`npm run check` 907 项（语法 100/100，文档 16）；`npm pack --dry-run --json` 108 文件（无测试/探针入包）；`node verify-runtime.mjs` 18/18；安全探针 13/13；`live-action.e2e` 33/33。
 
 ### 5.2 宿主集成探针（dsh 0.3 mock provider）
 

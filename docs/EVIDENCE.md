@@ -1147,3 +1147,22 @@ dsh --profile headless --patch "<workspace>/_probe-win-cu-deepseek.yml" \
   - 中位（同轮）：form 官方 95.6s / 10 steps / 9 calls，插件 **35.9s / 6 steps / 5 calls**；scroll 官方 155.3s / 15 steps / 14 calls，插件 **54.7s / 8 steps / 7 calls**；visual 官方 91.2s / 9 steps / 8 calls，插件 **31.7s / 4 steps / 3 calls**。官方每轮 13 次 auto-consent，插件 0 次。
 - 默认路径性能复验（`node evals/probe-plugin-perf.mjs --profiles default,ablation --rounds 3 --out <TEMP>/cu-plugin-perf-rerun.json`，exit 0）：**72/72 PASS**，`cleanupFailures=0`、剪贴板恢复失败 0、72 个 fixture 全部关闭、`forcedExactPid=0`。default 中位：`ax_full` 741.9ms、`ax_repeat` 1288.4ms、`native_screenshot` 783ms、`element_actions` 3096ms、`background_click` 1596.4ms、`background_text` 1660.7ms、`coordinate_click` 1548.1ms、`ptc_getState` 1811.2ms、`ptc_click` 2052.1ms、`ptc_typeText` 3414.2ms、`ptc_selectText` 7616.4ms、`ptc_paste` 4818.2ms；ablation 同轮均 PASS（`ax_full` 556.2ms、`element_actions` 2464.4ms、`coordinate_click` 866.2ms、`ptc_selectText` 7046.6ms）。报告在 `%TEMP%`，未入库。
 - 结论与边界：离线门禁、runtime MCP/CLI、safety、live-action、L1 插件臂、L2 双臂与 perf 本轮通过；**当前工作树未提交且存在用户 Notepad 环境干扰**，oracle 默认/全量门禁未完整通过（如实记为 ENV/FAIL，不计入 pass）。按 [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md) §3，真实发布前必须先在干净提交上重跑全部门禁并取得用户发布授权；本次未执行 commit/push/tag/npm publish/部署。
+
+## 60. 2026-12-15 A22 修复：PTC selectText 策略重授权与密码硬化
+
+- 触发：用户要求“按推荐执行”修复 A22 策略缺口（先展开分析后确认推荐方案 A）；不改变公开工具名/参数 schema/配置键/默认配置/审批/快照语义。
+- 变更：
+  - `lib/ptc/tool-interact.js`：`selectText` 在调用 `selectTextAt` 前从当前快照构造应用身份（`appName`/`pid`/`bundleId`/`launchPath`）并调用 `authorizeNative('computer_key', ...)`；策略拒绝发生在 helper 之前，不产生选区副作用。对 `target.entry.is_password === true` 或 `isPasswordCandidate(...) === 'hard'` 返回 `PtcError('CAPABILITY_UNAVAILABLE', ..., {method:'selectText', code:'password_protected'})`。
+  - `tools/uia-text.ps1`：`Test-TextElement` 跳过 `AutomationElement.Current.IsPassword` 为 true 的候选（fail-closed，不选中/回显密码文本）。
+  - `lib/ptc/tool-core.js`：更新 `authorizeNative` 注释（paste/selectText 套 `computer_key`）。
+  - `tests/ptc.test.mjs`：新增 F2d–F2i 六项断言：blockedApps -> `POLICY_DENIED` 且不调用 helper；sensitiveApps(auto) -> `POLICY_DENIED`；sensitiveApps(guarded 无 userQuestions) -> `POLICY_APPROVAL_UNAVAILABLE`（fail-closed）；locked/allowedApps -> `POLICY_DENIED`；策略审计记录 `tool=computer_key`/`rule=policy_blocked_app`；密码元素 -> `CAPABILITY_UNAVAILABLE`/`details.code=password_protected` 且不调用 helper。测试 stub 支持 `CUA_STUB_PASSWORD=1` 返回结构 `is_password:true` 元素。
+  - 文档同步：AUTONOMY/PTC/SECURITY/TOOLS/RUNTIME-PIPELINE/ARCHITECTURE/VERIFICATION/TROUBLESHOOTING/ERRORS 标注 A22 已关闭与 `password_protected`；当前计数 1234 -> 1240、PTC 203 -> 209。
+- 验证（2026-12-15，当前工作树）：
+  - `node tests/ptc.test.mjs`：exit 0，**209 项通过**（含 F2d–F2i）。
+  - `npm test`：exit 0，**37 套 / 1240 项 / 0 失败**。
+  - `npm run check`：exit 0，**907 项通过**（语法 100/100、`docs:check` 16 项、tasks 校验 907 项）。
+  - `npm pack --dry-run --json`：**108 文件**（无 tests/evals；计数不变）。
+  - `git diff --check`：exit 0（仅 LF/CRLF 提示）。
+  - PowerShell 语法解析 `tools/uia-text.ps1`：`ps-parse-ok`。
+  - 真机 `node evals/probe-uia-text.mjs`：**8/8 PASS**（自建 WPF TextBox fixture，text/prefix+suffix/cursor_before/cursor_after/not_found；退出 0；仅按精确 HWND 关闭 fixture）。
+- 边界：本轮未重跑 `verify-runtime`/`live-action`/`probe-safety-runtime`/`eval oracle`/perf 全套（改动限定在 PTC `selectText` 策略与 UIA text helper；离线与 selectText 真机探针已复验）；完整发布前门禁仍需在干净提交上重跑。0.7.0 后优化、复审修复与文档重写已推送 `main`（`2de2ac9`）；当前工作树 A22 修复**未提交、未 push、未 tag/npm publish/部署**，`package.json` 仍为 0.7.0。

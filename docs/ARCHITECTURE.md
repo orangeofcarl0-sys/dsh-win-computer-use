@@ -557,7 +557,7 @@ PTC 与 observe 共用同一模块：`lib/ptc/tool-core.js` 用 `scopeLookup` �
 ### 12.2 PTC 原生桥
 
 - `show`：`lib/ptc/native.js` 的 `createShowWindow` 默认复用 `backgroundInput.js` 的 `showWindowNative`（`tools/background-input.ps1` 的 `SW_SHOWNOACTIVATE`），不进 `cuaDeliver`；由 `computer_activate` 同一 `autonomy` 规则授权；返回 `windowId`/`foregroundChanged`/可选 `effect`/`warningCode`。
-- `scroll`/`selectText`：持久 sidecar 调 `tools/uia-scroll.ps1`/`tools/uia-text.ps1`；固定 argv、同 pid + 点命中校验（`WindowFromPoint`/`GetAncestor`/pid）、DPI awareness；无文件/网络；超时/失败映射为 PTC 错误；`stopNativeUia()` 在 apply/stop/dispose 清理。`scroll` 先用 `computer_scroll` 规则重授权；`selectText` 目前只要求当前快照，未独立走 app 级策略重授权（已知缺口，见 §15 A22）。
+- `scroll`/`selectText`：持久 sidecar 调 `tools/uia-scroll.ps1`/`tools/uia-text.ps1`；固定 argv、同 pid + 点命中校验（`WindowFromPoint`/`GetAncestor`/pid）、DPI awareness；无文件/网络；超时/失败映射为 PTC 错误；`stopNativeUia()` 在 apply/stop/dispose 清理。`scroll` 先用 `computer_scroll` 规则重授权；`selectText` 在调用 helper 前按 `computer_key` 规则重授权，并拒绝 `is_password`/密码候选（`CAPABILITY_UNAVAILABLE`，`details.code=password_protected`），`uia-text.ps1` 跳过 `IsPassword` 候选（A22 已关闭）。
 - `computer_cua` 默认 off；仅 `ptcBridge:on` 且当前 Agent 为 PTC preset 时声明；不是 `computerUse` provider，不注册 `cuaAccess`，不进入 dispatcher catalog；输入动作仍经现有工具（继承 guard/policy/stop/repeat/windows 投递链）。
 
 ### 12.3 驱动传输
@@ -621,13 +621,13 @@ PTC 与 observe 共用同一模块：`lib/ptc/tool-core.js` 用 `scopeLookup` �
 | A17 | 私有拖拽 | 旧驱动/`dragEngine:private`/`dwell_ms>0` 时 `modifier`/`dwell_ms` 走持久 PowerShell + C# P/Invoke SendInput；PMv2、virtual desk、4px 阈值、插值、modifier 持有到 drop、finally 释放、恢复前台；驱动支持 `dragModifier` 时默认优先原生 | 私有路径不支持 `from_zoom`；UIPI 高权限目标会失败；不自动重试 | `probe-private-drag` 通过；Explorer Ctrl+drag 已回归；Excel 分支仍 BLOCKED（[EVIDENCE §8](EVIDENCE.md)）；PPT 无分支 |
 | A18 | `app_launch` 子进程 | 完整性级别取决于驱动版本与启动路径；实测 0.52.13 daemon 为 High，但 powershell.exe 子进程为 Medium | 不能一律假定 High；清理能力按实际 IL 判断 | `probe-launch` 记录子进程/daemon IL；高完整性残留写 leftover |
 | A19 | 实验性后台输入 | `backgroundInput`/`syntheticPointer`/`anchoredInput` 默认 off；只对无交互 UIA 的目标；B1 遮挡失败关闭；B2 `cursor` 依赖 `BlockInput`，`cursor-clip` 用 `ClipCursor` 免提权；B3 会移窗口 | B0/B1/B3 真机通过；严格 B2 默认非提权失败关闭、提权后 PASS、`cursor-clip` PASS；实测见 [BACKGROUND-INPUT](BACKGROUND-INPUT.md) | 生产不自动提权；不把 BLOCKED 当 PASS |
-| A22 | PTC `selectText` 策略 | `selectText` 直接调用 UIA `TextPattern` helper，要求当前快照但未独立走 app 级 `evaluatePolicy`；`blockedApps`/`sensitiveApps`/`locked`/`guarded` 的应用级拒绝对该路径不生效（仍受 stop 锁存约束） | 与文档“所有动作经 policy”的表述存在缺口；已在 [AUTONOMY](AUTONOMY.md) §10.1 / [PTC](PTC.md) §4 / [SECURITY](SECURITY.md) §4.1 如实标注 | 评估补 `authorizeNative`（按应用/动作）与回归测试；修复前不要把 `selectText` 算作策略已覆盖 |
+| A22 | PTC `selectText` 策略 | **已修复（2026-12-15，当前工作树）**：`selectText` 在 helper 前调用 `authorizeNative('computer_key', ...)`，并拒绝 `is_password`/密码候选（`password_protected`）；`tools/uia-text.ps1` 跳过 `IsPassword` 候选；`blockedApps`/`sensitiveApps`/`locked`/`allowedApps`/guarded/策略审计均覆盖 | 修复前缺口已关闭；回归见 `tests/ptc.test.mjs` F2d–F2i 与 [EVIDENCE](EVIDENCE.md) §60 | 保留历史记录；不再作为当前已知缺口 |
 | G6 | 平台 | macOS 近期未回归；Linux 未验证 | 不要把“能加载”当“已验收” | 见 [COMPATIBILITY](COMPATIBILITY.md) |
 | G7 | 部署 | web profile 已安装 `dsh-win-computer-use@0.7.0`（备份 `dsh-win-computer-use.0.6.0-kept`）并已重启 dsh web；3080 监听 | 会话内冒烟待做 | 会话内冒烟（`computer_do status` → 2 可见 / 21 隐藏） |
 
 ## 16. 测试与证据
 
-- 离线：37 套、1234 项检查（2026-12-15；schema 52 场景；PTC 203 项；dynamic-surface 71 项；sidecar 20、runtime-state 11、driver.transport 21、posture 43、tools 29；结构收敛与复审修复见 [STRUCTURE-REVIEW](STRUCTURE-REVIEW.md)）。分层、失败模式与新增测试方法见 [TESTING](TESTING.md)；驱动版本兼容层见 [DRIVER-SDK](DRIVER-SDK.md)；完整运行时链路见 [RUNTIME-PIPELINE](RUNTIME-PIPELINE.md)。
+- 离线：37 套、1240 项检查（2026-12-15；schema 52 场景；PTC 209 项；dynamic-surface 71 项；sidecar 20、runtime-state 11、driver.transport 21、posture 43、tools 29；结构收敛与复审修复见 [STRUCTURE-REVIEW](STRUCTURE-REVIEW.md)）。分层、失败模式与新增测试方法见 [TESTING](TESTING.md)；驱动版本兼容层见 [DRIVER-SDK](DRIVER-SDK.md)；完整运行时链路见 [RUNTIME-PIPELINE](RUNTIME-PIPELINE.md)。
 - 语法/文档/打包：`npm run check` 907 项（语法 100/100、docs 16、tasks）；`npm pack --dry-run --json` 108 文件（无 `tests/`、`evals/`）；`git diff --check` 通过。
 - 真机：`node verify-runtime.mjs` 18/18（默认 MCP 与 `CUA_DRIVER_TRANSPORT=cli` 各 18/18）；`node tests/live-action.e2e.mjs 3` 33/33；`node evals/probe-safety-runtime.mjs` 13/13；2026-12-15 dsh 0.3.0-rc.2 升级后复跑 + host 探针 restart 12/12 / fork 10/10 / ptc 8/8（EVIDENCE §51/§56/§57）。
 - 对比基准：官方 CUA L1 前序干净环境插件 17/17、官方 16/17（WPF `background_click` 已知限制），L2 visual 两臂各 3/3（EVIDENCE §53）；2026-12-15 二次复跑插件 L1 17/17、L2 双臂 9/9，官方 15/17（用户 Notepad 前台导致 `show_activate` 0/3），EVIDENCE §59；历史 0.2.2-rc.1 headless 5 步（2 可见 / 21 隐藏，2026-11-12 当时为 20）。

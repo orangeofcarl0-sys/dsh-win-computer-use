@@ -146,9 +146,15 @@ export async function cuaCall(tool, args = {}) {
     }
     const resized = captureOnly && process.env.CUA_STUB_CAPTURE === 'dims'
     const edited = process.env.CUA_STUB_PTC_EDIT === 'unverifiable' && globalThis.__ptcEdited !== undefined
-    const elements = edited
+    const extraPassword = process.env.CUA_STUB_PASSWORD === '1'
+      ? [{ element_index: 4, element_token: 'tok-4', role: 'Edit', label: 'Password', value: '',
+        is_password: true, frame: { x: 160, y: 300, w: 200, h: 30 }, enabled: true,
+        actions: ['TextPattern'] }]
+      : []
+    const baseElements = edited
       ? ELEMENTS.map((e) => (e.element_index === 1 ? { ...e, value: String(globalThis.__ptcEdited) } : e))
       : ELEMENTS
+    const elements = baseElements.concat(extraPassword)
     return {
       window: one, elements, element_count: elements.length, total_element_count: elements.length,
       screenshot_png_b64: PNG1x1, screenshot_mime_type: 'image/png',
@@ -998,6 +1004,82 @@ function errorCode(result) {
   await call(s2, 'computer_do', { action: 'call', tool: 'computer_resume', args: {} })
   const resumed = await cuaCall(s2, 'getCapabilities')
   check('F5 resume 后恢复', resumed.platform === process.platform, JSON.stringify(resumed).slice(0, 60))
+}
+
+// ── F2. selectText 策略重授权与密码保护（A22）───────────────────────
+{
+  const selectArgs = {
+    appHandle: 'pid:4242', snapshotId: 's00000001', elementId: 's00000001:1', text: 'hello',
+  }
+  const blocked = session({ ptcBridge: 'on', autonomy: { mode: 'auto', blockedApps: ['Notepad'] } })
+  await cuaCall(blocked, 'getState', { appHandle: 'pid:4242', windowId: 77 })
+  delete globalThis.__ptcTextCall
+  const blockedR = await cuaCall(blocked, 'selectText', selectArgs)
+  check('F2d blockedApps：selectText POLICY_DENIED 且不调用 helper',
+    errorCode(blockedR) === 'POLICY_DENIED' && globalThis.__ptcTextCall === undefined,
+    `${errorCode(blockedR)} ${JSON.stringify(globalThis.__ptcTextCall)}`)
+
+  const sensitive = session({ ptcBridge: 'on', autonomy: { mode: 'auto', sensitiveApps: ['Notepad'] } })
+  await cuaCall(sensitive, 'getState', { appHandle: 'pid:4242', windowId: 77 })
+  delete globalThis.__ptcTextCall
+  const sensitiveR = await cuaCall(sensitive, 'selectText', selectArgs)
+  check('F2e sensitiveApps(auto)：selectText POLICY_DENIED 且不调用 helper',
+    errorCode(sensitiveR) === 'POLICY_DENIED' && globalThis.__ptcTextCall === undefined,
+    `${errorCode(sensitiveR)} ${JSON.stringify(globalThis.__ptcTextCall)}`)
+
+  const guarded = session({ ptcBridge: 'on', autonomy: { mode: 'guarded', sensitiveApps: ['Notepad'] } })
+  await cuaCall(guarded, 'getState', { appHandle: 'pid:4242', windowId: 77 })
+  delete globalThis.__ptcTextCall
+  const guardedR = await cuaCall(guarded, 'selectText', selectArgs)
+  check('F2f sensitiveApps(guarded 无 userQuestions)：selectText fail-closed',
+    errorCode(guardedR) === 'POLICY_APPROVAL_UNAVAILABLE' && globalThis.__ptcTextCall === undefined,
+    `${errorCode(guardedR)} ${JSON.stringify(globalThis.__ptcTextCall)}`)
+
+  const lockedSession = session({
+    ptcBridge: 'on', autonomy: { mode: 'locked' }, allowedApps: ['Calculator'],
+  })
+  await cuaCall(lockedSession, 'getState', { appHandle: 'pid:4242', windowId: 77 })
+  delete globalThis.__ptcTextCall
+  const lockedR = await cuaCall(lockedSession, 'selectText', selectArgs)
+  check('F2g locked/allowedApps：selectText POLICY_DENIED 且不调用 helper',
+    errorCode(lockedR) === 'POLICY_DENIED' && globalThis.__ptcTextCall === undefined,
+    `${errorCode(lockedR)} ${JSON.stringify(globalThis.__ptcTextCall)}`)
+
+  const traj = await import(pathToFileURL(join(work, 'lib', 'trajectory.js')).href)
+  const dir = mkdtempSync(join(tmpdir(), 'dsh-cu-ptc-select-policy-'))
+  const file = join(dir, 'trajectory.jsonl')
+  const audit = session({ ptcBridge: 'on', autonomy: { mode: 'auto', blockedApps: ['Notepad'] } })
+  await cuaCall(audit, 'getState', { appHandle: 'pid:4242', windowId: 77 })
+  delete globalThis.__ptcTextCall
+  traj.trajectoryStart({ file, meta: { test: 'ptc-selectText-policy' } })
+  try {
+    await cuaCall(audit, 'selectText', selectArgs)
+  } finally {
+    traj.trajectoryStop()
+  }
+  const policyEvents = readFileSync(file, 'utf8').split(/\r?\n/).filter(Boolean)
+    .map((l) => JSON.parse(l)).filter((e) => e.type === 'policy_decision')
+  const selectDecision = policyEvents.find((e) => e.tool === 'computer_key')
+  check('F2h selectText 策略审计记录 computer_key 且不调用 helper',
+    Boolean(selectDecision && selectDecision.decision === 'deny'
+      && selectDecision.rule === 'policy_blocked_app'
+      && globalThis.__ptcTextCall === undefined),
+    JSON.stringify(policyEvents))
+  rmSync(dir, { recursive: true, force: true })
+
+  await withEnv('CUA_STUB_PASSWORD', '1', async () => {
+    const pw = session({ ptcBridge: 'on' })
+    await cuaCall(pw, 'getState', { appHandle: 'pid:4242', windowId: 77 })
+    delete globalThis.__ptcTextCall
+    const pwR = await cuaCall(pw, 'selectText', {
+      appHandle: 'pid:4242', snapshotId: 's00000001', elementId: 's00000001:4', text: 'secret',
+    })
+    check('F2i 密码元素：selectText 拒绝且不调用 helper',
+      errorCode(pwR) === 'CAPABILITY_UNAVAILABLE'
+        && pwR.__error?.details?.code === 'password_protected'
+        && globalThis.__ptcTextCall === undefined,
+      `${errorCode(pwR)} ${JSON.stringify(pwR.__error?.details || {})}`)
+  })
 }
 
 // ── G. 截图 ─────────────────────────────────────────────────────────

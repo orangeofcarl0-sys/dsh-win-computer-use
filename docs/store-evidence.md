@@ -2,7 +2,7 @@
 
 > 目的：提供 DSH STORE 审查所需的一次性 profile 安装、启动、卸载证据、权限面与可复现步骤。
 > 读者：DSH STORE 审查者、部署维护者、安全审查者。
-> 状态：当前参考｜最后核对 2026-12-15（包名 `dsh-win-computer-use`；npm 最新发布 `0.7.0`，tag `v0.7.0`；`main` 已发布版本为 0.7.0；当前工作树另含 0.7.0 后未发布改动，未 commit/push/tag/publish）。
+> 状态：当前参考｜最后核对 2026-12-15（包名 `dsh-win-computer-use`；npm 最新发布 `0.7.0`，tag `v0.7.0`；0.7.0 后优化/复审修复/文档重写已推送 `main`（`2de2ac9`，未发布）；当前工作树含未提交的 A22 修复）。
 > 相关：[PERMISSIONS](../PERMISSIONS.md) · [VERIFICATION](../VERIFICATION.md) · [INSTALL](INSTALL.md) · [docs/README](README.md) · [docs/EVIDENCE](EVIDENCE.md) · [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md) · [MAINTAINING](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/MAINTAINING.md).
 
 ## 1. 一次性 profile 步骤（在 DSH 宿主执行）
@@ -42,7 +42,7 @@ rm -rf "$DSH_HOME"
 |---|---|---|
 | 语法 + 安装脚本 + 文档/任务一致性 | `npm run check` | 通过：语法 **100/100** JS + `bash -n install.sh uninstall.sh` + `docs:check` 16 项 + tasks 校验 **907 项** |
 | 入口可加载 | `node -e "import('./index.js')"` | 成功（导出 `name` / `inject` / `Config` / `apply` / `toolDefinitions`） |
-| 离线测试 | `npm test; echo $?` | **37 套 / 1234 ✅ / 0 ❌** |
+| 离线测试 | `npm test; echo $?` | **37 套 / 1240 ✅ / 0 ❌** |
 | dsh 真机加载（历史） | `dsh --profile headless --patch <overlay> ...` | 2026-11-12 当时 dsh 0.2.2-rc.1、1 轮 5 步、2 个可见、20 个隐藏（历史，EVIDENCE §26.1）；真实 `screen_observe` + dispatcher 路由 |
 | dsh 0.3 真机加载 | `dsh --profile web --patch <overlay> ...` | 2026-12-12（0.3.0-rc.1）：Standard 35 工具（含 `computer_do`/`screen_observe`）、无 `computer_cua`/`run_code`；PTC `run_code` + `computer_cua` 工具声明。2026-12-15 升级 0.3.0-rc.2 后基础门禁/`verify-runtime`/`live-action`/host 探针复跑通过（EVIDENCE §51）；临时 mock host 补验 `expand` 的 toolHistory 重启/fork、PTC `run_code` 下一步 SDK（EVIDENCE §47） |
 | 工具定义面 | `toolDefinitions()`（测试/诊断） | **23 个**：`computer_do` / `screen_observe` / `screen_zoom` / click / double / right / type / set_value / key / scroll / drag / wait / verify / wait_for / clipboard / menu / hover / stop / resume / app_list / app_launch / computer_activate / computer_task；`ptcBridge:on` 时 +`computer_cua`（仅 PTC preset） |
@@ -202,7 +202,7 @@ CUA_DRIVER_TRANSPORT=cli node verify-runtime.mjs
 ## 6. 已知限制与版本/部署状态
 
 - **npm**：已发布 `dsh-win-computer-use@0.7.0`（2026-12-15；tag `v0.7.0`，提交 `7ef6827`）；`dsh-market`/`dsh plugin add dsh-win-computer-use` 的 npm tarball 安装路径可用（需宿主支持）。发布时打包为 **106 文件**（当时值）；当前工作树为 **108 文件**（新增 `lib/lifecycle.js`、`lib/request-scope.js` 等，尚未发布）。
-- **当前工作树**：含 0.7.0 后未发布优化（MCP 持久 transport、密码扫描持久 sidecar、PTC 请求作用域、坐标/输入链调整）与 2026-12-15 复审修复（sidecar/MCP 代际与 deadline、`lifecycle.js`/`ctx.effect` 清理、`lastClickTarget` 入 RuntimeState/移除 `lastActive`、`request-scope` 中性化/死代码清理）；**未 commit/push/tag/publish**，`package.json` 仍为 0.7.0；本次文档重写也在未提交工作树中。不要把工作树当作新的 npm 版本。
+- **当前分支/工作树**：0.7.0 后未发布优化、2026-12-15 复审修复与文档重写已推送 `main`（`2de2ac9`，未发布）；当前工作树含未提交的 A22 修复（`selectText` 策略重授权与密码硬化；离线 1240、PTC 209、`probe-uia-text` 8/8）。`package.json` 仍为 0.7.0，未 tag/npm publish/部署；不要把分支或工作树当作新的 npm 版本。
 - **web profile 部署**：已安装 `dsh-win-computer-use@0.7.0`（备份 `dsh-win-computer-use.0.6.0-kept`；旧 `dsh-computer-use` 0.5.6 已移除，`dsh-computer-use.0.5.5-kept` 保留）并已重启 dsh web（3080 监听，未认证返回 401）；`--dump-config` 含插件块，重启日志无本插件加载错误；会话内工具冒烟待用户侧执行。
 - **headless profile**：默认禁用 `credentials`；不启用 overlay 会报 `MISSING_CREDENTIAL`，不是插件加载错误。2026-11-12 当时已在 dsh 0.2.2-rc.1 上完成真机加载与 5 步只读调用（当时 2 个可见、20 个隐藏，EVIDENCE §26.1）。
 - **平台**：Windows 深度实测；macOS 仅在 0.1–0.2 有基础路径记录、近期未回归；Linux 不在承诺范围。不要把“安装成功”当成“平台已验收”。
