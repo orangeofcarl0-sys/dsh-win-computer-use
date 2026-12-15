@@ -13,7 +13,7 @@
 
 > **版本状态（2026-12-15）**
 > - npm 最新发布：`dsh-win-computer-use@0.7.0`（tag `v0.7.0`）；`main` 已发布版本包含 dsh 0.3.0-rc.2 兼容、官方 CUA 兼容面与 P1–P5 对比修复。
-> - **0.7.0 后未发布改动**（持久 MCP transport、密码扫描持久 sidecar、PTC 请求作用域、生命周期/状态隔离修复与文档重写）已推送到 `main`（`2de2ac9`）；当前工作树另含 **A22 修复**（PTC `selectText` 策略重授权与密码硬化），未发布（未 bump/tag/npm publish/部署）。
+> - **0.7.0 后未发布改动**（持久 MCP transport、密码扫描持久 sidecar、PTC 请求作用域、生命周期/状态隔离修复、文档重写与 A22 `selectText` 策略重授权/密码硬化）已推送到 `main`（`2de2ac9`、`00971d5`）；未发布（未 bump/tag/npm publish/部署），工作树干净。
 > - 旧名 `dsh-computer-use` 是上游包（latest 0.3.1），不是本项目；2026-11-10 起包名与仓库名改为 `dsh-win-computer-use`，旧 GitHub URL 自动 redirect。
 > - web profile 已安装 0.7.0（备份 `dsh-win-computer-use.0.6.0-kept`）并已重启加载；部署细节见 [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md)。
 

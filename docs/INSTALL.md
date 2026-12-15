@@ -39,7 +39,7 @@ Windows 上驱动 daemon 可能是 High IL——取决于**启动方式**而非�
 
 ## 3. 安装插件
 
-npm 已发布 **`dsh-win-computer-use@0.7.0`**：可 `npm install dsh-win-computer-use` 或 `dsh plugin add dsh-win-computer-use`；也可用下面的源码/手工方式。当前工作树另含 0.7.0 后未发布改动，源码安装会得到工作树版本而不是 npm 0.7.0。
+npm 已发布 **`dsh-win-computer-use@0.7.0`**：可 `npm install dsh-win-computer-use` 或 `dsh plugin add dsh-win-computer-use`；也可用下面的源码/手工方式。`main` 另含 0.7.0 后未发布改动（已推送 `2de2ac9`/`00971d5`）；源码安装会得到未发布版本而不是 npm 0.7.0。
 
 ### 3.1 `install.sh`（bash，推荐给已有 `profiles/web` 的环境）
 

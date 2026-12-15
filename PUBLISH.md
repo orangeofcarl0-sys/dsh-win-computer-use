@@ -2,10 +2,10 @@
 
 > 目的：规范版本口径、发布前门禁、tag/npm 发布、web profile 部署、回滚与发布记录，避免把工作树或未发布改动当成已发布版本。
 > 读者：本仓库维护者、部署者。
-> 状态：维护｜最后核对 2026-12-15（`v0.7.0` 已发布；0.7.0 后优化、复审修复与文档重写已推送 `main`（`2de2ac9`），未发布；当前工作树含未提交的 A22 修复；最近一次完整门禁重跑存在用户 Notepad 环境阻塞，见 §3.1；A22 修复后离线门禁见 §3.2）。
+> 状态：维护｜最后核对 2026-12-15（`v0.7.0` 已发布；0.7.0 后优化、复审修复、文档重写与 A22 修复已推送 `main`（`2de2ac9`、`00971d5`），未发布；工作树干净；最近一次完整门禁重跑存在用户 Notepad 环境阻塞，见 §3.1；A22 修复后离线门禁见 §3.2）。
 > 相关：[CHANGELOG](CHANGELOG.md) · [VERIFICATION](VERIFICATION.md) · [MAINTAINING](MAINTAINING.md) · [ROADMAP](ROADMAP.md) · [docs/README](docs/README.md) · [docs/EVIDENCE](docs/EVIDENCE.md)。
 
-> **授权规则**：push / tag / npm publish / 部署切换**只在用户明确说“发布”时执行**；本地提交自主。发布物是**干净提交 + 注解 tag**，不是工作区。当前工作树 A22 改动在另行授权前不得 push/tag/npm publish/部署，也不得当作 0.7.0 的新内容发布（此前 `2de2ac9` 已按用户明确 push 指令推送）。
+> **授权规则**：push / tag / npm publish / 部署切换**只在用户明确说“发布”时执行**；本地提交自主。发布物是**干净提交 + 注解 tag**，不是工作区。`2de2ac9` 与 A22 修复 `00971d5` 已按用户明确 push 指令推送；在另行授权前不得 tag/npm publish/部署，也不得当作 0.7.0 的新内容发布。
 
 ## 1. 当前状态
 
@@ -14,10 +14,10 @@
 | 仓库 | `https://github.com/orangeofcarl0-sys/dsh-win-computer-use`（public，MIT） |
 | 默认分支 | `main`（单分支；旧 `v0.3` 已合并/删除） |
 | 最新发布 tag | `v0.7.0`（注解 tag，指向提交 `7ef6827`） |
-| `main` HEAD | 以 `git log -1` 为准（2026-12-15 当前推送提交 `2de2ac9`；不要写死提交号） |
+| `main` HEAD | 以 `git log -1` 为准（2026-12-15 当前推送提交 `00971d5`；不要写死提交号） |
 | `package.json` version | `0.7.0`（已发布；当前工作树未 bump） |
 | npm | 已发布 `dsh-win-computer-use@0.7.0`（latest）；`npm view dsh-win-computer-use version dist-tags` 复核 |
-| 当前工作树 | **未提交/未发布**：0.7.0 后优化 + 复审修复 + 文档重写已推送 `main`（`2de2ac9`，未发布）；当前工作树含 A22 修复（`selectText` 策略重授权与密码硬化，未提交）；`package.json` 仍为 0.7.0，未 tag/npm publish/部署 |
+| 当前工作树 | **干净/未发布**：0.7.0 后优化 + 复审修复 + 文档重写（`2de2ac9`）+ A22 修复（`00971d5`）已推送 `main`；`package.json` 仍为 0.7.0，未 tag/npm publish/部署 |
 | 部署 | web profile 已安装 `dsh-win-computer-use@0.7.0`（备份 `dsh-win-computer-use.0.6.0-kept`）；已重启 dsh web（3080 监听）；旧 `dsh-computer-use` 0.5.6 已移除（`dsh-computer-use.0.5.5-kept` 保留）；会话内冒烟待用户侧执行 |
 | 派生 | 由 [988hj7tczd-oss/dsh-computer-use](https://github.com/988hj7tczd-oss/dsh-computer-use) @ `07477f4`（MIT）派生，独立维护 |
 
@@ -254,4 +254,4 @@ dsh plugin --profile web add dsh-win-computer-use@<新版本>
 
 > 历史 tag 均为注解 tag；更早版本见 `git tag`。上表“当时门禁”只是对应版本发布时的快照，不能替代当前基线。
 >
-> **0.7.0 后（未发布）**：优化、复审修复与文档重写已推送 `main`（`2de2ac9`）；当前工作树另含 A22 修复（未提交，详见 [CHANGELOG](CHANGELOG.md) 顶部与 [docs/EVIDENCE](docs/EVIDENCE.md) §56/§57/§60）。当前离线 **37 套 / 1240 项**、语法 **100/100**、pack **108 文件**、`probe-uia-text` 8/8；前轮 runtime **18/18**（MCP 与 CLI）、safety 13/13、live 33/33；未发布（未 tag/npm publish/部署），发布需用户另行授权并完成新版本 bump 与干净提交门禁。
+> **0.7.0 后（未发布）**：优化、复审修复与文档重写已推送 `main`（`2de2ac9`）；A22 修复已推送 `00971d5`（未发布，详见 [CHANGELOG](CHANGELOG.md) 顶部与 [docs/EVIDENCE](docs/EVIDENCE.md) §56/§57/§60）。当前离线 **37 套 / 1240 项**、语法 **100/100**、pack **108 文件**、`probe-uia-text` 8/8；前轮 runtime **18/18**（MCP 与 CLI）、safety 13/13、live 33/33；未发布（未 tag/npm publish/部署），发布需用户另行授权并完成新版本 bump 与干净提交门禁。

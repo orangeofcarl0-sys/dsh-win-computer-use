@@ -1166,3 +1166,5 @@ dsh --profile headless --patch "<workspace>/_probe-win-cu-deepseek.yml" \
   - PowerShell 语法解析 `tools/uia-text.ps1`：`ps-parse-ok`。
   - 真机 `node evals/probe-uia-text.mjs`：**8/8 PASS**（自建 WPF TextBox fixture，text/prefix+suffix/cursor_before/cursor_after/not_found；退出 0；仅按精确 HWND 关闭 fixture）。
 - 边界：本轮未重跑 `verify-runtime`/`live-action`/`probe-safety-runtime`/`eval oracle`/perf 全套（改动限定在 PTC `selectText` 策略与 UIA text helper；离线与 selectText 真机探针已复验）；完整发布前门禁仍需在干净提交上重跑。0.7.0 后优化、复审修复与文档重写已推送 `main`（`2de2ac9`）；当前工作树 A22 修复**未提交、未 push、未 tag/npm publish/部署**，`package.json` 仍为 0.7.0。
+
+- 后续（2026-12-15）：A22 修复已提交并推送 `main`（`00971d5`），工作树干净；仍未 tag/npm publish/部署。

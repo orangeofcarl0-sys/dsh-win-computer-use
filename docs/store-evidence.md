@@ -2,7 +2,7 @@
 
 > 目的：提供 DSH STORE 审查所需的一次性 profile 安装、启动、卸载证据、权限面与可复现步骤。
 > 读者：DSH STORE 审查者、部署维护者、安全审查者。
-> 状态：当前参考｜最后核对 2026-12-15（包名 `dsh-win-computer-use`；npm 最新发布 `0.7.0`，tag `v0.7.0`；0.7.0 后优化/复审修复/文档重写已推送 `main`（`2de2ac9`，未发布）；当前工作树含未提交的 A22 修复）。
+> 状态：当前参考｜最后核对 2026-12-15（包名 `dsh-win-computer-use`；npm 最新发布 `0.7.0`，tag `v0.7.0`；0.7.0 后优化/复审修复/文档重写（`2de2ac9`）与 A22 修复（`00971d5`）已推送 `main`，未发布；工作树干净）。
 > 相关：[PERMISSIONS](../PERMISSIONS.md) · [VERIFICATION](../VERIFICATION.md) · [INSTALL](INSTALL.md) · [docs/README](README.md) · [docs/EVIDENCE](EVIDENCE.md) · [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md) · [MAINTAINING](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/MAINTAINING.md).
 
 ## 1. 一次性 profile 步骤（在 DSH 宿主执行）
@@ -202,7 +202,7 @@ CUA_DRIVER_TRANSPORT=cli node verify-runtime.mjs
 ## 6. 已知限制与版本/部署状态
 
 - **npm**：已发布 `dsh-win-computer-use@0.7.0`（2026-12-15；tag `v0.7.0`，提交 `7ef6827`）；`dsh-market`/`dsh plugin add dsh-win-computer-use` 的 npm tarball 安装路径可用（需宿主支持）。发布时打包为 **106 文件**（当时值）；当前工作树为 **108 文件**（新增 `lib/lifecycle.js`、`lib/request-scope.js` 等，尚未发布）。
-- **当前分支/工作树**：0.7.0 后未发布优化、2026-12-15 复审修复与文档重写已推送 `main`（`2de2ac9`，未发布）；当前工作树含未提交的 A22 修复（`selectText` 策略重授权与密码硬化；离线 1240、PTC 209、`probe-uia-text` 8/8）。`package.json` 仍为 0.7.0，未 tag/npm publish/部署；不要把分支或工作树当作新的 npm 版本。
+- **当前分支/工作树**：0.7.0 后未发布优化、2026-12-15 复审修复与文档重写（`2de2ac9`）及 A22 修复（`00971d5`：`selectText` 策略重授权与密码硬化）已推送 `main`；离线 1240、PTC 209、`probe-uia-text` 8/8。`package.json` 仍为 0.7.0，未 tag/npm publish/部署；工作树干净，不要把未发布分支当作新的 npm 版本。
 - **web profile 部署**：已安装 `dsh-win-computer-use@0.7.0`（备份 `dsh-win-computer-use.0.6.0-kept`；旧 `dsh-computer-use` 0.5.6 已移除，`dsh-computer-use.0.5.5-kept` 保留）并已重启 dsh web（3080 监听，未认证返回 401）；`--dump-config` 含插件块，重启日志无本插件加载错误；会话内工具冒烟待用户侧执行。
 - **headless profile**：默认禁用 `credentials`；不启用 overlay 会报 `MISSING_CREDENTIAL`，不是插件加载错误。2026-11-12 当时已在 dsh 0.2.2-rc.1 上完成真机加载与 5 步只读调用（当时 2 个可见、20 个隐藏，EVIDENCE §26.1）。
 - **平台**：Windows 深度实测；macOS 仅在 0.1–0.2 有基础路径记录、近期未回归；Linux 不在承诺范围。不要把“安装成功”当成“平台已验收”。

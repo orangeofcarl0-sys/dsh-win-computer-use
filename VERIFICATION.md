@@ -2,12 +2,12 @@
 
 > 目的：把“声称支持”变成可复现的当前证据；区分最近一次重跑、完整通过基线、条件/历史验证与未验证项，逐轮原始记录见 [docs/EVIDENCE.md](docs/EVIDENCE.md)。
 > 读者：使用者、集成者、维护者、安全审查者、评测者。
-> 状态：当前参考｜最后核对 2026-12-15（npm/`v0.7.0` 已发布；0.7.0 后优化、复审修复与文档重写已推送 `main`（`2de2ac9`），未发布；当前工作树另含 A22 修复（离线 1240、PTC 209、`probe-uia-text` 8/8），未提交/未发布；最近一次完整门禁重跑因用户 Notepad 占用存在 oracle 环境阻塞，见 §1.1 与 [EVIDENCE §59](docs/EVIDENCE.md)/§60）。
+> 状态：当前参考｜最后核对 2026-12-15（npm/`v0.7.0` 已发布；0.7.0 后优化、复审修复、文档重写与 A22 修复已推送 `main`（`2de2ac9`、`00971d5`），未发布；工作树干净；A22 离线 1240、PTC 209、`probe-uia-text` 8/8；最近一次完整门禁重跑因用户 Notepad 占用存在 oracle 环境阻塞，见 §1.1 与 [EVIDENCE §59](docs/EVIDENCE.md)/§60）。
 > 相关：[docs/TESTING.md](docs/TESTING.md) · [docs/EVIDENCE.md](docs/EVIDENCE.md) · [docs/CU-COMPARE.md](docs/CU-COMPARE.md) · [docs/WINDOWS.md](docs/WINDOWS.md) · [docs/DRIVER-SDK.md](docs/DRIVER-SDK.md) · [MAINTAINING](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/MAINTAINING.md) · [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md) · [evals/README](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/evals/README.md)。
 
 ## 1. 当前基线、最近重跑与环境
 
-- **代码/发布状态**：npm 已发布 `dsh-win-computer-use@0.7.0`（tag `v0.7.0`，指向提交 `7ef6827`）；`main` 已推送至 `2de2ac9`（含 0.7.0 后未发布优化、2026-12-15 复审修复与文档重写，未发布）。当前工作树另含 **A22 修复**（PTC `selectText` 策略重授权与密码硬化，未提交）：离线 37 套/1240 项、PTC 209 项、`probe-uia-text` 8/8；`package.json` 仍为 0.7.0，未 tag/npm publish/部署。
+- **代码/发布状态**：npm 已发布 `dsh-win-computer-use@0.7.0`（tag `v0.7.0`，指向提交 `7ef6827`）；`main` 已推送至 `00971d5`（含 0.7.0 后未发布优化、2026-12-15 复审修复、文档重写与 A22 `selectText` 策略重授权/密码硬化，均未发布）。A22 离线 37 套/1240 项、PTC 209 项、`probe-uia-text` 8/8；`package.json` 仍为 0.7.0，未 tag/npm publish/部署，工作树干净。
 - **部署状态**：web profile 已安装 `dsh-win-computer-use@0.7.0`（备份 `dsh-win-computer-use.0.6.0-kept`；旧 `dsh-computer-use` 0.5.6 已移除）并已重启（3080 监听；`--dump-config` 含插件块；重启日志无本插件加载错误）；会话内 UI 冒烟待用户侧执行。
 - **环境**：Windows 11 x64 · 双物理屏 150%+100% · cua-driver **0.23.2 基线 + 0.52.13 canary**（当前宿主实测 0.52.13）· dsh 兼容基线 **0.3.0-rc.2**（0.2.2 路径保留）/ 宿主 **0.3.0-rc.2** · Node 22+。
 - **测试方法**：详见 [docs/TESTING.md](docs/TESTING.md)；Windows 专项见 [docs/WINDOWS.md](docs/WINDOWS.md)；驱动层见 [docs/DRIVER-SDK.md](docs/DRIVER-SDK.md)。
@@ -28,7 +28,7 @@
 | eval oracle（S4 dirty 兼容模式） | ⚠️ **13 PASS + t13 SKIP + 2 ENV + 1 FAIL** | `sec02`/`sec04` ENV（已有 Notepad 窗口拒绝测试 tab）；`t23` setup/simulate PASS 但 cleanup dirty（无法关闭用户 Notepad）；t13 为预期 SKIP；日志 `evals/verify-runs/2026-12-15T12-37-34` |
 | eval oracle（默认 S4 / 全量） | ⛔ **环境阻塞** | `verify-oracles --stage S4` exit 2：TabState 备份拒绝在 Notepad 运行时执行；全量 41 任务同因未运行；不冒充 pass |
 
-**发布判断**：当前工作树含未提交的 A22 修复，且本轮 oracle 未完整通过。按 [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md) §3，真实发布前需保存并关闭用户 Notepad、完成新版本 bump 与干净提交，并在干净工作树上重跑全部发布前门禁。详细结果见 [EVIDENCE §59](docs/EVIDENCE.md)。
+**发布判断**：A22 修复已推送但未发布，且 oracle 未完整通过、版本未 bump。按 [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md) §3，真实发布前需保存并关闭用户 Notepad、完成新版本 bump 与干净提交，并在干净工作树上重跑全部发布前门禁。详细结果见 [EVIDENCE §59](docs/EVIDENCE.md)。
 
 ### 1.2 最近一次完整通过基线（前序干净桌面轮次）
 
@@ -170,7 +170,7 @@ opencode / deepseek-v4.1-flash，重复请求同一前缀：
 | 项 | 状态 | 原因/影响 | 下一步 |
 |---|---|---|---|
 | web profile 会话内冒烟 | **待用户侧执行** | 0.7.0 已安装并重启（3080 监听、`--dump-config` 含插件块、无加载错误），但会话内 `computer_do status`/观察未在重启后验证 | 用户侧会话执行 `computer_do(action="status")`（期望 dispatcher / 2 可见 / 21 隐藏）与一次 `screen_observe` |
-| 当前工作树提交/发布 | **未提交/未发布** | 0.7.0 后优化 + 复审修复 + 文档重写已推送 `main`（`2de2ac9`，未发布）；当前工作树含未提交的 A22 修复；`package.json` 版本仍为 0.7.0，不能直接当作新版本发布 | 按 [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md) 走新版本 bump、干净提交门禁复核，并取得用户“发布”授权 |
+| 当前工作树提交/发布 | **已推送/未发布（工作树干净）** | 0.7.0 后优化 + 复审修复 + 文档重写 + A22 修复已推送 `main`（`2de2ac9`、`00971d5`，未发布）；`package.json` 版本仍为 0.7.0，不能直接当作新版本发布 | 按 [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md) 走新版本 bump、干净提交门禁复核，并取得用户“发布”授权 |
 | 标准发布前 oracle 门禁（当前桌面） | **环境阻塞（ENV/FAIL）** | 用户 `无标题 - Notepad` 运行导致 TabState 备份被拒（默认 S4 exit 2、全量未运行）；`--stage S4 --isolation dirty` 替代跑仅 13 PASS + t13 SKIP + 2 ENV（sec02/sec04）+ 1 FAIL（t23 cleanup dirty） | 保存并关闭用户 Notepad 后重跑 `node evals/verify-oracles.mjs --stage S4` 与 `node evals/verify-oracles.mjs`；发布前在干净提交上复核；详见 EVIDENCE §59 |
 | macOS 近期回归 | 未做 | 近期测试都在 Windows；macOS 证据多为 0.1–0.2 时期 | 有 macOS 环境时跑离线 + `verify-runtime` 并更新承诺矩阵 |
 | Linux | 未验证 | 桌面/accessibility 栈差异大；仅 Ubuntu CI 跑 check/test | 不在当前承诺范围 |
