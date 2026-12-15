@@ -244,7 +244,7 @@ dsh plugin --profile web add dsh-win-computer-use@<新版本>
 ## 9. 回滚
 
 - **代码**：切回上一个 tag（用干净 clone 或 `git revert`；不要用 `git checkout v0.5.6 -- .` 覆盖工作树），重新打 tag 需用户授权。
-- **部署**：把 profile 的 `node_modules/dsh-win-computer-use` 指回备份目录（如 `dsh-win-computer-use.0.6.0-kept`），重启 harness；旧 `dsh-computer-use.0.5.5-kept` 仅作历史保留。
+- **部署**：把 profile 的 `node_modules/dsh-win-computer-use` 指回备份目录（如 `dsh-win-computer-use.0.7.0-kept`；更早 0.6.0 备份保留），重启 harness；旧 `dsh-computer-use.0.5.5-kept` 仅作历史保留。
 - **npm**：`npm unpublish` 有 72 小时/依赖限制；优先发 patch 版本，不要删版本。
 - **数据**：插件默认不写用户文件、不建数据库；开启 trajectory 时只写指定 JSONL，回滚无需数据迁移；持久 helper 在插件卸载/重启后由 `lib/lifecycle.js` 清理。
 - **驱动**：驱动升级出问题时按 [MAINTAINING](MAINTAINING.md) §2.1 将 `current` junction 指回旧版本目录并重启 daemon；`CUA_DRIVER_TRANSPORT=cli` 可临时强制旧 CLI 路径。
@@ -253,6 +253,7 @@ dsh plugin --profile web add dsh-win-computer-use@<新版本>
 
 | 版本 | 日期 | 提交 | 主题与当时门禁 |
 |---|---|---|---|
+| v0.8.0 | 2026-12-15 | `c04401b` | 默认路径持久 MCP/PowerShell sidecar 优化 + 生命周期/状态隔离修复 + A22 修复 + 文档/对比统计；发布前门禁 check 907、test 37/1240、pack 108、runtime 18/18（MCP+CLI）、live 33/33、safety 13/13、oracle 40/41（S4 16/17）、perf 72/72；web profile 已安装 0.8.0 并重启（备份 `dsh-win-computer-use.0.7.0-kept`） |
 | v0.7.0 | 2026-12-15 | `7ef6827` | dsh 0.3 兼容 + 官方 CUA 兼容面 + P1–P5 对比修复；发布前当时 18/18、live 33/33、oracle 40/41（S4 16/17）、离线 1205、pack 106；web profile 已安装并重启（备份 `dsh-win-computer-use.0.6.0-kept`） |
 | v0.6.0 | 2026-11-23 | `1ad3b97` | PTC 对象桥接 L1/L2 + 自治策略契约；发布前当时 18/18、live 33/33、oracle 40/41（S4 16/17）、离线 1021 |
 | v0.5.9 | 2026-11-22 | `1505db6` | 实验后台输入 B0-B3 + nativeMenus/nativeButtonTrigger + UIPI 回执映射；发布前当时 18/18、live 33/33、oracle 16/17+10/10、UAC 7/7 |

@@ -161,6 +161,7 @@
 | 2026-12-15 | 0.7.0 发布：npm/tag + web profile 更新 | push main（`7ef6827`）、注解 tag `v0.7.0`、npm publish `dsh-win-computer-use@0.7.0`（当时 106 文件，latest=0.7.0）；web profile 经 `dsh plugin --profile web add` 安装 0.7.0 并重启（备份 `dsh-win-computer-use.0.6.0-kept`）；EVIDENCE §55 |
 | 2026-12-15 | 0.7.0 后默认路径优化（工作树，未发布） | 新增 `createMcpTransport`（官方 `cua-driver mcp --socket` stdio，旧驱动/失败回退 CLI）、密码扫描持久 sidecar、PTC 请求作用域并行预取、坐标 restore 跳过/capture+move 并行、type 焦点 settle；新增 `evals/probe-plugin-perf.mjs`；默认路径中位大幅下降（`ax_full` 4,543→762ms、`coordinate_click` 14,351→1,541ms、`ptc_paste` 24,002→5,021ms）；实现阶段当时门禁 37 套/1223 项、语法 99/99、pack 107，verify-runtime 18/18（MCP+CLI）、live 33/33、safety 13/13（EVIDENCE §56）；未 commit/push/tag/publish |
 | 2026-12-15 | 0.7.0 后优化复审修复（工作树，未发布） | 修复 persistent sidecar/MCP 握手代际与停止/队列 deadline 缺陷；新增 `lib/lifecycle.js` 集中 apply/卸载/stop 清理并接入 privateDrag、`ctx.effect`、`computer_stop` 停 MCP；`lastClickTarget` 进 RuntimeState、移除 `lastActive` 回退；`request-scope` 移至中性模块并删除死代码；当前工作树 37 套/1240 项、语法 100/100、pack 108，runtime 18/18（MCP+CLI）、safety 13/13、live 33/33（EVIDENCE §57）；未 commit/push/tag/publish；本次文档重写同样未提交 |
+| 2026-12-15 | 0.8.0 发布（tag/npm/web profile） | 发布提交 `c04401b`，注解 tag `v0.8.0`；npm `dsh-win-computer-use@0.8.0`（latest，108 文件）；web profile 安装 0.8.0 并重启（备份 `dsh-win-computer-use.0.7.0-kept`），3080 监听/401；发布前门禁见 EVIDENCE §61，发布记录见 EVIDENCE §62 |
 | 2026-12-15 | 持久化后的残余延迟归因与排期 | 默认路径已非每调用 spawn；剩余为冷启动、多步串行 driver 请求/观察/激活等待、单次驱动语义耗时与回退 one-shot；记入 C28 后续专门优化，不作为本次发布阻断项（[docs/CU-COMPARE](docs/CU-COMPARE.md) §4/§5） |
 
 ## 10. 触发条件速查

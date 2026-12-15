@@ -34,7 +34,7 @@ dsh plugin --profile cu-demo remove dsh-win-computer-use
 rm -rf "$DSH_HOME"
 ```
 
-> npm 已发布 **`dsh-win-computer-use@0.8.0`**（tag `v0.8.0`）；可用 `npm view dsh-win-computer-use version` 与 `dist-tags` 复核。发布步骤与历史发布记录见 [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md) §7/§10。
+> npm 已发布 **`dsh-win-computer-use@0.8.0`**（tag `v0.8.0`，发布提交 `c04401b`）；可用 `npm view dsh-win-computer-use version` 与 `dist-tags` 复核。发布步骤与历史发布记录见 [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md) §7/§10。
 
 ## 2. 证据（离线等价 + 真机加载）
 

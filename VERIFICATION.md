@@ -26,7 +26,7 @@
 | 默认路径 perf | ✅ **72/72 PASS** | `default,ablation` ×3 轮；cleanupFailures=0、72 fixture 精确关闭、forced=0、剪贴板 6/6 |
 | 官方 CUA 对比 L1/L2 | 未在 0.8.0 门禁重跑 | 最新一轮数据见 [docs/CU-COMPARE.md](docs/CU-COMPARE.md) §2–§4（EVIDENCE §59）；历史门禁与清理见 §1.2/§59 |
 
-**发布判断**：0.8.0 发布前门禁通过；随后完成 tag/push/npm publish/web profile 部署（记录见 [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md) §10 与 [EVIDENCE §61](docs/EVIDENCE.md)）。
+**发布判断**：0.8.0 发布前门禁通过并已完成发布：tag `v0.8.0`（`c04401b`）、npm `dsh-win-computer-use@0.8.0`（latest）、web profile 已安装 0.8.0 并重启（备份 `dsh-win-computer-use.0.7.0-kept`）；记录见 [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md) §10 与 [EVIDENCE §61](docs/EVIDENCE.md)/§62。
 
 ### 1.2 最近一次完整通过基线（前序干净桌面轮次）
 

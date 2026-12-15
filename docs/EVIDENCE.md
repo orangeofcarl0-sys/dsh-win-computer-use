@@ -1496,5 +1496,13 @@ L1 `ax_diff` 插件（3 轮一致）：先 `getState(disableDiffing:true)` → `
   - 全量 `node evals/verify-oracles.mjs`：**40/41 PASS + t13 SKIP**（exit 0；日志 `2026-12-15T15-33-34`）。
 - 默认路径性能：`node evals/probe-plugin-perf.mjs --profiles default,ablation --rounds 3 --out %TEMP%/rel08-perf.json`：**72/72 PASS**，`cleanupFailures=0`、72 fixture 全部精确关闭、`forcedExactPid=0`、剪贴板恢复 6/6、`fatal=null`。
   - 最新中位（ms）：default `ax_full` 959.3、`ax_repeat` 1719、`native_screenshot` 856.9、`element_actions` 3573.2、`background_click` 1710.9、`background_text` 1731.5、`coordinate_click` 1858.7；default-ptc `ptc_getState` 2309.6、`ptc_click` 2711.8、`ptc_typeText` 3898.9、`ptc_selectText` 8379.7、`ptc_paste` 4882.3；ablation `ax_full` 554.2、`element_actions` 2725.4、`coordinate_click` 1385.8、`ptc_getState` 1806.8、`ptc_click` 2136.5、`ptc_typeText` 3322.1、`ptc_selectText` 7617.1、`ptc_paste` 4999.4。
-- 清理/残留检查：After live/perf 无 Notepad、无残留 helper/MCP 进程；未按进程名杀进程；未触碰用户 Firefox 窗口。
+- 清理/残留检查：live/perf 后无 Notepad、无残留 helper/MCP 进程；未按进程名杀进程；未触碰用户 Firefox 窗口。
 - 结论：0.8.0 发布前门禁通过。发布动作（commit/tag/push/npm publish/web profile 部署）在后续提交与本文件后续记录中更新。
+
+## 62. 2026-12-15 0.8.0 发布记录（tag/npm/web profile）
+
+- 发布提交：`c04401b`（`0.8.0 发布前门禁复核：门禁记录与状态同步`）；注解 tag `v0.8.0` 指向该提交并已推送 `origin/main` 与 `origin/v0.8.0`（`git ls-remote` 校验 `c04401b617f82f1fca2847391d77e0ef5a3f45a3`）。
+- npm：`npm publish --access public` 成功发布 `dsh-win-computer-use@0.8.0`（tarball 108 文件，package size 712.4 kB / unpacked 2.0 MB，shasum `41e9a97d8d5f8b16daee07c5bdddcc7c60ecdbd2`）；registry 传播后 `npm view dsh-win-computer-use version dist-tags` 返回 `0.8.0` / `latest: 0.8.0`。
+- web profile 部署：备份原 0.7.0 目录为 `dsh-win-computer-use.0.7.0-kept`，备份 profile `package.json` / `pnpm-lock.yaml` 为 `.bak-pre-0.8.0-*`；`dsh plugin --profile web add dsh-win-computer-use@0.8.0` exit 0（pnpm 安装完成）；`dsh --profile web --dump-config` 含 `dsh-win-computer-use`；`restart-dsh-capture.ps1` 重启 dsh web 成功，3080 监听（PID 32580），HEAD `/` 返回 401；部署目录 `package.json` 版本 0.8.0。
+- 重启日志：`web-latest.err.log` 无 dsh-win-computer-use 加载错误；存在两个既有无关告警（`dsh-rules-manager@1.7.0` 与 dsh 0.3.0-rc.2 不兼容被跳过；`dsh-background-agents` 的 continuable subagent provider 错误），不冒称由本插件引起或已修复。
+- 会话内 UI 冒烟待用户侧执行（`computer_do status` / `screen_observe`）。
