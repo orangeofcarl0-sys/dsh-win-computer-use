@@ -101,6 +101,14 @@ const pressKey = async (agent, snapshotId) => {
   check('RS4 runtimeFor 对不同 Agent 返回不同 RuntimeState', shared === false
     && Boolean(runtimeMod.runtimeFor({ agent: agentA }).snapshot)
     && Boolean(runtimeMod.runtimeFor({ agent: agentB }).snapshot))
+  check('RS8 无上下文调用只读 defaultRuntime（无 lastActive 串到最近 Agent）',
+    snapshotMod.getSnapshot() === null && runtimeMod.currentRuntime() === runtimeMod.runtimeFor({}))
+  const clickA = await callAs(agentA, 'computer_click', { element: 0, snapshot_id: 's-7' })
+  const clickStateA = runtimeMod.runtimeFor({ agent: agentA }).lastClickTarget
+  check('RS9 lastClickTarget 按 Agent 隔离',
+    clickA.ok === true && clickStateA?.pid === 42 && clickStateA?.windowId === 7
+      && runtimeMod.runtimeFor({ agent: agentB }).lastClickTarget === null,
+    JSON.stringify({ ok: clickA.ok, a: clickStateA, b: runtimeMod.runtimeFor({ agent: agentB }).lastClickTarget }))
 }
 
 {
@@ -121,7 +129,20 @@ const pressKey = async (agent, snapshotId) => {
   )
   check('RS6 apply 重载使旧 Agent 快照失效（snapshot_missing）',
     r.ok === false && /snapshot_missing/.test(String(r.result)), String(r.result).slice(0, 90))
-  check('RS7 apply 后 lastActive/default 快照已清空', snapshotMod.getSnapshot() === null)
+  check('RS7 apply 后 default 快照已清空', snapshotMod.getSnapshot() === null)
+  check('RS10 apply 重载清空旧 Agent lastClickTarget',
+    runtimeMod.runtimeFor({ agent: agentA }).lastClickTarget === null)
+}
+
+{
+  const { reg: reg3, ctx: ctx3, exec: exec3, effects } = makeCtx()
+  plugin.apply(ctx3, cfg)
+  const oa = await reg3.get('screen_observe').execute({ window_id: 7 }, exec3)
+  const lifecycle = effects.find((e) => e.label === 'dsh-win-computer-use.lifecycle')
+  const disposed = lifecycle?.dispose()
+  if (disposed && typeof disposed.then === 'function') await disposed
+  check('RS11 apply 注册卸载清理，dispose 清空运行时',
+    oa.ok === true && Boolean(lifecycle) && runtimeMod.runtimeFor({ agent: exec3.agent }).snapshot === null)
 }
 
 if (!state.failures) cleanupWork(work)

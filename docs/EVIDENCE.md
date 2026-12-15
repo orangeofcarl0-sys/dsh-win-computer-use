@@ -1,8 +1,9 @@
 # EVIDENCE — 按日期归档的运行证据
 
 > 目的：保存逐轮步数、探针结果、一次性结论与失败样本；**不描述当前实现**。当前行为见 [README](../README.md) 与各参考文档。
-> 状态：历史证据（append-only；最后追加 2026-11-23）。
-> 相关：[VERIFICATION](../VERIFICATION.md)（当前矩阵）· [TESTING](TESTING.md)（测试方法）· [TRAJECTORY-ANALYSIS](TRAJECTORY-ANALYSIS.md)（模型行为分析）。
+> 状态：历史证据（append-only；最后追加 2026-12-15；最新编号见文末 §57/§58）。
+> 相关：[VERIFICATION](../VERIFICATION.md)（当前矩阵）· [TESTING](TESTING.md)（测试方法）· [TRAJECTORY-ANALYSIS](TRAJECTORY-ANALYSIS.md)（模型行为分析）· [CU-COMPARE](CU-COMPARE.md)（对比实测汇总）。
+> 读法：按倒序日期时间线阅读；每条记录保留运行时的环境、版本与原始数字。文档漂移修复或后续版本推翻旧结论时，在本文件追加新日期节并在当前参考文档更新，不回溯改写旧结果。
 
 ## 1. 证据约定
 
@@ -1072,3 +1073,77 @@ dsh --profile headless --patch "<workspace>/_probe-win-cu-deepseek.yml" \
 - web profile 更新：`dsh plugin --profile web add dsh-win-computer-use@0.7.0` exit 0；`~/.dsh/profiles/web/node_modules/dsh-win-computer-use/package.json` 与 profile `package.json` dependency 均为 `0.7.0`；备份插件目录 `dsh-win-computer-use.0.6.0-kept` 及 `package.json.bak-pre-0.7.0-*`/`pnpm-lock.yaml.bak-pre-0.7.0-*`；`dsh --profile web --dump-config` 含 `dsh-win-computer-use` 配置块；运行本地 `restart-dsh.ps1` exit 0，3080 已监听（未认证返回 401）。会话内 UI 冒烟待用户侧执行。
 - 环境提示（非本插件）：`dsh plugin add` 对 profile 中其他旧插件打印与 dsh 0.3.0-rc.2 的兼容性警告；重启日志有既存 `dsh-checkpoint-rewind` 导入错误；worker 日志未出现 `dsh-win-computer-use` 加载错误。
 - 本次发布未改动代码；发布前门禁 §54 已在 `7ef6827` 上通过，记录提交后未重新跑离线/真机门禁（代码零变化，仅文档更新）。
+
+## 56. 2026-12-15 0.7.0 后默认路径与调用链优化（含驱动 MCP 持久连接）
+
+- 目的与范围：按用户批准的优化计划，在不改变公开工具名/参数/配置键/默认配置/审批与快照语义的前提下，降低默认 `passwordScan:auto`、PTC app/window 解析、坐标动作链与驱动调用开销；用户选择“全面含驱动持久连接评估”。未 commit/push/tag/npm publish/部署；所有真机 run 使用自建 fixture，只按精确 HWND/PID 清理，不按进程名杀进程；报告在 `%TEMP%`，未入库。
+- 测量脚本：新增 `evals/probe-plugin-perf.mjs`（[GitHub](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/evals/probe-plugin-perf.mjs)，`evals/` 不进包）。`default` 用 `lib/config.js` 默认值（`passwordScan:auto`/`actionGuard:on`/`observeDedup:summary`/`maxElements:120`/`ptcBridge:off`），`default-ptc` 仅打开 PTC，`ablation` 为既有对比消融配置。优化前用工作树未改代码跑 `%TEMP%/cu-plugin-perf-before.json`（3 轮，72/72 PASS）与 HEAD 副本 `cu-plugin-perf-before-instrumented.json`（1 轮）作为基线；优化后跑 `cu-plugin-perf-after-final.json`（3 轮，72/72 PASS，cleanupFailures=0，clipboard 恢复失败=0）与 `cu-plugin-perf-after-instrumented.json`（1 轮）。
+- 关键延迟（中位，ms；3 轮）：default `ax_full` 4,543→**762**、`ax_repeat` 9,288→**1,366**、`native_screenshot` 4,775→**749**、`element_actions` 16,564→**2,955**、`background_click` 7,579→**1,689**、`background_text` 10,588→**1,913**、`coordinate_click` 14,351→**1,541**；default-ptc `getState` 7,014→**2,109**、`click` 10,903→**2,131**、`typeText` 16,193→**3,853**、`selectText` 26,070→**8,102**、`paste` 24,002→**5,021**；消融配置同样下降（`ax_full` 2,684→434、`element_actions` 14,796→2,531、`ptc_getState` 6,214→2,536）。详见 [CU-COMPARE §7](CU-COMPARE.md)。
+- 实现与验证：
+  1. **驱动 MCP 持久 transport**：实测 `cua-driver --version` = `0.52.13`；`--help` 暴露 `mcp`/`serve`/`call`/`--socket`；daemon `status` 显示 `socket: \\.\pipe\cua-driver`；`mcp --socket` stdio initialize/tools-call 探针成功（`result.structuredContent`；截图在 `content[type=image]`）。`lib/driver/transport.js` 新增 `createMcpTransport`：Windows 默认持久 JSON-RPC、请求 id 并发配对、per-call timeout kill/reset、结构化/contract/session 分类、子进程 exit 后重建；初始化失败自动回退 CLI 并记忆（`CUA_DRIVER_TRANSPORT=cli` 可强制 CLI）。离线 `tests/driver.transport.mjs` 13→**19** 项（持久复用、并发 id、isError structured、初始化失败回退、超时、stop/restart）全过；MCP `structuredContent` 缺 `screenshot_png_b64` 的图块已归一化，`verify-runtime` 从 15/18 到 **18/18**，`CUA_DRIVER_TRANSPORT=cli` 也 **18/18**。
+  2. **会话标签**：0.52.13 MCP transport lease 对固定标签 `dsh-win-computer-use` 的旧会话曾返回 `session_unavailable`（`cua-driver sessions` 显示无 live session，属 lease/残留冲突）；默认 `CUA_SESSION` 改为 `dsh-win-computer-use-<pid>`（`CUA_SESSION` 环境变量仍可覆盖），MCP 与 CLI 共用同一标签；插件 apply/verify 显式 `stopDefaultTransport()` 收尾子进程。
+  3. **密码扫描持久 sidecar**：`tools/uia-password-scan.ps1` 改启动 ready + 逐行 `{hwnd}`/`shutdown`，`lib/passwordScan.js` 用 `createPersistentSidecar`（单例、失败/超时→`null`、外层 deadline、stop），`index.js apply`/`lib/ops.js stop` 调 `stopPasswordScan()`；`tests/posture.smoke` H 段 37→**42** 项（复用 spawn=1/请求=2、stop/restart、超时/错误/非 Windows/缺脚本、旧 `spawnFn` 兼容）全过；`evals/probe-safety-runtime.mjs` **13/13**（结构密码检测、密码拒绝、stop/resume），无残留 password/UIA sidecar。
+  4. **PTC 请求作用域**：`lib/ptc/request-scope.js`（AsyncLocalStorage）+ `loadAppAndWindows()` 并行 `list_apps`/`list_windows`；`getApp` 运行中 `list_apps` 1 次；请求内共享、无跨调用缓存；`tests/ptc.test.mjs` 198→**203**（C21 getApp、C22 无跨调用缓存、C23 门控并发、C24 path 名单共享、C25 坐标动作计数）全过。真机 `probe-ptc-live paste` **8/8**、`inputgap` **8/8**。
+  5. **坐标/输入链**：`lib/foreground.js` 在 `previous_fg_hwnd == 目标 window_id` 时跳过恢复自身；`lib/actions.js` 坐标点击将装饰性 `move_cursor` 与 capture-only 并行（click 前都完成）；增加同窗口刚点击后无 element `type_text` 最多 300ms 焦点 settle（MCP 快速路径暴露 WPF 丢前两字符，fixture 0ms 稳定复现 `-OK`，300ms 5/5 稳定）。instrumented 驱动调用 `coordinate_click` 9→8、`ptc_paste` 15→14（`bring_to_front` 3→2）；`background_text` 仍由 10,588→1,913ms。
+- 真机结果：`node verify-runtime.mjs` **18/18**（MCP）、`CUA_DRIVER_TRANSPORT=cli node verify-runtime.mjs` **18/18**；`node tests/live-action.e2e.mjs 3` **33/33**（exit 0；测试文件窗口与本轮空 Notepad 窗口按精确 HWND 关闭，复核无 Notepad 进程；未按进程名杀）；`node evals/probe-safety-runtime.mjs` **13/13**；`probe-ptc-live --case paste` **8/8**、`--case inputgap` **8/8**；`probe-cu-compare --arms plugin --cases ax_full,element_actions,background_click,background_text,coordinate_click,select_text,paste --rounds 3` 全 PASS（最终复跑中位：`ax_full` 1,539ms、`element_actions` 5,603ms、`background_text` 5,578ms、`background_click` 2,313ms、`coordinate_click` 7,969ms、`select_text` 271ms、`paste` 5,104ms；27 fixtures 精确关闭，forced=0；报告 `%TEMP%/cu-compare-plugin-post-mcp-final.json`）。
+- 门禁：`npm test` **37 套 / 1223 项 / 0 失败**（posture 42、ptc 203、action-bounds 38、delivery.foreground 31、driver.transport 19）；`node tests/syntax.check.mjs` **99/99**；`npm pack --dry-run --json` **107 文件**（无 tests/evals，含新增 `lib/ptc/request-scope.js`）；`git diff --check` 通过。
+- 边界/异常：n=3 单机脏桌面，数据为方向性；MCP 初始化/冷启动仍有一次进程启动成本（`ax_full` r1 约 2.5s，后续约 0.7s）；旧驱动/CLI fallback 仍按每次 spawn（结构性残余）；`probe-cu-compare`/`probe-plugin-perf` 已显式 `stopDefaultTransport()` 避免持久子进程让 Node 命令挂起；未测 L2 模型任务、未发布。
+
+## 57. 2026-12-15 0.7.0 后优化复审修复（持久进程/状态隔离/分层）
+
+- 背景：对 0.7.0 后未发布优化做结构/耦合复审，发现并复现：persistent sidecar ready 前非 JSON 不 kill/reset 旧子进程；stop 期间旧 readyTimer 无 generation 保护会重置新子进程并泄漏；队列请求超时不计入等待且无法取消；MCP transport 有同类握手/stop 代际缺陷；privateDrag 未接入 apply/stop 清理且卸载无清理 hook；`lastClickTarget` 为模块级全局状态、`lastActive` 让无上下文调用串到上一个 Agent；`observe` 反向依赖 `lib/ptc/request-scope.js`，并存在死代码/重复分支。复现仅用 `%TEMP%` 临时脚本，未修改仓库测试外文件。
+- 修复：
+  1. `lib/sidecar.js` / `lib/passwordScan.js`：启动 token（gen/proc/timer/finish）管理；reset/stop 清理 timer、kill 当前进程、结算 pending start 并拒绝 inflight/queue；ready 前非 JSON 走 resetChild；请求支持 `{timeoutFromEnqueue:true}`（过期队列条目移除、不干扰在途请求）；passwordScan 改用单一入队 deadline。
+  2. `lib/driver/transport.js`：MCP `resetChild` 清理 start timer/结算 pending start/generation 保护；stop 产生的错误带 `stopped`，`rawCall` 不对其置 `disabled` 或回退 CLI；真实 init timeout 仍回退 CLI（T15/T19）；移除 `__logWarning` 死调用，`mode` getter 反映 fallback。
+  3. `lib/lifecycle.js`（新增）：`resetSessionForApply` / `disposePluginResources` / `stopPersistentHelpers` / `stopSidecarHelpers` / `stopDriverTransport`；`index.js apply` 调用并注册 `ctx.effect` 卸载清理（0.2.2/测试无 effect 安全跳过）；`lib/ops.js stop` 在 `end_session` 后停止 MCP transport，并接入 privateDrag；`lib/privateDrag.js stopPrivateDrag` 接入 apply/stop/dispose。
+  4. 状态：`lastClickTarget` 迁入 `lib/runtimeState.js` 的 per-Agent 字段（点击主路径 + native-dialog/native-button/backgroundInput 记录）；移除 `lastActive` 回退；受影响的直读快照测试改用无 Agent context（`makeCtx({agent:null})`），并新增 RS8–RS11 覆盖 defaultRuntime 隔离、lastClickTarget 隔离/清零、apply/dispose 清理。
+  5. 分层/清理：`lib/ptc/request-scope.js` 迁为中性 `lib/request-scope.js`（`runWithRequestScope`/`scopeLookup`/`invalidateRequestScope`/`withPrefetchedWindows`/`currentPrefetchedWindows`，单次请求内共享，无跨调用缓存）；`observe.js`/`observe/target.js`/`ptc/tool*.js` 改用中性模块；删除 `listWindowsFor`、`currentPtcScope`、`__logWarning`；合并 `foreground.js` 重复 preflight 分支。
+- 回归测试/门禁：`tests/sidecar.test.mjs` 17→**20**（S18 ready 前非 JSON 清理、S19 stop 期间启动/旧 timer、S20 队列 deadline）；`tests/driver.transport.mjs` 19→**21**（T18 握手期间 stop、T19 readiness timeout fallback）；`tests/posture.smoke.mjs` 42→**43**（H4f 并发/排队密码扫描）；`tests/tools.smoke.mjs` 28→**29**（A1b stop 清理 privateDrag/MCP）；`tests/runtime-state.test.mjs` 7→**11**（RS8–RS11）。`npm test` **37 套 / 1234 项 / 0 失败**；`node tests/syntax.check.mjs` **100/100**；`node tests/docs.check.mjs` **16 项**；`npm pack --dry-run --json` **108 文件**（无 tests/evals）；`git diff --check` 通过。
+- 真机复验：`node verify-runtime.mjs` 默认 MCP **18/18**；`CUA_DRIVER_TRANSPORT=cli node verify-runtime.mjs` **18/18**；`node evals/probe-safety-runtime.mjs` **13/13**；`node tests/live-action.e2e.mjs 3` **33/33**（0 失败）。live 结束时测试脚本留下的 Notepad 窗口 `LIVE-E2E-647690.txt - Notepad`（HWND 595672）按精确 HWND 用 UIA `WindowPattern.Close` 关闭，复核测试窗口消失；用户已有 `无标题 - Notepad` 窗口（HWND 1709876 / PID 48220）未触碰；未按进程名杀任何进程。复核无残留 MCP/密码扫描/UIA/privateDrag/background-input helper 进程。
+- 说明：本轮未重跑可选 perf 探针（改动为生命周期/状态/分层清理，不改变默认路径调用次数）；未 commit/push/tag/npm publish/部署。
+
+## 58. 2026-12-15 文档体系重写与一致性校正
+
+- 触发：用户要求“详细梳理分析文档，以最高质量重写文档”。目标是在不改动公开工具名/参数 schema/配置键/默认值/审批/安全/快照/投递语义的前提下，重写文档体系：统一信息架构、读者路径与事实来源，消除跨文档矛盾、过期版本/计数/状态与重复叙述，保留历史证据的原始日期和结果。
+- 范围：
+  - 入口与索引：重写 `README.md`、`docs/README.md`（唯一索引 + 当前/维护/历史/研究分层 + 事实来源表 + 术语表 + 文档约定）、`docs/INSTALL.md`、`docs/TOOLS.md`、`docs/FAQ.md`。
+  - 当前参考：重写 `docs/CONFIGURATION.md`、`docs/AUTONOMY.md`、`docs/PTC.md`、`docs/DYNAMIC-SURFACE.md`、`docs/ERRORS.md`、`docs/TROUBLESHOOTING.md`、`docs/SECURITY.md`、`PERMISSIONS.md`、`docs/COMPATIBILITY.md`、`docs/WINDOWS.md`、`docs/BACKGROUND-INPUT.md`、`docs/DRIVER-SDK.md`、`docs/ARCHITECTURE.md`、`docs/RUNTIME-PIPELINE.md`、`docs/TESTING.md`、`VERIFICATION.md`、`docs/store-evidence.md`。
+  - 维护/研究/历史：重写 `MAINTAINING.md`、`PUBLISH.md`、`ROADMAP.md`、`STRUCTURE-REVIEW.md`，更新 `CHANGELOG.md` 未发布节、`evals/README.md`、`evals/RETIRED.md`、`docs/COMPATIBILITY-0.2.2.md`，校正 `docs/CU-COMPARE.md`/`docs/TRAJECTORY-ANALYSIS.md`/`docs/CU-RESEARCH.md` 的状态与历史口径；`docs/EVIDENCE.md` 保持 append-only（仅更新头部说明并追加本节）。
+- 关键纠正：
+  - 根 README、TROUBLESHOOTING、WINDOWS、RUNTIME-PIPELINE、TESTING、ERRORS、FAQ 等处“快照全局单例”旧表述统一为 per-Agent 单例（`RuntimeState` + `AsyncLocalStorage`；无上下文 `defaultRuntime`；不同 Agent 隔离；query 只读清旧快照）。
+  - 统一当前事实基线：23 工具（dispatcher 2/21、hybrid 7/16）、34 配置键、37 套/1234 项、check 907（语法 100/100、docs 16、tasks 907）、pack 108；当前 `0.7.0` 已发布 + 工作树含未发布优化与复审修复；修正 INSTALL 的 0.6.0/0.5.8 过期版本、PERMISSIONS 的 0.6.0 状态与缺失 helper 清单、ROADMAP 的 C21/C22“待发布”状态、evals/RETIRED 的 23 任务旧计数。
+  - 记录 PTC `selectText` 只校验当前快照、未独立走 app 级 `evaluatePolicy` 重授权的已知缺口（A22；写入 AUTONOMY/PTC/SECURITY/TOOLS/RUNTIME-PIPELINE/ARCHITECTURE/VERIFICATION/TROUBLESHOOTING），本次只如实记录、未改代码行为。
+  - 模型可见文案校正：`lib/observe/render.js` 的 native/vision 文本与 `lib/tool-defs/observe.js` 的 `screen_observe` 描述由“全局单例”改为 `per-Agent 单例`；`lib/tool-defs/shared.js` 的 drag `modifier` 描述改为“驱动支持 `dragModifier` 时优先原生；旧驱动/`dragEngine:private`/`dwell_ms>0` 走私有 SendInput”；同步更新 `tests/observe.coords.mjs` C19 断言与 `verify-runtime.mjs` 的 native 快照文案断言（并移除其注释中的机器路径）。
+- 文档重写未改变代码逻辑、测试文件数量或打包文件数（`tests/docs.facts.json` 中的 37/1234/100/108/23/34 等保持不变）。验证结果：
+  - `npm test`：**37 套 / 1234 项 / 0 失败**（exit 0）。
+  - `npm run check`：**907 项通过**（语法 **100/100** + `docs:check` 16 项 + tasks 校验）。
+  - `npm pack --dry-run --json`：**108 文件**。
+  - `node verify-runtime.mjs`：**18/18 通过**（默认 MCP）；`CUA_DRIVER_TRANSPORT=cli node verify-runtime.mjs`：**18/18 通过**。
+  - `git diff --check`：exit 0（仅 LF/CRLF 提示）。
+  - 本次未重跑 `live-action.e2e`、oracle、safety 与 perf 探针（改动仅为文档与模型可见文本断言，运行逻辑未改；前一轮结果见 §56/§57）。
+- 边界：未 commit / push / tag / npm publish / 部署；当前工作树包含此前 0.7.0 后优化、复审修复与本次文档重写。
+
+## 59. 2026-12-15 对比测试与发布前测试重跑（当前未提交工作树）
+
+- 触发：用户要求“重跑对比对比测试，以及发布前测试”。环境：Windows 11 x64（10.0.26200），Node v24.22.3，cua-driver 0.52.13（daemon running，standard 权限模式），dsh 0.3.0-rc.2；当前工作树含 0.7.0 后未发布优化、复审修复、文档重写；**未 commit/push/tag/publish/部署**。本机存在用户 Notepad 窗口 `无标题 - Notepad`（HWND 35395202，PID 48220），全程未关闭/未按进程名杀。
+- 离线与打包门禁：
+  - `npm run check`：**907 项通过**（语法 100/100 + docs:check 16 项 + tasks 校验）。
+  - `npm test`：**37 套 / 1234 项 / 0 失败**（exit 0）。
+  - `npm pack --dry-run --json`：**108 文件**（无 `tests/`/`evals/`，含 `lib/lifecycle.js`、`lib/request-scope.js`）。
+- 真机运行时/动作/安全：
+  - `node verify-runtime.mjs`：**18/18 通过**（默认 MCP，exit 0）。
+  - `CUA_DRIVER_TRANSPORT=cli node verify-runtime.mjs`：**18/18 通过**（exit 0）。
+  - `node evals/probe-safety-runtime.mjs`：**13/13 通过**（exit 0）。
+  - `node tests/live-action.e2e.mjs 3`：**33/33 步通过，0 失败**（exit 0）。脚本留下的测试 Notepad 窗口 `LIVE-E2E-120667.txt - Notepad`（HWND 1709876）按精确 HWND 用 UIA `WindowPattern.Close` 关闭；用户 `无标题 - Notepad`（HWND 35395202，PID 48220）保持未动；未按进程名杀任何进程。
+- Eval oracle（受用户 Notepad 行为约束，如实记录）：
+  - `node evals/verify-oracles.mjs --stage S4`：**exit 2**，`tabstate backup failed: notepad process is running; close Notepad windows first`（安全设计拒绝在用户 Notepad 运行时备份 TabState；未强制关闭用户窗口）。
+  - 改用 `node evals/verify-oracles.mjs --stage S4 --isolation dirty`（跳过 TabState 备份，覆盖 17 条 dirty 兼容 S4 任务）：**13 PASS + t13 SKIP + 2 ENV + 1 FAIL**。`sec02`/`sec04` 为 ENV（setup: existing Notepad window(s); refusing to add a test tab，因用户 Notepad 占用）；`t23` 任务 setup/simulate 通过但 cleanup `dirty`（orphan test notepad cleaned 无法关闭用户 `无标题 - Notepad` HWND 35395202）；日志在 `evals/verify-runs/2026-12-15T12-37-34`（gitignored）。其余任务 PASS；t13 为预期的 SKIP（不是 PASS）。
+  - 全量 41 任务 oracle 因同一 TabState 备份前置保护未运行；clean/Notepad fixture 相关任务在当前桌面条件下为 ENV 阻塞。此结果不冒充发布前 oracle 全绿。
+- 官方 CUA vs 插件 L1（`node evals/probe-cu-compare.mjs --cases all --arms official,plugin --rounds 3 --out <TEMP>/cu-compare-l1-rerun.json`，exit 0）：
+  - 本插件：**17/17 用例 PASS（3/3）**；官方：**15/17 PASS**（3/3），其中 `background_click` 0/3 为已知 WPF 后台鼠标限制，`show_activate` 0/3 因桌面前台停留在用户 `无标题 - Notepad`（HWND 35395202），官方激活未使 fixture 前台（插件对应项 3/3 PASS）。其他用例两臂均 PASS。
+  - 清理：108 个 fixture 全部关闭、`forcedExactPid=0`、剪贴板 6/6 恢复；残留进程检查干净；用户 Notepad 窗口未受影响。报告在 `%TEMP%`，未入库。
+- 官方 CUA vs 插件 L2（`node evals/probe-cu-compare-model.mjs --tasks form,scroll,visual --arms official,plugin --rounds 3 --timeout-min 6 --out <TEMP>/cu-compare-l2-rerun.json`，exit 0，路由 `opencode-go/deepseek-v4.1-flash`）：
+  - 两臂均 **9/9 PASS**（form/scroll/visual 各 3/3），无 ENV/timeout；18 个 fixture 全部精确关闭、`forcedExactPid=0`、`fatal=null`。
+  - 中位（同轮）：form 官方 95.6s / 10 steps / 9 calls，插件 **35.9s / 6 steps / 5 calls**；scroll 官方 155.3s / 15 steps / 14 calls，插件 **54.7s / 8 steps / 7 calls**；visual 官方 91.2s / 9 steps / 8 calls，插件 **31.7s / 4 steps / 3 calls**。官方每轮 13 次 auto-consent，插件 0 次。
+- 默认路径性能复验（`node evals/probe-plugin-perf.mjs --profiles default,ablation --rounds 3 --out <TEMP>/cu-plugin-perf-rerun.json`，exit 0）：**72/72 PASS**，`cleanupFailures=0`、剪贴板恢复失败 0、72 个 fixture 全部关闭、`forcedExactPid=0`。default 中位：`ax_full` 741.9ms、`ax_repeat` 1288.4ms、`native_screenshot` 783ms、`element_actions` 3096ms、`background_click` 1596.4ms、`background_text` 1660.7ms、`coordinate_click` 1548.1ms、`ptc_getState` 1811.2ms、`ptc_click` 2052.1ms、`ptc_typeText` 3414.2ms、`ptc_selectText` 7616.4ms、`ptc_paste` 4818.2ms；ablation 同轮均 PASS（`ax_full` 556.2ms、`element_actions` 2464.4ms、`coordinate_click` 866.2ms、`ptc_selectText` 7046.6ms）。报告在 `%TEMP%`，未入库。
+- 结论与边界：离线门禁、runtime MCP/CLI、safety、live-action、L1 插件臂、L2 双臂与 perf 本轮通过；**当前工作树未提交且存在用户 Notepad 环境干扰**，oracle 默认/全量门禁未完整通过（如实记为 ENV/FAIL，不计入 pass）。按 [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md) §3，真实发布前必须先在干净提交上重跑全部门禁并取得用户发布授权；本次未执行 commit/push/tag/npm publish/部署。

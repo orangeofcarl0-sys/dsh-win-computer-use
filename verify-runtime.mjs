@@ -4,13 +4,14 @@
  * 验证：dispatcher 可见面、catalog、ax 观察、native 直读（图片块 + attachments 落盘）、native 拒绝
  * （text-only route）、screen_zoom 经 dispatcher 图片透传、vision 优雅降级、坐标语义标记。
  *
- * 运行：node /Users/Zhuanz/development/plugins/dsh-win-computer-use/verify-runtime.mjs
+ * 运行：node verify-runtime.mjs
  */
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { createRequire } from 'node:module'
+import { stopDefaultTransport } from './lib/driver/transport.js'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const require = createRequire(import.meta.url)
@@ -238,7 +239,7 @@ async function runTool(name, args, agent) {
   const ok = v?.ok === true && v?.image && v.image.mediaType === 'image/png' && v.image.bytes > 0
   check('native 直读：图片块 + attachments 落盘', ok, `mode=${v?.mode} ${v?.image?.mediaType} ${v?.image?.bytes}B saved=${savedImages.length}`)
   check('native 文本带当前快照 id', /快照\s*s\w+/.test(v?.result ?? '')
-    && /全局单例/.test(v?.result ?? ''), (v?.result ?? '').split('\n')[2]?.slice(0, 90))
+    && /per-Agent 单例/.test(v?.result ?? ''), (v?.result ?? '').split('\n')[2]?.slice(0, 90))
   // render 必须产出图片内容块
   const def = registered.get('screen_observe')
   const blocks = def.output.render({ mode: 'native' }, v)
@@ -284,5 +285,9 @@ const failed = results.filter((r) => !r.ok)
 console.log(`结果：${results.length - failed.length}/${results.length} 通过`)
 if (failed.length > 0) {
   for (const f of failed) console.log('  FAIL:', f.name)
+  stopDefaultTransport('verify-runtime failed')
   process.exit(1)
 }
+// 持久 MCP 子进程会保持 Node 事件循环；验证脚本显式收尾，避免命令行挂起。
+stopDefaultTransport('verify-runtime complete')
+process.exit(0)

@@ -46,7 +46,7 @@ const snap = await import(pathToFileURL(join(work, 'lib', 'snapshot.js')).href)
 const { check, state: checkState } = makeChecks()
 
 async function fresh() {
-  const { reg, ctx, exec } = makeCtx()
+  const { reg, ctx, exec } = makeCtx({ agent: null })
   plugin.apply(ctx, {
     ttlMs: 60000, maxElements: 120, observeDedup: 'summary', passwordScan: 'off',
     surfaceMode: 'hybrid', deliveryMode: 'background', cursorMotion: 'off',

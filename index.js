@@ -86,17 +86,11 @@ function installCuaTool(ctx, cuaDef) {
 }
 
 import { screenObserve, screenZoom } from './lib/observe.js'
-import { resetCursorMotion } from './lib/human.js'
-import { resetBackgroundInput } from './lib/backgroundInput.js'
-import { stopNativeUia } from './lib/ptc/native.js'
-import { resetNativeButtonTrigger } from './lib/nativeButtonTrigger.js'
 import { checkRepeat, noteObserveChange } from './lib/loopGuard.js'
 import { getSnapshot, clearSnapshot, markConsumed, markSuspect } from './lib/snapshot.js'
 import { ACTION_META, timeoutReceipt } from './lib/receipt.js'
-import { resetWindowMap } from './lib/windowMap.js'
 import { trajectoryStart, runTool as runTrajectoryTool } from './lib/trajectory.js'
 import { runComputerTask } from './lib/task.js'
-import { normalizeAutonomy, resetPolicySession, describePolicy } from './lib/policy.js'
 import { authorizeAction } from './lib/authorize.js'
 import { PtcError, receiptToPtcError } from './lib/ptc/protocol.js'
 import { createCuaToolDef } from './lib/ptc/tool.js'
@@ -116,8 +110,8 @@ import {
   catalogOf, hiddenToolNames, hiddenToolsFor, visibleToolsForMode,
 } from './lib/dispatcher.js'
 import { createExpandSurface } from './lib/surface-expand.js'
-import { resetRuntimeState } from './lib/runtimeState.js'
 import { createPipeline } from './lib/pipeline.js'
+import { resetSessionForApply, disposePluginResources } from './lib/lifecycle.js'
 
 import { Config, normalizeConfig } from './lib/config.js'
 import { observeToolDefs } from './lib/tool-defs/observe.js'
@@ -137,13 +131,11 @@ let lastToolDefs = []
 export function toolDefinitions() { return lastToolDefs }
 
 export function apply(ctx, config) {
-  resetRuntimeState()  // per-Agent 快照/降噪/差分/zoom/身份缓存/loopGuard/委派预算全部换代
-  resetWindowMap()
-  resetCursorMotion()
-  resetBackgroundInput()  // 实验性后台输入 helper 按会话重置（无 helper 时零开销）
-  stopNativeUia()  // 持久 UIA text/scroll sidecar 按会话重置，避免残留 PowerShell
-  resetNativeButtonTrigger()  // 原生按钮 10s latch 按会话重置
-  resetPolicySession()  // guarded 会话级批准按会话重置
+  resetSessionForApply('plugin apply')  // 会话状态换代 + 停止上一轮持久 helper（sidecar/MCP/privateDrag）
+  // Cordis 卸载时释放持久子进程；0.2.2/测试 fake ctx 无 effect 时安全跳过
+  if (typeof ctx.effect === 'function') {
+    ctx.effect(() => () => disposePluginResources('plugin dispose'), 'dsh-win-computer-use.lifecycle')
+  }
 
   const warn = (msg) => {
     if (typeof ctx.logger?.warn === 'function') ctx.logger.warn(msg)

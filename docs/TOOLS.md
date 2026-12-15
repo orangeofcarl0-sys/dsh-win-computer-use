@@ -2,20 +2,20 @@
 
 > 目的：23 个工具的完整契约：参数、默认值、前置条件、行为、回执与错误、最小示例。
 > 读者：使用者、集成者、维护者。
-> 状态：当前实现（最后核对 2026-11-23；由 `npm run docs:check` 校验工具名与数量）。
-> 相关：[README](../README.md) · [CONFIGURATION](CONFIGURATION.md) · [ERRORS](ERRORS.md) · [ARCHITECTURE](ARCHITECTURE.md)。
+> 状态：当前实现（最后核对 2026-12-15；由 `npm run docs:check` 校验工具名与数量）。
+> 相关：[README](../README.md) · [CONFIGURATION](CONFIGURATION.md) · [ERRORS](ERRORS.md) · [ARCHITECTURE](ARCHITECTURE.md) · [PTC](PTC.md)。
 
 ## 1. 工具面
 
 23 个工具 = 22 个桌面能力 + 1 个 dispatcher。
 
-> `ptcBridge:on` 时额外声明 PTC 专用 `computer_cua`（23 + 1，仅 PTC preset Agent）；默认 off，不计入上面的 23 与 dispatcher 21/16 隐藏数。见 §11。
+> `ptcBridge:on` 时额外声明 PTC 专用 `computer_cua`（23 + 1，仅 PTC preset Agent）；默认 off，不计入上面的 23 与 dispatcher 21/16 隐藏数，也不进入 dispatcher catalog。见 §11。
 
 | 模式 | 初始直接可见 | 隐藏 | 路由 |
 |---|---|---:|---|
 | `dispatcher`（默认） | `computer_do`、`screen_observe` | 21 | `computer_do({action:"call", tool, args})` |
 | `hybrid` | 上面 2 个 + `computer_click`、`computer_type`、`computer_key`、`computer_scroll`、`computer_verify` | 16 | 热工具直接调用；长尾经 dispatcher |
-| `expand`（实验性，仅 dsh 0.3） | `computer_do`、`screen_observe` | 21 | 初始经 dispatcher；`computer_do({action:"expand", groups?})` 按组追加为直接可见（只增不减、幂等） |
+| `expand`（实验性，仅 dsh 0.3） | `computer_do`、`screen_observe` | 21 | 初始经 dispatcher；`computer_do({action:"expand", groups?})` 按组追加为直接可见（只增不减、幂等、下一步生效） |
 
 - `screen_zoom` 与 `computer_activate` 在**三种模式下初始都隐藏**；`dispatcher` 下连 `computer_click` 也隐藏。
 - `dispatcher`/`hybrid` 的工具列表在 `apply()` 时一次性注册，会话内不变（prompt cache 设计约束）；`expand` 是 opt-in 的实验面：按 Agent 展开后工具面变化从下一条模型请求起生效，默认不启用。设计、分组、限制与实测状态见 [DYNAMIC-SURFACE](DYNAMIC-SURFACE.md)。
@@ -52,7 +52,7 @@
 { "action": "status" }
 ```
 
-返回当前模式、直接可见工具、隐藏数量与驱动状态行；`tools` 为隐藏工具名数组。`expand` 模式还返回 `groups`（已展开分组），文本以 `surface=expand` 开头。0.2.2 宿主上配置 `expand` 时降级为 `dispatcher`，`status` 文本会附降级提示。
+返回当前模式、直接可见工具、隐藏数量与驱动状态行；`tools` 为隐藏工具名数组。`expand` 模式还返回 `groups`（已展开分组），文本以 `surface=expand` 开头。0.2.2 宿主上配置 `expand` 时降级为 `dispatcher`，`status` 文本会附降级提示。还会显示自治策略摘要与检测到的官方 CU provider 冲突提示。
 
 ### 2.4 `expand`（仅 `surfaceMode=expand`）
 
@@ -89,7 +89,7 @@
 | `window` | string | 否 | — | 目标窗口：pid 或标题子串；纯数字按 pid 解释，**不要用 `window` 传 window_id** |
 | `window_id` | integer | 否 | — | 精确窗口 id；同 pid 多窗口时优先用它 |
 | `mode` | string | 否 | `ax` | `ax` / `vision` / `native` |
-| `query` | string | 否 | — | 只读过滤视图：只显示匹配元素；**不建立动作快照，并清除旧动作快照** |
+| `query` | string | 否 | — | 只读过滤视图：只显示匹配元素；**不建立动作快照，并清除该 Agent 的旧动作快照** |
 | `maxElements` | integer | 否 | 配置 `120` | 最多返回的编号元素数 |
 | `diff` | string/boolean | 否 | `summary` | `summary` 一行摘要 / `full` 附加变化元素行与 `changes.lines` / `false` 关闭差分但仍更新基线 |
 | `force` | boolean | 否 | `false` | 跳过降噪，强制全量；**不取消 query** |
@@ -97,14 +97,14 @@
 行为：
 
 - **目标选择**：`window_id` 精确匹配；`window` 依次按 pid、标题子串、应用名/中英别名匹配。指定目标未找到时 fail-closed，返回最多 8 个候选，不回退到最前窗口；不会建立新快照（已有新鲜旧快照会保留并提示）。
-- **快照 per-Agent 单例**：同一 Agent 内任意成功全量观察（ax/native/vision，含其它窗口）都会替换该 Agent 的 `snapshot_id`；不同 Agent/子 Agent 隔离；旧 id 在动作中会得到 `[snapshot_mismatch]`。
+- **快照 per-Agent 单例**：每个 Agent（含子 Agent）各自维护当前快照；同一 Agent 内任意成功全量观察（ax/native/vision，含其它窗口）都会替换该 Agent 的 `snapshot_id`；不同 Agent 隔离；旧 id 在动作中会得到 `[snapshot_mismatch]`。
 - **模式**：`ax` 零视觉 token；`native` 要求当前 route 声明 image 输入，截图经宿主 attachments 落盘；`vision` 走配置的观察者，失败回退 GLM。树空/降级时按 native → vision → ax 自动降级；窗口级失败降级为 `desktop-visual`（桌面坐标，不能直接用于窗口动作）。
 - **原生对话框后端（Windows，`nativeDialogs:auto`）**：UIA 树为空且目标是同 pid 的标准 `#32770` 模态对话框时，用 Win32 子控件枚举返回 `mode:native-dialog` 的按钮（含控件 ID/标签/enabled）；只读按钮，不读 Edit/密码。按钮用 `computer_click(element=编号)` 走 `BM_CLICK`（异步/未验证），只支持单次左键；不支持 modifier/count>1/from_zoom；不自动选择 Yes/No。`nativeDialogs:off` 禁用（零 PowerShell spawn）。
 - **query**：驱动返回过滤树后跳过差分/缓存/降噪，并 `clearSnapshot()`；输出 `snapshotId:null`，回执明确“旧动作快照已清除”。需要动作时不要带 query 重新观察。
 - **降噪**：同窗口、同模式、界面哈希未变、上次观察后无动作消费、无 `force`/`query` 时，返回 `summary`/`brief` 极简回执；结构化 `elements` 复用上次映射，编号仍有效。
 - **状态差分**：回执带 `自上次观察：...`（标题/输入值/状态栏/元素增删）；时间/行列噪声归一。这是 `unverifiable` 动作的主要状态证据。`diff:full` 额外给 `changes.lines`（最多 20 条变化元素行，`truncated` 标记截断）；`diff:false` 返回 `changes:null` 但基线仍更新。
-- **身份字段**：当 `autonomy`/`allowedApps` 含 `aumid:`/`path:` 或可执行路径项时，观察会按 pid 查一次 `list_apps`（3s 缓存），在 `window` 上补充可选 `bundleId`/`launchPath`；普通 name 名单不做额外查询。
-- **密码**：Windows 结构位扫描（`passwordScan: auto`）标记 `is_password`；文本不显示密码值，Document/AXTextArea 不展示正文。
+- **身份字段**：当 `autonomy`/`allowedApps` 含 `aumid:`/`path:` 或可执行路径项时，观察会按 pid 查一次 `list_apps`（请求内缓存），在 `window` 上补充可选 `bundleId`/`launchPath`；普通 name 名单不做额外查询。
+- **密码**：Windows 结构位扫描（`passwordScan: auto`，持久 sidecar）标记 `is_password`；文本不显示密码值，Document/AXTextArea 不展示正文。
 
 输出：`ok`、`result`、`snapshotId`、`changedSinceLast`、`changes`、`window`/`elementCount`/`mode`/`elements` 等；`native` 还带 `image`。完整字段见 [ARCHITECTURE](ARCHITECTURE.md) §6。
 
@@ -343,11 +343,11 @@
 
 ### 5.6 `computer_stop`
 
-无参数。结束驱动会话并锁存全部桌面操作（含观察/动作/应用）；清空快照。dispatcher 自身仍可进入，以便 `computer_resume` 解锁；隐藏工具自己的闸门仍拒绝。
+无参数。结束驱动会话并锁存全部桌面操作（含观察/动作/应用）；停止插件侧持久 helper（后台输入、UIA/password/privateDrag sidecar）并停止持久 MCP transport；清空快照与输入未确认状态。dispatcher 自身仍可进入，以便 `computer_resume` 解锁；隐藏工具自己的闸门仍拒绝。
 
 ### 5.7 `computer_resume`
 
-无参数。唯一解锁路径；预热会话。解锁后快照为空，必须先 `screen_observe` 再操作。驱动失败时保持锁存并返回 `ok:false`。
+无参数。唯一解锁路径；预热会话并重建 MCP transport（下一次驱动调用会重新 `start_session` 握手）。解锁后快照为空，必须先 `screen_observe` 再操作。驱动失败时保持锁存并返回 `ok:false`。
 
 ## 6. 委派与入口
 
@@ -363,7 +363,7 @@
 | `model_effort` | string | 否 | 继承当前 | 推理档 |
 
 - 把多步/高噪声操作交给一次性子 agent；主上下文只收 `ok/summary/evidence`（summary ≤300 字，evidence ≤5 条）。
-- 每会话预算 `maxTaskCalls`（默认 3）；`0` 仍回退 3。
+- 每 Agent 预算 `maxTaskCalls`（默认 3）；`0` 仍回退 3。
 - **不是沙箱**：dsh 0.2.2 的 `startActivation` 没有 `toolFilter`，子 agent 可能拥有与父会话同级能力；回执会写明。
 - **自治策略**：`autonomy.subagents.delegation=deny`、`mode=locked` 或子 Agent 再次委派会被拒绝（`[policy_delegation_denied]`）；子 Agent 不能移动真实指针（默认 deny），也不能申请 guarded 批准。
 - 宿主未提供子 agent 能力时返回委派配方，不执行操作。
@@ -373,10 +373,11 @@
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 |---|---|---|---|---|
-| `action` | string | **是** | — | `call`/`catalog`/`status` |
+| `action` | string | **是** | — | `call`/`catalog`/`status`（`expand` 模式另含 `expand`） |
 | `tool` | string | 否 | — | `call` 的隐藏工具名 |
 | `args` | object | 否 | — | `call` 的参数对象 |
 | `query` | string | 否 | — | `catalog` 关键词 |
+| `groups` | string[] | 否 | — | 仅 `expand` 模式：`observe`/`actions`/`apps`/`verify`/`ops`/`task` 子集，省略=全部 |
 
 见 §2。输出 `tool`/`surface`/`tools`/`scope`/`data`，`screen_zoom`/native 还可能带 `image`。`action="status"` 还显示自治策略（mode/名单数量/真实指针/委派）与检测到的官方 CU provider 冲突提示；策略语义见 [AUTONOMY](AUTONOMY.md)。
 
@@ -438,7 +439,7 @@
 
 | 参数 | 类型 | 必填 | 说明 |
 |---|---|---|---|
-| `method` | string | 是 | `getCapabilities/listApps/findApps/getApp/listWindows/getState/activate/listActions/invoke/setValue/typeText/pressKey/mouseMove/click/drag/screenshot/show/scroll/performAction`；仍缺口的方法会被识别并返回诊断 |
+| `method` | string | 是 | `getCapabilities/listApps/findApps/getApp/listWindows/getState/activate/listActions/invoke/setValue/typeText/pressKey/mouseMove/click/drag/screenshot/show/scroll/performAction/selectText/paste`；`sendKeyEvent` 仍缺口，会被识别并返回诊断 |
 | `params` | object | 是 | 方法参数；未知键由协议层拒绝 |
 
 ### 11.2 核心方法
@@ -469,7 +470,7 @@
 ### 11.4 约束
 
 - 不注册 `computerUse` provider，不提供 `cuaAccess`/权限页。
-- 单快照：切换应用/窗口后旧元素 ID 失效。
-- `show`/`scroll`/`selectText` 是 direct native 动作，使用同一 `autonomy` 策略重新授权；`show` 失败/仍最小化时如实报告，`scroll` 无 pattern 时诊断。
-- `sendKeyEvent` 本轮不近似；`performAction` 仅窄子集；`paste` 覆盖剪贴板且 text-only。
+- 单 Agent 单快照：同一 Agent 内切换应用/窗口后旧元素 ID 失效；不同 Agent 隔离。
+- `show`/`scroll`/`paste` 是 direct native 动作，使用同一 `autonomy` 策略重新授权（`show` 套 `computer_activate`，`scroll` 套 `computer_scroll`，`paste` 先按 `computer_key` 授权目标应用）；`selectText` 直接调用 UIA `TextPattern` helper，要求当前快照，但当前没有独立走 app 级策略重授权（已知缺口，见 [AUTONOMY](AUTONOMY.md) §10.1）。`show` 失败/仍最小化时如实报告，`scroll` 无 pattern 时诊断。
+- `sendKeyEvent` 不近似；`performAction` 仅窄子集；`paste` 覆盖剪贴板且 text-only。
 - 所有动作仍受 `autonomy`、stop 锁存、重复抑制与 Windows 投递阶梯约束。

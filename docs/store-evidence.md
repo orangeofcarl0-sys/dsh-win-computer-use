@@ -1,28 +1,31 @@
 # store-evidence — 安装 / 启动 / 卸载证据
 
-> 用途：DSH STORE 审查要求的一次性 profile 安装、启动、卸载证据与可复现步骤。
-> 状态：当前实现（最后核对 2026-12-15；包名 `dsh-win-computer-use`，npm 最新已发布 `0.7.0`；`main` = `0.7.0` 已发布）。
-> 权限面详见 [PERMISSIONS](../PERMISSIONS.md)；验证报告见 [VERIFICATION](../VERIFICATION.md)；安装细节见 [INSTALL](INSTALL.md)。
+> 目的：提供 DSH STORE 审查所需的一次性 profile 安装、启动、卸载证据、权限面与可复现步骤。
+> 读者：DSH STORE 审查者、部署维护者、安全审查者。
+> 状态：当前参考｜最后核对 2026-12-15（包名 `dsh-win-computer-use`；npm 最新发布 `0.7.0`，tag `v0.7.0`；`main` 已发布版本为 0.7.0；当前工作树另含 0.7.0 后未发布改动，未 commit/push/tag/publish）。
+> 相关：[PERMISSIONS](../PERMISSIONS.md) · [VERIFICATION](../VERIFICATION.md) · [INSTALL](INSTALL.md) · [docs/README](README.md) · [docs/EVIDENCE](EVIDENCE.md) · [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md) · [MAINTAINING](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/MAINTAINING.md).
 
 ## 1. 一次性 profile 步骤（在 DSH 宿主执行）
 
 ```bash
-# 0) 隔离环境（不触碰 ~/.dsh）
+# 0) 隔离环境（不触碰 ~/.dsh；用完整体删除即可彻底卸载）
 export DSH_HOME=$(mktemp -d /tmp/dsh-cu-profile-XXXXXX)
 
-# 1) 安装
-#    方式 A（npm 发布后）：npm install -g dsh-win-computer-use
-#    方式 B（当前推荐，本地目录）：dsh plugin --profile cu-demo add /path/to/dsh-win-computer-use
-#    方式 C（手动）：把本仓库链接/复制到 $DSH_HOME/profiles/<profile>/node_modules/dsh-win-computer-use
-#    并在 $DSH_HOME/cordis.patch.yml 写入 insert 块（参考 cordis.patch.yml）
+# 1) 安装（任选其一）
+#    A. npm 发布包（需宿主支持 plugin add）：
+#       dsh plugin --profile cu-demo add dsh-win-computer-use@0.7.0
+#    B. 本地目录（当前开发/评测推荐）：
+#       dsh plugin --profile cu-demo add <repo>
+#    C. 手动：把包链接/复制到
+#       $DSH_HOME/profiles/cu-demo/node_modules/dsh-win-computer-use
+#       并在 $DSH_HOME/cordis.patch.yml 写入 insert 块（参考包内 cordis.patch.yml）
 
-# 2) 启动冒烟：profile 应正常启动，工具注册表出现
-#    默认 dispatcher：直接可见 computer_do + screen_observe；其余 21 个经 computer_do 路由
+# 2) 启动冒烟：profile 应正常启动，配置中出现插件
 dsh --profile cu-demo --dump-config | grep dsh-win-computer-use
 
-# 3) 实机只读冒烟（可选，需图形会话）
+# 3) 实机只读冒烟（可选，需图形会话与模型通道）
 dsh --profile cu-demo "调用 computer_do(action='status')，把返回原文贴出来"
-#    期望：surface=dispatcher；直接可见 computer_do,screen_observe；隐藏 21 个
+#    期望：surface=dispatcher；直接可见 computer_do, screen_observe；隐藏 21 个
 
 # 4) 卸载
 dsh plugin --profile cu-demo remove dsh-win-computer-use
@@ -31,40 +34,42 @@ dsh plugin --profile cu-demo remove dsh-win-computer-use
 rm -rf "$DSH_HOME"
 ```
 
-> npm 已发布 **`dsh-win-computer-use@0.7.0`**；方式 A 可用 `npm view dsh-win-computer-use version` 复核。发布步骤见 [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md) §7。
+> npm 已发布 **`dsh-win-computer-use@0.7.0`**（tag `v0.7.0`，提交 `7ef6827`）；可用 `npm view dsh-win-computer-use version` 与 `dist-tags` 复核。发布步骤与历史发布记录见 [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md) §7/§10。
 
 ## 2. 证据（离线等价 + 真机加载）
 
 | 检查 | 命令 | 结果 |
 |---|---|---|
-| 语法 + 安装脚本 | `npm run check` | **97/97** JS + `bash -n install.sh/uninstall.sh` + 文档/任务一致性 |
+| 语法 + 安装脚本 + 文档/任务一致性 | `npm run check` | 通过：语法 **100/100** JS + `bash -n install.sh uninstall.sh` + `docs:check` 16 项 + tasks 校验 **907 项** |
 | 入口可加载 | `node -e "import('./index.js')"` | 成功（导出 `name` / `inject` / `Config` / `apply` / `toolDefinitions`） |
-| 离线测试 | `npm test; echo $?` | **37 套 / 1205 ✅ / 0 ❌** |
-| dsh 真机加载 | `dsh --profile headless --patch <overlay> ...` | **✅ 2026-11-12**：dsh 0.2.2-rc.1，1 轮 5 步，2 可见/20 隐藏（当时），真实 `screen_observe` + dispatcher 路由 |
-| dsh 0.3 真机加载 | `dsh --profile web --patch <overlay> ...` | **✅ 2026-12-12**：dsh 0.3.0-rc.1，Standard 35 工具（computer_do/screen_observe）、无 computer_cua/run_code；PTC `run_code` + `computer_cua` 工具声明；2026-12-15 临时隔离 mock host 补验 `expand` 的 toolHistory 重启/fork、PTC `run_code` 下一步 SDK（EVIDENCE §47）；2026-12-15 升级 dsh 0.3.0-rc.2 后基础门禁/verify-runtime/live-action/host 探针复跑通过（EVIDENCE §51） |
-| 工具定义面 | `toolDefinitions()`（测试/诊断） | **23 个**：`computer_do` / `screen_observe` / `screen_zoom` / click / double / right / type / set_value / key / scroll / drag / wait / verify / wait_for / clipboard / menu / hover / stop / resume / app_list / app_launch / computer_activate / computer_task；`ptcBridge:on` 时 +`computer_cua` |
-| 默认注册面 | `apply()` + 假注册表 | `dispatcher` 只注册 `computer_do` + `screen_observe`；隐藏 21 个经 dispatcher 路由；`hybrid` 注册 7 个 |
-| 安全护栏 | `guard()` / `wrap()` | 凭据硬保护、无快照/过期拒绝、`allowedApps`、极危注记、stop/resume 锁存 |
-| 权限声明 | `PERMISSIONS.md` + `package.json dsh.permissions` | spawn 固定 argv；核心无网络；可选 GLM 外呼如实声明；无 lifecycle |
-| 文档/任务一致性 | `npm run check` | 工具/配置/错误码/链接/计数/标题结构 + S1-S4 阶段/脚本/AC2 |
-| 打包面 | `npm pack --dry-run --json` | 以实际输出为准（见 §4） |
+| 离线测试 | `npm test; echo $?` | **37 套 / 1234 ✅ / 0 ❌** |
+| dsh 真机加载（历史） | `dsh --profile headless --patch <overlay> ...` | 2026-11-12 当时 dsh 0.2.2-rc.1、1 轮 5 步、2 个可见、20 个隐藏（历史，EVIDENCE §26.1）；真实 `screen_observe` + dispatcher 路由 |
+| dsh 0.3 真机加载 | `dsh --profile web --patch <overlay> ...` | 2026-12-12（0.3.0-rc.1）：Standard 35 工具（含 `computer_do`/`screen_observe`）、无 `computer_cua`/`run_code`；PTC `run_code` + `computer_cua` 工具声明。2026-12-15 升级 0.3.0-rc.2 后基础门禁/`verify-runtime`/`live-action`/host 探针复跑通过（EVIDENCE §51）；临时 mock host 补验 `expand` 的 toolHistory 重启/fork、PTC `run_code` 下一步 SDK（EVIDENCE §47） |
+| 工具定义面 | `toolDefinitions()`（测试/诊断） | **23 个**：`computer_do` / `screen_observe` / `screen_zoom` / click / double / right / type / set_value / key / scroll / drag / wait / verify / wait_for / clipboard / menu / hover / stop / resume / app_list / app_launch / computer_activate / computer_task；`ptcBridge:on` 时 +`computer_cua`（仅 PTC preset） |
+| 默认注册面 | `apply()` + 假注册表 | `dispatcher` 只注册 `computer_do` + `screen_observe`；隐藏 21 个经 dispatcher 路由；`hybrid` 注册 7 个（2 + 5 热工具） |
+| 安全护栏 | `guard()` / `wrap()` / `policy` | 凭据硬保护、无快照/过期拒绝、`allowedApps`、极危注记、stop/resume 锁存；`autonomy` 的 blocked/sensitive/locked/guarded 策略 |
+| 权限声明 | `PERMISSIONS.md` + `package.json dsh.permissions` | spawn 固定 argv、`shell:false`；核心无网络；可选 GLM 外呼如实声明；无 npm install/postinstall/prepare；插件运行时由 `lib/lifecycle.js` + `ctx.effect` 清理持久 helper |
+| 文档/任务一致性 | `npm run check` | 工具/配置/错误码/链接/计数/标题结构 + S1-S4 阶段/脚本/AC2/coverage |
+| 当前工作树真机复核 | `verify-runtime` / `live-action.e2e.mjs 3` / `probe-safety-runtime` / `verify-oracles` | **18/18**（MCP 与 `CUA_DRIVER_TRANSPORT=cli` 各一次）；**33/33**；**13/13**；全量 oracle **40/41 PASS + t13 SKIP**（S4 **16/17 PASS + t13 SKIP**，0 FAIL/ENV/dirty）（EVIDENCE §50/§56/§57） |
+| 打包面 | `npm pack --dry-run --json` | **108 文件**，清单见 §4，无 `tests/`/`evals/`/`node_modules/` |
 
-## 3. STORE 五信号
+## 3. STORE 信号与权限边界
 
 | 信号 | 响应 |
 |---|---|
 | 规范仓库 | `package.json` `repository` → `git+https://github.com/orangeofcarl0-sys/dsh-win-computer-use.git` |
-| Node 兼容性 | `engines.node >= 22.18.0` + `dsh.compatibility.node`；dsh 兼容基线 `>=0.2.2-rc.1 <0.4.0-0` |
-| 供应链 | 运行时 peer 依赖仅 `@deepseek-ai/dsh-tools` + `@deepseek-ai/schemastery`（宿主提供）；无第三方 runtime/optional 依赖；devDependencies 只用于测试 |
-| 文件权限 | 有 `spawn`（cua-driver；Windows 按需 powershell.exe 跑 UIA 密码扫描/私有拖拽/原生对话框/实验后台输入）——插件核心能力；默认无用户文件读写；轨迹开启时写指定 JSONL；仅 `existsSync` 探测驱动 |
-| 命令权限 | 固定 argv、`shell:false`：`cua-driver call …`；Windows `powershell.exe -File tools/uia-password-scan.ps1`（只读）、`tools/private-drag.ps1`（私有 SendInput 拖拽，按需）、`tools/native-dialog.ps1`（标准 #32770 扫描 + BM_CLICK，按需）、`tools/native-menu.ps1`（经典 HMENU 解析 + WM_COMMAND，默认 off）、`tools/native-button.ps1`（标准 Button 唯一匹配 + BM_CLICK，默认 off）、`tools/background-input.ps1`（实验 B0/B1/B2/B3，默认 off） |
+| Node 兼容性 | `engines.node >= 22.18.0` + `dsh.compatibility.node`；dsh 兼容范围 `>=0.2.2-rc.1 <0.4.0-0`（基线 `0.3.0-rc.2`） |
+| 供应链 | 运行时 peer 依赖仅 `@deepseek-ai/dsh-tools` + `@deepseek-ai/schemastery`（宿主提供）；无第三方 runtime/optional 依赖；devDependencies 只用于测试与构建校验 |
+| 文件权限 | 有 `spawn`（`cua-driver`；Windows 按需 `powershell.exe` 跑 UIA 密码扫描/滚动/文本/私有拖拽/原生对话框/菜单/Button/实验后台输入）——插件核心能力；`writePaths: []`，默认无用户文件读写；轨迹开启时写指定 JSONL；仅 `existsSync` 探测驱动；`Add-Type` 临时编译在用户 `TEMP` |
+| 命令权限 | 固定 argv、`shell:false`：Windows 0.52+ 优先 `cua-driver mcp --socket <pipe>`（持久 stdio JSON-RPC；初始化失败/旧驱动回退固定 argv `call`；`CUA_DRIVER_TRANSPORT=cli` 可强制 CLI）；`powershell.exe -File` 运行 `tools/uia-password-scan.ps1`（持久 JSON-lines sidecar，只读）、`tools/uia-scroll.ps1` / `tools/uia-text.ps1`（PTC scroll/selectText，持久 sidecar，同 pid/point 校验）、`tools/private-drag.ps1`（按需私有 SendInput 拖拽）、`tools/native-dialog.ps1`（标准 `#32770` 扫描 + `BM_CLICK`，按需）、`tools/native-menu.ps1`（经典 HMENU 解析 + `WM_COMMAND`，默认 off）、`tools/native-button.ps1`（标准 Button 唯一匹配 + `BM_CLICK`，默认 off）、`tools/background-input.ps1`（实验 B0/B1/B2/B3 与 PTC show，默认 off） |
 | 网络权限 | 核心无网络；可选 GLM 视觉兜底在配置 `ZHIPU_API_KEY`/`GLM_API_KEY` 后向 `GLM_API_BASE` 外呼（含截图）；`native`/DeepSeek 观察者经宿主模型通道 |
-| 凭据权限 | 仅环境变量：`CUA_DRIVER_BIN`、`CUA_DRIVER_VERSION`、`CUA_DRIVER_PROFILE`、`CUA_CALL_TIMEOUT_MS`、`CUA_SESSION`、`DSH_CU_TRAJECTORY_FILE`、`DSH_POWERSHELL`、`S4_TEMP`/`DSH_TEMP`（`S4_TEMP` 为历史命名）、`ZHIPU_API_KEY`/`GLM_API_KEY`、`GLM_API_BASE`、`GLM_VISION_MODEL`；不读密钥文件 |
-| 生命周期脚本 | 无 install/postinstall/prepare |
+| 凭据权限 | 仅环境变量：`CUA_DRIVER_BIN`、`CUA_DRIVER_VERSION`、`CUA_DRIVER_PROFILE`、`CUA_DRIVER_TRANSPORT`、`CUA_DRIVER_SOCKET`、`CUA_CALL_TIMEOUT_MS`、`CUA_SESSION`（默认 `dsh-win-computer-use-<pid>`，可覆盖）、`DSH_CU_TRAJECTORY_FILE`、`DSH_POWERSHELL`、`S4_TEMP`/`DSH_TEMP`（`S4_TEMP` 为历史命名）、`ZHIPU_API_KEY`/`GLM_API_KEY`、`GLM_API_BASE`、`GLM_VISION_MODEL`；不读密钥文件 |
+| 生命周期脚本 | `package.json` 无 `install`/`postinstall`/`prepare`；插件运行时持久 helper 由 `apply`/`computer_stop`/卸载清理（`lib/lifecycle.js`）；无卸载前需要迁移的数据 |
+| 外部服务 | 核心无；可选 GLM 视觉端点；宿主 `llm`/`attachments`/`subagents` 服务 |
 
 ## 4. 打包内容
 
-> 本节以 `npm pack --dry-run --json` 的实际输出为准；新增/删除发布文件后必须同步本清单、`tests/docs.facts.json` 与 `tests/package-manifest.test.mjs`。当前基线为 **106 文件**。
+> 本节以 `npm pack --dry-run --json` 的实际输出为准；当前基线为 **108 文件**。新增/删除发布文件后必须同步本清单、`tests/docs.facts.json`（`packFiles`）与 `tests/package-manifest.test.mjs`。
 
 ```text
 LICENSE
@@ -119,6 +124,7 @@ lib/guard.js
 lib/human.js
 lib/inputGap.js
 lib/keyFallback.js
+lib/lifecycle.js
 lib/loopGuard.js
 lib/menu.js
 lib/menuPath.js
@@ -145,6 +151,7 @@ lib/ptc/tool-interact.js
 lib/ptc/tool-support.js
 lib/ptc/tool.js
 lib/receipt.js
+lib/request-scope.js
 lib/roles.js
 lib/runtimeState.js
 lib/sidecar.js
@@ -181,17 +188,23 @@ verify-runtime.mjs
 
 ```bash
 node verify-runtime.mjs
+# 可选：验证旧 CLI transport 回退路径
+CUA_DRIVER_TRANSPORT=cli node verify-runtime.mjs
 ```
 
-期望：`结果：18/18 通过`。该脚本要求 `cua-driver` 可用且有可见窗口；只读观察，不执行桌面动作。若失败：
+期望：`结果：18/18 通过`（2026-12-15 记录：默认 MCP 与 CLI 各 18/18）。该脚本要求 `cua-driver` 可用且有可见窗口；只读观察，不执行桌面动作。若失败：
 
 - `cua-driver not found` → 设 `CUA_DRIVER_BIN`；
 - 没有可见窗口 → 打开一个普通应用窗口；
-- 选中 `0×0` shell 弹窗 → 脚本已跳过 `bounds` 为 0 的窗口；仍有问题看 [WINDOWS](WINDOWS.md) §3。
+- 选中 `0×0` shell 弹窗 → 脚本已跳过 `bounds` 为 0 的窗口与 shell 表面；仍有问题看 [WINDOWS](WINDOWS.md) §3；
+- MCP 初始化失败 → 检查驱动版本与 `CUA_DRIVER_SOCKET`；可用 `CUA_DRIVER_TRANSPORT=cli` 对比并确认自动回退路径。
 
-## 6. 已知限制
+## 6. 已知限制与版本/部署状态
 
-- headless profile 默认禁用 `credentials`；探针 patch 启用后，2026-11-12 已在 dsh 0.2.2-rc.1 上完成真机加载与 5 步只读调用（2 可见/20 隐藏，当时）。默认配置下 `MISSING_CREDENTIAL` 不是插件加载错误。
-- npm 已发布 `dsh-win-computer-use@0.7.0`；dsh-market 的 npm tarball 安装路径可用（需宿主支持）。
-- web profile 已安装 `dsh-win-computer-use@0.7.0`（备份 `dsh-win-computer-use.0.6.0-kept`；旧 `dsh-computer-use` 0.5.6 已移除，0.5.5-kept 保留）并已重启 dsh web（3080 监听）；会话内冒烟待做。
-- macOS 与 Linux 未验证（macOS 仅 0.1–0.2 有基础路径记录）。不要把“安装成功”当成“平台已验收”。
+- **npm**：已发布 `dsh-win-computer-use@0.7.0`（2026-12-15；tag `v0.7.0`，提交 `7ef6827`）；`dsh-market`/`dsh plugin add dsh-win-computer-use` 的 npm tarball 安装路径可用（需宿主支持）。发布时打包为 **106 文件**（当时值）；当前工作树为 **108 文件**（新增 `lib/lifecycle.js`、`lib/request-scope.js` 等，尚未发布）。
+- **当前工作树**：含 0.7.0 后未发布优化（MCP 持久 transport、密码扫描持久 sidecar、PTC 请求作用域、坐标/输入链调整）与 2026-12-15 复审修复（sidecar/MCP 代际与 deadline、`lifecycle.js`/`ctx.effect` 清理、`lastClickTarget` 入 RuntimeState/移除 `lastActive`、`request-scope` 中性化/死代码清理）；**未 commit/push/tag/publish**，`package.json` 仍为 0.7.0；本次文档重写也在未提交工作树中。不要把工作树当作新的 npm 版本。
+- **web profile 部署**：已安装 `dsh-win-computer-use@0.7.0`（备份 `dsh-win-computer-use.0.6.0-kept`；旧 `dsh-computer-use` 0.5.6 已移除，`dsh-computer-use.0.5.5-kept` 保留）并已重启 dsh web（3080 监听，未认证返回 401）；`--dump-config` 含插件块，重启日志无本插件加载错误；会话内工具冒烟待用户侧执行。
+- **headless profile**：默认禁用 `credentials`；不启用 overlay 会报 `MISSING_CREDENTIAL`，不是插件加载错误。2026-11-12 当时已在 dsh 0.2.2-rc.1 上完成真机加载与 5 步只读调用（当时 2 个可见、20 个隐藏，EVIDENCE §26.1）。
+- **平台**：Windows 深度实测；macOS 仅在 0.1–0.2 有基础路径记录、近期未回归；Linux 不在承诺范围。不要把“安装成功”当成“平台已验收”。
+- **驱动版本**：`0.23.2` 基线、`0.52.13` canary 已实测；`0.53` 仅按发布说明预留 `screenshot_frame`、未真机验证。
+- **依赖/模型**：`native`/`screen_zoom` 需要当前模型声明 image 输入；`ptcBridge` 默认 off；`expand` 为 dsh 0.3 opt-in 实验面，默认仍 `dispatcher`。

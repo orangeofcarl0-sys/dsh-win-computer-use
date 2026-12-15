@@ -199,5 +199,139 @@ check('S4 powershellArgv 顺序稳定',
   await s.stop()
 }
 
+// ── persistent 生命周期/代际/队列边界 ─────────────────────────────
+const delay = (ms) => new Promise((r) => setTimeout(r, ms))
+
+function persistentFakeChild({ autoReady = true, readyJson = '{"ready":true}', respond = null } = {}) {
+  const child = new EventEmitter()
+  child.stdout = new EventEmitter()
+  child.stderr = new EventEmitter()
+  child.stdout.setEncoding = () => {}
+  child.stderr.setEncoding = () => {}
+  child.requests = []
+  child.killed = false
+  let buffer = ''
+  child.stdin = {
+    write(chunk) {
+      buffer += String(chunk)
+      let idx
+      while ((idx = buffer.indexOf('\n')) >= 0) {
+        const line = buffer.slice(0, idx)
+        buffer = buffer.slice(idx + 1)
+        if (!line.trim()) continue
+        const req = JSON.parse(line)
+        child.requests.push(req)
+        if (respond) {
+          const out = respond(req, child)
+          if (out !== undefined) setImmediate(() => child.stdout.emit('data', JSON.stringify(out) + '\n'))
+        }
+      }
+    },
+    end() {},
+  }
+  child.kill = () => { child.killed = true }
+  if (autoReady) setImmediate(() => child.stdout.emit('data', `${readyJson}\n`))
+  return child
+}
+
+{
+  // ready 前非 JSON：必须 kill/reset 旧进程，不能二次 spawn 泄漏
+  const children = []
+  let spawns = 0
+  const s = createPersistentSidecar({
+    scriptPath: 'p.ps1', exists: () => true, platform: 'win32', label: 'pre-ready bad',
+    readyRequired: true, readyTimeoutMs: 80,
+    codes: { unavailable: 't_unavailable', timeout: 't_timeout', exited: 't_exited', badResponse: 't_bad', failed: 't_failed' },
+    spawnFn: () => {
+      const idx = spawns++
+      if (idx === 0) {
+        const c = persistentFakeChild({ autoReady: false })
+        setImmediate(() => c.stdout.emit('data', 'garbage before ready\n'))
+        children.push(c)
+        return c
+      }
+      const c = persistentFakeChild({ respond: (req) => ({ ok: true, n: req.n }) })
+      children.push(c)
+      return c
+    },
+  })
+  let err1 = null
+  try { await s.request({ n: 1 }, 200) } catch (e) { err1 = e }
+  const afterBad = { spawns, running: s.isRunning(), ready: s.isReady(), killed: children[0]?.killed }
+  const r2 = await s.request({ n: 2 }, 300)
+  check('S18 ready 前非 JSON 杀旧子进程并可干净重建',
+    err1?.code === 't_unavailable' && afterBad.spawns === 1 && afterBad.running === false
+      && afterBad.killed === true && r2.ok === true && r2.n === 2 && spawns === 2
+      && children[1].killed === false && s.isRunning() === true,
+    JSON.stringify({ err: err1?.code, afterBad, r2, spawns }))
+  await s.stop()
+}
+
+{
+  // stop during startup + stale readyTimer 不得重置新子进程
+  const children = []
+  let spawns = 0
+  const s = createPersistentSidecar({
+    scriptPath: 'p.ps1', exists: () => true, platform: 'win32', label: 'stop-start',
+    readyRequired: true, readyTimeoutMs: 40,
+    codes: { unavailable: 't_unavailable', timeout: 't_timeout', exited: 't_exited', badResponse: 't_bad', failed: 't_failed' },
+    spawnFn: () => {
+      const idx = spawns++
+      const c = persistentFakeChild(idx > 0
+        ? { respond: (req) => ({ ok: true, n: req.n }) }
+        : { autoReady: false })
+      children.push(c)
+      return c
+    },
+  })
+  let firstErr = null
+  const p1 = s.request({ n: 1 }, 500).catch((e) => { firstErr = e; return null })
+  await delay(5)
+  s.stop('manual stop', 't_stopped')
+  const r1 = await p1
+  const r2 = await s.request({ n: 2 }, 300)
+  await delay(70) // 等旧 readyTimer 过期
+  check('S19 stop 期间挂起启动被拒绝且旧 readyTimer 不影响新进程',
+    firstErr?.code === 't_stopped' && r1 === null && r2.ok === true
+      && spawns === 2 && children[1].killed === false
+      && s.isRunning() === true && s.isReady() === true,
+    JSON.stringify({ firstErr: firstErr?.code, r2, spawns, after: { running: s.isRunning(), ready: s.isReady(), killed: children.map((c) => c.killed) } }))
+  await s.stop()
+}
+
+{
+  // 队列等待计入 deadline；过期条目移出队列，不干扰在途请求
+  let child = null
+  const s = createPersistentSidecar({
+    scriptPath: 'p.ps1', exists: () => true, platform: 'win32', label: 'queue deadline',
+    readyRequired: false, idleMs: 5000,
+    codes: { unavailable: 't_unavailable', timeout: 't_timeout', exited: 't_exited', badResponse: 't_bad', failed: 't_failed' },
+    spawnFn: () => {
+      child = persistentFakeChild({
+        autoReady: false,
+        respond: (req) => (req.n === 1 ? undefined : { ok: true, n: req.n }),
+      })
+      return child
+    },
+  })
+  const firstP = s.request({ n: 1 }, 500)
+  await delay(10)
+  let queuedErr = null
+  const secondP = s.request({ n: 2 }, 30, { timeoutFromEnqueue: true }).catch((e) => { queuedErr = e; return null })
+  const second = await secondP
+  const requestsBeforeFirst = child.requests.map((r) => r.n)
+  await delay(20)
+  setImmediate(() => child.stdout.emit('data', JSON.stringify({ ok: true, n: 1 }) + '\n'))
+  const first = await firstP
+  await delay(20)
+  const third = await s.request({ n: 3 }, 300)
+  check('S20 排队请求 deadline 按时失败且不会稍后执行/干扰在途请求',
+    queuedErr?.code === 't_timeout' && second === null && first.ok === true
+      && JSON.stringify(requestsBeforeFirst) === JSON.stringify([1])
+      && child.killed === false && s.isReady() === true && third.n === 3,
+    JSON.stringify({ queuedErr: queuedErr?.code, requestsBeforeFirst, first, third, killed: child?.killed }))
+  await s.stop()
+}
+
 console.log(`\n结果：${state.failures ? `❌ ${state.failures} 项失败` : '✅ 全部通过'}`)
 if (state.failures) process.exitCode = 1

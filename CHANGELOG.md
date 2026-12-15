@@ -1,8 +1,38 @@
 # Changelog
 
-> **版本状态（2026-12-15）**：`v0.7.0` 已发布并推送 npm（`dsh-win-computer-use@0.7.0`，tag `v0.7.0`）；`main` = 0.7.0（已推送；含官方 CUA 兼容面 + opt-in `surfaceMode=expand` 实验面，默认工具面仍 `dispatcher`）。dsh 兼容基线为 **0.2.2-rc.1–0.3.0-rc.2**。web profile 已安装 0.7.0（备份 `dsh-win-computer-use.0.6.0-kept`）并已重启加载；会话内冒烟待做。
+> **版本状态（2026-12-15）**：`v0.7.0` 已发布并推送 npm（`dsh-win-computer-use@0.7.0`，tag `v0.7.0`）；`main` = 0.7.0（已推送；含官方 CUA 兼容面 + opt-in `surfaceMode=expand` 实验面，默认工具面仍 `dispatcher`）。**当前工作树另含 0.7.0 后未发布改动：默认路径优化（MCP 持久 transport、密码扫描持久 sidecar、PTC 请求作用域、坐标/输入链调整）、复审修复（持久 sidecar/MCP 代际与队列 deadline、生命周期清理、状态隔离、分层死代码）与文档体系重写；未 bump 版本、未 commit/push/tag/publish。** dsh 兼容基线为 **0.2.2-rc.1–0.3.0-rc.2**。web profile 已安装 0.7.0（备份 `dsh-win-computer-use.0.6.0-kept`）并已重启加载；会话内冒烟待做。
 > 各版本条目内的测试/文件计数是**当时快照**；当前值以 `tests/docs.facts.json` 与 [VERIFICATION](VERIFICATION.md) 为准。
 > 逐轮步数、探针输出与失败样本见 [docs/EVIDENCE.md](docs/EVIDENCE.md)；当前契约见 [docs/TOOLS.md](docs/TOOLS.md)、[docs/CONFIGURATION.md](docs/CONFIGURATION.md)、[docs/ERRORS.md](docs/ERRORS.md)。
+
+## 0.7.0 后未发布改动（2026-12-15）
+
+**主题**：默认路径与调用链优化、持久进程生命周期/状态隔离修复与文档体系重写；不改变公开工具名/参数 schema/配置键/默认配置/审批/安全/快照/投递语义。
+
+### Changed
+
+- 驱动 transport：Windows 0.52+ 默认走官方 `cua-driver mcp --socket \\.\pipe\cua-driver` 持久 stdio JSON-RPC（请求 id 并发、per-call timeout kill/reset、结构化/session 分类、子进程退出重建）；初始化失败/旧驱动自动回退 CLI，`CUA_DRIVER_TRANSPORT=cli` 可强制旧路径。MCP 截图 image content 归一化为 CLI 的 `screenshot_png_b64`。
+- `CUA_SESSION` 默认改为 `dsh-win-computer-use-<pid>`（仍可被环境变量覆盖），避免 0.52.13 MCP transport lease 对固定标签历史会话返回 `session_unavailable`。
+- 密码扫描：`tools/uia-password-scan.ps1` 持久 sidecar（ready + 逐行 JSON、Add-Type 一次），`lib/passwordScan.js` 复用 `createPersistentSidecar`；失败/超时仍 `null`；`apply`/`computer_stop` 调 `stopPasswordScan()`。
+- PTC：请求内共享并并行 `list_apps`/`list_windows`（请求作用域现位于中性 `lib/request-scope.js`）；`getApp` 不再二次 `appRecord`；launch 后失效；无跨调用缓存。
+- 坐标/输入：`previous_fg_hwnd == 目标 window_id` 时跳过恢复自己；坐标点击的 `move_cursor` 与 capture-only 并行；无 element `type_text` 在最近同窗口点击后最多 300ms 焦点 settle（MCP 快速路径暴露 WPF 丢首字符）。
+- 测量：新增 `evals/probe-plugin-perf.mjs`（默认/消融/PTC 配置 + 精确一次 oracle + `--instrument` 驱动调用分解）；默认路径中位（3 轮）`ax_full` 4,543→762ms、`element_actions` 16,564→2,955ms、`coordinate_click` 14,351→1,541ms、`ptc_getState` 7,014→2,109ms、`ptc_paste` 24,002→5,021ms；详见 [docs/CU-COMPARE.md](docs/CU-COMPARE.md) §7、[docs/EVIDENCE.md](docs/EVIDENCE.md) §56。
+
+### Fixed / Structure（0.7.0 后复审，2026-12-15）
+
+- 持久 sidecar（`lib/sidecar.js`）：ready 前非 JSON 统一 kill/reset 不泄漏旧子进程；readyTimer/代际保护使 stop/restart 后旧 timer 不重置新进程；stop 结算 pending start；`request(...,{timeoutFromEnqueue:true})` 支持入队 deadline 与队列条目取消；`lib/passwordScan.js` 改用单一入队 deadline（最坏仍约 5s、失败→`null`）。
+- MCP transport（`lib/driver/transport.js`）：握手/stop/readiness 超时 generation 保护，显式 stop reject pending 且不触发 CLI 回退；真正初始化失败仍回退 CLI 并记忆；删除 `__logWarning` 死调用；`mode` getter 反映回退状态。
+- 生命周期：新增 `lib/lifecycle.js` 集中 apply/卸载/stop 清理；`ctx.effect` 注册卸载清理（无 effect 的宿主/测试安全跳过）；`stopPrivateDrag` 接入 apply/stop/unload；`computer_stop` 在 `end_session` 后停止 MCP transport，`resume` 重建会话/transport。
+- 状态归属：`lastClickTarget` 迁入 per-Agent `RuntimeState`（apply/stop 清零；主路径与 native-dialog/native-button/backgroundInput 点击均记录；注释修正为 300ms）；移除 `runtimeState.lastActive` 回退，无上下文只读 `defaultRuntime`；相关测试改用无 Agent 上下文或显式 RuntimeState。
+- 分层/死代码：`lib/ptc/request-scope.js` 迁为中性 `lib/request-scope.js`（`runWithRequestScope`/`scopeLookup`/`invalidateRequestScope`/`withPrefetchedWindows`），`observe` 不再反向依赖 `ptc`；删除 `listWindowsFor`、`currentPtcScope`、`__logWarning`；合并 `foreground.js` 重复 preflight 分支。
+
+### Tests / Docs
+
+- `npm test` **37 套 / 1234 项 / 0 失败**（posture 43、tools 29、sidecar 20、driver.transport 21、runtime-state 11）；`node tests/syntax.check.mjs` **100/100**；`npm pack --dry-run --json` **108 文件**（含新增 `lib/lifecycle.js` / `lib/request-scope.js`，无 tests/evals）。
+- 真机：`verify-runtime` **18/18**（MCP 与 `CUA_DRIVER_TRANSPORT=cli` 均通过）、`live-action.e2e 3` **33/33**、`probe-safety-runtime` **13/13**、`probe-ptc-live paste/inputgap` 各 **8/8**、对比探针选定插件用例 3/3 全 PASS；测试 Notepad 窗口按精确 HWND 关闭，用户 Notepad 窗口保留，未按进程名杀；无残留 helper/MCP 进程；见 EVIDENCE §56/§57。
+- 工具面文案修正：`screen_observe` 描述/native/vision 回执由“全局单例”改为 `per-Agent 单例`（与 RuntimeState 实现一致）；`computer_drag.modifier` 参数描述改为“驱动支持 dragModifier 时优先原生，旧驱动/`dragEngine:private`/`dwell_ms>0` 走私有 helper”，与 `computer_drag` 工具描述一致。
+- 文档体系重写（2026-12-15）：以 [docs/README.md](docs/README.md) 为唯一索引建立“当前参考/维护/历史证据/研究分析”分层与事实来源表；重写 README、安装、工具、配置、安全/权限、架构、运行时、驱动、兼容、Windows、后台输入、PTC、动态面、错误、排障、测试、验证、打包证据与维护/发布/路线图文档；修正 INSTALL 过期版本、全局单例表述、过时计数与过期链接；历史 EVIDENCE 保持 append-only 并在文末记录本次文档重写验证。
+- 对比/发布前门禁重跑（2026-12-15，当前未提交工作树）：check 907、test 37/1234、pack 108、verify-runtime 18/18（MCP+CLI）、safety 13/13、live 33/33、perf 72/72 均通过；官方 CUA 对比 L1 插件 17/17（官方 15/17：WPF `background_click` 已知限制 + 用户 Notepad 前台环境导致 `show_activate` 0/3）、L2 双臂各 9/9 通过。eval oracle 默认 S4/全量因用户 Notepad 运行被 TabState 备份保护阻塞（S4 dirty 兼容替代跑 13 PASS + t13 SKIP + 2 ENV + 1 FAIL），未计入 pass；详见 [docs/EVIDENCE.md](docs/EVIDENCE.md) §59、[VERIFICATION](VERIFICATION.md) §1.1、[docs/CU-COMPARE.md](docs/CU-COMPARE.md) §8。当前工作树未 commit/push/tag/publish，未达干净提交上的完整发布前门禁。
+- 本轮未发布。
 
 ## 0.7.0 (2026-12-15)
 

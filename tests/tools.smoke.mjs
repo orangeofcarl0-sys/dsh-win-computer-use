@@ -33,6 +33,7 @@ export function deliveryFailure(v) {
   return null
 }
 export const history = []
+export async function cuaDeliver() { throw new Error('cuaDeliver stub not used by ops smoke') }
 export async function cuaCall(tool, args = {}) {
   history.push({ tool, args })
   if (tool === 'verify_state') {
@@ -79,6 +80,15 @@ export async function cuaCall(tool, args = {}) {
 }
 export async function cuaDriverCapabilities() { return { pointerCapture: false, dragModifier: false, treeFormat: true, profile: 'stub', frameSpace: null } }
 `)
+writeFileSync(join(work, 'lib', 'privateDrag.js'), `
+export let stops = 0
+export async function privateDrag() { throw new Error('not used by ops smoke') }
+export function stopPrivateDrag() { stops++ }
+`)
+writeFileSync(join(work, 'lib', 'driver', 'transport.js'), `
+export const transportStops = []
+export function stopDefaultTransport(reason) { transportStops.push(reason) }
+`)
 
 const libUrl = (name) => pathToFileURL(join(work, 'lib', name)).href
 const { createOpsState, gate, stop, resume, verifyOnce, waitFor, clipboard, menu, hover } = await import(libUrl('ops.js'))
@@ -94,6 +104,10 @@ const state = createOpsState()
 check('A0: 初始未锁存', gate(state, 'computer_click') === null)
 await stop(state)
 check('A1: stop 落锁 → 动作拒绝', state.stopped === true && /已停止/.test(gate(state, 'computer_click')))
+const privMod = await import(libUrl('privateDrag.js'))
+const transportMod = await import(libUrl('driver/transport.js'))
+check('A1b: stop 清理 privateDrag 与持久 MCP transport', privMod.stops >= 1
+  && transportMod.transportStops.includes('computer_stop'), JSON.stringify({ privStops: privMod.stops, transportStops: transportMod.transportStops }))
 check('A2: 锁存覆盖观察/应用', gate(state, 'screen_observe') !== null && gate(state, 'app_launch') !== null)
 check('A3: resume 本身不受锁存拒绝', gate(state, 'computer_resume') === null)
 await resume(state)

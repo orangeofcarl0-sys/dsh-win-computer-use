@@ -81,7 +81,7 @@ const raw = (o) => o.result || ''
 const isStub = (o) => /状态未变/.test(raw(o))
 
 async function fresh(cfgExtra = {}) {
-  const { reg, ctx, exec } = makeCtx()
+  const { reg, ctx, exec } = makeCtx({ agent: null })
   plugin.apply(ctx, { ttlMs: 60000, maxElements: 120, deliveryMode: 'auto', passwordScan: 'off', surfaceMode: 'hybrid', ...cfgExtra })
   return (name, args = {}) => reg.get(name).execute(args, exec)
 }

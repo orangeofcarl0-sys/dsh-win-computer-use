@@ -126,16 +126,16 @@ check('C17: 最前窗口无 activate 提示', !/computer_activate/.test(String(o
 check('C18: footer 明确预览像素规则', /不是预览显示像素/.test(String(o.result || ''))
   && /from_zoom=true/.test(String(o.result || '')), String(o.result || '').split('\n').slice(-1)[0])
 
-// 6. native 回执必须带当前快照 id；快照是全局单例
+// 6. native 回执必须带当前快照 id；快照按 Agent 隔离（per-Agent 单例）
 call = await fresh()
 const nativeObs = await call('screen_observe', { window_id: 8, mode: 'native' })
-check('C19: native 文本带当前快照 id + 全局单例', nativeObs.ok === true
+check('C19: native 文本带当前快照 id + per-Agent 单例', nativeObs.ok === true
   && /快照 s\d+/.test(String(nativeObs.result || ''))
-  && /全局单例/.test(String(nativeObs.result || ''))
+  && /per-Agent 单例/.test(String(nativeObs.result || ''))
   && !/快照 (undefined|null)/.test(String(nativeObs.result || '')),
 String(nativeObs.result || '').split('\n').slice(0, 3).join(' | '))
 
-// 7. 观察另一个窗口会替换全局快照：旧 id 必须 fail-closed
+// 7. 同一 Agent 内观察另一个窗口会替换其快照：旧 id 必须 fail-closed
 const docObs = await call('screen_observe', { window_id: 8, mode: 'ax' })
 await call('screen_observe', { window_id: 7, mode: 'ax' })
 const staleClick = await call('computer_click', { element: 0, snapshot_id: docObs.snapshotId })

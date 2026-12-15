@@ -1,7 +1,9 @@
 # CU-COMPARE — 官方 Computer Use（dsh 0.3.0-rc.2）与本插件 0.7.0 实测对比
 
 > 目的：在同一台 Windows 主机、同一组自建 WPF/WinForms fixture、同一真实模型路由与独立 oracle 下，
-> 对 dsh 内置官方 Computer Use 与本插件（`dsh-win-computer-use` 0.7.0 当前工作树）做可复现的实际对比。
+> 对 dsh 内置官方 Computer Use 与本插件（`dsh-win-computer-use` 0.7.0 + 0.7.0 后未发布优化工作树）做可复现的实际对比。
+> 读者：维护者、评测者、关注官方 CU 对齐的人。
+> 状态：研究/实测记录（最后核对 2026-12-15；包含修复前、P1–P5 修复后、性能优化后与当前工作树二次复跑四组数据，均标注测量时点；二次复跑受用户 Notepad 前台环境影响，见 §8）。
 > 本文只记录本次实测；不把框架限制、单机环境或配置差异推广为通用结论。
 > 环境：Windows 11 x64（10.0.26200），Node v24.22.3，dsh 0.3.0-rc.2，cua-driver 0.52.13（modern），
 > 2026-12-15，未提权、脏桌面（仅自建 fixture 窗口；不触碰用户窗口）。探针：
@@ -143,7 +145,7 @@ L2 使用 3 任务 × 2 臂 × 3 轮；每轮记录 oracle 终态、wall、模�
 **修复与验证**
 
 - `lib/cua.js:163` 新增 `unverifiedEscalationAllowed(tool, payload)`：`UNVERIFIED_ESCALATE_TOOLS.has(tool) && !(payload && payload.element_token)`；`:200` 与 `:214` 两处 auto 升级条件改用它。坐标点击/滚动/拖拽的 L3 语义保留（`tests/delivery-chain.smoke.mjs` 的 D 坐标断言仍通过）。
-- 扩展 `tests/delivery-chain.smoke.mjs` D 断言：验证坐标路径仍 L3（`bring_to_front` + 单次 click），同时 element_token 的 click/scroll 各只调用一次且无 `bring_to_front`；断言并入现有 D 检查（当时 37 套/1182 项；P2–P5 修复后当前 37 套/1205 项）。
+- 扩展 `tests/delivery-chain.smoke.mjs` D 断言：验证坐标路径仍 L3（`bring_to_front` + 单次 click），同时 element_token 的 click/scroll 各只调用一次且无 `bring_to_front`；断言并入现有 D 检查（当时 37 套/1182 项；P2–P5 修复后当时 37 套/1205 项；本轮优化后见 §7）。
 - 修复后验证：`node tests/delivery-chain.smoke.mjs` 全过；`npm test` exit 0；L1 `element_actions` 插件 3/3 PASS（`submits=1`，中位 18.8s）、`background_click` 插件 3/3 PASS（WPF/WinForms 均 `clicks=1`，中位 9.0s）；L2 `form` 插件复跑 1 轮 PASS、`submits=1`、39.3s。
 
 **剩余风险与设计边界**
@@ -224,7 +226,7 @@ L1 `ax_diff` 插件（3 轮一致）：先 `getState(disableDiffing:true)` → `
   4. **调用语义包含安全/校验工作**：每次动作仍检查策略、快照、回执等；这些是插件定位的一部分，不应简单删除。
 - 影响与取舍：真实模型任务中，插件在 form/scroll 上反而墙钟更短、步数/token 更少（探测少、无 10–11 次应用授权、AX 更紧凑），说明单次延迟不是唯一决定因素；visual 任务受模型循环影响更大。优化方向（不改当前默认行为）：长期连接替代每次 spawn、在保证快照/token 失效语义下缓存窗口解析、减少 PTC 方法内重复 `list_apps`/`list_windows`；应在官方持久 helper 对比下重新测量。
 - **已实施优化（2026-12-15）**：
-  1. **PTC 单次调用复用窗口解析**：`lib/ptc/tool-core.js listWindowsFor()` 单次取全量 `list_windows` 并过滤本应用 records；`getState` 与 `ensureSnapshot` 通过 `AsyncLocalStorage` 把同一份原始窗口列表传给 `screen_observe`（`lib/observe/target.js withPrefetchedWindows`），跳过 `pickObserveTarget` 的重复 `list_windows`；普通工具调用路径不变，overlay/shell/错误语义保持。`getState` 的 `list_windows` 从 2 次降为 1 次（`list_apps` 1 次）；离线断言见 `tests/ptc.test.mjs` C19/C20。未新增公开参数/schema，未引入跨调用缓存。
+  1. **PTC 单次调用复用窗口解析**：`getState` 与 `ensureSnapshot` 通过 `AsyncLocalStorage`（现集中在 `lib/request-scope.js withPrefetchedWindows`；当时位于 `lib/observe/target.js`）把同一份原始窗口列表传给 `screen_observe`，跳过 `pickObserveTarget` 的重复 `list_windows`；普通工具调用路径不变，overlay/shell/错误语义保持。`getState` 的 `list_windows` 从 2 次降为 1 次（`list_apps` 1 次）；离线断言见 `tests/ptc.test.mjs` C19/C20。未新增公开参数/schema，未引入跨调用缓存。2026-12-15 复审后将请求作用域迁移到中性 `lib/request-scope.js` 并删除当时已无调用点的 `listWindowsFor` 死代码，语义与调用次数不变。
   2. **UIA sidecar 持久化**：`tools/uia-text.ps1` / `tools/uia-scroll.ps1` 改为按行 JSON 请求/响应的持久 sidecar（启动 `{"ready":true}`、Add-Type 只编译一次、`{"cmd":"shutdown"}` 可退出），`lib/ptc/native.js` 复用 `createPersistentSidecar`（单请求超时 kill+reset、空闲 120s、固定 argv/no shell），`index.js` apply 与 `lib/ops.js` stop 调用 `stopNativeUia()` 清理。离线测试 `tests/ptc.test.mjs` K1–K16b 覆盖复用/超时/重置/停止；真机 L1 `select_text` 插件复跑冷启动 1908ms、后续 276/283ms（中位 283ms，修复前中位 1633ms）；`scroll` 3/3 PASS（见修复后复验）。
 
 ### 4.5 P5：visual 任务的模型循环（任务/夹具 + 模型行为；已修复夹具并验证）
@@ -290,5 +292,82 @@ L1 `ax_diff` 插件（3 轮一致）：先 `getState(disableDiffing:true)` → `
 
 ### 6.3 离线与残余边界
 
-- 测试/门禁：`npm test` 37 套/1205 项（0 失败）、语法 97/97、`docs:check` 16 项、pack 106 文件；P4 残余为每次驱动调用 spawn CLI（未引入假持久协议），P2/P3 语义与文档已同步。
+- 测试/门禁（P2–P5 修复后、优化前）：`npm test` 37 套/1205 项（0 失败）、语法 97/97、`docs:check` 16 项、pack 106 文件；P4 残余为每次驱动调用 spawn CLI（未引入假持久协议），P2/P3 语义与文档已同步。本轮优化后见 §7。
 - 真机 `probe-uia-text.mjs` 持久协议复跑 **8/8 PASS**；无残留 UIA sidecar PowerShell 进程；未 commit/push/tag/publish。
+
+## 7. 优化后复验（2026-12-15，0.7.0 后未发布工作树）
+
+> 本节只记录优化后的插件单臂数据；官方臂不重跑。测量脚本：[probe-plugin-perf.mjs](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/evals/probe-plugin-perf.mjs)（`evals/` 不进 npm 包）。默认配置指 `lib/config.js` 默认值（`passwordScan:auto`、`actionGuard:on`、`observeDedup:summary`、`maxElements:120`、`ptcBridge:off`）；`default-ptc` 仅额外打开 `ptcBridge`；`ablation` 为原对比探针的消融配置（`passwordScan/actionGuard/observeDedup:off`、`maxElements:300`、`ptcBridge:on`）。报告在 `%TEMP%`：`cu-plugin-perf-before.json`、`cu-plugin-perf-before-instrumented.json`、`cu-plugin-perf-after-final.json`、`cu-plugin-perf-after-instrumented.json`。
+
+### 7.1 优化项
+
+1. **驱动持久 MCP transport**：Windows 上默认通过官方 `cua-driver mcp --socket \\.\pipe\cua-driver` 的 stdio JSON-RPC 调用，复用同一驱动进程；初始化/旧驱动（0.23.2 无 `mcp`）失败自动回退每次 `call` 的 CLI，`CUA_DRIVER_TRANSPORT=cli` 可强制旧路径。MCP 的 image content block 归一化为 CLI 的 `screenshot_png_b64`/`screenshot_mime_type`。
+2. **密码扫描持久 sidecar**：`tools/uia-password-scan.ps1` 改为启动一次 `Add-Type` + 逐行 JSON；`lib/passwordScan.js` 复用 `createPersistentSidecar`，失败/超时仍返回 `null`，`apply`/`computer_stop` 调用 `stopPasswordScan()`。
+3. **PTC 请求作用域**：`computer_cua` 单次调用内共享并并行 `list_apps`/`list_windows`；`getApp` 不再二次 `appRecord`；`launch` 后失效缓存；不跨调用缓存。
+4. **坐标动作链**：`bringToFrontAndRun` 在 `previous_fg_hwnd == 目标 window_id` 时跳过“恢复自己”；坐标点击的装饰性 `move_cursor` 与 capture-only 并行发起（click 前都完成；capture 失败仍阻断）。
+5. **输入焦点 settle**：MCP 把点击降到百毫秒级后，WPF 上 rapid click→无功 type 实测丢前缀（`BG-OK` 变 `-OK`）；无 element 的输入若同窗口 1s 内刚点击，最多等 300ms 让焦点建立（只影响该窄路径）。
+
+### 7.2 延迟（同一台 Windows 11 / 0.52.13 / 3 轮中位）
+
+| 用例 | default 前 | default 后 | 变化 |
+|---|---:|---:|---:|
+| ax_full | 4,543ms | **762ms** | −83% |
+| ax_repeat（同窗口两次） | 9,288ms | **1,366ms** | −85% |
+| native screenshot | 4,775ms | **749ms** | −84% |
+| element_actions（`submits=1`） | 16,564ms | **2,955ms** | −82% |
+| background_click（WPF） | 7,579ms | **1,689ms** | −78% |
+| background_text（WPF） | 10,588ms | **1,913ms** | −82% |
+| coordinate_click（含 activate） | 14,351ms | **1,541ms** | −89% |
+
+| PTC / default-ptc | 前 | 后 | 变化 |
+|---|---:|---:|---:|
+| ptc_getState | 7,014ms | **2,109ms** | −70% |
+| ptc_click | 10,903ms | **2,131ms** | −80% |
+| ptc_typeText | 16,193ms | **3,853ms** | −76% |
+| ptc_selectText | 26,070ms | **8,102ms** | −69% |
+| ptc_paste | 24,002ms | **5,021ms** | −79% |
+
+消融配置同样受益：`ax_full` 2,684→434ms、`element_actions` 14,796→2,531ms、`coordinate_click` 15,352→1,040ms、`ptc_getState` 6,214→2,536ms、`ptc_selectText` 25,326→7,852ms（均 3/3 PASS）。以上是单机、脏桌面、n=3 的方向性数据，不构成对其他机器/驱动版本的承诺；`background_text` 包含 300ms settle，仍比优化前快约 5.5 倍。
+
+### 7.3 驱动调用分解与精确一次
+
+- instrumented 轮次（每用例 1 轮）中，驱动调用次数大多不变（MCP 的收益主要是消除每次调用 spawn，而不是减少语义动作）；`coordinate_click` 从 **9→8** 次（`bring_to_front` 3→2），`ptc_paste` 从 **15→14** 次（`bring_to_front` 3→2），与“previous==目标时跳过恢复”一致。
+- 精确一次：优化后 `element_actions` `submits=1`、`background_click` `clicks=1`、`coordinate_click` `clicks=1`（probe 72/72 PASS，cleanupFailures=0）；`probe-cu-compare` 选定插件用例 3/3 PASS；`live-action.e2e 3` **33/33**；`probe-safety-runtime` **13/13**；`probe-ptc-live --case paste` **8/8**、`--case inputgap` **8/8**；`verify-runtime` 在 MCP 与 `CUA_DRIVER_TRANSPORT=cli` 两种 transport 下均 **18/18**。
+
+### 7.4 驱动持久连接结论（0.52.13）
+
+- 实测 `cua-driver platform 0.52.13` 公开支持 `mcp`（stdio JSON-RPC）、`serve`/`--socket`（默认 Windows 命名管道 `\\.\pipe\cua-driver`）与 `call --socket`；本实现只依赖该公开协议，不逆向内部 daemon IPC。0.23.2 无 `mcp` 时按初始化失败自动回退 CLI（离线 fake 覆盖 + 真机 `CUA_DRIVER_TRANSPORT=cli` 18/18）。
+- 0.52.13 MCP transport lease 会拒绝复用被旧 transport 占用的 `session` 标签（`session_unavailable`）；默认 `CUA_SESSION` 改为按进程生成 `dsh-win-computer-use-<pid>`（仍可被 `CUA_SESSION` 覆盖），避免跨插件进程/历史会话冲突。MCP 子进程由 `apply`/`verify-runtime` 显式收尾；CLI 每次调用的残余成本仍是 fallback/旧驱动路径的结构性边界。
+
+## 8. 2026-12-15 二次复跑（当前未提交工作树）
+
+> 触发：用户要求重跑对比测试与发布前测试。环境：Windows 11 x64、Node v24.22.3、dsh 0.3.0-rc.2、cua-driver 0.52.13、`opencode-go/deepseek-v4.1-flash`（key 仅子进程 env）。桌面存在用户 `无标题 - Notepad`（HWND 35395202 / PID 48220），全程未关闭/未按进程名杀。完整门禁记录见 [EVIDENCE §59](EVIDENCE.md)。
+
+### 8.1 L1 确定性矩阵（17 用例 × 双臂 × 3 轮）
+
+| 臂 | 结果 | 失败/异常说明 |
+|---|---|---|
+| 本插件 | **17/17 PASS**（全部 3/3） | 无 |
+| 官方 CUA | **15/17 PASS** | `background_click` 0/3：WPF 后台鼠标已知限制（WinForms 通过）；`show_activate` 0/3：桌面前台停留在用户 Notepad（`fg=35395202`），官方 activate 未使 fixture 前台；插件对应项 3/3 PASS |
+
+- 清理：**108 个 fixture 全部精确关闭**、`forcedExactPid=0`、剪贴板 **6/6** 恢复；残留 helper/MCP 进程检查干净。
+- 结论：插件臂与修复后基线一致；官方 `show_activate` 的失败随桌面前台状态变化，是环境方差，不改写为插件差异，也不覆盖 §6.1 干净环境 16/17 的历史记录。
+
+### 8.2 L2 同模型端到端（form/scroll/visual × 双臂 × 3 轮）
+
+| 任务 | 官方 | 插件 | 插件收益（中位） |
+|---|---|---|---|
+| form | 3/3 PASS，95.6s / 10 steps / 9 calls | **3/3 PASS，35.9s / 6 steps / 5 calls** | wall −62%，steps −40% |
+| scroll | 3/3 PASS，155.3s / 15 steps / 14 calls | **3/3 PASS，54.7s / 8 steps / 7 calls** | wall −65%，steps −47% |
+| visual | 3/3 PASS，91.2s / 9 steps / 8 calls | **3/3 PASS，31.7s / 4 steps / 3 calls** | wall −65%，steps −56% |
+
+- 合计：两臂各 **9/9 PASS**，无 ENV/timeout；18 个 fixture 全部精确关闭、`forcedExactPid=0`、`fatal=null`。
+- 授权交互：官方 13 次 auto-consent/轮，插件 0 次/轮（探针临时 consent 自动批准，仅用于对齐能力）。
+- 模型消耗方向：插件 steps/calls 更低、输入 token 更少；详细 usage 见 `%TEMP%/cu-compare-l2-rerun.json`（不入库）。
+
+### 8.3 边界与未计入 pass 项
+
+- 本轮 L1/L2 只覆盖自建 WPF/WinForms fixture；不比较 Web 权限卡/预览/动画 UI，也不覆盖多显示器/跨 IL/远程桌面。
+- 单机脏桌面、n=3 仅作方向性；官方 `show_activate` 失败与用户 Notepad 前台相关，官方 `background_click` 为已知 WPF 限制。
+- eval oracle 默认 S4/全量因用户 Notepad 运行被 TabState 备份保护阻塞，`--isolation dirty` 替代跑为 13 PASS + t13 SKIP + 2 ENV + 1 FAIL（t23 cleanup dirty），未计入 pass；详见 EVIDENCE §59 与 [VERIFICATION](../VERIFICATION.md) §1.1。
+- 本次未 commit / push / tag / npm publish / 部署。

@@ -2,7 +2,7 @@
 
 > 目的：分析 t11/t12/t14/t15/t17 与 2026-11-20 的 t19/t20/p01-p03/t01/t05 上模型“怎么用工具、为什么失败、哪些是插件缺口”；原始逐轮数据见 [EVIDENCE](EVIDENCE.md)。
 > 读者：架构/评测/维护者。
-> 状态：研究分析（数据截至 2026-11-20；结论随模型/驱动版本变化）。
+> 状态：研究分析（模型行为数据截至 2026-11-20；后续官方 CUA 对比与性能复验见 [CU-COMPARE](CU-COMPARE.md) 与 [EVIDENCE](EVIDENCE.md) §47–§57；结论随模型/驱动版本变化）。
 > 相关：[CU-RESEARCH](CU-RESEARCH.md) · [TESTING](TESTING.md) · [WINDOWS](WINDOWS.md) · [EVIDENCE](EVIDENCE.md)。
 
 ## 1. 方法与证据边界

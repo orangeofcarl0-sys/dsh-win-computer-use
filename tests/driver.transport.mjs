@@ -5,7 +5,7 @@
  */
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
-import { createTransport, DriverCallError, contractMismatchOf, isSessionEndedText } from '../lib/driver/transport.js'
+import { createTransport, createMcpTransport, DriverCallError, contractMismatchOf, isSessionEndedText } from '../lib/driver/transport.js'
 
 let failures = 0
 const check = async (name, fn) => {
@@ -30,6 +30,50 @@ function fakeChild({ out = '', err = '', code = 0, error = null, close = true } 
     if (close) child.emit('close', code)
   })
   return child
+}
+
+function mcpChild({ init = true, onTool = null } = {}) {
+  const child = new EventEmitter()
+  child.stdout = new EventEmitter()
+  child.stderr = new EventEmitter()
+  child.stdout.setEncoding = () => {}
+  child.stderr.setEncoding = () => {}
+  child.writes = []
+  child.killed = false
+  const respond = (obj) => setImmediate(() => child.stdout.emit('data', JSON.stringify(obj) + '\n'))
+  child.stdin = {
+    write(line) {
+      const msg = JSON.parse(line)
+      child.writes.push(msg)
+      if (msg.method === 'initialize') {
+        if (init === true) {
+          respond({ jsonrpc: '2.0', id: msg.id, result: { capabilities: { tools: {} }, instructions: 'stub' } })
+        } else if (init === false) {
+          setImmediate(() => child.emit('exit', 2, null))
+        }
+      } else if (msg.method === 'notifications/initialized') {
+        // no-op
+      } else if (msg.method === 'tools/call' && onTool) {
+        onTool(msg, child, respond)
+      }
+    },
+    end() {},
+  }
+  child.kill = () => { child.killed = true }
+  return child
+}
+
+function cliFallbackSpy() {
+  const calls = []
+  return {
+    calls,
+    transport: {
+      bin: 'fake-cli',
+      timeoutMs: 1000,
+      rawCall: async (tool, args) => { calls.push({ tool, args }); return { via: 'cli', tool } },
+      runOnce: async (argv) => { calls.push({ runOnce: argv }); return { code: 0, stdout: 'cua-driver 0.23.2\n', stderr: '' } },
+    },
+  }
 }
 
 const noLog = () => undefined
@@ -194,6 +238,182 @@ const main = async () => {
       assert.equal(e.kind, 'timeout')
       return true
     })
+  })
+
+  await check('T12 MCP 持久 transport：initialize + tools/call 复用单进程', async () => {
+    const spawned = []
+    const fb = cliFallbackSpy()
+    const child = mcpChild({
+      onTool: (msg, _c, respond) => respond({
+        jsonrpc: '2.0', id: msg.id,
+        result: { content: [{ type: 'text', text: 'ok' }], structuredContent: { ok: true, tool: msg.params.name } },
+      }),
+    })
+    const t = createMcpTransport({
+      bin: 'fake-cua', enabled: true, socket: '\\\\.\\pipe\\fake', spawnImpl: (bin, argv, opts) => {
+        spawned.push({ bin, argv, opts }); return child
+      }, log: noLog, fallback: fb.transport,
+    })
+    const v1 = await t.rawCall('list_windows', { a: 1 })
+    const v2 = await t.rawCall('list_apps', {})
+    assert.deepEqual(v1, { ok: true, tool: 'list_windows' })
+    assert.deepEqual(v2, { ok: true, tool: 'list_apps' })
+    assert.equal(spawned.length, 1)
+    assert.deepEqual(spawned[0].argv, ['mcp', '--socket', '\\\\.\\pipe\\fake'])
+    assert.equal(spawned[0].opts.shell, false)
+    assert.equal(spawned[0].opts.windowsHide, true)
+    assert.equal(child.writes.filter((m) => m.method === 'initialize').length, 1)
+    assert.equal(child.writes.filter((m) => m.method === 'tools/call').length, 2)
+    assert.equal(fb.calls.length, 0)
+  })
+
+  await check('T13 MCP 并发请求按 id 配对（PTC 并行解析）', async () => {
+    const pending = []
+    let bothReady
+    const ready = new Promise((resolve) => { bothReady = resolve })
+    const child = mcpChild({
+      onTool: (msg, _c, respond) => {
+        pending.push({ msg, respond })
+        if (pending.length === 2) bothReady()
+      },
+    })
+    const fb = cliFallbackSpy()
+    const t = createMcpTransport({
+      bin: 'fake-cua', enabled: true, spawnImpl: () => child, log: noLog, fallback: fb.transport,
+    })
+    const p1 = t.rawCall('list_apps', {})
+    const p2 = t.rawCall('list_windows', {})
+    await Promise.race([
+      ready,
+      new Promise((_, reject) => setTimeout(() => reject(new Error('two calls did not overlap')), 500)),
+    ])
+    for (const { msg, respond } of [...pending].reverse()) {
+      respond({ jsonrpc: '2.0', id: msg.id, result: { structuredContent: { tool: msg.params.name } } })
+    }
+    const [a, b] = await Promise.all([p1, p2])
+    assert.deepEqual(a, { tool: 'list_apps' })
+    assert.deepEqual(b, { tool: 'list_windows' })
+  })
+
+  await check('T14 MCP isError → structured 拒绝保留 value', async () => {
+    const fb = cliFallbackSpy()
+    const child = mcpChild({
+      onTool: (msg, _c, respond) => respond({
+        jsonrpc: '2.0', id: msg.id,
+        result: {
+          isError: true,
+          content: [{ type: 'text', text: 'background unavailable' }],
+          structuredContent: { code: 'background_unavailable', suggestion: 'foreground' },
+        },
+      }),
+    })
+    const t = createMcpTransport({
+      bin: 'fake-cua', enabled: true, spawnImpl: () => child, log: noLog, fallback: fb.transport,
+    })
+    await assert.rejects(t.rawCall('click', {}), (e) => {
+      assert.equal(e.kind, 'structured')
+      assert.equal(e.value.code, 'background_unavailable')
+      return true
+    })
+  })
+
+  await check('T15 MCP 初始化失败 → 自动回退 CLI 并记住（不重复 spawn）', async () => {
+    const spawned = []
+    const fb = cliFallbackSpy()
+    const t = createMcpTransport({
+      bin: 'fake-cua', enabled: true, spawnImpl: (bin, argv) => {
+        spawned.push({ bin, argv }); return mcpChild({ init: false })
+      }, log: noLog, fallback: fb.transport, startTimeoutMs: 1000,
+    })
+    const v1 = await t.rawCall('list_windows', {})
+    const v2 = await t.rawCall('list_windows', { second: true })
+    assert.deepEqual(v1, { via: 'cli', tool: 'list_windows' })
+    assert.deepEqual(v2, { via: 'cli', tool: 'list_windows' })
+    assert.equal(spawned.length, 1)
+    assert.equal(fb.calls.filter((c) => c.tool === 'list_windows').length, 2)
+  })
+
+  await check('T16 MCP 请求超时 → kind=timeout 并清理子进程', async () => {
+    const fb = cliFallbackSpy()
+    let childRef = null
+    const child = mcpChild({ onTool: () => { /* 不响应 */ } })
+    childRef = child
+    const t = createMcpTransport({
+      bin: 'fake-cua', enabled: true, spawnImpl: () => child, log: noLog, fallback: fb.transport,
+    })
+    await assert.rejects(t.rawCall('click', {}, { timeoutMs: 20 }), (e) => {
+      assert.equal(e.kind, 'timeout')
+      return true
+    })
+    assert.equal(childRef.killed, true)
+    assert.equal(t.isRunning(), false)
+  })
+
+  await check('T17 MCP runOnce 委托 CLI / stop 后可按需重启', async () => {
+    const fb = cliFallbackSpy()
+    let spawns = 0
+    const t = createMcpTransport({
+      bin: 'fake-cua', enabled: true, spawnImpl: () => {
+        spawns++
+        return mcpChild({ onTool: (msg, _c, respond) => respond({ jsonrpc: '2.0', id: msg.id, result: { structuredContent: { ok: true } } }) })
+      }, log: noLog, fallback: fb.transport,
+    })
+    const ver = await t.runOnce(['--version'])
+    assert.match(ver.stdout, /0\.23\.2/)
+    await t.rawCall('list_windows', {})
+    t.stop()
+    await t.rawCall('list_windows', {})
+    assert.equal(spawns, 2)
+  })
+
+  await check('T18 MCP 握手期间 stop：pending 快速拒绝不 fallback，旧 timer 不影响新 child', async () => {
+    const fb = cliFallbackSpy()
+    const children = []
+    let spawns = 0
+    const t = createMcpTransport({
+      bin: 'fake-cua', enabled: true, startTimeoutMs: 60,
+      spawnImpl: () => {
+        const idx = spawns++
+        const child = idx === 0
+          ? mcpChild({ init: 'never' })
+          : mcpChild({ onTool: (msg, _c, respond) => respond({ jsonrpc: '2.0', id: msg.id, result: { structuredContent: { ok: true, tool: msg.params.name } } }) })
+        children.push(child)
+        return child
+      },
+      log: noLog, fallback: fb.transport,
+    })
+    const pending = t.rawCall('list_windows', {}).catch((e) => e)
+    t.stop('manual stop')
+    const err = await pending
+    assert.equal(err?.stopped, true)
+    assert.equal(fb.calls.length, 0)
+    const r2 = await t.rawCall('list_windows', {})
+    assert.deepEqual(r2, { ok: true, tool: 'list_windows' })
+    await new Promise((resolve) => setTimeout(resolve, 120))
+    assert.equal(spawns, 2)
+    assert.equal(children[0].killed, true)
+    assert.equal(children[1].killed, false)
+    assert.equal(t.isRunning(), true)
+    assert.equal(t.mode, 'mcp')
+  })
+
+  await check('T19 MCP readiness timeout 仍回退 CLI 并记住', async () => {
+    const fb = cliFallbackSpy()
+    const spawned = []
+    const t = createMcpTransport({
+      bin: 'fake-cua', enabled: true, startTimeoutMs: 40,
+      spawnImpl: (bin, argv) => {
+        spawned.push({ bin, argv })
+        return mcpChild({ init: 'never' })
+      },
+      log: noLog, fallback: fb.transport,
+    })
+    const v1 = await t.rawCall('list_windows', {})
+    const v2 = await t.rawCall('list_apps', {})
+    assert.deepEqual(v1, { via: 'cli', tool: 'list_windows' })
+    assert.deepEqual(v2, { via: 'cli', tool: 'list_apps' })
+    assert.equal(spawned.length, 1)
+    assert.equal(t.mode, 'cli-fallback')
   })
 
   console.log(`\n结果：${failures ? `❌ ${failures} 项失败` : '✅ 全部通过'}`)

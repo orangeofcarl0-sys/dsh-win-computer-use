@@ -2,7 +2,7 @@
 
 > 目的：对比 Codex、Claude Code、ZCode CU、Trae 与社区项目的观察/寻址/动作/验证模型，提炼对本插件的设计含义。
 > 读者：架构/评测/产品。
-> 状态：研究分析（调研 2026-11-16/17，结论补充到 2026-11-18；结论随产品版本变化）。
+> 状态：研究分析（调研 2026-11-16/17，结论补充到 2026-11-18；后续官方 dsh CUA 实测对比见 [CU-COMPARE](CU-COMPARE.md)；结论随产品版本变化）。
 > 证据等级：**公开资料**（官方文档/仓库/论文）、**本机实测**（真机探针）、**推断**（间接证据）。本机 ZCode CU 探针原始数据见 [EVIDENCE](EVIDENCE.md) §4.3。
 > 相关：[TRAJECTORY-ANALYSIS](TRAJECTORY-ANALYSIS.md) · [WINDOWS](WINDOWS.md) · [ARCHITECTURE](ARCHITECTURE.md)。
 

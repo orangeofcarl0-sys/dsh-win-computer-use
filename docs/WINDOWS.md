@@ -1,21 +1,34 @@
 # WINDOWS — Windows 工程细节
 
-> 目的：Windows 10/11 上的完整性级别、前台锁、输入通道、坐标/DPI、私有拖拽、密码扫描与清理规则。
-> 读者：Windows 用户、排障者、维护者。
-> 状态：当前实现（最后核对 2026-11-22；真机环境 Windows 11 x64 · 双屏 150%+100% · cua-driver 0.52.13 · dsh 0.2.2-rc.5）。
-> 相关：[TROUBLESHOOTING](TROUBLESHOOTING.md) · [COMPATIBILITY](COMPATIBILITY.md) · [DRIVER-SDK](DRIVER-SDK.md) · [EVIDENCE](EVIDENCE.md)。
+> 目的：说明 Windows 10/11 上的完整性级别、驱动与 sidecar 进程形态、前台锁、输入通道、坐标/DPI、私有拖拽、结构密码扫描、模态处理与窗口清理规则。
+> 读者：Windows 用户、排障者、维护者、安全审查者。
+> 状态：当前实现｜最后核对 2026-12-15（真机环境：Windows 11 x64 · 双屏 150%+100% · cua-driver 0.52.13 · dsh 0.3.0-rc.2 基线；驱动基线 0.23.2 / canary 0.52.13）。
+> 相关文档：[TROUBLESHOOTING](TROUBLESHOOTING.md) · [COMPATIBILITY](COMPATIBILITY.md) · [DRIVER-SDK](DRIVER-SDK.md) · [BACKGROUND-INPUT](BACKGROUND-INPUT.md) · [TOOLS](TOOLS.md) · [EVIDENCE](EVIDENCE.md) · [VERIFICATION](../VERIFICATION.md)。
 
-## 1. 前置与完整性级别
+## 1. 前置、完整性与进程形态
+
+### 1.1 完整性级别
 
 | 项 | 事实 | 后果 |
 |---|---|---|
-| `cua-driver.exe` | 0.52.13 的内嵌清单（RT_MANIFEST）为 `asInvoker`、`uiAccess="false"`（2026-11-22 PE 复核：全二进制仅一处 `requestedExecutionLevel`；另有一处 `requireAdministrator` 字节命中**不属于任何清单**，正是早期误判来源，见 [EVIDENCE](EVIDENCE.md) §3）；daemon 是否 High 取决于启动方式（autostart/交互式提权），不是主 CLI 清单强制 | 插件以固定 argv spawn CLI；非提权 daemon 不能驱动 High IL 目标 |
+| `cua-driver.exe` | 0.52.13 的内嵌清单（RT_MANIFEST）为 `asInvoker`、`uiAccess="false"`（2026-11-22 PE 复核：全二进制仅一处 `requestedExecutionLevel`；另有一处 `requireAdministrator` 字节命中**不属于任何清单**，是早期误判来源，见 [EVIDENCE](EVIDENCE.md) §3）；daemon 是否 High 取决于启动方式（autostart/交互式提权），不是主 CLI 清单强制 | 插件以固定 argv spawn CLI/MCP；非提权 daemon 不能驱动 High IL 目标 |
 | `app_launch` 子进程 | 完整性级别取决于驱动版本与启动路径；0.52.13 实测 daemon 为 High，但 `powershell.exe` 子进程为 Medium（`S-1-16-8192`） | 不要一律假定 High；先读实际进程 IL，再决定能否由非提权客户端关闭 |
 | 对照：同一 shell 直接 `Start-Process notepad` | Medium IL | High IL 来自 daemon 启动方式/驱动链，不是“app_launch 必然继承” |
 | 驱动操作自己启动的 High IL 窗口 | 实测可行（提权记事本 `computer_type` 成功且 `effect:confirmed`） | “管理员窗口一律不可操作”不成立；要按目标与通道分别判断 |
 | WinUI/XAML 目标关闭 | `alt+f4` 可能撞 UIA 加速器超时（#3908）；`invoke_menu` 可能 `menu_path_unavailable` | 连驱动侧关闭通道也可能断，只能人工收尾 |
 
 **实践建议**：评测/自动化优先操作**已在运行的普通应用**；确需 `app_launch` 时，接受“该窗口可能需要人工关闭”的成本。不要按进程名杀记事本——见 §7。
+
+### 1.2 驱动与 sidecar 进程形态
+
+| 进程 | 形态 | 清理入口 |
+|---|---|---|
+| `cua-driver`（Windows 0.52+ 默认） | 持久 MCP stdio：`cua-driver mcp --socket <pipe>`；`initialize` → `notifications/initialized` → 多次 `tools/call`；id 并发配对；per-call 超时 kill/reset；`structuredContent`/`content[type=image]` 归一化为 CLI 形态；初始化失败/旧驱动回退固定 argv `cua-driver call` 并记忆 | `computer_stop` 先发 `end_session` 再停 MCP transport；`computer_resume`/下一次调用重建握手；`apply`/卸载 dispose 通过 `lib/lifecycle.js` 停止 |
+| `cua-driver`（旧驱动或 `CUA_DRIVER_TRANSPORT=cli`） | 每次 `call` 一个一次性子进程；`--version`/`status` 探测始终一次性 CLI | 随调用结束；无持久子进程 |
+| 持久 PowerShell sidecar | `tools/uia-password-scan.ps1`、`tools/private-drag.ps1`、`tools/uia-scroll.ps1`、`tools/uia-text.ps1`、`tools/background-input.ps1`；固定 argv、`shell:false`、按行 JSON、空闲 120s 退出 | `stopSidecarHelpers()`（privateDrag/nativeUia/passwordScan）、`stopBackgroundInput()`、`resetBackgroundInput()`；`apply`/`computer_stop`/dispose 调用 |
+| 一次性 PowerShell sidecar | `tools/native-dialog.ps1`、`tools/native-menu.ps1`、`tools/native-button.ps1`；固定 argv、`shell:false`、读最后一行 JSON | 每次调用结束；缺脚本/超时/坏响应按失败处理 |
+
+Windows 0.52+ 的 MCP 子进程是**持久**的，不是“一次 call 一个进程”；只有 CLI 回退路径才每次 spawn。PowerShell sidecar 也使用统一的启动 token/generation/队列 deadline 管理（见 [PERMISSIONS](../PERMISSIONS.md) §2.2 与 [ARCHITECTURE](ARCHITECTURE.md) §12）。所有 `Add-Type` 编译临时文件位于用户 TEMP；`privateDrag`/`backgroundInput` 显式把子进程 `TEMP`/`TMP` 指向 `S4_TEMP`/`DSH_TEMP` 回退目录。
 
 ## 2. 前台锁与三级投递
 
@@ -33,12 +46,13 @@ L1 background（UIA Invoke / PostMessage，不抢焦点）
 
 关键点：
 
-- L3 也会在“L1/L2 返回 `unverifiable` 且工具是 click/scroll/drag、有 pid 且**不是 element_token**”时触发——SendInput 可能已进系统队列但打到了错误前台；element_token 的 UIA/控件动作已经发送，再前台重试会执行两次（默认 `deliveryMode:auto` 重复点击/双提交，2026-12-15 已修）。
-- **强制前台（`foreground:true`）的指针动作例外**：先 `bring_to_front`、只执行一次、恢复原前台，不做失败后重试；否则同一文件会被点两遍、同一形状会被画两遍。`deliveryMode=auto` 的非强制路径仍保留 L3。
+- L3 也会在“L1/L2 返回 `unverifiable` 且工具是 click/scroll/drag、有 pid 且**不是 element_token**”时触发——SendInput 可能已进系统队列但打到了错误前台；**element_token 的 UIA/控件动作已经发送，再做前台重试会重复执行**（默认 `deliveryMode:auto` 重复点击/双提交，2026-12-15 已修）。
+- **强制前台（`foreground:true`）的指针动作（click/scroll/drag）**：先 `bring_to_front`、只执行一次、恢复原前台，不做失败后重试；否则同一文件会被点两遍、同一形状会被画两遍。`deliveryMode=auto` 的非强制路径仍保留 L3（仅非 element_token 指针/滚轮）。
 - `hotkey` **不做 unverified L3**：XAML 目标的 UIA 加速器先验拒绝，重试同样失败，只会增加副作用；回执会说明。但**组合键一律自动前台**（即使 `deliveryMode:background`），因为后台 synthetic 路径不更新 OS 修饰键状态，实测 `Ctrl+V` 只落 `v`。普通按键仍可后台 PostMessage。
 - 没有 `pid` 的 desktop-scope 调用没有窗口可绕锁，不升级。
-- 恢复依赖 `bring_to_front` 返回 `previous_fg_hwnd`；拿不到时回执明确写“原前台未恢复，请检查”，不假装成功。
-- 单次动作可用 `foreground: true` 强制 L2；它更慢且会移动指针，不要默认开启。
+- 恢复依赖 `bring_to_front` 返回 `previous_fg_hwnd`；`windowMap` 在 `list_windows` 时记录 `window_id→pid`，恢复时查询/补查。若 `previous_fg_hwnd` 就是目标 `window_id`，跳过无意义的“恢复自己”；拿不到 pid 或恢复失败时回执明确写“原前台未恢复，请检查”，不假装成功。
+- `bring_to_front` 的 `ok:true + effect:"refused"` 按拒绝处理；L3 只有 retry 不是 delivery failure/refusal 时才写“重试完成”。
+- 单次动作可用 `foreground: true` 强制 L2/前置；它更慢且会移动指针，不要默认开启。
 
 ## 3. 输入通道（按目标框架）
 
@@ -47,9 +61,9 @@ L1 background（UIA Invoke / PostMessage，不抢焦点）
 | 经典 Win32（regedit、WinForms） | `type_text` / UIA ValuePattern | `hotkey`（带修饰键）自动前台走 SendInput；`press_key` 后台 PostMessage | 经典 `SetMenu` HMENU 可用 `nativeMenus:auto` 走精确路径 + `WM_COMMAND`（真机 fixture 已通过）；WinForms `MenuStrip` 不是 HMENU，仍 `menu_path_unavailable`；`nativeButtonTrigger:auto` 可对标准 Button 走 `BM_CLICK`（默认 off） | 后台 synthetic 不更新修饰键状态，`Ctrl+V` 可能只落 `v`；组合键自动前台 |
 | XAML / WinUI 3（Win11 记事本、计算器） | 指定 element 走 UIA `ValuePattern` | `hotkey` 走 UIA AcceleratorKey 匹配；**实测 4s 超时**和 `could not find a UIA AcceleratorKey`（#3908） | `invoke_menu` 可能 `menu_path_unavailable` | 保存类操作改走“点菜单栏项 → 观察弹出菜单 → 点菜单项”；`xamlKeyFallback: auto`（默认 off）可实验性自动做这一步；`press_key` 可能 `effect:unverifiable` |
 | Electron / Chromium / WebView2 | 通常可 UIA ValuePattern；内容区可能不暴露树 | 后台事件可能被静默丢弃（`background_unavailable`） | 取决于应用 | 用 `native` 截图 + element/像素点击 |
-| Canvas / 游戏 / 自绘 | 无 AX 树 | 同左 | 不可用 | `native` 或 `vision`；坐标点击 best-effort |
+| Canvas / 游戏 / 自绘 | 无 AX 树 | 同左 | 不可用 | `native` 或 `vision`；坐标点击 best-effort；实验性后台输入默认 off |
 
-`computer_type` 在未指定 element 时输入到**快照窗口当前焦点**，不是“当前前台窗口”；这是 P0 修复后的行为，避免盲发到别的窗口。
+`computer_type` 在未指定 element 时输入到**快照窗口当前焦点**，不是“当前前台窗口”；这是 P0 修复后的行为，避免盲发到别的窗口。同窗口刚点击后无 element 的 `type` 会有最多 300ms 焦点 settle（MCP 快速路径暴露 WPF 丢前两字符，2026-12-15 优化）。
 
 **预填字段**：另存为文件名等已有值的输入框优先 `computer_set_value(element=..., value=完整内容)` 覆盖；`computer_type` 是追加语义，`ctrl+a` 在 WinUI 对话框/无菜单栏窗口可能不可用。追加语义曾把完整路径叠进旧文件名、把单轮成本推到 43 步/1.25M（修复前后对照见 [EVIDENCE](EVIDENCE.md) §20.4）。
 
@@ -62,11 +76,17 @@ L1 background（UIA Invoke / PostMessage，不抢焦点）
 - Alt+Tab 只在 foreground `press_key` 下生效（真实切走）；任务里优先用 `app_list`/`computer_activate`/`app_launch`。
 - 所有成功的 WinUI 键鼠动作仍可能返回 `effect:unverifiable`；必须 observe/verify。
 
-**Win+R 不保证 Run**：本机 Win+R 打开的是 Command Palette（`Microsoft.CmdPal.UI`），其 AX 树为空且拒绝前台激活/文本投递；需要启动应用时用 `app_launch` 或开始菜单，不要在 CmdPal 上耗步骤。无目标 `screen_observe` 现在会跳过 CmdPal/TextInputHost/PowerToys 等 shell 表面；显式传 `window`/`window_id` 仍可观察它们。
+**Win+R 不保证 Run**：本机 Win+R 打开的是 Command Palette（`Microsoft.CmdPal.UI`），其 AX 树为空且拒绝前台激活/文本投递；需要启动应用时用 `app_launch` 或开始菜单，不要在 CmdPal 上耗步骤。无目标 `screen_observe` 会跳过 CmdPal/TextInputHost/PowerToys 等 shell 表面；显式传 `window`/`window_id` 仍可观察它们。
 
 **win 组合键 fail-closed**：驱动路径不能可靠发送 `win` 修饰键；旧实现把 `win+r` 解析成单键 `win`，打开 Start/SearchHost。当前明确返回“不支持，用 app_launch/开始菜单”，不再静默降级。
 
-**显式窗口激活**：`computer_activate(window_id, pid?)` 直接把已存在窗口前置（driver `bring_to_front`），**不启动/关闭应用，也不恢复原前台**；不要求快照，但激活后操作内容仍需 `screen_observe`。脏桌面多窗口切换优先用它，而不是点任务栏或反复 Alt+Tab。
+**显式窗口激活**：`computer_activate(window_id, pid?)` 直接把已存在窗口前置（driver `bring_to_front`），**不启动/关闭应用，也不恢复原前台**；不要求快照，但激活后操作内容仍需 `screen_observe`。脏桌面多窗口切换优先用它，而不是点任务栏或反复 Alt+Tab。PTC `show` 则走 `tools/background-input.ps1` 的 `SW_SHOWNOACTIVATE` 非激活恢复，并报告 `foregroundChanged`。
+
+**菜单/对话框原生兜底**：
+
+- `nativeDialogs: auto`（默认）：UIA 树为空且目标是同 pid 标准 `#32770` 模态对话框时，返回 `mode:native-dialog` 按钮；`computer_click(element=编号)` 走 `BM_CLICK`（异步/未验证），只支持单次左键，不自动选择 Yes/No；`off` 零 spawn。见 §6.1。
+- `nativeMenus: auto`（默认 off）：仅在驱动 `invoke_menu` 结构化拒绝后，对同 pid 顶层窗口标准 HMENU 做精确叶子路径解析并 `PostMessage(WM_COMMAND)`；`effect:unverifiable`，超时可能已发送，不重试；MenuStrip/WPF/WinUI 返回 `no_hmenu`。
+- `nativeButtonTrigger: auto`（默认 off）：对 `element` 的 `Button` 单次左键，严格唯一匹配同 pid 标准 Win32/WinForms Button 后 `PostMessage(BM_CLICK)`；明确未匹配回退 driver，`owner_disabled`/超时不回退，10s latch。
 
 **模态期间的操作**：模态打开时该进程 UIA 饥饿、驱动动作可能阻塞 30s；标准 `#32770` 对话框与标准 Button 有私有原生兜底。完整根因与操作指引见 §6.1。
 
@@ -75,7 +95,7 @@ L1 background（UIA Invoke / PostMessage，不抢焦点）
 `computer_drag` 有两条引擎，回执 `engine` 字段区分：
 
 - **driver 原生（`engine: driver_native`）**：0.39+ 驱动支持 `dragModifier` 时**优先原生**（`dragEngine: auto` 默认）；原生失败不自动重拖。
-- **私有 helper（`engine: private_sendinput`）**：`dragEngine: private` 显式指定、`dwell_ms>0`、或驱动不支持原生 modifier 时，由 `tools/private-drag.ps1` 执行一次原子 SendInput 手势：
+- **私有 helper（`engine: private_sendinput`）**：`dragEngine: private` 显式指定、`dwell_ms>0`、或驱动不支持原生 modifier 时，由 `tools/private-drag.ps1` 执行一次原子 SendInput 手势。该 helper 是经 `lib/sidecar.js` 管理的持久 sidecar（启动无 ready 握手、按行 JSON、空闲 120s、`stopPrivateDrag` 接入 apply/stop/dispose）：
 
 1. 父进程把窗口截图坐标按 `screenOrigin + 截图尺寸` 映射为屏幕物理像素；
 2. helper 设置 PMv2 DPI、校验目标成为前台；
@@ -89,9 +109,9 @@ L1 background（UIA Invoke / PostMessage，不抢焦点）
 
 - 私有路径**不支持 `from_zoom`**（驱动 zoom 的真实 padding/scale 没有复刻，手算会重蹈 A7）；明确报 `[private_drag_zoom_unsupported]`。
 - 需要快照的 `screenOrigin`/截图尺寸；query 只读视图没有动作快照；报 `[private_drag_no_frame]`。
-- UIPI：中完整性 helper 不能向高完整性目标注入，SendInput 失败时回执明确失败；不要假成功。完整性等级映射 `0=low / 1=medium / 2=high / 3=system`（off-by-one 已修正；修正后 UAC 复跑 **7 PASS / 0 BLOCKED**，sink RID 12288/rank 2、helper medium/rank 1，见 [EVIDENCE](EVIDENCE.md) §4 与 [BLOCKED §3.3](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/evals/BLOCKED.md)）。
+- UIPI：中完整性 helper 不能向高完整性目标注入，SendInput 失败时回执明确失败；不要假成功。完整性等级映射 `0=low / 1=medium / 2=high / 3=system`（off-by-one 已修正；修正后 UAC 复跑 7 PASS / 0 BLOCKED，sink RID 12288/rank 2、helper medium/rank 1，见 [EVIDENCE](EVIDENCE.md) §4 与 [BLOCKED §3.3](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/evals/BLOCKED.md)）。
 - 不自动重试：drag 非幂等；只有前台校验失败（未发送输入）才可让模型 activate 后重试一次。
-- 已验证：`probe-private-drag` WinForms **3/3** 在 down/move/up 三个点读到 `Shift, Control`，drop 后 `stuckModifiers` 为空；Explorer Ctrl+drag 复制已回归。手势真值探针显示 0.52.13 原生 drag 在 WinForms fixture 上只有 down/up、无中间 move 证据（[EVIDENCE](EVIDENCE.md) §7）；Excel 边框拖拽仍未启动（[EVIDENCE](EVIDENCE.md) §8，BLOCKED）；PPT 未纳入自动回归。
+- 已验证：`probe-private-drag` WinForms 3/3 在 down/move/up 三个点读到 `Shift, Control`，drop 后 `stuckModifiers` 为空；Explorer Ctrl+drag 复制已回归。手势真值探针显示 0.52.13 原生 drag 在 WinForms fixture 上只有 down/up、无中间 move 证据（[EVIDENCE](EVIDENCE.md) §7）；Excel 边框拖拽仍未启动（[EVIDENCE](EVIDENCE.md) §8，BLOCKED）；PPT 未纳入自动回归。
 - **从标题栏拖动=移动窗口**：会改变 `windowOrigin`，不是点击/落点证明；回执会提示“起点在标题栏”并清空快照（实测轨迹里模型曾把 `screenOrigin` 变化误当坐标生效，见 [EVIDENCE](EVIDENCE.md) §20.2）。
 
 ## 5. 坐标与 DPI
@@ -106,6 +126,7 @@ L1 background（UIA Invoke / PostMessage，不抢焦点）
 | `screen_observe` 输出 `@(x,y)` | window-screenshot-px（原图像素） | 输出时已减 `screenOrigin`；可直接点击。宿主预览可能缩放显示，不能按预览尺寸估坐标 |
 | `screen_zoom` 图内坐标 | zoom-image-px | 直接 `computer_click/drag(..., from_zoom=true)`；驱动按 padding/缩放映射，插件不再手算 |
 | `screen_zoom` 输出图 | 请求区域宽 ≤500px；驱动自动加约 20% padding，超 500px 时缩放 | 结果带 `fromZoom=true`；`crop` 只是请求区域，不是换算基准 |
+| `relative:true` | 窗口宽高 0–999 千分比 | 按当前快照 `screenshotWidth/Height`（缺失回退 bounds）换算并 clamp；与 `from_zoom`/`element` 互斥；`real=true` 不支持 |
 
 **Explorer 文件项**：后台坐标点击会优先走 UIA hit-test/Invoke；在文件项上 Invoke 等于“打开”。单选文件请传 `foreground=true`（真实 SendInput 单击）；多选 Ctrl+click 因 `modifier` 已自动前台。实测 background 单击文件项曾直接打开 Notepad 并连锁打开 Photos/PDF，导致该轮作废（[EVIDENCE](EVIDENCE.md) §23.1）。
 
@@ -123,34 +144,37 @@ L1 background（UIA Invoke / PostMessage，不抢焦点）
 
 ## 6. 观察与结构密码扫描
 
-- `screen_observe` 先 `list_windows(on_screen_only)` 选目标；指定 `window` 未匹配时 **fail-closed**，返回候选且不建新快照；如果已有新鲜旧快照，会明确提示它仍有效（只有同窗口失败才清空）。
-- **快照是全局单例**：任意窗口的新观察都会替换 `snapshot_id`；native/vision 回执文本回显当前 id 与“全局单例”，query 只读视图会清除旧快照。动作携带上一个窗口/上一次观察的 id 会得到 `[snapshot_mismatch]`。
+- `screen_observe` 先 `list_windows(on_screen_only)` 选目标；若本次请求带有 PTC/observe 预取的窗口列表（`lib/request-scope.js` 单次请求上下文）则复用，避免重复 `list_windows`。指定 `window` 未匹配时 **fail-closed**，返回候选且不建新快照；如果已有新鲜旧快照，会明确提示它仍有效（只有同窗口失败才清空）。
+- **快照是 per-Agent 单例**：`lib/runtimeState.js` 用 `WeakMap<Agent, RuntimeState>` + `AsyncLocalStorage` 为每个 Agent（含子 Agent）维护独立 `snapshot`；同一 Agent 内任意成功全量观察（ax/native/vision，含其它窗口）都会替换该 Agent 的 `snapshot_id`，不同 Agent 互不影响；无异步上下文时只读 `defaultRuntime`（不串到最近活跃 Agent，无 `lastActive` 回退）。旧 id 在动作中会得到 `[snapshot_mismatch]`；`query` 只读视图会清除该 Agent 的旧动作快照。
 - 窗口级 `get_window_state` 失败 → `get_desktop_state` 桌面级降级：`mode=desktop-visual`、`visualOnly=true`，坐标是桌面像素，**不能直接用于窗口动作**。
-- `driverAccess` 来自 `check_permissions`（只读）：`elevated`、`integrityLevel`、`uia`、`postMessage`；结果头会显示权限面摘要。
-- `passwordScan: auto`（Windows）在观察时 spawn：
+- `driverAccess` 来自 `check_permissions`（只读）：`elevated`、`integrityLevel`、`uia`、`postMessage`；结果头会显示权限面摘要；结果缓存在 per-Agent `RuntimeState` 30s，`apply`/降级时清空。
+- `passwordScan: auto`（Windows；默认 auto，`off` 零 spawn）在观察时使用持久 sidecar：
 
 ```text
 powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass
-  -File tools/uia-password-scan.ps1 -Hwnd <window_id>
+  -File tools/uia-password-scan.ps1
+# startup: {"ready":true}
+# request: {"hwnd":<window_id>}
 ```
 
-  超时 5s；输出单行 JSON；失败/超时返回 null，调用方降级启发式并注记。扫描是只读的，不写文件、不联网。
+  `Add-Type`/`W32Scan` 只编译一次；请求使用入队 deadline（最多 5s）；失败/超时返回 null，调用方降级启发式并注记。扫描是只读的，不写文件、不联网；`apply`/`computer_stop`/dispose 清理进程（`stopPasswordScan`）。sidecar 统一由 `lib/sidecar.js` 的启动 token/generation/队列管理，ready 前非 JSON 会 kill/reset，超时/坏响应会重置，避免旧子进程干扰新请求。
 
 结构位事实：
 
 - 经典 Win32 `ES_PASSWORD` 在两种 UIA 客户端中都映射 `IsPassword=false`；样式位才是系统真值（上游 #3576）。
 - sidecar 用 `NativeWindowHandle` + `GetWindowLongW` 读样式位；坐标与驱动 `frame` 同为屏幕物理像素，**直接匹配，不做原点换算**。
 - 误差方向安全：坐标错配只会漏标，不会误标；漏标时启发式接管。
-- A6 真机 9/9：结构标记、guard 硬拒、普通框零误拒、sidecar 时延 1.4–1.6s、zoom crop 元数据。
+- A6 真机 9/9：结构标记、guard 硬拒、普通框零误拒、sidecar 时延 1.4–1.6s、zoom crop 元数据；2026-12-15 `probe-safety-runtime` 13/13 覆盖密码扫描/拒绝/stop-resume。
 
 ### 6.1 模态期间的观察与操作（权威指引）
 
 MessageBox 类模态打开期间，该进程的 UIA provider 不服务跨进程 UIA/COM 请求——同 pid 的主窗口和对话框 AX 树在 **1s/5s/15s** 预算下都是 0 元素（capture-only 仍可读）；驱动的 `click`/`press_key`/`bring_to_front` 会阻塞到模态关闭，30s 只是 transport 上限（根因探针见 [EVIDENCE](EVIDENCE.md) §18，上游 #5012）。因此：
 
 - 不要重复点击/按键/activate，也不要把 `timeout_ms` 调大当成修复（已证伪）；
-- 先等待 5–10s，再 `screen_observe`（ax/native/vision；capture-only 尚未作为独立模式暴露）确认是否“延迟成功”；
+- 先等待 5–10s，再 `screen_observe`（ax/native/vision；capture-only 尚未作为独立模式暴露）确认是否“延迟成功”；若驱动超时，回执会提供候选/延迟成功检查；
 - 若仍在，按对话框按钮的加速键（Alt+字母）只发一次；`Escape` 在 Yes/No 上通常无效，`Enter`/foreground 键也可能 60s 阻塞；
 - 原生 Win32 `WM_COMMAND`/`BM_CLICK` 可在 ~1s 关闭标准对话框。插件已提供**私有原生对话框后端**：`nativeDialogs:auto` 时，UIA 树为 0 且目标是同 pid 标准 `#32770` 模态对话框，`screen_observe` 返回 `mode:native-dialog` 按钮，`computer_click(element=编号)` 走 `BM_CLICK`（异步/未验证）。只覆盖标准 Button，不自动选择 Yes/No；触发模态的 UIA click 仍可能 30s。`nativeDialogs:off` 完全禁用（零 PowerShell spawn）。后端实测见 [EVIDENCE](EVIDENCE.md) §17/§9；工具契约见 [TOOLS](TOOLS.md) §3.1/§4.1。
+- `nativeButtonTrigger:auto`（默认 off）可在触发前用唯一匹配的标准 Win32/WinForms Button 走 `BM_CLICK`，避免 UIA Invoke 触发模态后的 30s；`nativeMenus:auto`（默认 off）在驱动明确拒绝后对标准 HMENU 走 `WM_COMMAND`；两者都不自动选择 Yes/No，超时/未知不自动重试。
 
 ## 7. 窗口/标签清理规则
 
@@ -164,7 +188,7 @@ Win11 记事本是**单进程多窗口/多标签**，进程可能同时持有用
 6. eval 的 Notepad 任务使用 `Open-TestNotepad` / `Close-TestNotepad`：**新 HWND 不等于干净窗口**——Win11 会把 `TabState/*.bin` 恢复进新窗口。必须按 UIA `TabItem` 校验精确标签集（无额外用户标签、无 modified、后缀可识别）；任一不符 setup fail closed，cleanup 留窗并写 `_leftovers/`，绝不只看活动标题的 `*`。`Close-TaskWindows` 不再有默认 Notepad 宽匹配，调用必须带显式模式。
 7. **preflight 不把测试标签加进用户窗口**：`Open-TestNotepad` 在启动前若发现任何 Notepad 窗口（且不是本任务显式允许的第一个 HWND），直接 fail closed，不启动。
 8. **TabState 隔离**：`evals/lib/tabstate.ps1 backup|restore` 把用户 TabState 全部 bin 搬到 `_tabstate-backup/`，每个任务启动前清掉上一个任务的 eval bin，跑完恢复。没有它，任务 N 的 seed/draft/workfile 会被任务 N+1 恢复（早期实测曾发生任务间级联）。**运行 eval 期间不要用 Notepad 编辑用户文档**。
-9. **关闭用 UIA，WM_CLOSE 只兜底**：Win11 Notepad 对非提权客户端的 WM_CLOSE 静默忽略；`Close-WindowUia`（`WindowPattern.Close`）可靠。测试窗口标签全是测试文件时才允许丢弃修改（cleanup 的 `-AllowDiscardTestOnlyModified`）。
+9. **关闭优先 UIA，WM_CLOSE 只兜底**：Win11 Notepad 对非提权客户端的 WM_CLOSE 静默忽略；`Close-WindowUia`（`WindowPattern.Close`）可靠。测试窗口标签全是测试文件时才允许丢弃修改（cleanup 的 `-AllowDiscardTestOnlyModified`）。
 10. **Paint/Office/浏览器 dirty 规则**：
    - Paint 11 是标签页应用：必须要求“测试 seed 的唯一 HWND/标签”；若只能并入用户窗口/标签，setup 记 ENV 或 cleanup 留窗 dirty，绝不关用户窗口。
    - PowerPoint/Excel 是单实例：只关 setup 记录的测试 HWND（pid/start/title 复核），关闭时只处理已证明归属的保存提示；**禁止 `Quit` / `Presentations.Close` 全部**，oracle 只读 OOXML ZIP/XML，不实例化 COM。
@@ -176,17 +200,17 @@ Win11 记事本是**单进程多窗口/多标签**，进程可能同时持有用
 ## 8. 已知限制
 
 - 管理员/UIPI 窗口：驱动可操作其自己启动的高完整性窗口，但非提权客户端清不掉；这是 OS 边界，不是插件 bug。
-- WinUI3 的快捷键/菜单通道可能整体不可达；element 点击是可靠替代。
-- 像素路径受驱动 DPI 缺陷影响；element 路径优先。
+- WinUI3 的快捷键/菜单通道可能整体不可达；element 点击是可靠替代；`xamlKeyFallback`/`xamlPressFallback` 默认 off。
+- 像素路径受驱动 DPI 缺陷影响（A7）；element 路径优先。
 - 桌面级降级只提供视觉信息，不产生可执行窗口坐标。
-- 私有拖拽不支持 `from_zoom`；UIPI 高权限目标会失败。
-- Linux/macOS 的 Windows 专属行为（结构密码扫描、UIPI、AttachThreadInput）不适用或未验证。
-
-### 8.1 实验性后台输入（默认 off）
-
-对没有可交互 UIA 元素的目标，插件提供 `backgroundInput` / `syntheticPointer` / `anchoredInput` 三组实验键（全部默认 off；B1/B2/B3 需 `allowedApps`）。三键全 off 时零 PowerShell spawn；组合键/modifier/`foreground=true`/`deliveryMode=foreground`/`from_zoom` 一律跳过；失败/未验证不自动换通道。等级定义（B0–B5）、通道矩阵、回执与错误码、安全边界与真机结果统一见 [BACKGROUND-INPUT](BACKGROUND-INPUT.md)。
+- 私有拖拽不支持 `from_zoom`；UIPI 高权限目标会失败；Excel 边框拖拽仍 BLOCKED（见 [EVIDENCE](EVIDENCE.md) §8）。
+- 原生对话框/菜单/Button 只覆盖标准 Win32 控件/路径；WPF/WinUI/MenuStrip/ToolStrip 不走这些后端。
+- 实验性后台输入（B0–B3）默认 off；B0 依赖消息处理、B1 依赖指针/触控通路、B2 会抢光标、B3 会移窗口；默认不自动提权；见 [BACKGROUND-INPUT](BACKGROUND-INPUT.md)。
+- Linux/macOS 的 Windows 专属行为（结构密码扫描、UIPI、AttachThreadInput、原生 helper）不适用或未验证。
 
 ## 9. 上游跟踪
+
+以下为最近一次核对记录（2026-11-22 上游状态；2026-12-15 复用，最新状态请查看 issue 链接）：
 
 | 编号 | 内容 | 状态 |
 |---|---|---|

@@ -127,6 +127,7 @@ const APPS = [
 export async function cuaCall(tool, args = {}) {
   globalThis.__ptcCalls = globalThis.__ptcCalls || []
   globalThis.__ptcCalls.push({ tool, args: { ...args } })
+  if (typeof globalThis.__ptcHooks?.before === 'function') await globalThis.__ptcHooks.before(tool, args)
   const extra = process.env.CUA_STUB_PTC_EXTRA === '1'
   if (tool === 'check_permissions') return { elevated: false, integrity_level: 'Medium', uia: true, postmessage: true }
   if (tool === 'list_apps') return { apps: extra ? APPS : APPS.slice(0, 4) }
@@ -433,6 +434,87 @@ function errorCode(result) {
       && tools2.filter((t) => t === 'list_windows').length === 1
       && tools2.filter((t) => t === 'list_apps').length === 1,
     JSON.stringify(tools2))
+}
+
+// ── C1d. 请求作用域：去重、并行、无跨调用缓存 ────────────────────────
+{
+  const s = session({ ptcBridge: 'on' })
+  globalThis.__ptcCalls = []
+  const app = await cuaCall(s, 'getApp', { selector: 'Notepad' })
+  const getAppTools = globalThis.__ptcCalls.map((c) => c.tool)
+  check('C21 getApp 运行中仅 1 次 list_apps（不再二次 appRecord）',
+    app.appHandle === 'pid:4242' && getAppTools.filter((t) => t === 'list_apps').length === 1,
+    JSON.stringify(getAppTools))
+
+  // 连续两次调用各自新作用域：不得跨调用缓存
+  const s2 = session({ ptcBridge: 'on' })
+  globalThis.__ptcCalls = []
+  await cuaCall(s2, 'getState', { appHandle: 'pid:4242', windowId: 77 })
+  await cuaCall(s2, 'getState', { appHandle: 'pid:4242', windowId: 77 })
+  const twice = globalThis.__ptcCalls.map((c) => c.tool)
+  check('C22 连续两次 getState 各自重新取 app/window（无跨调用缓存）',
+    twice.filter((t) => t === 'list_apps').length === 2 && twice.filter((t) => t === 'list_windows').length === 2,
+    JSON.stringify(twice))
+
+  // list_apps 与 list_windows 并行启动：用门控 hook 证明二者在任一完成前都已发起
+  const s3 = session({ ptcBridge: 'on' })
+  delete globalThis.__ptcHooks
+  let release
+  const gate = new Promise((resolve) => { release = resolve })
+  const started = []
+  let active = 0
+  let maxActive = 0
+  globalThis.__ptcHooks = {
+    before: async (tool) => {
+      if (tool !== 'list_apps' && tool !== 'list_windows') return
+      started.push(tool)
+      active++
+      maxActive = Math.max(maxActive, active)
+      if (started.length === 2) release()
+      await gate
+      active--
+    },
+  }
+  try {
+    const pending = cuaCall(s3, 'getState', { appHandle: 'pid:4242', windowId: 77 })
+    const first = await Promise.race([
+      pending.then(() => 'done'),
+      new Promise((resolve) => setTimeout(() => resolve('timeout'), 800)),
+    ])
+    if (first === 'timeout') release()
+    const st = await pending
+    check('C23 getState 并行发起 list_apps + list_windows',
+      first === 'done' && maxActive === 2 && started.includes('list_apps') && started.includes('list_windows')
+        && st.snapshotId === 's00000001',
+      JSON.stringify({ first, started, maxActive }))
+  } finally {
+    delete globalThis.__ptcHooks
+  }
+
+  // path:/aumid: 名单触发 observe 身份补齐时仍复用请求内 apps 结果
+  const s4 = session({
+    ptcBridge: 'on',
+    autonomy: { mode: 'auto', blockedApps: ['path:C:\\Tool\\tool.exe'] },
+  })
+  globalThis.__ptcCalls = []
+  const st4 = await cuaCall(s4, 'getState', { appHandle: 'pid:4242', windowId: 77 })
+  const tools4 = globalThis.__ptcCalls.map((c) => c.tool)
+  check('C24 path 名单下 getState 仍只 1 次 list_apps（共享请求 apps）',
+    st4.snapshotId === 's00000001'
+      && tools4.filter((t) => t === 'list_apps').length === 1
+      && tools4.filter((t) => t === 'list_windows').length === 1,
+    JSON.stringify(tools4))
+
+  // 坐标路径同样复用预取窗口且只查一次
+  const s5 = session({ ptcBridge: 'on' })
+  globalThis.__ptcCalls = []
+  const typed = await cuaCall(s5, 'typeText', { appHandle: 'pid:4242', windowId: 77, text: 'x' })
+  const tools5 = globalThis.__ptcCalls.map((c) => c.tool)
+  check('C25 坐标动作 list_apps/list_windows 各一次（请求内共享）',
+    typed.dispatched === true
+      && tools5.filter((t) => t === 'list_windows').length === 1
+      && tools5.filter((t) => t === 'list_apps').length === 1,
+    JSON.stringify(tools5))
 }
 
 // ── C1b. setValue 后 showDiff 必须看到变化（内部回读不消费基线）──────

@@ -1,55 +1,78 @@
 # ERRORS — 错误码与失败语义
 
-> 目的：把回执里的拒绝码、驱动码、投递码、传输错误统一成一张可查表：`ok`、快照影响、模型下一步、人工处理。
-> 读者：使用者、排障者、维护者。
-> 状态：当前实现（最后核对 2026-11-23；由 `npm run docs:check` 校验方括号码覆盖）。
-> 相关：[TROUBLESHOOTING](TROUBLESHOOTING.md) · [TOOLS](TOOLS.md) · [RUNTIME-PIPELINE](RUNTIME-PIPELINE.md)。
+> 目的：把回执里的插件方括号码、驱动码、投递/传输错误、原生 helper 码与 PTC 桥接码统一成一张可查表：`ok`、快照影响、模型下一步、人工处理。
+> 读者：使用者、排障者、维护者、PTC/宿主集成者。
+> 状态：当前实现（最后核对 2026-12-15；由 `npm run docs:check` 校验方括号码覆盖）。
+> 相关：[TROUBLESHOOTING](TROUBLESHOOTING.md) · [TOOLS](TOOLS.md) · [AUTONOMY](AUTONOMY.md) · [PTC](PTC.md) · [BACKGROUND-INPUT](BACKGROUND-INPUT.md) · [WINDOWS](WINDOWS.md) · [RUNTIME-PIPELINE](RUNTIME-PIPELINE.md)。
 
 ## 1. 怎么读回执
 
 - 所有工具都返回 `ok` + `result`；`ok:false` 表示拒绝/未送达/失败，不代表宿主层工具调用失败（宿主通常仍把 `{ok:false}` 当作成功 tool result）。
 - `ok:true` 不等于动作一定生效：`effect:unverifiable` 是“已送达但未确认”，需要 `screen_observe`/`computer_verify` 复核。
 - 方括号码（如 `[snapshot_missing]`）是插件自己生成的拒绝/提示；驱动码（如 `element_not_visible`）通常不带方括号。
-- 回执文本是模型唯一可靠的状态证据；不要只看 `ok`。
+- 快照是 **per-Agent 单例**（`RuntimeState` + `AsyncLocalStorage`）：`[snapshot_mismatch]` 只可能来自当前 Agent 的最新全量观察；不同 Agent/子 Agent 互不影响，无上下文时只读 `defaultRuntime`。不要按“全局单例/每窗口一份快照”的旧假设排查。
+- 动作回执的可选元数据（`ACTION_META`）会提供 `actionSent`、`dispatchStatus`（`accepted`/`possibly_sent`/`not_sent`）、`retry`（`reobserve`/`retry`/`never`）、`effect`、`delivery`、`foregroundChanged` 等字段；回执文本是模型唯一可靠的状态证据，不要只看 `ok`。
 
 ## 2. 插件方括号码
+
+### 2.1 快照、坐标与输入
 
 | 代码 | 层 | `ok` | 快照影响 | 模型下一步 | 人工处理 |
 |---|---|---|---|---|---|
 | `[snapshot_missing]` | `guard` / `snapshot` | false | 无快照 | 先全量 `screen_observe`；query 不算动作快照 | 确认目标窗口存在 |
-| `[snapshot_expired]` | `snapshot` | false | 清空 | 重新观察 | 长流程可调大 `ttlMs`；不要复用旧编号 |
-| `[snapshot_mismatch]` | `snapshot` | false | 不清空 | 用最新观察的 `snapshot_id`；拒绝文本带当前快照 app/title/pid/window_id | 确认是否跨窗口观察过 |
+| `[snapshot_expired]` | `snapshot` / `human` | false | 清空 | 重新观察 | 长流程可调大 `ttlMs`；不要复用旧编号 |
+| `[snapshot_mismatch]` | `snapshot` | false | 不清空 | 用最新观察的 `snapshot_id`；拒绝文本带当前快照 app/title/pid/window_id | 确认是否跨窗口观察过；各 Agent 快照独立 |
 | `[snapshot_consumed]` | `freshnessGate` | false | 不清空 | 重新观察，或把 `supersession` 改 `note` | `enforce` 下每动作一观察是预期成本 |
-| `[snapshot_stale_tokens]` | `snapshot` | false | 保留但 token 失效 | 重新观察后再用编号；纯坐标动作仍可继续 | 0.23.2 像素预取会替换 index map |
+| `[snapshot_stale_tokens]` | `snapshot` | false | 保留但 token 失效 | 重新观察后再用编号；纯坐标动作仍可继续 | 0.23.2 像素预取会替换 index map；0.52+ capture-only 不标 |
 | `[index_out_of_range]` | `snapshot` | false | 不清空 | 重新观察取新编号 | 编号来自旧快照/别的窗口 |
-| `[index_no_coordinate]` | `human` | false | 不清空 | 该元素没有可用坐标；改用编号动作或重新观察 | 元素 frame 缺失 |
+| `[index_no_coordinate]` | `human` | false | 不清空 | 该元素没有可用坐标；改用编号动作或重新观察 | 元素缺 token 且缺 frame |
 | `[zoom_missing]` | `actions` | false | 不清空 | 先 `screen_zoom`，再用 `from_zoom=true` | zoom 与当前窗口不匹配 |
 | `[zoom_stale]` | `actions` | false | 不清空 | 重新 zoom（必须晚于当前观察、同 pid/window） | 观察后 zoom 已过期 |
-| `[pointer_capture_missing]` | `actions` | false | 不清空 | 先观察/zoom 建立截图上下文；或重试一次像素动作 | 0.52+ 像素动作需要 capture |
+| `[pointer_capture_missing]` | `actions` | false | 不清空 | 先观察/zoom 建立截图上下文；或改用 element 编号 | 0.52+ 像素动作需要 capture |
 | `[private_drag_zoom_unsupported]` | `actions` | false | 不清空 | 用窗口截图坐标重发；不要 modifier+from_zoom | 私有路径不复刻 zoom 映射 |
 | `[private_drag_no_frame]` | `actions` | false | 不清空 | 先全量 `screen_observe`（不要 query） | 快照缺 `screenOrigin`/截图尺寸 |
-| `[input_unconfirmed]` | `guard` | false | 不清空 | 先回读/修正输入；保存意图被拦 | 回读一致、native observe 或 zoom 可解除 |
-| `[repeat_suppressed]` | `loopGuard` | false | 不消费 | 先观察；确认要再点就换目标或 `count=2` | 5s 同窗口/同目标/同投递模式 |
+| `[input_unconfirmed]` | `guard` | false | 不清空 | 先回读/修正输入；保存意图被拦 | 回读一致、native/zoom 观察、TTL 10 分钟或 `apply`/stop 解除 |
+| `[repeat_suppressed]` | `loopGuard` | false | 不消费 | 先观察；确认要再点就换目标、改 modifier 或 `count=2` | 5s 同窗口/同目标/同投递模式等签名 |
 | `[stale_element_token]` | `receipt` | false（引擎拒绝） | 清空 | 重新观察，不要重试旧编号 | 驱动 session/token 失效 |
+| `[relative_coordinate_invalid]` | `actions`/`ops`/`snapshot` | false | 不消费 | relative 只接受 0–999 整数；与 element/`from_zoom`/`real=true` 互斥 | 坐标参数 |
+| `[relative_coordinate_unavailable]` | `snapshot`/`ops` | false | 不消费 | 先全量 `screen_observe` 获取截图尺寸且目标窗口一致，或改用像素坐标 | 快照缺尺寸/跨窗口 |
+| `[relative_from_zoom_conflict]` | `actions` | false | 不消费 | `relative` 与 `from_zoom` 二选一 | 坐标空间 |
+| `[model_image_unsupported]` | `observe`/`ptc` | false | 不消费 | 当前模型未声明 image；改用 `mode="ax"` 或视觉模型 | route 能力 |
+
+### 2.2 策略与审批
+
+| 代码 | 层 | `ok` | 快照影响 | 模型下一步 | 人工处理 |
+|---|---|---|---|---|---|
 | `[policy_blocked_app]` | `policy` | false | 不消费 | 应用在 `autonomy.blockedApps`；观察仍可用，换应用或改配置 | 确认是否误列 |
 | `[policy_sensitive_app]` | `policy` | false | 不消费 | auto/locked 下只读；要操作切 `guarded` 或移出 `sensitiveApps` | 敏感应用清单 |
-| `[policy_locked]` | `policy` | false | 不消费 | locked 只允许 `allowedApps`；换应用或改配置 | 白名单模式 |
+| `[policy_locked]` | `policy` | false | 不消费 | locked 只允许 `allowedApps`；剪贴板/无法确认应用也被拒 | 白名单模式 |
 | `[policy_locked_no_allowlist]` | `policy` | false | 不消费 | locked 需要非空 `allowedApps`；否则观察仍可用、操作全拒绝 | 配置 fail-closed |
-| `[policy_not_allowlisted]` | `policy` | false | 不消费 | 应用不在 `allowedApps`；换应用或改配置 | 白名单模式 |
+| `[policy_not_allowlisted]` | `policy` | false | 不消费 | 应用不在 `allowedApps` 或无法确认目标应用；换应用或改配置 | 白名单模式 |
 | `[policy_real_pointer_denied]` | `policy` | false | 不消费 | `realPointer=deny`；改用虚拟悬停/点击 | 共享机器建议 |
-| `[policy_subagent_pointer]` | `policy` | false | 不消费 | 子 Agent 不能移动真实指针；交回主 Agent | 委派边界 |
-| `[policy_delegation_denied]` | `policy` | false | 不消费 | locked/deny/子 Agent 不能委派；改为内联操作 | 委派预算/策略 |
+| `[policy_subagent_pointer]` | `policy` | false | 不消费 | 子 Agent 不能移动/申请真实指针；交回主 Agent | 委派边界 |
+| `[policy_subagent_app]` | `policy` | false | 不消费 | 子 Agent 不能申请敏感应用权限；交回主 Agent | 委派边界 |
+| `[policy_delegation_denied]` | `policy`/`task` | false | 不消费 | locked/`delegation=deny`/子 Agent 不能委派；改为内联操作 | 委派预算/策略 |
 | `[policy_approval_unavailable]` | `policy` | false | 不消费 | guarded 需要主 Agent + `userQuestions`；缺失/子 Agent 一律拒绝 | 宿主能力 |
 | `[policy_approval_denied]` | `policy` | false | 不消费 | 用户本会话已拒绝；不要重复询问 | 用户决定 |
 | `[policy_approval_cancelled]` | `policy` | false | 不消费 | 询问被取消；本会话按拒绝处理 | 用户取消 |
-| `[relative_coordinate_invalid]` | `actions`/`ops` | false | 不消费 | relative 只接受 0–999 整数；与 element/real=true 互斥 | 坐标参数 |
-| `[relative_coordinate_unavailable]` | `snapshot` | false | 不消费 | 先全量 `screen_observe` 获取截图尺寸，或改用像素坐标 | 快照缺尺寸 |
-| `[relative_from_zoom_conflict]` | `actions` | false | 不消费 | `relative` 与 `from_zoom` 二选一 | 坐标空间 |
-| `[model_image_unsupported]` | `observe` | false | 不消费 | 当前模型未声明 image；改用 `mode="ax"` 或视觉模型 | route 能力 |
 
-### 2.1 实验性后台输入
+### 2.3 其他插件方括号提示
 
-这些码来自 `lib/backgroundInput.js`/`tools/background-input.ps1`，只在 `backgroundInput`/`syntheticPointer`/`anchoredInput` 启用且目标没有可交互 UIA 元素时出现。全部 `ok:false`、不消费快照、不自动换通道。下表是快速索引；**完整含义、回执字段与安全边界见 [BACKGROUND-INPUT §10](BACKGROUND-INPUT.md)**。
+| 代码 | 含义与下一步 |
+|---|---|
+| `[native_dialog_unsupported]` | 当前快照来自原生 Win32 对话框（`native-dialog`），只支持 `computer_click(element=编号)` 单次左键；键盘/输入/滚动/坐标/拖拽请重新观察普通窗口或走 UIA 路径 |
+| `[click_hold_unavailable]` | 驱动不接受 `hold_ms`（0.52.13 `clickHold=false`）；本次未发送普通点击。去掉 `hold_ms`，或升级到支持显式按住的驱动；PTC 映射为 `CAPABILITY_OPTION_UNAVAILABLE` |
+| `[attachments_unavailable]` | PTC 截图需要宿主 attachments 服务；调整组合或改用 `getAccessibilityTree()` |
+| `[screenshot_unavailable]` | 驱动没有返回窗口截图；确认窗口可见后重新 `screenshot()` 或观察 |
+| `[USER_ACTIVE]` | `inputGapMs>0` 时最近键鼠输入仍活跃（`idleMs < gapMs`）；本次未发送，先停止键鼠/等待，不要连续重试 |
+| `[scroll_no_effect]` / `[scroll_partial]` | PTC `scroll` 的 `OPERATION_FAILED` 细分原因（无可见移动 / 部分轴或部分步进）；先观察，不要重复同一滚动 |
+| `[<tool-name>]` | `computer_do` 路由成功/失败时加的结果前缀（如 `[computer_click] ...`），不是错误码 |
+
+> 原生菜单/按钮的回执码（如 `no_hmenu`、`native_button_*`）与后台输入的 `background_input_*` 不是方括号码，见 §2.4/§2.5。
+
+### 2.4 实验性后台输入
+
+这些码来自 `lib/backgroundInput.js`/`tools/background-input.ps1`，只在 `backgroundInput`/`syntheticPointer`/`anchoredInput` 启用且目标没有可交互 UIA 元素时出现。全部 `ok:false`、不消费快照、不自动换通道；B1/B2/B3 的完整安全边界见 [BACKGROUND-INPUT](BACKGROUND-INPUT.md)。
 
 | 代码 | 含义 | 模型下一步 |
 |---|---|---|
@@ -72,15 +95,14 @@
 | `background_input_password_denied` | 焦点/目标是密码框 | 由用户本人输入 |
 | `background_input_timeout` | helper 超时，结果未知 | 不要重复；先 observe |
 | `background_input_helper_exited` | helper 异常退出，结果未知 | 不要重复；先 observe |
+| `background_input_bad_response` | helper 返回不可解析/非对象响应，结果未知 | 不要重复；先 observe |
 | `background_input_failed` | 其他未发送/失败 | 先 observe；必要时改用 foreground=true |
 
 > B1 遮挡失败关闭；B2 `BlockInput` 失败时不移动光标；B2/B3 还原失败会返回 `ok:true` + `complete:false` + `warning_code`（`cursor_restore_failed`/`window_restore_failed`/`input_unblock_failed`/`clip_restore_failed`），避免重复点击。结构化回执同时带 `cursor_restored`/`window_restored`/`input_blocked_ms`/`clip_anchored`/`clip_restored`/`win32_error`/`diagnostics`。
 
-> `[<tool-name>]` 是 `computer_do` 路由成功/失败时加的结果前缀（如 `[computer_click] ...`），不是错误码。
+### 2.5 原生菜单与 Button 兜底码
 
-### 2.2 原生菜单兜底码（`nativeMenus:auto`）
-
-这些码出现在 `computer_menu` 的“原生 HMENU 兜底失败（code）”文本里；只在驱动结构化拒绝后出现。
+这些码出现在 `computer_menu` 的原生 HMENU 兜底或 `computer_click` 的原生 Button 触发回执里；只在对应配置为 `auto` 且驱动明确拒绝/匹配成功后出现。
 
 | 代码 | 含义 | 模型下一步 |
 |---|---|---|
@@ -90,48 +112,46 @@
 | `disabled` | 最终项禁用 | 先处理禁用原因；不要重复 |
 | `item_not_command` | 最终项仍是子菜单 | 补全路径到叶子命令 |
 | `stale_command` | resolve 与 invoke 之间菜单变化 | 重新 observe；不要重复 |
-| `post_message_failed` | `PostMessage(WM_COMMAND)` 失败 | 先 observe；不要重复 |
-| `timeout` | 原生菜单超时；`WM_COMMAND` 可能已发送 | 不要重复；先 observe |
+| `post_message_failed` | `PostMessage(WM_COMMAND)`/`BM_CLICK` 失败 | 先 observe；不要重复 |
+| `timeout` | 原生菜单超时；`WM_COMMAND` 可能已发送（resolve 阶段超时则未发送） | 先 observe；不要重复 |
+| `bad_command_id` | 内部 commandId 不在 1..65535 | 重新解析菜单路径；不要重发 |
 | `pid_missing`/`window_missing`/`bad_path` | 回退参数不足 | 补 pid/window_id/路径 |
 | `unavailable`/`failed` | 脚本缺失或执行失败 | 回退 UIA；不要重复 |
-
-### 2.3 原生 Button 触发码（`nativeButtonTrigger:auto`）
-
-| 代码 | 含义 | 模型下一步 |
-|---|---|---|
 | `native_button_owner_disabled` | 主窗口已被模态禁用；未发送 | 先 observe 同 pid 新对话框；不要重复点主窗口按钮 |
 | `native_button_latched` | 10s 内同一按钮已触发过；未发送 | 先 observe；不要重复 |
-| `native_button_unknown` | helper 超时/异常，BM_CLICK 可能已发送 | 不要重复；先 observe 是否出现新同 pid 窗口 |
-| `no_match`/`ambiguous` | 未找到/多个标准 Button 匹配 | 回退 driver；不要坐标乱点 |
-| `window_not_found`/`pid_mismatch`/`post_message_failed` | 未投递 | 回退 driver；先 observe |
+| `native_button_unknown` | helper 超时/异常，BM_CLICK 可能已发送（`warning_code`，`ok:true`/`unverifiable`） | 不要重复；先 observe 是否出现新同 pid 窗口 |
+| `no_match`/`ambiguous`/`ambiguous_window` | 未找到/多个标准 Button 匹配 | 回退 driver；不要坐标乱点 |
+| `window_not_found`/`pid_mismatch`/`bad_label`/`enum_windows_failed` | 未投递/参数不匹配 | 回退 driver；先 observe |
 
-### 2.4 PTC 桥接码（`ptcBridge:on`）
+### 2.6 PTC 桥接码（`ptcBridge:on`）
 
-这些码不是方括号回执，而是 `computer_cua` 抛出的 `PtcError` / facade 的 `CuaError`；`message` 带 `CODE:` 前缀，`details` 保留机器可读字段。
+这些码不是方括号回执，而是 `computer_cua` 抛出的 `PtcError` / facade 的 `CuaError`；`message` 带 `CODE:` 前缀，`details` 保留机器可读字段。完整方法矩阵见 [PTC](PTC.md)。
 
 | 代码 | 含义 | 模型/程序下一步 |
 |---|---|---|
+| `INVALID_ARGUMENT` | 参数形态/范围无效（未知键、缺少必填、坐标越界、错误相对坐标） | 按方法参数表修正；不要重试相同 payload |
 | `OBSERVE_REQUIRED` | 没有快照 | 先 `getAccessibilityTree()` |
-| `STALE_SNAPSHOT` | 快照过期/被替换/元素不在快照 | 重新观察；不要复用旧元素 ID |
+| `STALE_SNAPSHOT` | 快照过期/被替换/元素不在快照/相对坐标不可用 | 重新观察；不要复用旧元素 ID |
 | `SCREENSHOT_REQUIRED` | 需要同窗口截图上下文 | 先 `screenshot()` 或重新观察 |
 | `IMAGE_UNSUPPORTED` | 当前模型路由未声明 image | 换视觉模型，或只用 AX/非截图方法 |
 | `ATTACHMENTS_UNAVAILABLE` | 组合未挂载 attachments | 调整宿主组合；不要重试 |
 | `APP_ACCESS_REQUIRED` | `appHandle` 缺失/格式无效 | 先 `getApp(selector)` |
 | `APP_NOT_FOUND` / `APP_AMBIGUOUS` / `APP_LAUNCH_FAILED` | 应用解析/启动失败 | 用 pid/完整路径；先 `findApps` |
 | `WINDOW_NOT_FOUND` | 窗口不属于应用或已关闭 | 重新 `getWindows()` |
-| `POLICY_DENIED` | autonomy 策略拒绝 | 换应用/改配置；观察仍可用 |
-| `APPROVAL_DENIED` / `APPROVAL_UNAVAILABLE` | guarded 询问被拒/不可用 | 不要重复询问；交回主 Agent |
+| `POLICY_DENIED` | autonomy 策略拒绝（`details.receipt` 保留 `[policy_*]` 原文；direct native 重授权可能带 `POLICY_APPROVAL_DENIED`/`POLICY_APPROVAL_UNAVAILABLE`） | 换应用/改配置；观察仍可用 |
+| `APPROVAL_DENIED` / `APPROVAL_UNAVAILABLE` | 兼容错误形状的审批拒绝/不可用 | 不要重复询问；交回主 Agent |
 | `OPERATION_LOCKED` | `computer_stop` 锁存 | 用户明示继续后 `computer_resume` |
-| `CAPABILITY_UNAVAILABLE` | `sendKeyEvent`；`performAction` 未映射 action；`scroll` 目标无 UIA ScrollPattern（含 subtree 搜索后仍无）；`selectText` 目标无 TextPattern | 看 `details.alternatives`/`availableActions`/`details.code`；不要用坐标点击/输入猜 |
-| `CAPABILITY_OPTION_UNAVAILABLE` | 选项不支持（middle、holdMs+双击、驱动 clickHold=false 的 holdMs、html paste、details、useSystemInput 被策略拒绝等） | 去掉该选项或用替代路径 |
+| `CAPABILITY_UNAVAILABLE` | 缺口方法/目标能力缺失：`sendKeyEvent`；`performAction` 未映射 action；`scroll` 无可用 UIA ScrollPattern；`selectText` 无 TextPattern；`show` 不可用等 | 看 `details.alternatives`/`availableActions`/`details.code`；不要用坐标点击/输入猜 |
+| `CAPABILITY_OPTION_UNAVAILABLE` | 选项不支持（middle、holdMs+双击、右键双击、驱动 clickHold=false 的 holdMs、html paste、getState details/maxDepth/includeMenus、不支持修饰键、缺窗口原点等） | 去掉该选项或用替代路径 |
 | `USER_ACTIVE` | `inputGapMs>0` 时最近键鼠输入仍活跃 | 先停止键鼠/等待；不要连续重试 |
-| `REPEAT_SUPPRESSED` | 重复点击抑制 | 先观察；不要重复同一目标 |
 | `DELIVERY_FAILED` / `OPERATION_TIMEOUT` | 输入未送达/结果未知 | 不要重复；先重新观察 |
-| `OPERATION_FAILED` | 其他执行失败（含 `scroll_no_effect` 无移动、`scroll_partial` 部分轴/部分步进；`scroll_unverified` 则成功返回但 effect 未证明） | 按 message 与 `details.code`/`details.axisMoved`/`percentBefore/After` 处理 |
+| `OPERATION_FAILED` | 其他执行失败（含 `scroll_no_effect` 无移动、`scroll_partial` 部分轴/部分步进、`text_not_found`、重复点击抑制回执；`scroll_unverified` 则成功返回但 effect 未证明） | 按 message 与 `details.code`/`details.axisMoved`/`percentBefore/After` 处理 |
+
+滚动的细分原因在 `details.code`：`no_scroll_pattern` / `no_scroll_pattern_in_subtree` / `not_scrollable` / `point_not_in_target` / `no_element`（`CAPABILITY_UNAVAILABLE`）、`scroll_no_effect`/`scroll_partial`（`OPERATION_FAILED`）、`scroll_unverified`（成功返回 `dispatched:true, moved:null, effect:'unverified'`）。
 
 ## 3. 驱动码
 
-这些码通常出现在 `result` 文本里，由 `engineRefusal`/`deliveryFailure` 分类；是否 `ok:false` 取决于层。
+这些码通常出现在 `result` 文本里，由 `engineRefusal` 分类；是否 `ok:false` 取决于层。
 
 | 代码 | 含义 | 插件处理 | 模型下一步 |
 |---|---|---|---|
@@ -141,45 +161,54 @@
 | `screenshot_context_missing` | 像素动作/zoom 前没有截图上下文 | 0.52+ 自动补 capture-only；仍失败则拒绝 | 先观察/zoom；不要重复盲点 |
 | `window_target_not_found` | 目标窗口已关闭/不存在 | 拒绝回执 | 重新 `list_windows`/观察；不要用旧 window_id |
 | `target_not_found` | 元素/菜单目标不存在 | 拒绝回执 | 重新观察；菜单先打开再调用 |
-| `stale_element_token` | 元素 token 失效 | 清空快照 | 重新观察 |
-| `element_not_visible` | 元素不可见/已变化（也可能驱动误报） | 拒绝/未确认 | 先 observe/verify；WinUI 改点控件 |
+| `stale_element_token` | 元素 token 失效 | 清空快照（`settleAction`） | 重新观察 |
+| `element_not_visible` | 元素不可见/已变化（也可能驱动误报，动作可能已生效） | 拒绝/未确认（`actionSent:null`、`possibly_sent`） | 先 observe/verify；WinUI 改点控件；不要自动重试 |
 | `menu_path_unavailable` | 菜单路径走不到 | 失败回执；不回退像素 | 先点菜单栏项，观察弹出菜单再点 |
+| `background_uipi_blocked` / `uipi_blocked` / `higher_integrity` / `background_secure_desktop` | UIPI/跨完整性/安全桌面 | `engineRefusal` 拒绝；`deliveryFailure` 归类 `uipi` | 不要绕过 UIPI；同 IL 进程/前台；UAC 交给用户 |
 
 ## 4. 投递码
 
 | 代码 | 含义 | `ok` | 快照影响 | 模型下一步 |
 |---|---|---|---|---|
-| `background_unavailable` | 目标输入栈丢弃后台事件 | false | 不消费 | `deliveryMode: auto` 自动前台；或单次 `foreground:true` |
-| `foreground_unavailable` | 前台锁/目标未前台 | false | 不消费 | 自动 L3；仍失败先让目标前置 |
-| `delivery_failed`（顶层硬信号） | 驱动明确报告投递失败 | false | 标 suspect | 先 observe，必要时 foreground 重试一次 |
-| `background_delivery_failed` | 驱动的“建议升级前台”escalation，**不是硬失败** | 仍按 `unverifiable` | 消费 + suspect | 以 `effect`/回读为准；不要因整段 JSON 子串误判 |
-| `effect:unverifiable` + `escalation.reason:"delivery_failed",target:"foreground"` | 0.52.13 `press_key` background：已 PostMessage 发送但未确认，escalation 仅是升级建议 | true（`possibly_sent`） | 消费 + suspect | 先 observe；界面已变勿重复，确认未变再考虑 foreground |
+| `background_unavailable` | 目标输入栈丢弃后台事件 | false（`deliveryFailure='background'`；`auto` 下先自动前台重试） | 投递失败不消费 | `deliveryMode:auto` 自动前台；或单次 `foreground:true` |
+| `foreground_unavailable` | 前台锁/目标未前台 | false（`deliveryFailure='foreground'`） | 不消费 | 自动 L3（`hotkey`/无 pid 除外）；仍失败先让目标前置 |
+| `delivery_failed`（顶层硬信号） | 驱动明确报告投递失败 | false | 不消费，另标 suspect（`actionSent:null`、`possibly_sent`） | 先 observe，必要时 foreground 重试一次 |
+| `background_delivery_failed`（仅 `escalation.reason` 等建议字段） | 驱动的“建议升级前台”escalation，**不是硬失败** | 仍按 `unverifiable` 成功回执 | 消费 + suspect | 以 `effect`/回读为准；不要因整段 JSON 子串误判 |
+| `effect:unverifiable` + `escalation.reason:"delivery_failed",target:"foreground"` | 0.52.13 `press_key` background：已 PostMessage 发送但未确认，escalation 仅是升级建议 | true（`possibly_sent`、`retry:'reobserve'`） | 消费 + suspect | 先 observe；界面已变勿重复，确认未变再考虑 foreground |
+| UIPI / 安全桌面（`background_uipi_blocked` 等） | 跨完整性/安全桌面过滤输入 | false（`code:'UIPI_BLOCKED'`、`actionSent:false`、`dispatchStatus:'not_sent'`、`retry:'never'`） | 不消费 | 不要重试后台；同 IL 或交人工处理 |
 
 ## 5. 传输层 `DriverCallError.kind`
 
 | kind | 含义 | 上层行为 |
 |---|---|---|
 | `spawn` | 找不到/无法启动驱动 | 结构化错误 + `CUA_DRIVER_BIN` 指引 |
-| `timeout` | 超过 `CUA_CALL_TIMEOUT_MS`（默认 30s） | 结构化超时；不自动重试。click 超时后回执提示“结果未知”：先等待 5–10s，再 observe 确认是否延迟成功；模态期间 UIA 树可能持续 0 元素，不要连续重试/换键/activate，完整操作指引见 [WINDOWS §6.1](WINDOWS.md)；根因见 [EVIDENCE §18](EVIDENCE.md#18-2026-11-20--t20-模态-30s-超时根因探针)。type 超时提示可能已部分写入 |
+| `timeout` | 超过 `CUA_CALL_TIMEOUT_MS`（默认 30s） | 结构化超时；不自动重试。click 超时后回执提示“结果未知”：先等待 5–10s，再 observe 确认是否延迟成功；模态期间 UIA 树可能持续 0 元素，不要连续重试/换键/activate，完整操作指引见 [WINDOWS](WINDOWS.md) §6.1；根因见 [EVIDENCE](EVIDENCE.md) §18。type 超时提示可能已部分写入 |
 | `exit` | 非零退出且非 JSON | 原样报错 |
-| `structured` | 非零退出 + JSON 拒绝 | 动作类当回执值；观察类抛错走降级 |
-| `nonjson` | 退出 0 但 stdout 非 JSON | 原样报错 |
+| `structured` | 非零退出/MCP `isError` + JSON 拒绝 | 动作类当回执值；观察类抛错走降级 |
+| `nonjson` | 退出 0 但 stdout 非 JSON（或 MCP 握手前非 JSON） | 原样报错 / 初始化失败回退 CLI |
 | `contract_mismatch` | CLI/daemon contract 不一致 | 明确要求一起升级并重启 daemon |
 | `session_ended` | session 被回收 | `start_session` 自愈一次 |
+
+传输补充：
+
+- 默认 Windows 使用持久 MCP transport（`cua-driver mcp --socket` stdio JSON-RPC）；初始化失败/旧驱动自动回退固定 argv `cua-driver call` 并记忆到进程结束；`CUA_DRIVER_TRANSPORT=cli` 强制 CLI，`CUA_DRIVER_SOCKET` 覆盖管道端点。
+- 显式 `stop`/`computer_stop` 停止 MCP transport 时会 reject 所有 pending 请求，错误带 `stopped`，**不触发 CLI 回退**；下一次调用/`computer_resume` 重新握手。MCP 请求超时会 kill/reset 子进程，后续调用重建。
+- 版本/status 探测（`--version`/`status`）仍走一次性 CLI 子命令，不影响持久调用面。
 
 ## 6. 负向 `effect` / `status`
 
 `engineRefusal` 识别的负向词汇：
 
-| 形态 | 取值 |
+| 形态 | 取值/处理 |
 |---|---|
 | `effect` | `refused`、`rejected`、`suspected_noop`、`failed`、`error`、`denied` |
 | `status` | `failed`、`denied`、`refused`、`error` |
-| `refusal` | `{code, message}` |
-| 布尔/错误码 | `ok:false`、`success:false`、`supported:false`、`error_code` |
+| `refusal` | `{code, message}`（`code` 可带拒绝码） |
+| 布尔/错误码 | `ok:false`、`success:false`、`supported:false`、`error_code`；以及 `FAILURE_CODES`（`invalid_arguments`、`unavailable`、`not_supported`、`screenshot_context_missing`、`window_target_not_found`、`target_not_found`、`stale_element_token`、`element_not_visible`、`menu_path_unavailable`、UIPI/安全桌面码） |
 
 - `suspected_noop`：终态 `ok:false`，标 suspect，不消费；提示先观察，不立即重放非幂等动作。
-- `refused`/`rejected`/`failed`/`error`/`denied`：拒绝/失败；不消费（`suspected_noop` 除外）。
+- `refused`/`rejected`/`failed`/`error`/`denied`：拒绝/失败；不消费（`suspected_noop` 保持不消费并标 suspect）。
+- `element_not_visible` 被视作可能已生效的拒绝形态（`actionSent:null`、`possibly_sent`）；不要仅凭拒绝文本重复点击。
 - 未知回执不升级成 `confirmed`；只做保守分类。
 
 ## 7. 回执状态矩阵
@@ -188,19 +217,29 @@
 |---|---|---|---|
 | 正常 + `effect:confirmed` | true | `markConsumed` | 继续 |
 | `effect:unverifiable` | true | `markConsumed` + `markSuspect` | 先 observe/verify 确认 |
+| `effect:unverifiable` + advisory `escalation`（`delivery_failed`→foreground） | true | `markConsumed` + `markSuspect`；`actionSent:true`、`dispatchStatus:'possibly_sent'` | 先 observe；界面已变勿重复，确认未变再考虑 foreground |
 | `suspected_noop` | false | `markSuspect`，不消费 | 先 observe，再决定是否重试 |
-| 投递失败 | false | 不消费；`delivery_failed` 另标 suspect | 按码处理；不要重复非幂等动作 |
-| 引擎拒绝 | false | 不消费（stale token 清空） | 按拒绝原因处理 |
+| 投递失败（`background`/`foreground`/`uipi`/`delivery_failed`） | false | 不消费；`delivery_failed` 另标 suspect | 按码处理；不要重复非幂等动作 |
+| 超时（`DriverCallError.kind=timeout`） | false | `markSuspect` + `markConsumed`；`actionSent:true`、`possibly_sent`、`retry:'reobserve'` | 等待 5–10s 后 observe 确认延迟成功；不要连续重试 |
+| 引擎拒绝（含 `stale_element_token`） | false | 不消费；`stale_element_token` 清空快照 | 按拒绝原因处理 |
 | 密码硬拒 | false | 不消费 | 由用户本人输入密码 |
+| 策略拒绝 | false | 不消费；不进重复抑制；不调用驱动 | 按 `[policy_*]` 下一步调整 |
 
-## 8. 死代码/历史码
+## 8. 生命周期、stop 与 resume
 
-- `sendinput_blocked`：旧回执文案里可能提到，但私有 helper 实际把 SendInput 失败报成 `exception`；不要据此排查。
-- `background_delivery_failed` 曾被整段 JSON 子串误判成硬失败（t14 r1 的 26/28 次假失败）；现在按词边界识别为 escalation 建议。
-- 0.52.13 `press_key` background 的 `escalation.reason:"delivery_failed"` 曾把已送达按键误报成 `DELIVERY_FAILED`（2026-12-15 对比）；现在仅顶层硬信号判硬失败，`effect:"unverifiable"` + `escalation:{reason:"delivery_failed",target:"foreground"}` 按 `possibly_sent` 成功未验证处理（见 [CU-COMPARE](CU-COMPARE.md) §4.2）。
+- `computer_stop`（强杀锁存）：重置原生按钮 latch 与策略批准缓存 → 停止 background-input helper（尽力 restore）→ 停止 privateDrag / UIA（scroll/text）/ 密码扫描 sidecar → 经 transport 发 `end_session` → 停止驱动 MCP transport（reject pending，不回退 CLI）→ 清空当前 Agent 快照/输入未确认/`lastClickTarget` → 置 `stopped` 锁存。之后除 `computer_resume` 外全部工具拒绝（观察/动作/应用；`computer_do` 外壳仍可进入以路由 `computer_resume`）。`end_session` 未确认时回执附注记，但锁存仍生效。
+- `computer_resume`：经 transport 调 `start_session`（MCP 已停止则重新握手）；驱动拒绝/错误时**保持锁存**并返回失败；成功才解锁、清空快照与输入未确认，并要求重新观察后才能动作。
+- 插件 `apply`：`resetSessionForApply` 重置 per-Agent `RuntimeState`（快照/输入门禁/降噪/差分/zoom/loopGuard/委派预算/`lastClickTarget`）、windowMap、光标滑行、background-input、持久 helper（privateDrag/UIA/密码/MCP）与原生按钮/策略缓存；插件卸载通过 `ctx.effect` 调 `disposePluginResources` 尽力恢复 background input 并停止全部持久 helper（0.2.2/测试无 `effect` 时跳过）。
+- 进程退出/异常终止时持久 helper 依赖空闲退出（UIA/密码/background/privateDrag）或宿主清理；排障时检查是否有残留 PowerShell/MCP 子进程（见 [TROUBLESHOOTING](TROUBLESHOOTING.md)）。
+
+## 9. 死代码/历史码与人工升级路径
+
+- `sendinput_blocked`：私有拖拽 helper 当前把 SendInput 失败报成 `exception`；回执判断仍兼容旧码，但不要据此作为当前根因。
+- `background_delivery_failed` 曾被整段 JSON 子串误判成硬失败（历史 `t14 r1` 误报）；现在只按词边界与顶层硬信号识别 `delivery_failed`，`escalation.reason` 只作升级建议。
+- 0.52.13 `press_key` background 的 `escalation.reason:"delivery_failed"` 曾把已送达按键误报成 `DELIVERY_FAILED`；现在按 `possibly_sent` 成功未验证处理（见 [CU-COMPARE](CU-COMPARE.md) §4.2）。
 - `[snapshot_stale_tokens]` 只与 0.23.2 的像素预取路径有关；0.52+ 的 capture-only 保留 token，不再标记。
 
-## 9. 人工升级路径
+人工升级路径：
 
 1. 先看 [TROUBLESHOOTING](TROUBLESHOOTING.md) 的决策树，确认失败阶段。
 2. 驱动/传输问题看 [DRIVER-SDK](DRIVER-SDK.md) §5；Windows 前台锁/UIPI 看 [WINDOWS](WINDOWS.md)。

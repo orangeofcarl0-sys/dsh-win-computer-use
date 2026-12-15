@@ -1,20 +1,17 @@
-# PTC 对象桥接（L1/L2，实验性）
+# PTC — 对象桥接、协议子集与能力诊断
 
-> 状态：`ptcBridge` 默认 `off`。开启后只对 PTC preset 的 Agent 注册 `computer_cua`，默认 23 工具面不变。
-> 本页描述的是 **PTC 对象层/协议子集**，不是 `computerUse` provider；不提供官方 `cuaAccess` 或逐应用同意 UI。
+> 目的：说明 `ptcBridge` 的当前实现：`computer_cua` 协议子集、`connectCua` 对象层、能力矩阵、缺口诊断、只读探针与验证边界。
+> 读者：在 PTC / `run_code` 中使用对象层的集成者、维护 `lib/ptc/*` 的维护者、审计能力边界的评测者。
+> 状态：当前实现（最后核对 2026-12-15；由 `npm run docs:check` 校验对象桥接/能力诊断/探针/非 provider 定位与 PTC 方法状态）。
+> 相关：[TOOLS](TOOLS.md) · [CONFIGURATION](CONFIGURATION.md) · [AUTONOMY](AUTONOMY.md) · [ERRORS](ERRORS.md) · [COMPATIBILITY](COMPATIBILITY.md) · [ARCHITECTURE](ARCHITECTURE.md) · [EVIDENCE](EVIDENCE.md)。
 
-## 1. 定位
+## 1. 定位与边界
 
-[官方 dsh-cua](https://github.com/deepseek-ai) 的 0.2.x 把 Computer Use 拆成：
+`ptcBridge` 默认 `off`。开启后只对 PTC preset 的 Agent 注册 `computer_cua`；默认工具面仍是 23 个工具（dispatcher 2 可见 / 21 隐藏）。
 
-- 单槽位 `computerUse` provider 注册；
-- 应用级同意与 `cuaAccess` 权限 UI；
-- `cua` 工具与 `connectCua` 对象层；
-- PTC preset 作用域。
+本页描述的是 **PTC 对象层与原始协议子集**，**不是官方 provider**：本插件不注册 `computerUse` provider，不提供 `cuaAccess` 或逐应用同意 UI，也不占用官方单槽位。PTC 程序通过 `tools.computer_cua` 使用桥接；普通 Agent 看不到它。
 
-本插件采用其中的**契约纪律**，但坚持“用户无感、自动作用、基本安全”：
-
-| 借鉴 | 不照搬 |
+| 借鉴的契约纪律 | 不照搬的部分 |
 |---|---|
 | app/window 对象模型 | 每应用逐次同意 |
 | 元素 ID 绑定最新快照 | `cuaAccess` 持久授权 UI |
@@ -22,21 +19,20 @@
 | `dispatched` 结果语义 | 真实指针的隐式放行 |
 | 能力声明与替代路径 | 用近似动作冒充缺口方法 |
 
-PTC 程序通过 `tools.computer_cua` 使用桥接；普通 Agent 看不到它。
-
-## 2. 配置
+## 2. 配置与可见性
 
 ```js
-ptcBridge: 'off'   // 默认；23 工具、2 可见
-ptcBridge: 'on'    // PTC preset Agent 额外声明 computer_cua；工具数 23 + 1
+ptcBridge: 'off'   // 默认：23 工具、2 可见
+ptcBridge: 'on'    // PTC preset Agent 额外声明 computer_cua（23 → 24）
 ```
 
-- `apply()` 仍构建 23 个静态定义；`computer_cua` 只在 `on` 时追加，因此默认 `toolDefinitions()` 仍是 23。
+- `apply()` 始终构建 23 个静态工具定义；`computer_cua` 只在 `on` 时追加，因此默认 `toolDefinitions()` 仍是 23。
 - `on` 时通过 `agentPresets.composedPreset(agent.ctx) === 'ptc'` 过滤；没有 `agentPresets` 服务的 standalone 组合会全局注册（便于测试/嵌入式）。
-- `computer_cua` 不进入 dispatcher catalog；`computer_do({action:'call'})` 不能路由它。
-- `computer_do({action:'status'})` 会显示 `PTC: on/off`。
+- 0.3 使用独立 `AgentToolRegistry`（`registry.set(agent, ...)`）按 Agent 增删；0.2.2 使用 `ctx.tools.register(def, { when })`；两条路径共用同一 preset 判定。
+- `computer_cua` 不进入 dispatcher catalog；`computer_do({action:'call'})` 不能路由它；`computer_do({action:'status'})` 会显示 `PTC: on/off`。
+- `on` 时向宿主 `systemPrompt` 注册 `ptc-cua` 段，提示对象层用法、核心方法与缺口边界。
 
-## 3. 使用
+## 3. 使用对象层
 
 PTC 程序内：
 
@@ -55,105 +51,119 @@ var shot = await win.getScreenshot({ emit: false });
 // dsh 0.2.2：console.log(...)
 ```
 
-> `run_code` 的程序契约在 0.3 变为 TypeScript REPL：不支持顶层 `return`，用 `inspect(...)` 展示值，`console` 不可用；0.2.2 仍可用 `console.log`。`connectCua` 对象层不变。
-
+- `run_code` 的程序契约：dsh 0.3 是 TypeScript REPL，不支持顶层 `return`，用 `inspect(...)` 展示值，`console` 不可用；dsh 0.2.2 仍可用 `console.log`。`connectCua` 对象层不变。
 - `getWindows()` 返回窗口元数据数组，不是窗口对象；元素/动作方法在 `getWindow(windowId)` 返回的对象上。
 - `getAccessibilityTree()` 建立/替换当前快照；元素 ID 为 `<snapshotId>:<index>`，其中 `snapshotId` 在树头 `快照 <id>` 中，`index` 是行首 `[index]`。
-- 切换应用/窗口后旧 ID 失效；重新 `getAccessibilityTree()`。
+- 同一 Agent 内切换应用/窗口后旧 ID 失效；重新 `getAccessibilityTree()`。不同 Agent/子 Agent 的快照隔离。
 - `emit:false` 只抑制 `onText`/`onImage`，返回值不变。
-- 截图需要当前模型路由声明 `image` 输入；否则 `IMAGE_UNSUPPORTED`。
+- `screenshot()` 的 `bytes` 是 `Uint8Array`；截图需要当前模型路由声明 `image` 输入，否则 `IMAGE_UNSUPPORTED`。
 
-## 4. 核心方法
+## 4. 方法参考
+
+`METHOD_SUPPORT`（`lib/ptc/protocol.js`）是方法状态的单一来源：当前 23 个 core 方法已实现；`sendKeyEvent` 为缺口，返回 `CAPABILITY_UNAVAILABLE`。完整错误码见 §7。
 
 | raw 方法 | 对象层 | 说明 |
 |---|---|---|
-| `getCapabilities` | `cua.getCapabilities()` | 平台/权限/methods/`methodSupport` |
+| `getCapabilities` | `cua.getCapabilities()` | 平台/权限/`methods`/`methodSupport`/`systemPointer`/`systemInput`/`driver` |
 | `listApps` | `cua.listApps()` | 仅运行中应用 |
 | `findApps` | `cua.findApps(query)` | 运行中 + 已安装 |
 | `getApp` | `cua.getApp(selector)` | 精确 name/pid/bundle/path；stopped 可 `app_launch` |
 | `launchApp` | `app.launch(opts)` | 显式启动/重启；同时传 `name`/`bundle_id`/`launch_path`，autonomy 的 name/aumid/path 名单均可拦截 |
-| `listWindows` | `app.getWindows()` | bounds / isOnScreen |
-| `getState` | `app/window.getAccessibilityTree()` | 树文本 + snapshotId + windows + elements + changes；支持 `showDiff/disableDiffing` |
+| `listWindows` | `app.getWindows()` | bounds / isOnScreen / appName |
+| `getState` | `app/window.getAccessibilityTree()` | 树文本 + snapshotId + windows + elements + changes；支持 `maxElements`、`showDiff`、`disableDiffing`；`maxDepth`/`includeMenus`/`details` 为选项缺口 |
 | `activate` | `app.activate()` | 明确前置 |
-| `listActions` | `surface.listActions(id)` | 快照里保存的 actions（≤64） |
-| `getActionSchema` | `surface.getActionSchema(action)` | `Invoke.Invoke` / `ValuePattern.SetValue` 静态 schema |
+| `listActions` | `surface.listActions(id)` | 返回快照中保存的 actions（最多 64 个） |
+| `getActionSchema` | `surface.getActionSchema(action)` | `Invoke.Invoke` / `ValuePattern.SetValue` 静态 schema；其他 action 返回缺口诊断与 `availableActions` |
 | `invoke` | `surface.invoke(id)` | 映射到 `computer_click(element)` |
 | `setValue` | `surface.setValue(id, value)` | 字符串/数字/布尔 |
-| `selectText` | `surface.selectText(id, text, opts)` | UIA TextPattern 查找并 Select；无 pattern/找不到文本时诊断 |
-| `paste` | `surface.paste(text, opts)` | text-only：写剪贴板 + Ctrl+V；覆盖且不恢复，回执 `clipboardOverwritten:true` |
+| `selectText` | `surface.selectText(id, text, opts)` | UIA TextPattern 查找并 Select；支持 `prefix`/`suffix`/`selectionType`（`text`/`cursor_before`/`cursor_after`）；无 pattern/找不到文本时诊断 |
+| `paste` | `surface.paste(text, opts)` | text-only：先授权目标应用，再写剪贴板 + Ctrl+V；覆盖且不恢复，回执 `clipboardOverwritten:true` |
 | `typeText` | `surface.typeText(text)` | 无快照时自动观察绑定窗口；`useSystemInput:true` 映射前台 |
-| `pressKey` | `surface.pressKey(key, mods, opts)` | `control→ctrl`、`option→alt`；`command/fn` 诊断 |
-| `mouseMove` | `window.mouseMove(target)` | 默认虚拟覆盖层（`hoverRoute:'virtual-overlay'`）；`useSystemInput:true` 映射真实指针 |
-| `click` | `window.click(target, opts)` | 左/右/双击；relative/modifier/holdMs/useSystemInput 透传；0.52.13 驱动拒绝 hold_ms，已知版本直接返回选项诊断 |
-| `drag` | `window.drag(from, to, opts)` | 坐标/relative/button/modifier/useSystemInput |
-| `screenshot` | `window.getScreenshot()` | base64 + attachment + bytes |
-| `show` | `app/window.show()` | Win32 `SW_SHOWNOACTIVATE` 非激活恢复；返回 `foregroundChanged` |
-| `scroll` | `window.scroll(opts)` | UIA `ScrollPattern` 点滚动；返回 `moved/percentBefore/percentAfter/axisMoved`；无 pattern → `CAPABILITY_UNAVAILABLE` + 替代 |
-| `performAction` | `surface.performAction(id, action, arg)` | 仅 `Invoke` / `ValuePattern.SetValue`；其他 action 诊断 |
+| `pressKey` | `surface.pressKey(key, mods, opts)` | `control→ctrl`、`option→alt`；`command/fn` 选项诊断；组合键由 `computer_key` 处理 |
+| `mouseMove` | `window.mouseMove(target)` | 默认虚拟覆盖层（`hoverRoute:'virtual-overlay'`，`effect:'unverified'`）；`useSystemPointer`/`useSystemInput` 映射真实指针路径 |
+| `click` | `window.click(target, opts)` | 左/右/双击；relative/modifier/holdMs/useSystemInput 透传；middle、holdMs+双击、右键双击等选项会诊断 |
+| `drag` | `window.drag(from, to, opts)` | 坐标/relative/button/modifier/useSystemInput；无元素源 |
+| `screenshot` | `window.getScreenshot()` | base64 + attachment + bytes/像素尺寸；capture-only 不替换 AX token |
+| `show` | `app/window.show()` | Win32 `SW_SHOWNOACTIVATE` 非激活恢复；返回 `windowId`/`foregroundChanged`/`effect`/`warningCode` |
+| `scroll` | `window.scroll(opts)` | UIA `ScrollPattern` 点滚动；返回 `moved/percentBefore/percentAfter/axisMoved` 等；无可用 pattern 时输出缺口错误与替代路径 |
+| `performAction` | `surface.performAction(id, action, arg)` | 仅 `Invoke` / `ValuePattern.SetValue`；其他 action 附 `availableActions` 与替代路径 |
 
-所有输入动作经现有 hidden 工具执行，因此 `autonomy`、`computer_stop` 锁存、重复点击抑制、UIPI/投递阶梯、密码保护全部继承。`show`/`scroll`/`selectText` 是 direct native 动作，使用同一 `evaluatePolicy` 重新授权（show 套 `computer_activate` 规则，scroll 套 `computer_scroll` 规则，selectText 先走内层快照/策略）。
+补充说明：
 
-## 5. 剩余缺口与部分能力
+- 所有输入动作经现有隐藏工具执行，因此 `autonomy`、`computer_stop` 锁存、重复点击抑制、UIPI/投递阶梯、密码保护全部继承。
+- `show`、`scroll`、`paste` 是 direct native 动作，在桥接层使用同一 `evaluatePolicy` 重新授权（`show` 套 `computer_activate` 规则、`scroll` 套 `computer_scroll` 规则、`paste` 先按 `computer_key` 授权目标应用）。`selectText` 直接调用 UIA `TextPattern` helper，要求当前快照；当前实现没有为它再走一层 app 级策略判定，这是已知限制。
+- `typeText`/`pressKey`/`click`/`drag` 的 `useSystemInput:true` 映射为前台投递；`mouseMove` 的 `useSystemPointer` 或 `useSystemInput` 映射为 `computer_hover(real=true)`，因此受 `autonomy.realPointer`、子 Agent 真实指针限制与 guarded 询问约束；缺少 `screenOrigin` 时返回缺口错误。
+- `click.holdMs` 在驱动 `clickHold=false`（0.52.13）时返回 `CAPABILITY_OPTION_UNAVAILABLE`，不会静默降级为普通点击。
+- `getCapabilities` 的 `methodSupport` 为非官方扩展字段；官方 bridge 解析时会忽略它。facade 用它解释缺口。
 
-`sendKeyEvent` 仍**不近似**，返回 `CAPABILITY_UNAVAILABLE`，`details` 含 `status/reason/alternatives/probe`：
+## 5. 缺口与选项诊断
+
+`sendKeyEvent` 不近似，返回 `CAPABILITY_UNAVAILABLE`，`details` 含 `method/status/reason/alternatives/probe`。替代路径：`pressKey()`。
 
 | 方法 | 原因（摘要） | 替代 |
 |---|---|---|
-| `sendKeyEvent` | 需要单次 key-down/up；现有 key 成对发送 | `pressKey()` |
+| `sendKeyEvent` | 需要单次 key-down/up；现有按键成对发送，不能拆成半事件 | `pressKey()` |
 
-`selectText` / `paste` 已落地：`selectText` 依赖 UIA `TextPattern`，`text_pattern_missing`/`text_not_found` 明确诊断；`paste` 为 text-only 且覆盖剪贴板，html 返回选项诊断。
+部分能力与缺口：
 
-部分能力：
-
-- `performAction` 只支持 `Invoke` 与 `ValuePattern.SetValue`；`Expand/Collapse/SelectionItem/Toggle/Focus` 返回 `CAPABILITY_UNAVAILABLE` + `availableActions`。
-- `scroll` 依赖目标点可命中的 UIA `ScrollPattern`；Web/自绘/无 pattern 区域会诊断，不会退化为“滚焦点区域”。实现按请求轴分别执行 `Small` 步进，并在前后读取 `Vertical/HorizontalScrollPercent`：`moved:true` 才算实际移动；`moved:false` 返回 `OPERATION_FAILED [scroll_no_effect]`；百分比不支持时返回 `dispatched:true, moved:null, effect:'unverified'`，不当作 pass。WinForms/PowerShell 托管目标可能对 PowerShell UIA 不暴露 pattern，此时是目标能力限制；WPF `ScrollViewer` 已实测可滚。
+- `performAction` 只支持 `Invoke` 与 `ValuePattern.SetValue`；`Expand/Collapse/SelectionItem/Toggle/Focus` 等未映射 action 带 `availableActions` 与替代路径。
+- `scroll` 依赖目标点可命中的 UIA `ScrollPattern`；实现按请求轴分别执行 `Small` 步进，并在前后读取 `Vertical/HorizontalScrollPercent`：`moved:true` 才算实际移动；`moved:false` 返回 `OPERATION_FAILED`（`[scroll_no_effect]`）；百分比不支持时返回 `dispatched:true, moved:null, effect:'unverified'`，不当作 pass。WinForms/PowerShell 托管目标可能对 PowerShell UIA 不暴露 pattern，此时是目标能力限制；WPF `ScrollViewer` 已实测可滚。
+- `selectText` 依赖 UIA `TextPattern`；`text_pattern_missing`/`text_not_found` 明确诊断，不回退坐标拖选。
+- `paste` 为 text-only；`format:'html'` 返回选项诊断且不改变剪贴板/文本。
 - `show` 对少数应用可能仍触发前台变化，如实返回 `foregroundChanged`；`effect` 与 `warningCode`（如 `show_incomplete`）直接透传 native 结果。
 - 成功/失败动作回执带 `actionSent`、`dispatchStatus`（accepted/possibly_sent/not_sent）、`retry`（reobserve/retry/never）、`effect`、`delivery`；`dispatched:true` 只表示已派发，不等于效果发生。
 
-选项级诊断（`CAPABILITY_OPTION_UNAVAILABLE`）：
+选项级缺口（`CAPABILITY_OPTION_UNAVAILABLE`）：
 
 - `click.mouseButton: 'middle'`
-- `click.holdMs` + `clickCount>1`（hold 仅单次点击）
-- `click.holdMs`（驱动 clickHold=false；0.52.13 schema 不接受 hold_ms）
-- `getState.maxDepth/includeMenus/details`
-- `pressKey/click/drag` 的 `command`/`fn` 修饰键
+- `click.clickCount: 2` + `mouseButton: 'right'`（右键只支持单次）
+- `click.holdMs` + `clickCount > 1`（hold 仅单次点击）
+- `click.holdMs`（驱动 `clickHold=false`，0.52.13 不接受 `hold_ms`）
+- `getState.maxDepth` / `getState.includeMenus` / `getState.details`
+- `pressKey`/`click`/`drag` 的 `command`/`fn` 修饰键，或不支持的修饰键
 - `paste.format: 'html'`（当前 text-only）
 
 ## 6. 快照与坐标
 
-- 每个 Agent 单快照（RuntimeState per-Agent 隔离）：同一 Agent 内任何新的 `getAccessibilityTree()`（含其它窗口）替换当前 `snapshotId`；不同 Agent/子 Agent 快照互不影响。
-- 元素 ID 必须带 snapshot 前缀；旧 ID → `STALE_SNAPSHOT`。
-- 坐标默认为窗口截图原图像素；`relative:true` 使用 0–999 千分比。
+- 每个 Agent 单快照（`RuntimeState` per-Agent 隔离，`AsyncLocalStorage` 绑定）：同一 Agent 内任何新的 `getAccessibilityTree()`（含其它窗口）替换当前 `snapshotId`；不同 Agent/子 Agent 快照互不影响；无上下文只读 `defaultRuntime`。
+- 元素 ID 必须带 snapshot 前缀；旧 ID 或不属于当前快照的元素 → `STALE_SNAPSHOT`。
+- 坐标默认为窗口截图原图像素（`coordinateSpace:'screenshot-pixels'`）；`relative:true` 使用 0–999 千分比。
 - 元素中心坐标来自当前观察；没有 frame/bounds 时不能可靠坐标操作。
-- 应用级 AX 不支持：`app.getAccessibilityTree()` 会选择该应用的一个窗口。
+- 应用级 AX 不支持：`app.getAccessibilityTree()` 会选择该应用的一个窗口（可见窗口按 z 序优先，否则第一个窗口）。
 - `getScreenshot()` 使用 capture-only 读取，不替换 AX token；会更新 relative 的截图尺寸基准。
+- PTC 的 `getState`/自动观察在单次请求内复用 `list_apps`/`list_windows` 结果（经中性 `lib/request-scope.js` 的请求作用域与 `withPrefetchedWindows` 传给 `screen_observe`），不跨调用缓存，launch 后失效。
 
 ## 7. 错误码
 
+facade 把协议错误包装成 `CuaError`（`code`、`details`，可选 `actionSent`/`dispatchStatus`/`retry`）；`computer_cua` 自身抛出 `PtcError`，`message` 形如 `CODE: message`。
+
 | 代码 | 含义 |
 |---|---|
+| `INVALID_ARGUMENT` | 参数格式/范围无效（未知键、缺少必填、坐标越界等） |
 | `OBSERVE_REQUIRED` | 没有快照；先 `getAccessibilityTree()` |
-| `STALE_SNAPSHOT` | 快照过期/被替换/元素不在快照 |
+| `STALE_SNAPSHOT` | 快照过期/被替换/元素不在快照/相对坐标基准缺失 |
 | `SCREENSHOT_REQUIRED` | 需要同窗口截图上下文 |
 | `IMAGE_UNSUPPORTED` | 模型路由未声明 image |
 | `ATTACHMENTS_UNAVAILABLE` | 组合未挂载 attachments |
-| `APP_ACCESS_REQUIRED` | `appHandle` 缺失/无效 |
+| `APP_ACCESS_REQUIRED` | `appHandle` 缺失/格式无效 |
 | `APP_NOT_FOUND` / `APP_AMBIGUOUS` / `APP_LAUNCH_FAILED` | 应用解析/启动失败 |
 | `WINDOW_NOT_FOUND` | 窗口不属于应用或已关闭 |
-| `POLICY_DENIED` / `APPROVAL_DENIED` / `APPROVAL_UNAVAILABLE` | autonomy 策略 |
+| `POLICY_DENIED` | autonomy 策略拒绝（`details.receipt` 保留 `[policy_*]` 原文；direct native 重授权可能带 `POLICY_APPROVAL_DENIED`/`POLICY_APPROVAL_UNAVAILABLE`） |
+| `APPROVAL_DENIED` / `APPROVAL_UNAVAILABLE` | 兼容错误形状的审批拒绝/不可用；当前 ask 失败通常经策略错误映射 |
 | `OPERATION_LOCKED` | `computer_stop` 锁存 |
-| `CAPABILITY_UNAVAILABLE` / `CAPABILITY_OPTION_UNAVAILABLE` | 缺口方法/选项 |
-| `OPERATION_FAILED` / `OPERATION_TIMEOUT` / `DELIVERY_FAILED` | 执行失败/结果未知 |
+| `CAPABILITY_UNAVAILABLE` | 缺口方法/目标能力缺失（见 §5 与 `details`）；`sendKeyEvent` 属于此列 |
+| `CAPABILITY_OPTION_UNAVAILABLE` | 选项不支持（见 §5） |
 | `USER_ACTIVE` | `inputGapMs>0` 时最近键鼠输入仍活跃；本次未发送 |
-| `CAPABILITY_OPTION_UNAVAILABLE` | 选项不支持（middle、holdMs+双击、html paste 等） |
+| `OPERATION_FAILED` | 其他执行失败；含 `scroll_no_effect`、`scroll_partial`、`text_not_found`、重复点击抑制（回执保留 `[repeat_suppressed]` 原文）等 |
+| `OPERATION_TIMEOUT` / `DELIVERY_FAILED` | 执行超时/结果未知、输入未送达 |
 
-facade 把这些包装成 `CuaError`（`code`、`details`、可选 `actionSent`/`dispatchStatus`/`retry`）。
+滚动失败的细分原因在 `details.code`：`no_scroll_pattern` / `no_scroll_pattern_in_subtree` / `not_scrollable` / `point_not_in_target` / `no_element`（缺口码为 `CAPABILITY_UNAVAILABLE`）；`scroll_no_effect`/`scroll_partial`（`OPERATION_FAILED`）；百分比不可用时成功返回 `dispatched:true, moved:null, effect:'unverified'`（`details`/回执标注 `scroll_unverified`）。
 
-`scroll` 的细分原因在 `details.code`：`no_scroll_pattern` / `no_scroll_pattern_in_subtree` / `not_scrollable` / `point_not_in_target`（`CAPABILITY_UNAVAILABLE`）、`scroll_no_effect`（`OPERATION_FAILED`）、`scroll_partial`（`OPERATION_FAILED`）、`scroll_unverified`（成功返回 `dispatched:true, moved:null, effect:'unverified'`）。
+`window.scroll` 还要求 `x`/`y` 在窗口截图范围内、`deltaLinesX`/`deltaLinesY` 为 `-10..10` 的整数且至少一个非零；`scroll` 需要快照带 `screenOrigin`。
 
 ## 8. 只读 UIA pattern 探针
 
-本轮先做只读探针，不注入输入：
+`probe-uia-patterns` 用于只读统计目标窗口的 UIA pattern 覆盖，不注入输入：
 
 ```bash
 node evals/probe-uia-patterns.mjs --window Notepad
@@ -163,36 +173,33 @@ node evals/probe-uia-patterns.mjs --pid 4242 --window-id 77 --max 300 --json
 脚本：[probe-uia-patterns.mjs](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/evals/probe-uia-patterns.mjs)、
 [probe-uia-patterns.ps1](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/evals/probe-uia-patterns.ps1)。
 
-读取 ScrollPattern/TextPattern/Invoke/ExpandCollapse/SelectionItem/Toggle/Value 覆盖；不截图、不点击、不写仓库。
-本轮只读样本（元素数 / Scroll / Text / Invoke / ExpandCollapse / SelectionItem / Toggle / Value）：
+- 读取 ScrollPattern / TextPattern / Invoke / ExpandCollapse / SelectionItem / Toggle / Value 覆盖率；不截图、不点击、不写仓库。
+- 探针用于决定哪些能力有忠实的 UIA 路径：当前实现据此提供 `scroll`（ScrollPattern）、`selectText`（TextPattern）、`performAction` 的窄子集（Invoke/ValuePattern.SetValue）；滚动与文本能力依赖目标控件实际暴露的 pattern。
+- 历史只读样本与逐轮结论见 [EVIDENCE](EVIDENCE.md) §34（2026-11-22 探针）与 §42（selectText 真机验证）；不在当前参考文档中复用历史计数。
 
-| 目标 | 元素 | Scroll | Text | Invoke | Expand | Selection | Toggle | Value |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| ZCode | 120 | 1 | 12 | 53 | 22 | 0 | 2 | 1 |
-| Explorer | 80 | 1 | 0 | 22 | 8 | 12 | 0 | 71 |
-| Firefox | 250 | 0 | 6 | 168 | 19 | 70 | 0 | 2 |
+## 9. 安全、生命周期与边界
 
-结论：ScrollPattern 覆盖窄但存在于 Document/List；TextPattern 存在于 Document/Combo/Text；Invoke/Expand 覆盖较好，SelectionItem 在浏览器覆盖较好。据此第一轮已实现 `show`（Win32 非激活恢复）、`scroll`（UIA ScrollPattern 点滚动，无 pattern 诊断）、`performAction`（Invoke/SetValue 窄子集）；第二轮再评估 `selectText`、`paste` 与 Expand/Collapse/SelectionItem/Toggle 映射。原始窗口内容未记录。
-
-第二轮根据结果决定：
-
-- TextPattern 覆盖足够 → 实现 `selectText`；
-- `paste` 单独评估文本剪贴板保存/恢复；
-- `performAction` 扩展到 Expand/Collapse/SelectionItem/Toggle/Focus（UIA helper 或驱动能力）；
-- 覆盖不足则只增强 `methodSupport` 诊断，不强行近似。
-
-## 9. 安全与边界
-
-- `ptcBridge` 默认 off；普通 Agent 的工具面/prompt 不变。
-- `computer_cua` 不直接调驱动做输入；输入经现有工具与 guard/policy。
-- 子 Agent 默认不能移动真实指针；`useSystemInput:true` 的真实指针路径仍受 `autonomy.realPointer` 约束，动作类映射为前台投递。
+- `ptcBridge` 默认 `off`；普通 Agent 的工具面/prompt 不变。`on` 时只对 PTC preset 生效（standalone 无 `agentPresets` 时全局注册）。
+- `computer_cua` 不直接调驱动做输入；输入经现有工具与 `guard/policy/stop/repeat`。`show`/`scroll`/`paste` 的 native 路径重新走策略；`selectText` 的 app 级策略缺口见 §4。
+- 子 Agent 默认不能移动真实指针；`useSystemPointer`/`useSystemInput` 的真实指针路径仍受 `autonomy.realPointer` 与子 Agent 限制约束。
 - 截图经 attachments 限额检查；render 不输出 base64。
-- 没有新增可执行文件；`show` 复用 `tools/background-input.ps1`；`scroll`/`selectText` 使用持久 sidecar `tools/uia-scroll.ps1` / `tools/uia-text.ps1`（按行 JSON 请求/响应，固定 argv、无 shell、无文件/网络、same-pid 校验，单请求超时重置、空闲退出；`computer_stop`/`apply` 清理）。探针在 `evals/`，不入 npm 包。
-- PTC 单次调用内复用已取得的窗口列表（`getState`/`ensureSnapshot` 经内部上下文预取给 `screen_observe`，跳过重复 `list_windows`）；不跨调用缓存，不新增工具参数/schema。
-- 不是官方 provider：不注册 `computerUse`，不提供 `cuaAccess`/权限页/持久授权。
-- 单快照、无应用级 AX、缺口方法诊断均为已知限制。
+- 没有新增可执行文件；`show` 复用 `tools/background-input.ps1`；`scroll`/`selectText` 使用持久 sidecar `tools/uia-scroll.ps1` / `tools/uia-text.ps1`（固定 argv、`shell:false`、按行 JSON 请求/响应、same-pid 校验、单请求超时重置、空闲退出）。`apply` / `computer_stop` / 卸载通过 `lib/lifecycle.js` 停止 UIA/密码/privateDrag sidecar 与 MCP transport。
+- 请求作用域：`lib/request-scope.js` 是中性 `AsyncLocalStorage` 模块，PTC 与 observe 共用；同一次请求内惰性复用 `apps`/`windows` Promise，`getState`/自动观察可预取窗口列表；不跨调用保留，不新增工具参数/schema。
+- 不是官方 provider：不注册 `computerUse`，不提供 `cuaAccess`/权限页/持久授权；官方 provider 与本插件可同时检测到桌面时 `status` 会提示只启用一套。
+- 已知限制：单快照（per-Agent）、无应用级 AX、缺口方法不冒充、`selectText` 无独立 app 级重授权、`sendKeyEvent` 不可用、`paste` 覆盖剪贴板、`performAction` 窄子集。
 
-## 10. 验证
+## 10. 验证与证据
+
+| 范围 | 当前状态 |
+|---|---|
+| 离线 PTC | `tests/ptc.test.mjs` 203 项：门控/preset、协议校验、快照生命周期、动作映射、show/scroll/performAction/selectText/paste、缺口与选项错误矩阵、facade、策略/stop 继承、请求作用域与持久 UIA sidecar 生命周期 |
+| 离线基线 | 37 套 / 1234 项；`npm run check` 907 项（语法 100/100，文档 16）；`npm pack --dry-run --json` 108 文件 |
+| 真机基线 | `node verify-runtime.mjs` 18/18；`node evals/probe-safety-runtime.mjs` 13/13；`node tests/live-action.e2e.mjs 3` 33/33 |
+| 真机 PTC | 自建 WPF fixture + 真实驱动：selectText（[EVIDENCE](EVIDENCE.md) §42）；paste 8/8、inputGap 8/8（§47）；WPF scroll 7/7 与 0.2.2 headless `run_code` 38/38、Web 四阶段 25/25（§38） |
+| 宿主集成 | dsh 0.3.0-rc.1/rc.2 mock host 的 PTC `run_code` 下一步 SDK 绑定 8/8（[EVIDENCE](EVIDENCE.md) §47/§51）；0.2.2 门控与降级见 §47 |
+| 边界 | 真实模型端点上的 0.3 `run_code` 动作未在 rc.2 复跑；不把门控/离线当真实模型动作 pass；`expand` 的缓存结论仅见 [DYNAMIC-SURFACE](DYNAMIC-SURFACE.md) §5.3 |
+
+常用检查命令：
 
 ```bash
 npm run check
@@ -203,26 +210,12 @@ node evals/probe-uia-patterns.mjs --window <benign>
 npm pack --dry-run --json
 ```
 
-PTC dogfood：`ptcBridge:on` + image-capable 模型；运行 §3 示例；确认工具面 3 个、无 `userQuestions`、`computer_stop` 后 `OPERATION_LOCKED`。
+PTC dogfood：`ptcBridge:on` + image-capable 模型；运行 §3 示例；确认 PTC preset 工具面 24 个、Standard 工具面不含 `computer_cua`、无 `userQuestions`、`computer_stop` 后 `computer_cua` 得到 `OPERATION_LOCKED`、`computer_resume` 后重新建立会话。
 
-### 10.1 2026-11-23 真机结果
+## 11. 参考
 
-- **Headless `run_code`**（dsh 0.2.2-rc.5，`tool-executor-ptc`，driver 0.52.13）：WinForms fixture 上 **38/38**；WPF `ScrollViewer` 上 scroll 专项 **7/7**（down/up `moved:true`、percent 0→1.98→0、fixture offset 80/hOffset 16、at-limit `scroll_no_effect`、多轴 attempted 6）；覆盖 `setValue`/`performAction`/`typeText`/`invoke(Submit)`/截图/`show`/`stop+resume`。
-- **Web `agentPreset: ptc`**：gating 通过（Standard header 不含 `computer_cua`/`run_code`）；`evals/probe-ptc-web.mjs` 四阶段 **25/25**：截图 `onImage` + image block/attachment、实际滚动（percent/offset 双 oracle）、宿主最小化后 `show` 恢复、stop→`OPERATION_LOCKED`→resume、缺口诊断；驱动 `--version` 首次超时后 15s 重试恢复 `0.52.13 (modern)`。
-- **目标限制**：WinForms/PowerShell 托管窗口对 PowerShell UIA 不暴露 ScrollPattern，该目标只记 capability；WPF 目标已证实际滚动。详见 [EVIDENCE](EVIDENCE.md) §38。
-
-### 10.2 2026-12-12 dsh 0.3.0-rc.1 门控
-
-- 0.3 的 `ctx.tools.register()` 不再接受 `{ when }`；`computer_cua` 改走 `AgentToolRegistry`（见 [COMPATIBILITY](COMPATIBILITY.md) §3.1）。临时 Web profile 实测：Standard header **35 工具**，无 `computer_cua`/`run_code`；PTC header `run_code`，系统提示工具类型声明含 `computer_cua`。
-
-### 10.3 2026-12-13 0.7.0 离线结果
-
-- `npm test` 37 套 / **1205** 项全绿（含 2026-12-14 新增 `dynamic-surface` 71 项；`expand` 与 `computer_cua` 两套 `AgentToolRegistry` 离线共存）；`npm run check` 907 项通过；`verify-runtime` 18/18。
-- PTC 新增：`useSystemInput`/`systemInput`、`launchApp`、`getActionSchema`、`holdMs`、`paste`、`selectText`、`actionSent/retry/foregroundChanged`、`changes.lines/showDiff`、`elements`。
-- 真机 selectText（2026-12-14，自建 WPF TextBox fixture）：`text` 选中 `beta`、`prefix/suffix` 选中 `gamma`、`cursor_before/after` 成功、`text_not_found` 诊断；修复了 `UIAutomationTypes` 未加载与枚举命名空间（见 [EVIDENCE](EVIDENCE.md) §42）。
-- 真机 live（2026-12-15，自建 WPF fixture + 真实 cua-driver/background-input）：`paste` **8/8**（TextBox 落字、剪贴板覆盖/恢复、html 拒绝）；`inputGap` **8/8**（合成输入刷新 idle → `USER_ACTIVE` 拒绝且未投递；空闲 3s 后点击成功）；`hold_ms` 驱动拒绝已在 §42 验证（fail-closed）。详见 [EVIDENCE](EVIDENCE.md) §47。
-- 模型端点 `127.0.0.1:7866` 当时 ECONNREFUSED，未复跑真实 `run_code` 动作；不把门控当动作 pass。
-- `run_code` 程序契约：无顶层 `return`、用 `inspect(...)`、无 `console`；§3 示例已迁移；`evals/probe-ptc-web.mjs` 已按宿主版本自适应（0.3 用 `inspect` + `description`，0.2.2 用 `return`），但模型端点不可用，未在 0.3 复跑。
-### 10.4 2026-12-15 dsh 0.3.0-rc.2 基础验证
-
-- rc.1 → rc.2 的 `AgentToolRegistry` / `ToolStep` / PTC `run_code` 契约无行为变化。`evals/probe-expand-host.mjs --mode ptc` 在 dsh 0.3.0-rc.2 **8/8 PASS**：根 header 仅 `run_code`；step1 expand 回执 `addedTools:["screen_zoom"]`、`effective:"next-step"`，同一步 `typeof tools.screen_zoom === "undefined"`；step2 SDK 绑定为 `function` 且调用进入插件返回 `[model_image_unsupported]`（非宿主 `UNKNOWN_TOOL`）；详见 [EVIDENCE](EVIDENCE.md) §51。
+- [TOOLS](TOOLS.md) §11：`computer_cua` 参数与精简契约。
+- [AUTONOMY](AUTONOMY.md) §10.1：PTC 对象层与策略边界。
+- [COMPATIBILITY](COMPATIBILITY.md)：dsh 0.2.2/0.3 契约与 PTC 门控。
+- [ARCHITECTURE](ARCHITECTURE.md)：`lib/ptc/*` 模块地图与请求作用域。
+- 源码：`lib/ptc/protocol.js`（`METHOD_SUPPORT`/`METHOD_NAMES`/错误映射）、`lib/ptc/facade.js`（对象层）、`lib/ptc/tool*.js`（协议执行）、`lib/ptc/native.js`（show/scroll/selectText 桥）。

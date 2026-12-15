@@ -1,7 +1,7 @@
 # RETIRED — 退役任务与 runner
 
-> 目的：给“为什么现在只有 23 条任务”一个可查的答案，避免旧 ID 在脚本示例、注释和文档里继续悬空。
-> 状态：2026-11-22。当前任务集见 [README](README.md) 与 `evals/tasks/`。
+> 目的：记录 `t02`/`t08` 退役原因与退役 Web runner，避免旧 ID 在脚本示例、注释和文档里继续悬空。
+> 状态：历史记录（最后核对 2026-12-15）。当前任务集为 41 条（S1 10 / S2 5 / S3 26 / S4 17，成员合计 58）；见 [README](README.md) 与 `evals/tasks/`。
 
 ## 1. 退役任务
 
@@ -15,7 +15,7 @@
 - `evals/run.mjs` 的旧用法示例（已改为 `t01,t03`）。
 - `lib/task.js` 的历史预算注释（已改为“历史基线，任务已退役”）。
 
-**规则**：不要把 `t02`/`t08` 加回 `evals/tasks/`。任务计数由 `tests/tasks.check.mjs` 锁定为 23 条（S1 9 / S2 4 / S3 10 / S4 8，成员 31）。
+**规则**：不要把 `t02`/`t08` 加回 `evals/tasks/`。任务计数由 `tests/tasks.check.mjs` 锁定为 41 条（S1 10 / S2 5 / S3 26 / S4 17，成员合计 58；阶段可重叠）。
 
 ## 2. 退役 runner
 
@@ -29,7 +29,7 @@
 
 以下名字是历史兼容名，继续保留，不代表 S1-S4 的 S4 阶段：
 
-- 环境变量 `S4_TEMP`、`S4_POWERSHELL`、`S4_KEEP`、`S4_KEEP`。
+- 环境变量 `S4_TEMP`、`S4_POWERSHELL`、`S4_KEEP`（延续历史命名）。
 - 任务沙箱 `%USERPROFILE%\.dsh\s4-evals\<taskId>\`。
 - 夹具字符串 `S4 Bar Q1`、`S4-T01`、`S4-T16` 等。
 - 脚本里的 `S4W32` / `S4NativeMenu` 等类名。

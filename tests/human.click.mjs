@@ -61,7 +61,7 @@ const { check, state: checkState } = makeChecks()
 async function fresh(cfgExtra = {}) {
   stub.moves.length = 0
   stub.clicks.length = 0
-  const { reg, ctx, exec } = makeCtx()
+  const { reg, ctx, exec } = makeCtx({ agent: null })
   plugin.apply(ctx, {
     ttlMs: 60000, maxElements: 120, observeDedup: 'off', passwordScan: 'off',
     surfaceMode: 'hybrid', deliveryMode: 'auto', cursorMotion: 'auto', ...cfgExtra,

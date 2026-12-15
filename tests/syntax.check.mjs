@@ -28,6 +28,7 @@ const extraFiles = [
   'evals/probe-expand-host.mjs',
   'evals/probe-cu-compare.mjs',
   'evals/probe-cu-compare-model.mjs',
+  'evals/probe-plugin-perf.mjs',
   'evals/probe-ptc-live.mjs',
   'evals/probe-cache-ab.mjs',
   'evals/probe-safety-runtime.mjs',

@@ -1,11 +1,11 @@
 # INSTALL — 安装、升级与卸载
 
-> 目的：从零装好 `cua-driver` 与 `dsh-win-computer-use`，完成第一次观察，并知道如何升级/回退/卸载。
+> 目的：从零装好 `cua-driver` 与 `dsh-win-computer-use`，完成第一次观察，并知道如何升级、回退与卸载。
 > 读者：首次使用者、部署维护者。
-> 状态：当前实现（最后核对 2026-11-23）。安装脚本的实际行为与 npm 发布状态以本文为准。
+> 状态：当前实现（最后核对 2026-12-15；npm 最新发布 `0.7.0`）。
 > 相关：[README](../README.md) · [CONFIGURATION](CONFIGURATION.md) · [TROUBLESHOOTING](TROUBLESHOOTING.md) · [store-evidence](store-evidence.md)。
 
-## 1. 前置
+## 1. 前置条件
 
 | 项 | 要求 | 说明 |
 |---|---|---|
@@ -35,11 +35,11 @@ cua-driver doctor
 
 Windows 上驱动 daemon 可能是 High IL——取决于**启动方式**而非主 CLI 清单（0.52.13 清单为 `asInvoker`，2026-11-22 PE 复核定论）；`app_launch` 子进程的完整性级别取决于驱动版本与启动路径。事实矩阵统一见 [WINDOWS](WINDOWS.md) §1。
 
-> 驱动 CLI 与 daemon 版本不一致时，调用会报 `contract version X does not match SDK Y`。两者一起升级，再重启 daemon；不要在只升级一侧后继续排障。
+> 驱动 CLI 与 daemon 版本不一致时，调用会报 `contract version X does not match SDK Y`。两者一起升级并重启 daemon；不要在只升级一侧后继续排障。
 
 ## 3. 安装插件
 
-npm 已发布 **`dsh-win-computer-use@0.6.0`**：可 `npm install dsh-win-computer-use` 或 `dsh plugin add dsh-win-computer-use`；也可用下面的源码/手工方式。
+npm 已发布 **`dsh-win-computer-use@0.7.0`**：可 `npm install dsh-win-computer-use` 或 `dsh plugin add dsh-win-computer-use`；也可用下面的源码/手工方式。当前工作树另含 0.7.0 后未发布改动，源码安装会得到工作树版本而不是 npm 0.7.0。
 
 ### 3.1 `install.sh`（bash，推荐给已有 `profiles/web` 的环境）
 
@@ -153,14 +153,14 @@ node verify-runtime.mjs
 
 ```bash
 # 1. 先备份当前部署目录（不要直接覆盖）
-# 2. 更新仓库（git pull / 切换 tag）
+# 2. 更新仓库（git pull / 切换 tag）或 npm 升级
 # 3. 重启宿主
 # 4. 会话内 computer_do(action="status") 冒烟
 # 5. node verify-runtime.mjs
 ```
 
 - 升级驱动时 CLI 与 daemon 一起升级；升级后按 [DRIVER-SDK](DRIVER-SDK.md) §7 的顺序跑探针。
-- 插件版本以 `package.json` 与 [CHANGELOG](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/CHANGELOG.md) 为准；当前 `v0.5.8` 已发布（npm `dsh-win-computer-use@0.5.8`），`main` 已推送。
+- 插件版本以 `package.json` 与 [CHANGELOG](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/CHANGELOG.md) 为准；当前已发布 `0.7.0`（npm `dsh-win-computer-use@0.7.0`）。工作树若领先发布版本，部署前用 `git log` / `git status` 确认，不要把未发布改动当已发布版本。
 - 升级后若工具消失：先看 `--dump-config` 和宿主日志，不要先怀疑模型。
 
 ## 7. 回退
@@ -178,19 +178,19 @@ DSH_HOME="/c/Users/<user>/.dsh" ./uninstall.sh
 
 实际行为：删除 `$DSH_HOME/cordis.patch.yml` 中 `install.sh` 生成的注册块，并删除 `profiles/web/node_modules/dsh-win-computer-use` 链接；不删除仓库本身，不删除用户文件，不卸载驱动。
 
-手动卸载：删除对应 `insert` 块与 junction，重启宿主。卸载后工具清单不再包含 `screen_observe` / `computer_*`。
+手动卸载：删除对应 `insert` 块与 junction，重启宿主。卸载后工具清单不再包含 `screen_observe` / `computer_*`。插件注册了卸载清理时，Cordis 会释放插件侧的 PowerShell sidecar 与 MCP transport；没有 `ctx.effect` 的旧宿主/测试环境不会报错，但持久子进程会随宿主退出而结束。
 
 ## 9. 安装排障
 
 | 现象 | 原因 | 处理 |
 |---|---|---|
-| `MISSING_CREDENTIAL` | headless 默认禁用 `credentials`，或 provider key 未配置 | 用启用 credentials 的 overlay；确认 `~/.dsh/.credentials.yaml`（不要打印 key） |
+| `MISSING_CREDENTIAL` | headless 默认禁用 `credentials`，或 provider key 未配置 | 用启用 credentials 的 overlay；确认凭据文件（不要打印 key） |
 | `--dump-config` 没有插件 | patch 未加载、profile 不对、junction 不存在 | 检查 profile 层序与 `node_modules` 路径；重启宿主 |
 | `cua-driver not found` | 不在 PATH | 设 `CUA_DRIVER_BIN` 或安装驱动 |
 | `contract version ... does not match` | CLI 与 daemon 不同版本 | 一起升级并重启 daemon |
 | 工具调用全部报 schema 错误 | 用了原始工具定义而非 `defineTool()` 返回值，或包不完整 | 这种错误通常意味着整棵插件树加载失败；用 headless 真机探针确认 |
 | `screen_observe` 没有窗口 | 图形会话/权限/目标最小化 | 打开一个普通窗口；不要用 `0×0` shell 弹窗 |
-| npm 安装失败 | 包名/版本/registry 不对 | 确认 `npm view dsh-win-computer-use version` 为 0.6.0；旧名 `dsh-computer-use` 是上游 0.3.1，不要装 |
+| npm 安装失败 | 包名/版本/registry 不对 | 确认 `npm view dsh-win-computer-use version` 为 `0.7.0`；旧名 `dsh-computer-use` 是上游 0.3.1，不要装 |
 | `install.sh` 报找不到 `profiles/web/node_modules` | `DSH_HOME` 不对或 profile 不存在 | 设对 `DSH_HOME`，先用 dsh 创建 web profile，或改用手动安装 |
 
 更多运行时失败见 [TROUBLESHOOTING](TROUBLESHOOTING.md) 与 [ERRORS](ERRORS.md)。

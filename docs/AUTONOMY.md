@@ -1,9 +1,9 @@
 # AUTONOMY — 自治策略与 auto 语义
 
 > 目的：说明 `autonomy` 契约如何在不改变“用户无感、自动作用、基本安全”的前提下，提供可判定、可审计、可撤销的应用级策略。
-> 读者：部署者、集成者、要改 `lib/policy.js` / `lib/guard.js` / `lib/task.js` 的维护者。
-> 状态：当前实现（最后核对 2026-11-23；`lib/policy.js` + `autonomy` 配置）。
-> 相关：[CONFIGURATION](CONFIGURATION.md) · [TOOLS](TOOLS.md) · [ERRORS](ERRORS.md) · [ARCHITECTURE](ARCHITECTURE.md) · [SECURITY](SECURITY.md)。
+> 读者：部署者、集成者、要改 `lib/policy.js` / `lib/authorize.js` / `lib/guard.js` / `lib/task.js` 的维护者。
+> 状态：当前实现（最后核对 2026-12-15；PTC 方法状态相关措辞由 `npm run docs:check` 校验）。
+> 相关：[CONFIGURATION](CONFIGURATION.md) · [TOOLS](TOOLS.md) · [PTC](PTC.md) · [ERRORS](ERRORS.md) · [SECURITY](SECURITY.md) · [ARCHITECTURE](ARCHITECTURE.md) · [PERMISSIONS](../PERMISSIONS.md)。
 
 ## 1. 立场
 
@@ -21,9 +21,9 @@
 |---|---|---|---|---|
 | `auto` | 否 | `blockedApps` 拒绝；`sensitiveApps` 只读；`allowedApps` 非空时白名单 | 主 Agent 允许；子 Agent 默认拒绝 | 按 `subagents.delegation` |
 | `locked` | 否 | 只允许 `allowedApps`；为空则全部拒绝（观察仍可用） | 一律拒绝 | 一律拒绝 |
-| `guarded` | 仅敏感应用/真实指针，每会话一次 | `blockedApps` 拒绝；`sensitiveApps` 询问 | 主 Agent 询问；子 Agent 拒绝 | 按 `subagents.delegation` |
+| `guarded` | 仅敏感应用/真实指针，每会话一次 | `blockedApps` 拒绝；`sensitiveApps` 询问（子 Agent 直接拒绝） | 主 Agent 询问；子 Agent 拒绝 | 按 `subagents.delegation` |
 
-`locked` 是预设：`normalizeAutonomy` 会强制 `realPointer=deny`、`subagents.realPointer=deny`、`subagents.delegation=deny`。
+`locked` 是预设：`normalizeAutonomy` 会强制 `realPointer=deny`、`subagents.realPointer=deny`、`subagents.delegation=deny`，即使用户写了宽松值也会被收紧。
 
 ## 3. 配置
 
@@ -31,98 +31,108 @@
 autonomy:
   mode: auto              # auto | locked | guarded
   blockedApps: []         # 永久拒绝操作（观察仍可用）
-  sensitiveApps: []       # auto 只读；guarded 询问；locked 拒绝
+  sensitiveApps: []       # auto/locked 只读；guarded 首次操作询问
   realPointer: auto       # auto | deny（主 Agent 的真实指针）
   subagents:
     realPointer: deny     # deny | inherit（默认 deny）
     delegation: allow     # allow | deny
 ```
 
-- `blockedApps` / `sensitiveApps` 按快照 `appName`/稳定身份（`aumid:` 匹配 bundleId，`path:` 匹配 launchPath）匹配；`app_launch` 同时读取 `name`/`bundle_id`/`launch_path`。
-- `allowedApps` 仍是既有白名单；非空时对 `computer_menu` / `computer_hover` / `computer_activate` / `app_launch` 也生效。
-- 子 Agent 真实指针默认 deny 是有意的安全收紧；`inherit` 才恢复旧行为。
 - 未配置 `autonomy` 时等价于 `mode:auto`、空名单、`realPointer:auto`、`subagents.realPointer:deny`、`delegation:allow`。
+- `blockedApps` / `sensitiveApps` / `allowedApps` 的匹配支持：应用名精确匹配、`aumid:<bundleId>`、`path:<launchPath>`（大小写不敏感）、以及直接写可执行路径（含分隔符或以 `.exe` 结尾）。
+- 应用身份来自快照 `appName`/`bundleId`/`launchPath`；`app_launch` 同时读取 `name`/`bundle_id`/`launch_path`，旧调用方把路径放进 `bundle_id` 时兼容映射为 `launchPath`。
+- `allowedApps` 仍是既有白名单；非空时对操作类工具之外，也覆盖 `computer_menu` / `computer_hover` / `computer_activate` / `app_launch`。
+- 子 Agent 真实指针默认 deny 是有意的安全收紧；`inherit` 才恢复旧行为。
+- `computer_do` 路由外壳本身不套应用规则；被路由的内层工具在各自 `wrap()` 中重新判定，因此 dispatcher 不能绕过策略。
 
 ## 4. 规则表
 
-| 优先级 | 规则 | 结果 |
-|---:|---|---|
-| 1 | `locked` + 无 `allowedApps` | 拒绝应用操作（`policy_locked_no_allowlist`） |
-| 2 | `locked` + 应用不在 `allowedApps` | 拒绝（`policy_locked`） |
-| 3 | `locked` + 剪贴板 | 拒绝（`policy_locked`） |
-| 4 | `blockedApps` 命中 | 拒绝（`policy_blocked_app`） |
-| 5 | `allowedApps` 非空 + 应用不在列表 | 拒绝（`policy_not_allowlisted`） |
-| 6 | `sensitiveApps` 命中 + auto/locked | 拒绝操作（`policy_sensitive_app`；观察仍可用） |
-| 7 | `sensitiveApps` 命中 + guarded | 会话级询问（`policy_sensitive_app`） |
-| 8 | 子 Agent + 真实指针 + `subagents.realPointer=deny` | 拒绝（`policy_subagent_pointer`） |
-| 9 | 主 Agent + `realPointer=deny` | 拒绝（`policy_real_pointer_denied`） |
-| 10 | guarded + 真实指针 + 主 Agent | 会话级询问（`policy_real_pointer`） |
-| 11 | 子 Agent + `computer_task` | 拒绝（`policy_delegation_denied`） |
-| 12 | `subagents.delegation=deny` / locked | 拒绝（`policy_delegation_denied`） |
-| 13 | 其他 | 允许 |
+`evaluatePolicy(cfg, { tool, args, snapshot, origin })` 按以下顺序返回首个命中规则；`origin` 只有 `main` 与 `subagent` 两种。
 
-策略拒绝发生在动作前：**不消费快照、不进入重复抑制、不调用驱动**。
+| 顺序 | 规则 | 结果与代码 |
+|---:|---|---|
+| 1 | `locked` + `computer_task` | 拒绝 `policy_delegation_denied` |
+| 2 | `locked` + 剪贴板（`computer_clipboard`） | 拒绝 `policy_locked` |
+| 3 | `locked` + 应用动作 + `allowedApps` 为空 | 拒绝 `policy_locked_no_allowlist`（观察仍可用） |
+| 4 | `locked` + 应用动作 + 无法确认目标应用 | 拒绝 `policy_locked` |
+| 5 | `locked` + 应用动作 + 应用不在 `allowedApps` | 拒绝 `policy_locked` |
+| 6 | `blockedApps` 命中 | 拒绝 `policy_blocked_app`（观察仍可用） |
+| 7 | `allowedApps` 非空 + 应用动作不在白名单/无法确认 | 拒绝 `policy_not_allowlisted` |
+| 8 | `sensitiveApps` 命中 + `guarded` + 子 Agent | 拒绝 `policy_subagent_app`（子 Agent 不能申请敏感应用权限） |
+| 9 | `sensitiveApps` 命中 + `guarded` + 主 Agent | 会话级询问 `policy_sensitive_app` |
+| 10 | `sensitiveApps` 命中 + `auto`/`locked` | 拒绝 `policy_sensitive_app`（只读） |
+| 11 | `computer_hover(real=true)` + 子 Agent + `subagents.realPointer=deny` | 拒绝 `policy_subagent_pointer` |
+| 12 | `computer_hover(real=true)` + `realPointer=deny` | 拒绝 `policy_real_pointer_denied` |
+| 13 | `computer_hover(real=true)` + `guarded` + 子 Agent | 拒绝 `policy_subagent_pointer` |
+| 14 | `computer_hover(real=true)` + `guarded` + 主 Agent | 会话级询问 `policy_real_pointer` |
+| 15 | `computer_task` + 子 Agent | 拒绝 `policy_delegation_denied` |
+| 16 | `computer_task` + `subagents.delegation=deny` | 拒绝 `policy_delegation_denied` |
+| 17 | 其他 | 允许（`default`） |
+
+策略拒绝发生在动作前：**不消费快照、不进入重复抑制、不调用驱动**。`evaluatePolicy` 是纯函数：不读全局快照、不 spawn、不网络、不询问；询问只在 `resolvePolicyDecision` 发生。
 
 ## 5. 决策顺序
 
 ```text
-opsGate（stop 锁存）
+opsGate（computer_stop 锁存；computer_do 外壳自身跳过，由内层工具判定）
   → 未知参数拒绝
-  → guard（快照/白名单/密码/保存门禁/极危注记）
-  → evaluatePolicy（本文件）
+  → guard（快照缺失/白名单/密码硬保护/输入未确认保存门禁/极危注记）
+  → evaluatePolicy（本文件；computer_do 跳过，内层工具重新判定）
       deny → 直接返回策略拒绝
-      ask  → resolvePolicyDecision（仅 guarded）
-  → checkRepeat
+      ask  → resolvePolicyDecision（仅 guarded；可能询问用户并写会话缓存）
+  → checkRepeat（重复点击抑制）
   → 工具实现
-  → 合并 guard/policy 注记
+  → 合并 guard/policy 注记与回执
 ```
 
-`computer_do` 外壳跳过策略；被路由的内层工具在各自的 `wrap` 中重新判定。这样 dispatcher 不能绕过策略。
+`guard` 与 `policy` 的职责边界：`guard` 负责快照纪律、`allowedApps` 的既有守卫、元素级密码硬保护、输入未确认保存门禁与极危注记；`policy` 负责 `autonomy` 模式、`blockedApps`/`sensitiveApps`、真实指针与委派。两者都拒绝时，`guard` 先返回。
 
 ## 6. guarded 询问
 
 - 仅 `sensitiveApps` 首次操作与真实指针首次移动询问；普通应用不询问。
-- 会话缓存：`app:<appName>`、`pointer:real`；允许/拒绝后本会话不再问。
-- 子 Agent 不能询问：`policy_approval_unavailable` / `policy_subagent_pointer`。
-- `ctx.get('userQuestions')` 缺失、无 agent、取消、异常 → fail-closed。
-- 不持久化、不提供“Always allow”；`computer_stop` 与插件重新 `apply` 清空缓存。
+- 每次 `apply()` 或 `computer_stop` 会重置批准缓存；缓存按 Agent 用 `WeakMap` 隔离，无 Agent 的嵌入/测试调用使用独立匿名表，不会跨 Agent 继承。
+- 会话缓存键：`app:<appName>`、`pointer:real`；允许/拒绝后本会话不再问。用户取消（`ASK_CANCELLED`）会缓存为拒绝并返回 `policy_approval_cancelled`。
+- 子 Agent 不能询问：敏感应用返回 `policy_subagent_app`，真实指针返回 `policy_subagent_pointer`；`resolvePolicyDecision` 还会拒绝 `origin=subagent` 的 ask。
+- `ctx.get('userQuestions')` 缺失、无 agent、异常 → fail-closed（`policy_approval_unavailable`）；用户拒绝 → `policy_approval_denied`。
+- 不持久化、不提供“Always allow”；询问选项只有“允许本会话/拒绝”。
 
 ## 7. 回执与审计
 
-- 默认允许不加注记，避免污染成功回执。
-- 策略拒绝回执以 `[policy_*]` 开头，并给出下一步（观察仍可用、如何放行/切换模式）。
-- `computer_do({action:'status'})` 显示模式、名单数量、真实指针/委派设置；若检测到官方 CU provider，附“共享桌面，建议只启用一套”。
-- 轨迹开启时，每次决策写 `policy_decision` 事件（tool/decision/rule/code/app/origin）；不新增 tool 事件，`summary.tools` 不变。
+- 默认允许不加注记，避免污染成功回执；`guard` 的极危/凭据注记与 `policy` 的 `policyNote` 会附在结果文本后。
+- 策略拒绝回执以 `[policy_*]` 开头（如 `[policy_blocked_app]`、`[policy_sensitive_app]`），并给出下一步（观察仍可用、如何放行/切换模式）。
+- `computer_do({action:'status'})` 显示模式、名单数量、真实指针/委派设置与 `allowedApps` 数量；若检测到官方 `computerUse` provider，附“共享桌面，建议只启用一套”提示。
+- 轨迹开启时，`authorizeAction` 每次策略判定都写 `policy_decision` 事件（`tool`/`decision`/`rule`/`code`/`app`/`origin`）；不新增 tool 事件，`summary.tools` 计数不变。
 
 ## 8. 坐标契约（relative）
 
-- `computer_click` / `computer_double_click` / `computer_right_click` / `computer_drag` / `computer_hover(real=false)` 支持 `relative: true`。
-- 坐标取 0–999 整数，按当前快照的 `screenshotWidth/Height`（缺失时回退窗口 bounds）换算为窗口截图像素并 clamp。
-- `relative` 与 `from_zoom` 互斥；`real=true` 不支持 relative；需要快照带窗口截图尺寸。
-- 错误码：`relative_coordinate_invalid`、`relative_coordinate_unavailable`、`relative_from_zoom_conflict`。
+- `computer_click` / `computer_double_click` / `computer_right_click` / `computer_drag` / `computer_hover(real=false)` 支持 `relative: true`；PTC 的 `mouseMove`/`click`/`drag`/`scroll` 也透传 relative。
+- 坐标取 0–999 整数，按当前快照的 `screenshotWidth/Height`（缺失时回退 `screenOrigin.width/height`）换算为窗口截图像素并 clamp。
+- `relative` 与 `from_zoom` 互斥；`real=true` 不支持 relative；需要快照带窗口截图尺寸与目标窗口一致。
+- 错误码：`[relative_coordinate_invalid]`、`[relative_coordinate_unavailable]`、`[relative_from_zoom_conflict]`。
 
 ## 9. 图像契约
 
-`screen_observe(mode="native")` 与 `screen_zoom` 在保存附件前检查当前模型是否声明 `image` 输入；不满足时返回 `[model_image_unsupported]` 并建议 `mode="ax"` 或切换视觉模型。截图仍走 `lib/attach.js` 的 attachments 管线。
+`screen_observe(mode="native")` 与 `screen_zoom` 在保存附件前检查当前模型是否声明 `image` 输入；不满足时返回 `[model_image_unsupported]` 并建议 `mode="ax"` 或切换视觉模型。截图仍走 `lib/attach.js` 的 attachments 管线；PTC `screenshot` 同样要求 image 能力与 attachments 服务。
 
 ## 10. 限制与不变量
 
-- 应用身份按名称精确匹配，不是防仿冒的强身份；需要更强身份时后续扩展路径/哈希。
-- 无快照的 `computer_menu` / `computer_activate` / `computer_hover` 无法套用应用级规则；`allowedApps` 非空时会因无法确认而拒绝。
-- 坐标模式的密码框/敏感输入仍无法在元素级预判；`sensitiveApps` 是应用级兜底，密码硬保护仍是元素级。
+- 应用身份按名称/稳定身份精确匹配，不是防仿冒的强身份；需要更强身份时后续扩展哈希/签名。
+- 无快照的 `computer_menu` / `computer_activate` / `computer_hover` 无法套用应用级规则；`allowedApps` 非空时会因无法确认而拒绝，`blockedApps`/`sensitiveApps` 也不会命中未知应用。
+- 坐标模式的密码框/敏感输入仍无法在元素级预判；`sensitiveApps` 是应用级兜底，密码硬保护仍是元素级（仅编号模式可预知）。
 - `locked` 不改变 `deliveryMode` 的自动前台升级；它只拒绝显式应用操作/真实指针/委派。
+- guarded 只覆盖敏感应用与真实指针，不是“每个应用都问”；默认 auto 仍零提示。
+- `computer_task` 的子 Agent 工具集不由本插件限制（宿主 `startActivation` 无 `toolFilter`）；策略只决定是否允许/如何委派。
 
 ### 10.1 PTC 对象层
 
 `ptcBridge:on` 时，PTC 程序通过 `computer_cua`/`connectCua` 调用同一批动作；**没有第二套授权**：
 
-- 每个动作仍进入现有工具的 `guard → evaluatePolicy → checkRepeat`；`show`/`scroll` 是 direct native 动作，用同一 `evaluatePolicy` 重新授权（show 套 `computer_activate`、scroll 套 `computer_scroll` 规则）。
-- `blockedApps` 观察允许、动作拒绝；`sensitiveApps` auto 只读；`locked` 只允许 `allowedApps`；
-- `computer_stop` 锁存对 `computer_cua` 同样生效（`OPERATION_LOCKED`）；
-- 子 Agent 默认不能移动真实指针；`useSystemPointer` 在桥接层直接给 `CAPABILITY_OPTION_UNAVAILABLE`；
-- `performAction` 仅 Invoke/ValuePattern.SetValue；`selectText`/`paste` 已实现（见 [PTC](PTC.md)）；`sendKeyEvent` 不近似，返回能力诊断与替代路径。
-- guarded 只覆盖敏感应用与真实指针，不是“每个应用都问”；默认 auto 仍零提示。
-- 策略引擎是纯函数：不读全局快照、不 spawn、不网络、不询问；询问只在 `resolvePolicyDecision`。
+- 所有输入动作经现有工具执行，因此 `computer_cua` 进入现有工具的 `guard → evaluatePolicy → checkRepeat`；`computer_do` 不能路由 `computer_cua`。
+- `show`、`scroll`、`paste` 是 direct native 动作，在桥接层用同一 `evaluatePolicy` 重新授权：`show` 按 `computer_activate`、`scroll` 按 `computer_scroll`、`paste` 先按 `computer_key` 授权目标应用再写剪贴板。`selectText` 直接调用 UIA `TextPattern` helper，要求当前快照；当前实现没有为它再走一层 app 级策略判定，这是已知限制。
+- `blockedApps` 观察允许、动作拒绝；`sensitiveApps` 在 auto 下只读；`locked` 只允许 `allowedApps`；`computer_stop` 锁存对 `computer_cua` 同样生效（`OPERATION_LOCKED`）。
+- 子 Agent 默认不能移动真实指针；`useSystemPointer`（以及 `mouseMove.useSystemInput`）映射到 `computer_hover(real=true)`，其余动作的 `useSystemInput` 映射前台投递，均受策略约束；缺少窗口原点时得到 `CAPABILITY_UNAVAILABLE` 缺口诊断。
+- `performAction` 仅支持 Invoke 与 ValuePattern.SetValue；`selectText`/`paste` 已落地（见 [PTC](PTC.md)）；`sendKeyEvent` 不近似，返回 `CAPABILITY_UNAVAILABLE`。替代路径是 `pressKey()`。
+- 策略引擎仍是纯函数；PTC 的 native 动作授权只经 `authorizeAction` 记录决策与询问。
 
 ## 11. 示例
 
@@ -148,6 +158,10 @@ allowedApps: [Calculator, Notepad]
 
 ## 12. 验证
 
-- 离线：`npm test` 的 `tests/policy.test.mjs` 覆盖 auto/locked/guarded 矩阵、guarded 缓存、子 Agent、委派、相对坐标、图像预检。
-- 机器检查：`npm run check` 校验配置键数、错误码覆盖、文档链接与计数。
-- 真机：`node verify-runtime.mjs`（18/18）与 `node tests/live-action.e2e.mjs 3`（33/33 步）确认默认路径未回归。
+| 层 | 证据 |
+|---|---|
+| 离线策略 | `tests/policy.test.mjs`：auto/locked/guarded 矩阵、`policy_subagent_app`、guarded 缓存按 Agent 隔离、子 Agent、委派预算、相对坐标、图像预检 |
+| 离线 PTC 策略 | `tests/ptc.test.mjs`：`launchApp` 的 blockedApps（name/path:/aumid:）、show/scroll 的 `POLICY_DENIED`、策略审计不改工具计数、`computer_cua` 继承 stop/guard/policy |
+| 机器检查 | `npm run check`（含 `docs:check` 校验配置键、错误码、链接与计数）；离线基线 37 套 / 1234 项 |
+| 真机基线 | `node verify-runtime.mjs` 18/18；`node tests/live-action.e2e.mjs 3` 33/33；安全探针 `node evals/probe-safety-runtime.mjs` 13/13（密码检测、拒绝、stop/resume） |
+| 历史/专项 | 安全与自治相关真机记录见 [EVIDENCE](EVIDENCE.md) §47；当前矩阵见 [VERIFICATION](../VERIFICATION.md) |

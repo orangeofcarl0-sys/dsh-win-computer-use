@@ -1291,6 +1291,10 @@ async function main() {
     console.log(`${c.id.padEnd(18)} ${parts.join('  ')}`)
   }
   console.log(`fixtures closed=${report.cleanup.fixturesClosed} forced=${report.cleanup.fixtures.filter((f) => f.forcedExactPid).length} clipboardRestores=${JSON.stringify(report.cleanup.clipboardRestores)}`)
+  // 持久 MCP 子进程会保持事件循环；探针显式收尾。
+  const { stopDefaultTransport } = await import('../lib/driver/transport.js')
+  stopDefaultTransport('compare probe complete')
+  process.exit(0)
 }
 
 main().catch((err) => {

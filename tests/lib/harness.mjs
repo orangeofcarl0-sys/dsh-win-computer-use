@@ -94,15 +94,27 @@ export function makeCtx({ services = makeServices(), config = {}, agent = { id: 
     },
   }
   if (agent && typeof agent === 'object' && !agent.ctx) agent.ctx = { tools: scopeTools }
+  const effects = []
   const ctx = {
     get: (n) => services[n],
     logger: { info() {}, error() {} },
     tools: { register },
     toolsRuntime: null,
     on() { return () => {} },
+    effect(execute, label = '') {
+      const disposer = execute()
+      let disposed = false
+      const dispose = () => {
+        if (disposed) return undefined
+        disposed = true
+        return typeof disposer === 'function' ? disposer() : undefined
+      }
+      if (typeof disposer === 'function') effects.push({ label, dispose })
+      return dispose
+    },
   }
   const exec = { agent, signal: new AbortController().signal, get signalSet() { return true } }
-  return { reg, scopeReg, ctx, exec, registrations }
+  return { reg, scopeReg, ctx, exec, registrations, effects }
 }
 
 /** 严格 schema 校验（与 dsh 语义对齐；值先做 JSON 往返，模拟传输后形态）。 */

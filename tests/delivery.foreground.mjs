@@ -59,6 +59,23 @@ function makeCall({ retry = 'ok' } = {}) {
   check('F4: 注记不再说“重试完成”以外的假成功', /绕锁后重试完成/.test(r.note), r.note)
 }
 
+// 1b. previous_fg_hwnd == 目标窗口：跳过多余的“恢复自己”调用
+{
+  resetWindowMap()
+  const calls = []
+  const call = async (tool, args) => {
+    calls.push({ tool, args })
+    if (tool === 'bring_to_front') return { previous_fg_hwnd: 7 }
+    return { ok: true, effect: 'confirmed', delivery: { mode: 'foreground' } }
+  }
+  const r = await cuaDeliver('click', { session: 's', pid: 42, window_id: 7, x: 1, y: 2 }, 'auto', {
+    forceForeground: true, call,
+  })
+  const targetBrings = calls.filter((c) => c.tool === 'bring_to_front' && Number(c.args?.window_id) === 7).length
+  check('F21: previous==目标时不再恢复自己', targetBrings === 1
+    && /原前台即目标窗口，无需恢复/.test(r.note), JSON.stringify({ calls, note: r.note }))
+}
+
 // 2. 重试仍失败 → 如实报未送达
 {
   resetWindowMap()

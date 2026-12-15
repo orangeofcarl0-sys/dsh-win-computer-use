@@ -11,26 +11,31 @@
 [![Node.js](https://img.shields.io/badge/node-%3E%3D22.18.0-339933)](https://nodejs.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-> **版本状态（2026-12-15）**：npm 最新为 `dsh-win-computer-use@0.7.0`（tag `v0.7.0`）；`main` = 0.7.0，含 dsh 0.3.0-rc.2 兼容、官方 CUA 兼容面（PTC `computer_cua` 默认 off，opt-in `surfaceMode=expand`）与 P1–P5 对比修复。旧名 `dsh-computer-use` 是上游包（latest 0.3.1），不是本项目。web profile 已安装 0.7.0（备份 `dsh-win-computer-use.0.6.0-kept`）并已重启加载——见 [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md)。
->
-> 2026-11-10 起包名/仓库名从 `dsh-computer-use` 改为 `dsh-win-computer-use`；旧 GitHub URL 自动 redirect。
+> **版本状态（2026-12-15）**
+> - npm 最新发布：`dsh-win-computer-use@0.7.0`（tag `v0.7.0`）；`main` 已发布版本包含 dsh 0.3.0-rc.2 兼容、官方 CUA 兼容面与 P1–P5 对比修复。
+> - 当前工作树另含 **0.7.0 后未发布改动**：持久 MCP transport、密码扫描持久 sidecar、PTC 请求作用域、生命周期/状态隔离修复与本次文档重写；未 commit / tag / publish。
+> - 旧名 `dsh-computer-use` 是上游包（latest 0.3.1），不是本项目；2026-11-10 起包名与仓库名改为 `dsh-win-computer-use`，旧 GitHub URL 自动 redirect。
+> - web profile 已安装 0.7.0（备份 `dsh-win-computer-use.0.6.0-kept`）并已重启加载；部署细节见 [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md)。
 
 ![verified desktop demo](assets/demo-verified.png)
 
 ## 这是什么
 
-给 [DeepSeek Harness](https://github.com/988hj7tczd-oss/harness-desktop) 加一层**可观察、可验证、Windows 深度实测**的桌面操作能力。底层通过 [cua-driver](https://github.com/trycua/cua) 驱动本地桌面；插件本身不内置截图循环，也不替模型做决策——它把“看、点、输、验”拆成细粒度工具，由模型组合。点击走虚拟光标（可见滑行，不移动真实指针；`computer_hover(real=true)` 是例外）；后台投递不抢焦点，需要前台时短暂交换并恢复。
+给 [DeepSeek Harness](https://github.com/988hj7tczd-oss/harness-desktop) 增加一层**可观察、可验证、Windows 深度实测**的桌面操作能力。底层通过 [cua-driver](https://github.com/trycua/cua) 驱动本地桌面；插件本身不内置截图循环，也不替模型做决策——它把“看、点、输、验”拆成细粒度工具，由模型组合。
 
-默认只暴露 **2 个稳定入口**（`computer_do` + `screen_observe`），其余 **21 个工具**经 dispatcher 路由；切到 `hybrid` 可再直接暴露 5 个高频动作。工具列表在会话内保持不变，以保护 prompt cache。
+- 点击默认走虚拟光标（可见滑行，不移动真实指针）；`computer_hover(real=true)` 是真实指针例外。
+- 默认后台投递，不抢焦点；需要前台时短暂切换并恢复原前台。
+- 动作前必须有新鲜观察快照；所有拒绝、未送达、未确认与成功都由结构化回执表达。
+- 默认只暴露 **2 个稳定入口**（`computer_do` + `screen_observe`），其余 **21 个工具**经 dispatcher 路由；切到 `hybrid` 可直接暴露 5 个高频动作。稳定模式在会话内工具列表不变，保护 prompt cache。
 
 它不是“跨平台 CUA 的薄封装”。Windows 上真正难的不是“能不能点”，而是下面这些墙——本仓库逐项踩过并写进了实现：
 
 | Windows 硬问题 | 本仓库的处理 |
 |---|---|
 | 前台锁（ForegroundLockTimeout）让 `SendInput` 打空 | 后台 → 前台 → `bring_to_front`（AttachThreadInput）三级投递，结束后恢复原前台 |
-| XAML / WinUI 不吃 `PostMessage`，组合键走 UIA 加速器还会超时 | 文本走 UIA `ValuePattern`；组合键走 `hotkey` 通道并翻译 UIA 超时；保存类操作改走“点控件” |
+| XAML / WinUI 不吃 `PostMessage`，组合键走 UIA 加速器还会超时 | 文本走 UIA `ValuePattern`；组合键走 `hotkey` 通道并翻译超时；保存类操作改走“点控件” |
 | 元素坐标是屏幕物理像素，点击坐标却是窗口截图空间 | `screen_observe` 输出统一换算到窗口截图空间；`element_token` 路径与像素路径分离 |
-| 驱动是高完整性进程，`app_launch` 的子进程非提权侧关不掉 | 文档与工具描述明确代价；测试清理按标题/HWND 匹配，绝不按进程名杀 |
+| 驱动可能以高完整性运行，`app_launch` 的子进程未必继承 | 文档与工具描述明确代价；测试清理按标题/HWND 匹配，绝不按进程名杀 |
 | 经典 Win32 密码框的 `ES_PASSWORD` 在 UIA 映射里是 `IsPassword=false` | Windows UIA sidecar 读结构位，结构位优先；启发式只作降级 |
 | 每步重观察把上下文撑爆 | 重复观察降噪（同窗口未变回极简回执）+ 紧凑动作回执 + 可选委派 |
 
@@ -47,7 +52,7 @@
 
 两点必须说清楚：
 
-1. **“零审批”不是绕过 OS 权限。** 插件不弹审批、不询问确认，但 Windows UIPI、管理员窗口、macOS TCC 仍由操作系统决定；`cua-driver` 自身可能要求管理员权限。
+1. **“零审批”不是绕过 OS 权限。** 插件不弹审批、不询问确认，但 Windows UIPI、管理员窗口、UAC 安全桌面仍由操作系统决定；`cua-driver` 自身可能以提权方式运行。
 2. **“自动提权”指投递/观测的自动升级，不是提权到管理员。** 具体是后台→前台→绕前台锁，以及窗口级观测失败→桌面级采集。
 
 安全边界与威胁模型见 [SECURITY](docs/SECURITY.md)；权限声明见 [PERMISSIONS](PERMISSIONS.md)。
@@ -82,7 +87,7 @@ npm 已发布 `dsh-win-computer-use@0.7.0`，三种方式任选：
 ## 心智模型
 
 ```text
-screen_observe ──► 快照（默认 60s）──► 动作（element 或窗口截图像素）
+screen_observe ──► 快照（默认 TTL 60s）──► 动作（element 或窗口截图像素）
        ▲                                      │
        │                                      ▼
        └──────── screen_observe / computer_verify（复核）
@@ -98,7 +103,7 @@ screen_observe ──► 快照（默认 60s）──► 动作（element 或窗
 
 自动降级：AX 树为空或驱动标记降级时，若当前模型声明 image 能力 → `native`；否则若配置了 GLM key → `vision`；再否则留在 `ax` 并标注 `visualOnly`。窗口级观测被权限/引擎拒绝时，降级为桌面级采集（`mode=desktop-visual`，坐标是桌面像素，**不能直接用于窗口动作**）。
 
-快照是**全局单例**：任意窗口的新全量观察都会替换 `snapshot_id`；`query` 是只读视图，会清除旧动作快照。动作前需要全量观察。
+快照是 **per-Agent 单例**：每个 Agent（含子 Agent）维护自己的当前快照；同一 Agent 内任意窗口的新全量观察都会替换其 `snapshot_id`；不同 Agent 互不影响。`query` 是只读过滤视图，会清除该 Agent 的旧动作快照。动作前需要全量观察。
 
 ## 工具面：默认 2 个入口
 
@@ -166,6 +171,7 @@ Windows-first Computer Use plugin for the DeepSeek Harness: 23 tools (22 desktop
 - **Loop**: `screen_observe` (AX/UIA index tree, native screenshot, or vision observer) → act by `element` index or window-screenshot pixels → verify.
 - **Stance — zero-friction autonomy**: no approval prompts; background-first delivery escalates to foreground/`bring_to_front` and restores the previous foreground. The only content-level hard refusal is automated password entry (`typing` / `set_value`); `extremePatterns` adds non-blocking warning notes.
 - **Cache-friendly surface**: `surfaceMode` is `dispatcher` (default, 2 visible / 21 hidden), `hybrid` (7 visible / 16 hidden), or opt-in experimental `expand` (dsh 0.3 only; starts at 2 visible and appends hidden tools per Agent via `computer_do({action:'expand', groups?})`, next-step effect, no auto-collapse). The old dynamic enter/exit surface was removed.
+- **Snapshots are per-Agent singletons** (`RuntimeState` + `AsyncLocalStorage`): a full observe inside one Agent replaces that Agent's `snapshot_id`; other Agents/sub-agents are isolated; `query` is read-only and clears the old action snapshot.
 - **Honest boundaries**: Windows is the deep-tested target; macOS and Linux are unverified (macOS has only 0.1–0.2-era basic-path records). Delegation tool restriction is not available on dsh 0.2.2 (`startActivation` has no `toolFilter`), so the sub-agent may have parent-level capabilities; the receipt says so.
 
 **Install**: install cua-driver (0.23.2 baseline; 0.52.13 canary tested; 0.53 expected), then `npm install dsh-win-computer-use` (or `dsh plugin add dsh-win-computer-use`); see [docs/INSTALL.md](docs/INSTALL.md). Defaults: `ttlMs: 60000`, `deliveryMode: auto`, `surfaceMode: dispatcher`; full reference in [docs/CONFIGURATION.md](docs/CONFIGURATION.md).

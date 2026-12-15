@@ -1,54 +1,86 @@
 # FAQ — 常见问题与易混概念
 
-> 目的：把使用者/评测者最容易踩的坑与二义概念集中回答；细节链接到对应文档，不在本页复制长文。
-> 读者：使用者、评测者、新维护者。
-> 状态：当前实现（最后核对 2026-11-23）。
-> 相关：[TOOLS](TOOLS.md) · [WINDOWS](WINDOWS.md) · [TROUBLESHOOTING](TROUBLESHOOTING.md) · [ERRORS](ERRORS.md) · [README](../README.md)。
+> 目的：集中回答使用者、评测者与新维护者最容易踩的坑和二义概念；本页只给结论与入口，细节链接到权威文档，不复制长文。
+> 读者：使用者、集成者、评测者、新维护者。
+> 状态：当前参考｜最后核对 2026-12-15（对应 `dsh-win-computer-use@0.7.0` 已发布 + 当前工作树含未发布改动）。
+> 相关：[docs/README](README.md)（唯一文档索引与术语表） · [README](../README.md) · [TOOLS](TOOLS.md) · [WINDOWS](WINDOWS.md) · [ERRORS](ERRORS.md) · [TROUBLESHOOTING](TROUBLESHOOTING.md) · [SECURITY](SECURITY.md) · [VERIFICATION](../VERIFICATION.md)。
 
 ## 1. 启动应用为什么不要用 Win+R？
 
-本机 Win+R 打开的是 Command Palette（`Microsoft.CmdPal.UI`），AX 树为空且拒绝前台激活/文本投递；`win` 组合键已 **fail-closed**（明确返回“不支持”，不再静默降级为单键 `win`）。启动应用用 `app_launch` 或开始菜单。见 [WINDOWS](WINDOWS.md) §3。
+本机 Win+R 打开的是 Command Palette（`Microsoft.CmdPal.UI`），AX 树为空且拒绝前台激活/文本投递；`win` 组合键已 **fail-closed**（明确返回“不支持”，不再静默降级为单键 `win`）。启动应用用 `app_launch`（或必要时开始菜单），不要依赖 Win+R。详见 [WINDOWS](WINDOWS.md) §3 与 [TOOLS](TOOLS.md) §4.10。
 
 ## 2. 预填字段（如“另存为”文件名）怎么填？
 
-优先 `computer_set_value(element=..., value=完整内容)` **覆盖**；`computer_type` 是追加语义，会把新文本接在旧值后面。`ctrl+a` 在 WinUI 对话框/无菜单栏窗口可能不可用。见 [TOOLS](TOOLS.md) §4.3/§4.4。
+优先 `computer_set_value(element=..., value=完整内容)` **覆盖**；`computer_type` 是追加语义，会把新文本接在旧值后面。`ctrl+a` 在 WinUI 对话框/无菜单栏窗口可能不可用，不要把它当通用清空手段。详见 [TOOLS](TOOLS.md) §4.3/§4.4。
 
 ## 3. Explorer 文件项单击后为什么打开了文件？
 
-后台坐标点击会优先走 UIA hit-test/Invoke；在文件项上 Invoke 等于“打开”，还可能连锁打开 Photos/PDF。单选文件传 `foreground=true`；多选 Ctrl+click 因 `modifier` 已自动前台。见 [WINDOWS](WINDOWS.md) §5。
+后台坐标点击会优先走 UIA hit-test/Invoke；在文件项上 Invoke 等于“打开”，还可能连锁打开 Photos/PDF。单选文件传 `foreground=true`；多选 Ctrl+click 因非空 `modifier` 在 Windows 已自动前台投递。详见 [WINDOWS](WINDOWS.md) §5 与 [TOOLS](TOOLS.md) §4.1。
 
 ## 4. 坐标为什么点偏了？预览图能用来量坐标吗？
 
-`@(x,y)` 与 `computer_click(x,y)` 是窗口截图**原图像素**；宿主预览可能缩放显示，不能按预览尺寸估坐标。精确像素任务用 `screen_zoom` + `from_zoom=true`。见 [WINDOWS](WINDOWS.md) §5。
+`@(x,y)` 与 `computer_click(x,y)` 是窗口截图**原图像素**（`window-screenshot-px`）；宿主预览可能缩放显示，**不能**按预览显示尺寸估坐标。精确像素任务用 `screen_zoom` + `from_zoom=true`；不便估像素时可用 `relative: true`（0–999 窗口千分比，需快照截图尺寸）。详见 [WINDOWS](WINDOWS.md) §5 与 [TOOLS](TOOLS.md) §3.2/§4.1。
 
-## 5. 第一次 `screen_observe` 失败怎么办？
+## 5. 第一次 `screen_observe` 失败或找不到窗口怎么办？
 
-确认图形会话里有可见普通窗口（headless 环境不适合桌面动作）；脚本会跳过 `0×0` shell 弹窗与驱动自身窗口；指定 `window` 未匹配时回执带候选，用 `window_id` 重选。驱动未运行先看 [TROUBLESHOOTING](TROUBLESHOOTING.md) §2。
+确认处于图形会话并有可见的普通应用窗口（headless/无桌面环境不适合桌面动作）；脚本会跳过 `0×0` shell 弹窗与驱动自身窗口。指定 `window` 未匹配时回执带候选，改用 `window_id` 重选；驱动未运行先看 [TROUBLESHOOTING](TROUBLESHOOTING.md) §2/§3。若 AX 树为空，可按模型能力选择 `native` 或 `vision`，见 [TOOLS](TOOLS.md) §3.1。
 
 ## 6. `ok:true` 就代表动作生效了吗？
 
-不。`effect:unverifiable` 表示“已送达但未确认”，必须 `screen_observe`/`computer_verify` 复核；`ok:true` 只说明“没有拒绝/未送达”。回执文本是模型唯一可靠的状态证据。见 [ERRORS](ERRORS.md) §1。
+不。`ok:true` 只说明“没有拒绝/未送达”；`effect:unverifiable` 表示“已送达但未确认”，必须 `screen_observe` / `computer_verify` 复核。回执文本与 `effect` 字段是模型判断状态的依据。详见 [ERRORS](ERRORS.md) §1/§7 与 [TOOLS](TOOLS.md) §9。
 
 ## 7. 模态对话框把动作卡住 30s 怎么办？
 
-模态打开期间该进程 UIA provider 不服务跨进程请求，驱动动作会阻塞到模态关闭。先等待 5–10s 再 observe 确认是否“延迟成功”；标准 `#32770` 对话框按钮由 `nativeDialogs:auto` 兜底（`BM_CLICK`）。不要连续重试/换键/activate。完整指引见 [WINDOWS](WINDOWS.md) §6.1。
+模态打开期间该进程的 UIA provider 不服务跨进程请求，驱动动作会阻塞到模态关闭；把 `timeout_ms` 调大**不是**修复。先等待 5–10s 再 `screen_observe` 确认是否“延迟成功”；标准 `#32770` 对话框按钮由 `nativeDialogs:auto` 兜底（`BM_CLICK`），标准 WinForms Button 可由 `nativeButtonTrigger:auto`（默认 off）规避触发时超时。不要连续重试/换键/activate。完整指引见 [WINDOWS](WINDOWS.md) §6.1。
 
 ## 8. `computer_activate` 和 `foreground=true` 什么时候用？
 
-`computer_activate` 把已存在窗口前置，不启动/关闭应用也不恢复原前台；脏桌面多窗口切换优先用它（不要点任务栏/反复 Alt+Tab）。`foreground=true` 是单次动作的强制前台投递，更慢且移动指针，只在需要真实焦点时用。见 [TOOLS](TOOLS.md) §4.11 与 §7。
+`computer_activate` 把已存在窗口前置，不启动/关闭应用，也不恢复原前台；脏桌面多窗口切换优先用它（不要反复点任务栏/Alt+Tab）。`foreground=true` 是单次动作的强制前台投递，更慢且会短暂切换焦点；只在需要真实前台焦点时用。详见 [TOOLS](TOOLS.md) §4.11 与 §7。
 
-## 9. “S4” 到底指什么？`S4_TEMP` 是 S4 阶段的东西吗？
+## 9. “S4”到底指什么？`S4_TEMP` 是 S4 阶段的东西吗？
 
-S1-S4 是**评测任务阶段**（S4 = Dirty 能力任务集）；`S4_TEMP`/`S4_POWERSHELL`/`~/.dsh/s4-evals/`/`S4 Bar` 等 `S4_*` 是 0.5.4 时代冻结的兼容名，与现在的 S4 阶段无关。见 [README](README.md) §6.1。
+S1-S4 是**评测任务阶段**：S1 基础功能、S2 像素定位、S3 覆盖面任务集、S4 Dirty 能力任务集；任务可同时属于多个阶段（成员合计大于任务数）。`S4_TEMP`/`S4_POWERSHELL`/`~/.dsh/s4-evals/`/`S4 Bar` 等 `S4_*` 是 0.5.4 时代冻结的兼容名，与现在的 S4 阶段无关。详见 [docs/README](README.md) §6.1 与 [TESTING](TESTING.md) §2.2。
 
 ## 10. “后台投递”和“后台输入”是一回事吗？
 
-不是两层同一个东西。**后台投递（L1）**是驱动/消息投递层的不抢焦点通道（UIA Invoke、PostMessage），默认投递链的一部分；**后台输入（B0-B3）**是插件侧对“没有可交互 UIA 元素”目标的实验消息/触控/锚定通道，默认 off。见 [WINDOWS](WINDOWS.md) §2 与 [BACKGROUND-INPUT](BACKGROUND-INPUT.md) §1。
+不是同一层。**后台投递（L1）**是驱动/消息投递层的不抢焦点通道（UIA Invoke、PostMessage），是默认投递链的一部分；**后台输入（B0/B1/B2/B3）**是插件侧对“没有可交互 UIA 元素”目标的实验消息/合成触控/光标锚定/窗口锚定通道，默认全部 off，且 B1/B2/B3 需要显式 `allowedApps`。详见 [WINDOWS](WINDOWS.md) §2 与 [BACKGROUND-INPUT](BACKGROUND-INPUT.md) §1/§2。
 
 ## 11. `app_launch` 启动的窗口为什么可能关不掉？
 
-子进程完整性级别取决于驱动版本与启动路径（0.52.13 实测 daemon High、PowerShell 子进程 Medium）；非提权客户端可能关不掉 High IL 子窗口（UIPI）。优先操作已在运行的普通应用；残留提示用户手动关闭，**不要按进程名杀**。见 [WINDOWS](WINDOWS.md) §1。
+daemon/子进程完整性级别取决于驱动版本与启动方式：0.52.13 主 CLI 清单是 `asInvoker`，daemon 是否 High 取决于启动方式，而实测 PowerShell 子进程为 Medium（见 [WINDOWS](WINDOWS.md) §1）。非提权客户端可能因 UIPI 关不掉 High IL 子窗口。优先操作已在运行的普通应用；残留提示用户手动关闭，**不要按进程名杀**。测试/探针的清理规则见 [WINDOWS](WINDOWS.md) §7。
 
 ## 12. 密码框是怎么保护的？坐标输入也保护吗？
 
-唯一的内容级硬拒绝是密码框**自动输入**（`computer_type`/`computer_set_value`，element 模式，Windows 用结构位 sidecar 识别）。坐标输入无法预知目标，保护不生效——这是明确的能力边界，不是缺陷。见 [SECURITY](SECURITY.md) §4。
+唯一的内容级硬拒绝是密码框**自动输入**（`computer_type` / `computer_set_value` 且目标被标记为密码）。Windows 用 UIA sidecar 结构位（`IsPassword` ∨ `ES_PASSWORD`）优先识别，失败/超时降级启发式；密码扫描现为持久 sidecar。坐标输入或未指定 element 无法预知目标，保护不生效——这是明确的能力边界，不是缺陷。详见 [SECURITY](SECURITY.md) §4 与 [ERRORS](ERRORS.md) §2。
+
+## 13. 快照是所有 Agent 共享的吗？换窗口或换 Agent 会怎样？
+
+不是全局共享，而是 **per-Agent 单例**：每个 Agent（含子 Agent）在 `RuntimeState`（`WeakMap<Agent, RuntimeState>` + `AsyncLocalStorage`）中维护自己的当前快照。同一 Agent 内任意窗口的新全量观察都会替换其 `snapshot_id`；不同 Agent 互不影响；没有 Agent 上下文时只读 `defaultRuntime`，不会串到上一个 Agent。`query` 是只读过滤视图，会清除该 Agent 的旧动作快照，动作前仍需全量观察。详见 [ARCHITECTURE](ARCHITECTURE.md) §6.5 与 [docs/README](README.md) §5。
+
+## 14. `dispatcher`、`hybrid` 和 `expand` 怎么选？隐藏工具怎么调用？
+
+默认 `dispatcher`：直接可见 `computer_do` + `screen_observe`（2 个），隐藏 21 个经 `computer_do({action:"call", tool, args})` 路由；`action:"catalog"` 看签名，`action:"status"` 看当前模式。`hybrid` 直接暴露 2 + 5 个高频动作，隐藏 16 个；适合高频动作少一层包装。`expand` 是仅 dsh 0.3 的 opt-in 实验面（按组 per-Agent 追加、只增不减、下一条模型请求生效），默认仍 `dispatcher`。注意：PTC/`run_code` SDK 只绑定直接可见工具，隐藏工具仍需经 `computer_do`；`ptcBridge:on` 时 PTC preset 额外有 `computer_cua`。详见 [TOOLS](TOOLS.md) §1/§2 与 [DYNAMIC-SURFACE](DYNAMIC-SURFACE.md)。
+
+## 15. 怎么确认安装的是 0.7.0？当前工作树算发布了吗？
+
+npm 最新发布为 `dsh-win-computer-use@0.7.0`（tag `v0.7.0`，提交 `7ef6827`），可用 `npm view dsh-win-computer-use version dist-tags` 复核；web profile 已安装 0.7.0（备份 `dsh-win-computer-use.0.6.0-kept`）并重启（3080 监听），会话内冒烟待用户侧执行。**当前工作树不算发布**：它含 0.7.0 后未发布优化（MCP 持久 transport、密码扫描持久 sidecar、PTC 请求作用域）与 2026-12-15 复审修复，未 commit/push/tag/publish，`package.json` 仍为 0.7.0；本次文档重写也未提交。安装后可用 `node verify-runtime.mjs`（期望 18/18）自检；简述见 [INSTALL](INSTALL.md) §4，发布细节见 [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md)。
+
+## 16. “零审批”是什么意思？会自动提权或绕过 UAC 吗？
+
+“零审批”指插件不弹审批/确认框、不阻塞危险动作；兜底是凭据硬保护、快照 TTL/无快照拒绝、`allowedApps` 白名单（默认关）、`computer_stop` 锁存与策略模式；`extremePatterns` 只加警告注记**不阻断**。“自动升级”指投递链从后台→前台→`bring_to_front`，以及窗口级观测失败降级桌面视觉，**不是**提权到管理员；Windows UIPI、管理员窗口、UAC 安全桌面仍由 OS 决定，插件不做 UAC 自动化。详见 [SECURITY](SECURITY.md) §1/§5 与 [AUTONOMY](AUTONOMY.md)。
+
+## 17. 为什么工具列表在会话中途不能变？`expand` 为什么还是实验性？
+
+稳定工具面保护 prompt cache：历史实测稳定 `dispatcher` 重复命中 99.5%，而工具层变更首击只剩 0%–18%，所以 `dispatcher`/`hybrid` 的工具列表在会话内不变，旧 `dynamic` enter/exit 已删除。`expand` 是基于 dsh 0.3 工具更新协议的 opt-in 实验面：离线 71 项与 mock host 探针通过，但 2026-12-15 在 `opencode-go/deepseek-v4.1-flash` 回退路由的 3×3 实测中没有重复步数收益、总 token 更高，且该路由未声明 `toolUpdate`；真实 DeepSeek 主路由（addition-only）未测。因此保持 opt-in、默认 `dispatcher`，不宣称缓存优化。详见 [DYNAMIC-SURFACE](DYNAMIC-SURFACE.md) §5.3 与 [EVIDENCE](EVIDENCE.md) §49。
+
+## 18. 测试/探针留下窗口怎么办？为什么不能按进程名杀？
+
+Win11 记事本单进程多窗口/多标签，进程可能同时持有用户未保存文档；按进程名杀会误杀用户文档。测试/探针按唯一标题、精确 HWND、task state 与启动时间判断归属，只关闭自己创建的对象；证明不了就如实报告 leftover/dirty。`live-action.e2e` 与探针清理只按精确 HWND 用 UIA `WindowPattern.Close` 或任务专属规则处理，绝不按进程名杀。详见 [WINDOWS](WINDOWS.md) §7 与 [TESTING](TESTING.md) §5。
+
+## 19. `ax`、`native` 和 `vision` 三种观察方式怎么选？
+
+`ax`（默认）读 AX/UIA 树并输出编号与坐标，零视觉 token，适合原生应用；`native` 返回窗口截图像素直读，需要当前模型支持 image 输入，适合 Canvas/游戏/Electron 或树为空；`vision` 走宿主 `llm` 视觉观察者（无 key/不支持时可回退 GLM），用于主模型不支持图片输入时。窗口级观测被拒绝时可能降级为桌面级视觉采集（`mode=desktop-visual`，桌面像素，不能直接用于窗口动作）。详见 [README](../README.md) 与 [TOOLS](TOOLS.md) §3。
+
+## 20. 验证/测试数字应该看哪里？历史数字为什么和当前不同？
+
+当前事实只以 [tests/docs.facts.json](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/tests/docs.facts.json)、[VERIFICATION](../VERIFICATION.md) 与 [TESTING](TESTING.md) 为准；每类事实的单一权威来源见 [docs/README](README.md) §4。当前基线（2026-12-15）是：37 套 / 1234 项离线检查，`npm run check` 通过（语法 100/100、`docs:check` 16 项、tasks 校验 907 项），`verify-runtime` 18/18（MCP 与 CLI 各一次），oracle 全量 40/41 + t13 SKIP，pack 108 文件。带日期的旧数字（例如当时任务集 23 条的 22/23、或 0.7.0 发布前的旧计数）只在 [EVIDENCE](EVIDENCE.md) 与明确标注“当时/历史”的上下文中有效，不应当作当前基线。逐轮探针输出与失败样本统一追加在 [EVIDENCE](EVIDENCE.md)。

@@ -90,7 +90,7 @@ const cfg = {
   passwordScan: 'off', deliveryMode: 'auto',
 }
 
-const { reg, ctx, exec } = makeCtx({ services: makeServices() })
+const { reg, ctx, exec } = makeCtx({ services: makeServices(), agent: null })
 plugin.apply(ctx, cfg)
 const call = (name, args = {}) => {
   const direct = reg.get(name)
@@ -198,7 +198,11 @@ r = await call('computer_click', { x: 5, y: 5 })
 const preflight = calls.findIndex((c) => c.tool === 'get_window_state'
   && c.args.include_screenshot === true && c.args.include_accessibility_tree === false)
 const clickAt = calls.findIndex((c) => c.tool === 'click')
+const moveAt = calls.findIndex((c) => c.tool === 'move_cursor')
 check('D11 0.52+ 像素点击先预取 capture-only', r.ok === true && preflight >= 0 && clickAt > preflight,
+  JSON.stringify(calls.map((c) => c.tool)))
+check('D11b 坐标点击滑行只 1 次且 click 前完成', moveAt >= 0 && clickAt > moveAt
+  && calls.filter((c) => c.tool === 'move_cursor').length === 1,
   JSON.stringify(calls.map((c) => c.tool)))
 delete process.env.CUA_STUB_POINTER_CAPTURE
 

@@ -136,7 +136,7 @@ function resetStub() {
 async function fresh(cfgExtra = {}) {
   resetStub()
   driver.state.deliverCalls.length = 0
-  const { reg, ctx, exec } = makeCtx()
+  const { reg, ctx, exec } = makeCtx({ agent: null })
   plugin.apply(ctx, {
     ttlMs: 60000, maxElements: 120, observeDedup: 'off', passwordScan: 'off',
     nativeDialogs: 'off', surfaceMode: 'hybrid', deliveryMode: 'auto', cursorMotion: 'off',

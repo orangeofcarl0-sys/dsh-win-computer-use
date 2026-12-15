@@ -10,6 +10,7 @@
  *
  * 运行：node tests/posture.smoke.mjs（无需 cua-driver 在场）。
  */
+import { EventEmitter } from 'node:events'
 import { mkdtempSync, cpSync, writeFileSync, readFileSync, readdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
@@ -62,7 +63,7 @@ const { guard } = await import(libUrl('guard.js'))
 const { setSnapshot } = await import(libUrl('snapshot.js'))
 const { screenObserve } = await import(libUrl('observe.js'))
 const { isActionableRole, isMaskedValue } = await import(libUrl('roles.js'))
-const { scanPasswords, markElementsFromScan } = await import(libUrl('passwordScan.js'))
+const { scanPasswords, createPasswordScanner, stopPasswordScan, markElementsFromScan } = await import(libUrl('passwordScan.js'))
 const { history } = await import(libUrl('cua.js'))
 
 const cfg = { ttlMs: 60000, maxElements: 500, allowedApps: [], extremeRes: [], passwordScan: 'off', deliveryMode: 'auto' }
@@ -108,29 +109,116 @@ g = guard(cfg, 'computer_click', { element: 13 })
 check('G4: 非输入类命中 → 仅注记不硬拒', g.ok === true && /疑似密码相关/.test(g.note || ''))
 check('G5: 可交互角色跨平台（UIA Button / AXButton）', isActionableRole('Button') && isActionableRole('AXButton') && isActionableRole('AXSecureTextField'))
 
-// H. 结构性密码检测（v0.5.3 sidecar）：结构位 > 启发式，盲区补齐
-const fakeChild = (stdout, code = 0) => ({
-  stdout: { on: (ev, cb) => { if (ev === 'data' && stdout != null) setImmediate(() => cb(Buffer.from(stdout))) } },
-  stderr: { on: () => {} },
-  on: (ev, cb) => { if (ev === 'close') setImmediate(() => cb(code)) },
-  kill: () => {},
-})
+// H. 结构性密码检测（持久 UIA sidecar）：结构位 > 启发式，盲区补齐
+const scanPayload = { ok: true, window: { left: 40, top: 40, width: 630, height: 300 }, password: { name: '', x: 102, y: 227, w: 510, h: 32 } }
+const persistentFakeChild = ({ respond = (req) => ({ ...scanPayload, echoHwnd: req.hwnd }), silent = false } = {}) => {
+  const child = new EventEmitter()
+  child.stdout = new EventEmitter()
+  child.stderr = new EventEmitter()
+  child.stdout.setEncoding = () => {}
+  child.stderr.setEncoding = () => {}
+  child.requests = []
+  child.killed = false
+  child.stdin = {
+    write(line) {
+      const req = JSON.parse(line)
+      child.requests.push(req)
+      if (!silent) setImmediate(() => {
+        const out = respond(req)
+        if (out !== undefined) child.stdout.emit('data', JSON.stringify(out) + '\n')
+      })
+    },
+    end() {},
+  }
+  child.kill = () => { child.killed = true }
+  setImmediate(() => child.stdout.emit('data', '{"ready":true}\n'))
+  return child
+}
 // 单元素解包形态（PS 5.1 ConvertTo-Json 实况）+ 探针实测坐标
-const scanJson = JSON.stringify({ window: { left: 40, top: 40, width: 630, height: 300 }, password: { name: '', x: 102, y: 227, w: 510, h: 32 } })
-let spawned = 0
-let s = await scanPasswords({ hwnd: 123, timeoutMs: 2000 }, () => { spawned++; return fakeChild(scanJson) })
-check('H1: sidecar 解析 + 单元素解包防御', s !== null && s.password.length === 1 && s.password[0].x === 102 && s.window.left === 40 && spawned === 1)
+const spawnedChildren = []
+const scanner = createPasswordScanner({
+  spawnFn: () => { const c = persistentFakeChild(); spawnedChildren.push(c); return c },
+  platform: 'win32', exists: () => true, readyTimeoutMs: 500, idleMs: 5000,
+})
+const s1 = await scanner({ hwnd: 123, timeoutMs: 2000 })
+const s2 = await scanner({ hwnd: 456, timeoutMs: 2000 })
+check('H1: 持久 sidecar 解析 + 单元素解包防御', s1 !== null && s1.password.length === 1 && s1.password[0].x === 102 && s1.window.left === 40)
+check('H1b: 两次扫描复用同一进程（spawn=1 / 请求=2）',
+  spawnedChildren.length === 1 && spawnedChildren[0].requests.length === 2
+    && spawnedChildren[0].requests[1].hwnd === 456 && s2 !== null,
+  `spawns=${spawnedChildren.length} reqs=${spawnedChildren[0]?.requests.length}`)
 const els = [{ frame: { x: 102, y: 152, w: 510, h: 32 } }, { frame: { x: 102, y: 227, w: 510, h: 32 } }]
-const marked = markElementsFromScan(els, s)
+const marked = markElementsFromScan(els, s1)
 check('H2: 屏幕坐标直配（frame=屏幕px 与 sidecar 同系，1 命中 1 不中；探针实测坐标）', marked === 1 && els[1].is_password === true && !els[0].is_password)
 setSnapshot({ at: Date.now(), ttlMs: cfg.ttlMs, pid: 1, windowId: 2, appName: 'A', snapshotId: 's1', entries: new Map([
   [20, { token: 't20', role: 'Edit', label: '', value: '', is_password: true }],
 ]) })
 g = guard(cfg, 'computer_type', { element: 20, text: 'x' })
 check('H3: 结构位 → 启发式盲区场景（无标签空值）硬拒', g.ok === false && /密码框拒绝自动输入/.test(g.reason || ''))
-s = await scanPasswords({ hwnd: 123, timeoutMs: 200 }, () => ({ stdout: { on: () => {} }, stderr: { on: () => {} }, on: () => {}, kill: () => {} }))
-check('H4: sidecar 超时 → null（启发式接管）', s === null)
-check('H5: 离线冒烟 cfg passwordScan=off（零 spawn）', cfg.passwordScan === 'off')
+scanner.stop()
+const killedAfterStop = spawnedChildren[0].killed === true && scanner.isRunning() === false
+const s3 = await scanner({ hwnd: 789, timeoutMs: 1000 })
+check('H4: stop 后无残留，再调用重启新进程',
+  killedAfterStop && spawnedChildren.length === 2 && s3 !== null, `spawns=${spawnedChildren.length}`)
+scanner.stop()
+
+const quietScanner = createPasswordScanner({
+  spawnFn: () => persistentFakeChild({ silent: true }),
+  platform: 'win32', exists: () => true, readyTimeoutMs: 500, idleMs: 1000,
+})
+const timeoutRes = await quietScanner({ hwnd: 123, timeoutMs: 120 })
+check('H4b: 单请求超时 → null（启发式接管）', timeoutRes === null)
+quietScanner.stop()
+
+const failScanner = createPasswordScanner({
+  spawnFn: () => persistentFakeChild({ respond: () => ({ ok: false, error: 'boom' }) }),
+  platform: 'win32', exists: () => true, readyTimeoutMs: 500, idleMs: 1000,
+})
+const failRes = await failScanner({ hwnd: 123, timeoutMs: 500 })
+check('H4c: sidecar 错误响应 → null（不伪装成功）', failRes === null)
+failScanner.stop()
+
+const linuxScanner = createPasswordScanner({ platform: 'linux' })
+const missingScanner = createPasswordScanner({ platform: 'win32', exists: () => false })
+const linuxRes = await linuxScanner({ hwnd: 123, timeoutMs: 200 })
+const missingRes = await missingScanner({ hwnd: 123, timeoutMs: 200 })
+check('H4d: 非 Windows / 缺脚本 → null（零 spawn）', linuxRes === null && missingRes === null
+  && linuxScanner.available === false && missingScanner.available === false)
+
+let compatSpawns = 0
+const compatRes = await scanPasswords({ hwnd: 321, timeoutMs: 1000 }, () => {
+  compatSpawns++
+  return persistentFakeChild()
+})
+check('H4e: scanPasswords(opts, spawnFn) 兼容返回 + 停止', compatRes !== null
+  && compatRes.password.length === 1 && compatSpawns === 1)
+
+// 并发：第二个排队扫描超时返回 null，不残留队列/不干扰第一个
+let qChild = null
+const qScanner = createPasswordScanner({
+  spawnFn: () => {
+    qChild = persistentFakeChild({
+      respond: (req) => (req.hwnd === 1 ? undefined : { ...scanPayload, echoHwnd: req.hwnd }),
+    })
+    return qChild
+  },
+  platform: 'win32', exists: () => true, readyTimeoutMs: 500, idleMs: 1000, minTimeoutMs: 20,
+})
+const qFirst = qScanner({ hwnd: 1, timeoutMs: 600 })
+await new Promise((r) => setTimeout(r, 10))
+const qStart = Date.now()
+const qSecond = await qScanner({ hwnd: 2, timeoutMs: 40 })
+const qElapsed = Date.now() - qStart
+qChild.stdout.emit('data', JSON.stringify({ ...scanPayload, echoHwnd: 1 }) + '\n')
+const qFirstRes = await qFirst
+await new Promise((r) => setTimeout(r, 15))
+check('H4f: 并发扫描排队超时 → null 且不执行过期请求/不影响在途扫描',
+  qSecond === null && qElapsed < 200 && qFirstRes !== null
+    && qChild.requests.length === 1 && qChild.requests[0].hwnd === 1 && qChild.killed === false,
+  JSON.stringify({ qElapsed, requests: qChild.requests.map((r) => r.hwnd), killed: qChild.killed }))
+qScanner.stop()
+check('H5: 离线冒烟 cfg passwordScan=off（零 spawn）', cfg.passwordScan === 'off'
+  && typeof stopPasswordScan === 'function')
 
 // C. 极危注记（不阻断）
 setSnapshot({ at: Date.now(), ttlMs: cfg.ttlMs, pid: 1, windowId: 2, appName: 'A', snapshotId: 's1',

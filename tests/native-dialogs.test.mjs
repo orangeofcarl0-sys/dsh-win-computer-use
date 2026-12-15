@@ -91,7 +91,7 @@ const { check, state: checkState } = makeChecks()
 
 async function fresh(cfgExtra = {}, beforeObserve = null) {
   native.reset()
-  const { reg, ctx, exec } = makeCtx()
+  const { reg, ctx, exec } = makeCtx({ agent: null })
   plugin.apply(ctx, {
     ttlMs: 60000, maxElements: 120, observeDedup: 'off', passwordScan: 'off',
     surfaceMode: 'hybrid', deliveryMode: 'auto', cursorMotion: 'off',
