@@ -1064,3 +1064,11 @@ dsh --profile headless --patch "<workspace>/_probe-win-cu-deepseek.yml" \
 - `node evals/verify-oracles.mjs --stage S4`：**16/17 PASS + t13 SKIP**（0 FAIL/ENV，exit 0）；日志 `evals/verify-runs/2026-12-15T05-56-34`（已 gitignore）；tabstate 备份/恢复由脚本完成。
 - `node evals/verify-oracles.mjs`（全阶段）：**40/41 PASS + t13 SKIP**（0 FAIL/ENV，exit 0）；日志 `evals/verify-runs/2026-12-15T06-03-58`（已 gitignore）；tabstate 备份/恢复由脚本完成。
 - 边界：严格发布仍需用户明确“发布”授权后才执行 tag `v0.7.0`/推送 tag/npm publish/部署；本复核不改变已知非阻塞边界（P4 单次 CLI spawn 成本、visual n=3、DeepSeek 官方主路由缓存实验未测、官方 WPF `background_click` 已知限制）。
+
+## 55. 2026-12-15 0.7.0 发布与 web profile 更新
+
+- 发布提交/标签：`7ef6827`（`0.7.0 发布前门禁复核：runtime/live/oracle 记录与状态同步`）已推送 `origin/main`；注解 tag `v0.7.0` 指向 `7ef6827` 并推送（`git ls-remote --tags origin v0.7.0` 命中 `769ab97…`）。
+- npm 发布：`npm publish --access public` 返回 `+ dsh-win-computer-use@0.7.0`（106 文件，sha1 `4e6f5d7ab63929fea967427b6f873864b5b92316`）。发布请求于 07:27:55Z 返回 PUT 202；07:32:22Z 直查 `registry.npmjs.org/dsh-win-computer-use/0.7.0` 返回 200（期间 404 为 npm 异步处理/传播延迟，非本地缓存）；`npm view dsh-win-computer-use version dist-tags` 为 `0.7.0`、`latest=0.7.0`。
+- web profile 更新：`dsh plugin --profile web add dsh-win-computer-use@0.7.0` exit 0；`~/.dsh/profiles/web/node_modules/dsh-win-computer-use/package.json` 与 profile `package.json` dependency 均为 `0.7.0`；备份插件目录 `dsh-win-computer-use.0.6.0-kept` 及 `package.json.bak-pre-0.7.0-*`/`pnpm-lock.yaml.bak-pre-0.7.0-*`；`dsh --profile web --dump-config` 含 `dsh-win-computer-use` 配置块；运行本地 `restart-dsh.ps1` exit 0，3080 已监听（未认证返回 401）。会话内 UI 冒烟待用户侧执行。
+- 环境提示（非本插件）：`dsh plugin add` 对 profile 中其他旧插件打印与 dsh 0.3.0-rc.2 的兼容性警告；重启日志有既存 `dsh-checkpoint-rewind` 导入错误；worker 日志未出现 `dsh-win-computer-use` 加载错误。
+- 本次发布未改动代码；发布前门禁 §54 已在 `7ef6827` 上通过，记录提交后未重新跑离线/真机门禁（代码零变化，仅文档更新）。

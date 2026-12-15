@@ -2,7 +2,7 @@
 
 > 目的：干净工作区重新开始时，这份文档 + 仓库内文档 = 足够的上下文。
 > 读者：本仓库维护者。
-> 状态：当前实现（最后核对 2026-12-15；`0.6.0` 已发布并推送 npm；`main` = `0.7.0` 未发布）。
+> 状态：当前实现（最后核对 2026-12-15；`0.7.0` 已发布并推送 npm 与 tag `v0.7.0`；`main` = 0.7.0）。
 > 唯一文档索引：[docs/README.md](docs/README.md)；版本历史：[CHANGELOG.md](CHANGELOG.md)；逐轮证据：[docs/EVIDENCE.md](docs/EVIDENCE.md)。
 
 ## 1. 项目状态
@@ -10,7 +10,7 @@
 - **名称**：`dsh-win-computer-use`（原名 `dsh-computer-use`，2026-11-10 更名）。
 - **定位**：Windows-first Computer Use 插件，DeepSeek Harness（dsh）的桌面操作层；个人项目，MIT。
 - **仓库**：`github.com/orangeofcarl0-sys/dsh-win-computer-use`，默认分支 `main`。
-- **版本**：`v0.6.0` 已发布（2026-11-23；npm `dsh-win-computer-use@0.6.0`，tag `v0.6.0`）；`main` = **0.7.0（未发布）**：dsh 0.3 兼容 + PTC 官方兼容面（`actionSent/retry`、`useSystemInput`、`launchApp`、`getActionSchema`、`holdMs`、`paste`、`selectText`、`showDiff`）+ opt-in 实验面 `surfaceMode=expand`（mock host 集成/重启/fork/PTC/0.2.2 降级已验证；opencode-go/deepseek-v4.1-flash 3×3 真实模型实测 9/9 pass 但无重复收益/非 toolUpdate 路由，保持 opt-in、默认 `dispatcher`；DeepSeek 主路由未测；2026-12-15 已升级 0.3.0-rc.2 并完成差异审计与基础验证，host 探针 restart 12/12、fork 10/10、ptc 8/8，EVIDENCE §51）。
+- **版本**：`v0.7.0` 已发布（2026-12-15；npm `dsh-win-computer-use@0.7.0`，tag `v0.7.0`）；`main` = 0.7.0：dsh 0.3 兼容 + PTC 官方兼容面（`actionSent/retry`、`useSystemInput`、`launchApp`、`getActionSchema`、`holdMs`、`paste`、`selectText`、`showDiff`）+ 对比问题 P1–P5 修复 + opt-in 实验面 `surfaceMode=expand`（mock host 集成/重启/fork/PTC/0.2.2 降级已验证；opencode-go/deepseek-v4.1-flash 3×3 真实模型实测 9/9 pass 但无重复收益/非 toolUpdate 路由，保持 opt-in、默认 `dispatcher`；DeepSeek 主路由未测；2026-12-15 已升级 0.3.0-rc.2 并完成差异审计、基础验证与发布门禁复核，host 探针 restart 12/12、fork 10/10、ptc 8/8，EVIDENCE §51/§53/§54）。
 - **工具面**：23 工具 = 22 桌面能力 + 1 dispatcher；默认 `dispatcher` 可见 2 / 隐藏 21；`hybrid` 可见 7 / 隐藏 16；`expand`（实验，仅 dsh 0.3）初始 2 / 隐藏 21，按组 per-Agent 追加；`ptcBridge:on` 时 PTC preset 额外有 `computer_cua`。
 - **安全姿态**：无感自治——零审批、零打断；凭据硬保护是唯一内容级硬拒绝；极危只注记。
 - **测试基线**：`npm test` 37 套 / **1205** 项；`npm run check` 语法 **97/97** + 文档/任务一致性；`verify-runtime` **18/18**（0.23.2 与 0.52.13 均通过）。官方 CUA vs 本插件实测对比见 [docs/CU-COMPARE.md](docs/CU-COMPARE.md)（EVIDENCE §52、§53）。
@@ -150,7 +150,7 @@ cua-driver autostart kick
 ## 5. 部署现实
 
 - **web profile 是拷贝，不是链接**：发布 tag 不会自动进入用户 harness；必须重新安装/链接并重启。
-- 当前：`~/.dsh/profiles/web/node_modules/dsh-win-computer-use` = **0.5.8**（2026-11-20 安装并写入 bundles）；旧 `dsh-computer-use` 0.5.6 已移除，`dsh-computer-use.0.5.5-kept` 保留为备份。
+- 当前：`~/.dsh/profiles/web/node_modules/dsh-win-computer-use` = **0.7.0**（2026-12-15 经 npm `dsh plugin --profile web add` 安装并重启；备份 `dsh-win-computer-use.0.6.0-kept`）；旧 `dsh-computer-use` 0.5.6 已移除，`dsh-computer-use.0.5.5-kept` 保留为备份。
 - 切换版本：用新名重装/改目录名 → 重启 harness → 会话内 `computer_do(status)` 冒烟。
 - **headless 探针通道**（不影响 web 客户端）：
   - `~/.dsh/profiles/headless/node_modules/dsh-win-computer-use` 建 junction → 本仓库。
@@ -158,7 +158,7 @@ cua-driver autostart kick
   - **headless 默认禁用 `credentials`**；不启用会报 `MISSING_CREDENTIAL`，这不是插件加载错误。
   - 用法：`dsh --profile headless --patch "<repo>/evals/headless-patch.yml" --permission-mode read-only --approval-policy never "<任务>"`；headless 是“答一个任务即退出”的 profile。
   - eval headless 直跑：`node evals/headless-run.mjs --stage S1 --timeout-min 10`（日志在 `evals/headless-runs/`，gitignore）；旧 `--tier smoke` 仍可用。
-- npm 已发布 `dsh-win-computer-use@0.6.0`；`dsh plugin add dsh-win-computer-use` 可用（需宿主支持）。
+- npm 已发布 `dsh-win-computer-use@0.7.0`；`dsh plugin add dsh-win-computer-use` 可用（需宿主支持）。
 - CI：ubuntu Actions 跑 `npm ci` + `npm run check` + `npm test`；Windows self-hosted 为手动 workflow（同一套 + `verify-runtime`，exit 2 记 ENV；可选 safety/scroll/ops/modifier-drop/launch probes）。两个 workflow 都已在 `origin/main`；**Windows self-hosted 从未运行**，需要 runner + 人工 `workflow_dispatch`。ubuntu `npm test` 在 0.5.8 后因平台守卫失败，2026-11-20 已修；此后连续 success（截至 2026-11-22 已核 run 44956657353 / `1505db6`）。
 - 详细步骤见 [PUBLISH.md](PUBLISH.md) §6。
 
@@ -172,7 +172,7 @@ cua-driver autostart kick
 
 | 优先级 | 事项 |
 |---|---|
-| P1 | web profile 已安装 0.6.0（备份 `dsh-win-computer-use.0.5.9-kept`）；当前 3080 未监听，下次启动生效；会话内冒烟待做 |
+| P1 | web profile 已安装 0.7.0（备份 `dsh-win-computer-use.0.6.0-kept`）；已重启 dsh web（3080 监听），会话内冒烟待做 |
 | P2 | AC6 长任务 5 轮（t01/t05 已完成；t11/t14/t15 待空闲桌面/模型额度） |
 | P2 | daemon 提权/清理问题（#3607 上游已关闭）；0.52.13 实测 PowerShell 子进程 Medium，按实际 IL 判断 |
 | P2 | #3908 实战影响面；把“路径受阻→改点控件”写进提示层 |

@@ -1,6 +1,6 @@
 # ROADMAP — dsh-win-computer-use
 
-> 状态基线：`v0.6.0` 已发布（2026-11-23；npm `dsh-win-computer-use@0.6.0`，tag `v0.6.0`）；`main` = 0.7.0（未发布：官方 CUA 兼容面 + opt-in `expand` 实验工具面）。
+> 状态基线：`v0.7.0` 已发布（2026-12-15；npm `dsh-win-computer-use@0.7.0`，tag `v0.7.0`）；`main` = 0.7.0（官方 CUA 兼容面 + opt-in `expand` 实验工具面）。
 > 这是个人项目路线图，不是承诺清单。**触发条件**决定何时解冻；没有触发条件的事项不排期。
 > 历史细节见 [CHANGELOG](CHANGELOG.md)；逐轮证据见 [docs/EVIDENCE.md](docs/EVIDENCE.md)。
 
@@ -21,11 +21,11 @@
 | 0.5.0 | 工具改进包 | verify / wait_for / clipboard / menu / hover / stop / resume；12→19 工具 |
 | 0.4.x | 无感自治 + zoom | 删除审批网关；三级投递链；`screen_zoom` 定位原语；虚拟光标主题 |
 
-## 2. 当前优先（0.6.0 收尾）
+## 2. 当前优先（0.7.0 发布后）
 
 | # | 事项 | 状态 | 说明 |
 |---|---|---|---|
-| C6 | web profile 部署 | 0.6.0 已安装，待启动 | 当前 3080 未监听，下次启动加载 0.6.0；备份 `dsh-win-computer-use.0.5.9-kept`。见 [PUBLISH](PUBLISH.md) §6 |
+| C6 | web profile 部署 | 0.7.0 已安装并重启 | 备份 `dsh-win-computer-use.0.6.0-kept`；3080 已监听（401 认证端点）；会话内冒烟待做。见 [PUBLISH](PUBLISH.md) §6 |
 | C12 | eval 任务级复跑 + AC6 | 待排期 | 降噪/预算的 per-task token/步数对比；需空闲桌面与纯净 daemon |
 | C13 | daemon 高完整性/清理 | 上游已关闭，保留观测 | #3607 已 completed；0.52.13 实测 daemon High 但 PowerShell 子进程 Medium，按实际 IL 清理 |
 | C14 | #3908 实战影响面 | 跟踪 | WinUI3 hotkey/menu 不可达；已给控件指引 + 实验性回退 |
@@ -148,6 +148,7 @@
 | 2026-12-15 | 本机 dsh 升级 0.3.0-rc.2：差异审计与基础测试 | rc.1→rc.2 插件依赖契约无行为变化；内置 CUA 改为 `ui-cua.enabled`/profile 迁移（与本插件无交叉）；devDependency 升至 dsh-tools rc.2；离线 37/1182、check 907（语法 92/92）、docs 16、pack 105、verify-runtime 18/18、live-action 33/33；host 探针 restart 12/12、fork 10/10、ptc 8/8；真实模型实验未在 rc.2 重跑（EVIDENCE §51） |
 | 2026-12-15 | 官方 CUA vs 本插件实测对比（L1/L2）与重复点击修复 | 新增 `evals/probe-cu-compare.mjs` / `probe-cu-compare-model.mjs` 与 `docs/CU-COMPARE.md`；L1 17×2×3、L2 3×2×3（opencode/deepseek-v4.1-flash）；修复 `cuaDeliver` 对 element_token unverifiable 误做前台重试（`submits=2`/`clicks=2`），D 断言扩展；修复后 L1 定向 3/3、L2 form 插件 1 轮 `submits=1`；语法 97/97，离线 37/1182、docs 16、pack 106（新增 docs/CU-COMPARE.md）（EVIDENCE §52） |
 | 2026-12-15 | 对比问题 P2–P5 修复与复验 | P2 区分硬 `delivery_failed` 与 advisory escalation（pressKey 不再假报未送达）；P3 内部输入回读不消费差分基线；P4 PTC 窗口预取去重 + UIA sidecar 持久化（select_text 中位 1633→303.6ms）；P5 visual 夹具可见反馈与恰好一次 oracle；全量 L1 官方 16/17、插件 17/17 PASS，L2 visual 两臂各 3/3 PASS；离线 37 套/1205、语法 97/97、docs 16、pack 106；`probe-uia-text` 8/8（EVIDENCE §53） |
+| 2026-12-15 | 0.7.0 发布：npm/tag + web profile 更新 | push main（`7ef6827`）、注解 tag `v0.7.0`、npm publish `dsh-win-computer-use@0.7.0`（106 文件，latest=0.7.0）；web profile 经 `dsh plugin --profile web add` 安装 0.7.0 并重启（备份 `dsh-win-computer-use.0.6.0-kept`）；EVIDENCE §55 |
 
 ## 10. 触发条件速查
 

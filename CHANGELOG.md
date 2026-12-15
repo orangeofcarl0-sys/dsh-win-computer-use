@@ -1,10 +1,10 @@
 # Changelog
 
-> **版本状态（2026-12-15）**：`main` = 0.7.0（未发布；新增官方 CUA 兼容面 + opt-in `surfaceMode=expand` 实验面，默认工具面仍 `dispatcher`）；上一发布为 `v0.6.0`（npm `dsh-win-computer-use@0.6.0`）。dsh 兼容基线为 **0.2.2-rc.1–0.3.0-rc.2**。web profile 仍安装 0.6.0，部署需重新安装并重启。
+> **版本状态（2026-12-15）**：`v0.7.0` 已发布并推送 npm（`dsh-win-computer-use@0.7.0`，tag `v0.7.0`）；`main` = 0.7.0（已推送；含官方 CUA 兼容面 + opt-in `surfaceMode=expand` 实验面，默认工具面仍 `dispatcher`）。dsh 兼容基线为 **0.2.2-rc.1–0.3.0-rc.2**。web profile 已安装 0.7.0（备份 `dsh-win-computer-use.0.6.0-kept`）并已重启加载；会话内冒烟待做。
 > 各版本条目内的测试/文件计数是**当时快照**；当前值以 `tests/docs.facts.json` 与 [VERIFICATION](VERIFICATION.md) 为准。
 > 逐轮步数、探针输出与失败样本见 [docs/EVIDENCE.md](docs/EVIDENCE.md)；当前契约见 [docs/TOOLS.md](docs/TOOLS.md)、[docs/CONFIGURATION.md](docs/CONFIGURATION.md)、[docs/ERRORS.md](docs/ERRORS.md)。
 
-## 0.7.0 (2026-12-13)
+## 0.7.0 (2026-12-15)
 
 **主题**：dsh 0.3.0-rc.1/rc.2 兼容 + 官方 CUA 兼容面（PTC 结构化回执/useSystemInput/launchApp/getActionSchema/holdMs/paste/selectText/showDiff）；默认工具面不变。
 

@@ -2,7 +2,7 @@
 
 > 目的：模块边界、工具面、请求/观察管线、快照、投递、委派、不变量与扩展方式。
 > 读者：要改代码或排查行为的人。
-> 状态：当前实现（最后核对 2026-12-14；工作树 `main` @ 0.7.0 未发布；结构收敛阶段 0/1/2/4 已实施，阶段 3 部分）。
+> 状态：当前实现（最后核对 2026-12-15；`main` @ 0.7.0 已发布；结构收敛阶段 0/1/2/4 已实施，阶段 3 部分）。
 > 相关：[RUNTIME-PIPELINE](RUNTIME-PIPELINE.md) · [TOOLS](TOOLS.md) · [ERRORS](ERRORS.md) · [STRUCTURE-REVIEW](STRUCTURE-REVIEW.md) · [docs/README](README.md)。
 > 结构审查、分阶段收敛记录与剩余项见 [STRUCTURE-REVIEW](STRUCTURE-REVIEW.md)。
 
@@ -484,7 +484,7 @@ stateDiagram-v2
 | A19 | 实验性后台输入 | `backgroundInput`/`syntheticPointer`/`anchoredInput` 默认 off；只对无交互 UIA 的目标；B1 遮挡失败关闭；B2 `cursor` 依赖 `BlockInput`，`cursor-clip` 用 `ClipCursor` 免提权；B3 会移窗口；helper 带 `desktop_busy`/`cursorDrift`/elevation 诊断 | B0/B1/B3 真机通过；严格 B2 默认非提权失败关闭、提权后 PASS、`cursor-clip` PASS；实测数字见 [BACKGROUND-INPUT §12](BACKGROUND-INPUT.md) | 生产不自动提权；不把 BLOCKED 当 PASS |
 | A18 | `app_launch` 子进程 | 完整性级别取决于驱动版本与启动路径；实测 0.52.13 daemon 为 High，但 powershell.exe 子进程为 Medium | 不能一律假定 High；清理能力按实际 IL 判断 | `probe-launch` 记录子进程/daemon IL；高完整性残留写 leftover |
 | G6 | 平台 | macOS 近期未回归；Linux 未验证 | 不要把“能加载”当“已验收” | 见 [COMPATIBILITY](COMPATIBILITY.md) |
-| G7 | 部署 | web profile 已安装 `dsh-win-computer-use@0.6.0`（备份 0.5.9）；当前 3080 未监听，下次启动生效 | 重启前用户看到的可能仍是旧版 | 启动后冒烟 |
+| G7 | 部署 | web profile 已安装 `dsh-win-computer-use@0.7.0`（备份 `dsh-win-computer-use.0.6.0-kept`）并已重启 dsh web；3080 监听 | 会话内冒烟待做 | 会话内冒烟（`computer_do status` → 2 可见/21 隐藏） |
 
 ## 14. 测试与证据
 

@@ -1,7 +1,7 @@
 # VERIFICATION — 当前验证矩阵
 
 > 目的：把“声称支持”变成可复现的当前证据；逐轮历史见 [docs/EVIDENCE.md](docs/EVIDENCE.md)。
-> 代码快照：`main` @ 2026-12-15（`package.json` 0.7.0 未发布；上一发布 `v0.6.0` / npm `dsh-win-computer-use@0.6.0`）。
+> 代码快照：`main` @ 2026-12-15（`0.7.0` 已发布；npm `dsh-win-computer-use@0.7.0` / tag `v0.7.0`）。
 > 环境：Windows 11 x64 · 双物理屏 150%+100% · cua-driver **0.23.2 基线 + 0.52.13 canary**（宿主当前实测 0.52.13）· dsh 兼容基线 **0.3.0-rc.2**（0.2.2 路径保留）/ 宿主 **0.3.0-rc.2** · Node 22。
 > 测试方法见 [docs/TESTING.md](docs/TESTING.md)；Windows 专项见 [docs/WINDOWS.md](docs/WINDOWS.md)；驱动层见 [docs/DRIVER-SDK.md](docs/DRIVER-SDK.md)。
 
@@ -63,7 +63,7 @@
 | dsh 0.3.0-rc.2 适配 | **✅ 基础验证**（rc.1→rc.2 工具/PTC/Session 契约无行为变化；内置 CUA 设置化迁移与本插件无交叉） | Windows 11 / dsh 0.3.0-rc.2 | 见 EVIDENCE §51；契约矩阵见 [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) |
 | 官方 CUA vs 本插件实测 | 2026-12-15：初始 L1 17 用例 ×2 臂 ×3 轮（两臂各 15/17 PASS；官方失败 WPF 后台点击与 `activate` FOREGROUND_DENIED；插件失败 element/后台点击重复）；L2 3 任务 ×2 臂 ×3 轮同 opencode 模型（form/scroll 两臂 3/3 PASS；visual 官方 3/3 PASS、插件 2 PASS + 1 ENV timeout 且目标命中 4 次；官方每轮 10–11 次 auto-consent，插件 0；修复后 L2 form 插件 1 轮 PASS `submits=1`）。**P2–P5 修复后复验**：全量 L1 官方 16/17 PASS（仅 WPF `background_click` 已知限制）、插件 **17/17 PASS**（element_actions submits=1、background_click clicks=1、background_text keyReceiptOk、ax_diff changed=true）；L2 visual 两臂各 3/3 PASS 且均 `targetHits=1,status=TARGET-HIT`（官方中位 71.4s、插件 42.5s）；select_text 插件中位 1633→303.6ms；`probe-uia-text` 8/8 PASS | Windows 11 / dsh 0.3.0-rc.2 / opencode-go/deepseek-v4.1-flash | [docs/CU-COMPARE.md](docs/CU-COMPARE.md) §4/§6、[EVIDENCE §52](docs/EVIDENCE.md)、[EVIDENCE §53](docs/EVIDENCE.md) |
 | 打包面 | 以 `npm pack --dry-run --json` 为准；当前值见 `tests/docs.facts.json` | — | `npm pack --dry-run --json` |
-| npm / 部署 | **npm 已发布 `dsh-win-computer-use@0.6.0`；web profile 已安装 0.6.0（运行中的 web 进程需重启）** | — | `npm view dsh-win-computer-use version`；[PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md) |
+| npm / 部署 | **npm 已发布 `dsh-win-computer-use@0.7.0`；web profile 已安装 0.7.0 并重启（3080 监听）** | — | `npm view dsh-win-computer-use version`；[PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md) |
 
 > 2026-11-19 复跑 `verify-runtime` 为 **18/18**。此前一次 17/18 是自动选中 `Microsoft.CmdPal.UI.exe`（AX 0 元素）；现已改为探测候选窗口，要求至少一个带可定位 frame 的元素，并排除 CmdPal/TextInputHost/PowerToys 等 shell 表面。
 
@@ -107,8 +107,8 @@ opencode / deepseek-v4.1-flash，重复请求同一前缀：
 
 | 项 | 状态 | 原因/影响 | 下一步 |
 |---|---|---|---|
-| npm 发布 | **已发布** | `dsh-win-computer-use@0.6.0`（2026-11-23）；临时 `0.0.0-stage` 已 deprecate | 无（后续版本需重新授权） |
-| web profile 部署 | 已安装 0.6.0 | 备份 `dsh-win-computer-use.0.5.9-kept`；当前 3080 未监听，下次启动即加载 0.6.0 | 启动 web harness 后做会话内冒烟（`computer_do status` → 2 可见/21 隐藏） |
+| npm 发布 | **已发布** | `dsh-win-computer-use@0.7.0`（2026-12-15，tag `v0.7.0`，提交 `7ef6827`）；临时 `0.0.0-stage` 已 deprecate | 无（后续版本需重新授权） |
+| web profile 部署 | 已安装 0.7.0 并重启 | 备份 `dsh-win-computer-use.0.6.0-kept`；3080 已监听（401 认证端点）；`--dump-config` 含插件块；重启日志无本插件加载错误 | 会话内冒烟待做（`computer_do status` → 2 可见/21 隐藏） |
 | macOS 近期回归 | 未做 | 近期测试都在 Windows；macOS 证据多为 0.1–0.2 时期 | 有 macOS 环境时跑离线 + verify-runtime |
 | Linux | 未验证 | 桌面/accessibility 栈差异大 | 不在当前承诺范围 |
 | cua-driver 0.53 | 预期 | 只按发布说明预留 `screenshot_frame`；未真机 | 有 0.53 时跑 `probe-driver-shape` + 全量探针 |
@@ -117,7 +117,7 @@ opencode / deepseek-v4.1-flash，重复请求同一前缀：
 | `app_launch` 清理 | 路径相关 | 0.52.13 实测 daemon High 但 PowerShell 子进程 Medium；alt+F4 可关闭，无残留。旧版本/其他路径仍可能 High | 按实际子进程 IL 决定清理；高完整性残留写 leftover，不按进程名杀 |
 | 委派工具约束 | 宿主相关 | 0.2.2 `startActivation` 没有 `toolFilter` | 插件如实说明；严格限制用宿主 Agent Preset |
 | 真实模型缓存/成本实验 | opencode 回退路由已完成（2026-12-15） | 3×3 = 9/9 pass；expand 无重复收益、total token 更高，且该路由无 `toolUpdate` 声明 → 保持 opt-in、默认 dispatcher；`deepseek-flash` addition-only 主路由与 `deepseek-v4-pro` 对照未测 | 若要把 `expand` 升级/默认启用，需在主路由与更重桌面任务复跑 |
-| 当前工作树提交 / 发布 | 未闭合 | 当前 0.7.0 工作树未提交；发布物必须是干净提交；S4/全量 oracle 已复跑通过（§50） | 用户明确授权后 commit/tag/publish，并在提交上按 `PUBLISH §3` 复核 |
+| 当前工作树提交 / 发布 | 已闭合 | 0.7.0 已提交推送（`7ef6827`）并发布 tag/npm；web profile 已安装 0.7.0 并重启；发布前门禁在当前提交复核通过（§54） | 会话内 UI 冒烟待用户侧执行 |
 | A11 手势原语 | 部分 | `selectText` 已实现并真机 8/8；`hold_ms` 被 0.52.13 schema 拒绝并 fail-closed；`sendKeyEvent`/key hold/mouse down-up 未实现 | 评估；见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) §13 |
 | A17 私有拖拽 drop 真机 | 部分 | WinForms 探针 + Explorer Ctrl+drag 已回归；Excel `--excel` 分支已实现但 E2 未复制 → BLOCKED；PPT 无分支 | 下一轮真机项：Excel 边框拖拽命中点/手势 |
 | A19 实验性后台输入 | ✅ 真机（提权轮 14/0） | B0/B1/B3 真机通过；B1 touch-only 收到 `WMTOUCH`；`syntheticPointer:promote` 的 mouse-only 普通窗口收到 `MOUSEDOWN/MOUSEUP`；严格 B2 默认非提权失败关闭，`--elevated` 125ms PASS；`cursor-clip` PASS；B1 光标用 helper `cursorDrift=0` 归因，外部漂移不再误判；B2/B3 会动光标/窗口 | 默认不自动提权；只对显式 `allowedApps` 启用 |
