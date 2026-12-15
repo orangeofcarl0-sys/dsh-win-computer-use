@@ -11,6 +11,22 @@
 > [probe-cu-compare-model.mjs](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/evals/probe-cu-compare-model.mjs)、
 > [cu-compare-fixture.mjs](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/evals/lib/cu-compare-fixture.mjs)。
 
+## 汇总表（最新一轮，2026-12-15）
+
+| 维度 | 官方 CUA | 本插件 | 差异 / 说明 |
+|---|---|---|---|
+| 成功率 L1（17 用例 × 3 轮） | 15/17（45/51 轮） | **17/17（51/51 轮）** | 官方 `background_click` WPF 限制 + `show_activate` 前台环境各 0/3 |
+| 成功率 L2（3 任务 × 3 轮） | 9/9 | **9/9** | 两臂均无 FAIL/ENV/timeout，oracle 终态均正确 |
+| L2 时间 | 总 1,173.3s；单次中位 121.5s | **总 382.9s；单次中位 35.9s** | 总 wall **−67.4%**；form/scroll/visual 中位 −62.4% / −64.8% / −65.2% |
+| L2 Token | 总 2,066,425；输出 34,807 | **总 670,194；输出 6,986** | 总 token **−67.6%**；输出 **−79.9%**；非缓存输入 −56.2% |
+| L2 steps | 108（中位 11） | **59（中位 6）** | **−45.4%** |
+| L2 工具调用 | 99（中位 10） | **50（中位 5）** | **−49.5%** |
+| L2 工具错误 / auto-consent | 2 / 117 | **0 / 0** | 两臂副作用均精确一次（form `submits=1`、visual `targetHits=1`） |
+| L1 单次操作延迟（用例中位之和） | 15,737ms | 48,548ms | 插件约 3.1×（单操作口径；L2 端到端时间反向下降，口径不同） |
+| 清理 | 126 fixture（108 L1 + 18 L2） | 同左 | 全部精确关闭；`forcedExactPid=0`；剪贴板 6/6 恢复 |
+
+> 口径与明细：L1 见 §2、L2 见 §3、总体分析见 §4、插件默认路径性能见 §5、边界见 §6；该表为便于速览的汇总，不替代分项数据。
+
 ## 1. 测试臂与隔离
 
 ### L1：无模型、确定性操作矩阵
@@ -55,7 +71,7 @@
 
 L1 汇总：**本插件 17/17 PASS；官方 15/17 PASS**。官方两处失败分别为 `background_click` 的 WPF 子项（官方已知 PostMessage 鼠标限制）与 `show_activate`（受桌面前台被用户 Notepad 占用影响，是环境方差；插件对应项 3/3 PASS）。**108 个 fixture 窗口全部精确关闭**（`forcedExactPid=0`）、剪贴板 **6/6** 恢复、残留 helper/MCP 进程检查干净。
 
-**L1 性能口径阅读**：官方经 MCP stdio + REPL 往返，插件经进程内包装 + 真实 `cua-driver 0.52.13`（MCP 持久 transport）；不是纯算法基准。最新一轮中单次延迟官方仍低于插件（如 AX 828ms vs 1456ms、截图 580ms vs 1292ms、`selectText` 56.5ms vs 263.7ms、坐标点击 1677ms vs 6896ms），差距较早期轮次已明显收窄；插件默认路径的最新独立性能数据见 §4。
+**L1 性能口径阅读**：官方经 MCP stdio + REPL 往返，插件经进程内包装 + 真实 `cua-driver 0.52.13`（MCP 持久 transport）；不是纯算法基准。最新一轮中单次延迟官方仍低于插件（如 AX 828ms vs 1456ms、截图 580ms vs 1292ms、`selectText` 56.5ms vs 263.7ms、坐标点击 1677ms vs 6896ms），差距较早期轮次已明显收窄；插件默认路径的最新独立性能数据见 §5。
 
 ## 3. 最新 L2 同模型端到端结果（3 任务 × 双臂 × 3 轮）
 
@@ -73,7 +89,97 @@ L1 汇总：**本插件 17/17 PASS；官方 15/17 PASS**。官方两处失败分
 - 非缓存输入 token 中位：官方 form 19,900 / scroll 27,162 / visual 20,645；插件 form 12,841 / scroll 16,202 / visual 5,439。
 - 官方每轮 13 次 auto-consent（由临时 consent 插件自动批准，仅用于对齐能力）；插件 0 次。
 
-## 4. 插件默认路径性能（最新复跑）
+## 4. 总体统计（成功率 / Token / 时间 / 事件次数）
+
+> 口径：本节只汇总 2026-12-15 最新一轮的 L1（17 用例 × 双臂 × 3 轮）与 L2（3 任务 × 双臂 × 3 轮 = 18 次运行）数据；成功率按独立 oracle / fixture 终态判定，不采信模型自述；ENV/timeout/SKIP 不计入 PASS。Token 取自 provider usage（`inputTokens` 为非缓存输入、`cacheReadTokens` 为缓存读取、`outputTokens` 为输出，`totalTokens` 含缓存读取；本轮 `cacheWriteTokens=0`、`reasoningTokens=0`）。
+
+### 4.1 成功率分析
+
+| 层 | 官方 CUA | 本插件 | 说明 |
+|---|---|---|---|
+| L1 用例（17） | **15/17 = 88.2%** | **17/17 = 100%** | 官方失败 2 项：`background_click`（WPF 已知 PostMessage 限制）、`show_activate`（用户 Notepad 前台环境）；插件全部通过 |
+| L1 执行轮次（51/臂） | **45/51 = 88.2%** | **51/51 = 100%** | 同一失败项各 3 轮 |
+| L2 任务运行（9/臂） | **9/9 = 100%** | **9/9 = 100%** | 两臂均无 FAIL/ENV/timeout；oracle 终态均正确 |
+| 合计（L1 轮次 + L2 运行，60/臂） | **54/60 = 90.0%** | **60/60 = 100%** | 粗略合并，仅用于总览；L1 为确定性用例、L2 为模型任务 |
+| 独立默认路径 perf（仅插件） | — | **72/72 = 100%** | `probe-plugin-perf` default/ablation ×3 轮；`cleanupFailures=0` |
+
+- L2 工具错误：官方共 **2** 次（全部在 form：三轮 `[1,1,0]`，模型自行恢复），本插件 **0** 次；官方 L1/L2 的 auto-consent 均由临时探针自动批准，不代表真实交互体验。
+- L2 功能正确性之外，本轮两臂的副作用计数均精确一次：form `submits=1`（两臂全部运行）、visual `targetHits=1,targetMisses=0,singleHit=true`（两臂全部运行）、scroll 均到达 `SELECTED:CUA-ITEM-27`。
+
+### 4.2 Token 消耗分析
+
+| 指标（L2，双臂各 9 次运行合计） | 官方 CUA | 本插件 | 插件相对官方 |
+|---|---:|---:|---:|
+| 非缓存输入 token | 236,034 | **103,336** | **−56.2%** |
+| 缓存读取 token（cacheRead） | 1,795,584 | **559,872** | **−68.8%** |
+| 输出 token | 34,807 | **6,986** | **−79.9%** |
+| **总 token** | **2,066,425** | **670,194** | **−67.6%** |
+| 单次运行总 token（中位） | 178,257 | **63,056** | −64.6% |
+| 单次运行输出 token（中位） | 3,156 | **557** | −82.4% |
+| 缓存命中率 `cacheRead/(cacheRead+非缓存输入)` | 88.4% | 84.4% | −4.0pp |
+
+| 任务（总 token 中位） | 官方 CUA | 本插件 | 插件相对官方 |
+|---|---:|---:|---:|
+| form | 152,245 | **63,056** | −58.6% |
+| scroll | 280,514 | **99,896** | −64.4% |
+| visual | 135,332 | **41,334** | −69.5% |
+
+- L1 无模型参与，**token 消耗为 0**；Token 差异只体现在 L2。
+- 插件缓存命中率略低于官方，但步数/调用数更少、输出更短，总 token 仍下降约 2/3；token 收益主要来自更少的模型循环次数与工具调用次数，而不是单步 prompt 更短。
+- 官方 `cua_run_code` 把多次桌面操作打包在单次工具调用内，单步上下文更长；插件以更细粒度工具调用完成同样任务，最终总输入/输出 token 更低。
+
+### 4.3 时间分析
+
+| 指标 | 官方 CUA | 本插件 | 插件相对官方 |
+|---|---:|---:|---:|
+| L2 9 次运行总 wall | 1,173.3s | **382.9s** | **−67.4%** |
+| L2 单次运行 wall（均值） | 130.4s | **42.5s** | −67.4% |
+| L2 单次运行 wall（中位） | 121.5s | **35.9s** | −70.4% |
+| L2 form 中位 wall | 95.6s | **35.9s** | −62.4% |
+| L2 scroll 中位 wall | 155.3s | **54.7s** | −64.8% |
+| L2 visual 中位 wall | 91.2s | **31.7s** | −65.2% |
+| L1 各用例中位耗时之和 | 15,737ms | 48,548ms | 插件为官方约 3.1× |
+| L1 用例中位耗时（17 个用例的中位） | 932ms | 2,418ms | 插件为官方约 2.6× |
+
+- L2 时间收益来自更少的步骤与工具调用：本轮插件所有 3 个任务的中位 wall 均下降 62%–65%。
+- L1 单次操作延迟仍以官方更低（官方持久 helper + named pipe 结构；插件经 MCP 持久 transport 已较早期明显收窄）：17 个用例中仅 `capabilities`（0.3ms vs 76.3ms）与 `error_semantics`（0.6ms vs 980.9ms）插件更快，其余 15 个驱动路径官方更快；插件最慢用例为 `coordinate_click` 6896ms、`scroll` 5394ms、`element_actions` 5173ms、`background_text` 4990ms、`drag` 4768ms。
+- 插件默认路径的最新独立性能数据见 §5；L1 单操作耗时与 L2 端到端 wall 不是同一口径，但两者共同说明：**在真实模型任务中，更少的模型步数/工具调用抵消了单次操作延迟差距**。
+
+### 4.4 事件次数分析
+
+**L2 模型/工具事件（双臂各 9 次运行合计）：**
+
+| 事件 | 官方 CUA | 本插件 | 插件相对官方 |
+|---|---:|---:|---:|
+| 模型 steps 合计 | 108（均值 12.0，中位 11，范围 8–17） | **59（均值 6.6，中位 6，范围 4–11）** | **−45.4%** |
+| 工具调用合计 | 99（均值 11.0，中位 10；全部 `cua_run_code`） | **50（均值 5.6，中位 5；`screen_observe` 29 + `computer_do` 21）** | **−49.5%** |
+| 工具错误合计 | 2（全部 form） | **0** | −100% |
+| auto-consent 合计 | 117（13/轮） | **0** | −100% |
+| 官方内部操作计数（`operationCount`） | 579（平均 5.85 操作/`cua_run_code`） | 未按同口径插桩 | — |
+| 副作用精确一次（oracle） | form `submits=1`；visual `targetHits=1`；scroll 命中 | 同左 | 两臂均无重复副作用 |
+
+- `steps` 与工具调用之差（两臂各 9）对应无工具调用的步骤；官方一个 `cua_run_code` 调用内部可执行多个桌面操作（平均约 5.85 个），因此“工具调用数”不能直接等同于实际桌面动作数，插件的 50 次调用为更细粒度的直接操作。
+- 官方 117 次 consent 全部是应用访问授权（临时探针自动批准）；本插件 0 次，模型无需经历授权往返。
+
+**L1 确定性与清理事件（最新一轮）：**
+
+| 事件 | 数值 |
+|---|---:|
+| L1 执行轮次（17 用例 × 2 臂 × 3 轮） | 102（51/臂） |
+| L1 fixture 窗口（WPF/WinForms） | 108，全部精确关闭；`forcedExactPid=0` |
+| L1 剪贴板恢复 | 6/6 |
+| L1 官方失败轮次 | 6（`background_click` 3 + `show_activate` 3） |
+| L2 fixture 窗口 | 18，全部精确关闭；`forcedExactPid=0` |
+
+### 4.5 统计结论
+
+- **成功率**：最新一轮插件在 L1 与 L2 全部通过（60/60 执行轮次）；官方 L1 受 WPF 后台点击已知限制与用户 Notepad 前台环境各丢 3 轮，合计 54/60（90.0%），L2 两臂均 9/9。
+- **Token**：插件 L2 总 token 670,194 vs 官方 2,066,425（**−67.6%**），输出 token −79.9%，非缓存输入 −56.2%；L1 无模型 token。
+- **时间**：插件 L2 总 wall 382.9s vs 1,173.3s（**−67.4%**）；但 L1 单次操作延迟仍高于官方（各用例中位耗时之和约 3.1×），两种口径不可混用。
+- **事件次数**：插件 steps −45.4%、工具调用 −49.5%、工具错误 2→0、auto-consent 117→0；L1+L2 共 126 个 fixture 全部精确关闭，无重复提交副作用。
+- 以上为单机、脏桌面、n=3 的方向性结果；不构成对其他机器/驱动版本的承诺，完整边界见 §6。
+
+## 5. 插件默认路径性能（最新复跑）
 
 `node evals/probe-plugin-perf.mjs --profiles default,ablation --rounds 3`（2026-12-15，[EVIDENCE §59](EVIDENCE.md)）：**72/72 PASS**，`cleanupFailures=0`、剪贴板恢复失败 0、72 个 fixture 全部精确关闭、`forcedExactPid=0`。默认配置指 `lib/config.js` 默认值（`passwordScan:auto`、`actionGuard:on`、`observeDedup:summary`、`maxElements:120`、`ptcBridge:off`）；`default-ptc` 仅额外打开 `ptcBridge`；`ablation` 为原对比探针的消融配置（`passwordScan/actionGuard/observeDedup:off`、`maxElements:300`、`ptcBridge:on`）。
 
@@ -95,7 +201,7 @@ L1 汇总：**本插件 17/17 PASS；官方 15/17 PASS**。官方两处失败分
 - ablation 同轮 72/72 PASS：`ax_full` 556.2ms、`element_actions` 2464.4ms、`coordinate_click` 866.2ms、`ptc_selectText` 7046.6ms。
 - 以上为单机、脏桌面、n=3 的方向性数据，不构成对其他机器/驱动版本的承诺；报告在 `%TEMP%/cu-plugin-perf-rerun.json`，不入库。
 
-## 5. 边界与未计入 pass 项
+## 6. 边界与未计入 pass 项
 
 - 本轮 L1/L2 只覆盖自建 WPF/WinForms fixture；不比较 Web 权限卡/预览/动画 UI，也不覆盖多显示器/跨 IL/远程桌面。
 - 单机脏桌面、n=3 仅作方向性；官方 `background_click` WPF 失败为已知 PostMessage 限制；官方 `show_activate` 失败与用户 Notepad 前台（HWND 35395202）相关，不写成插件差异，也不覆盖历史干净环境记录。
