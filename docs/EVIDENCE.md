@@ -1009,3 +1009,48 @@ dsh --profile headless --patch "<workspace>/_probe-win-cu-deepseek.yml" \
   - `evals/probe-ptc-web.mjs`（真实模型 Web PTC 四阶段）本轮未跑；PTC 下一步 SDK 证据来自本地 mock provider 的 `--mode ptc`。
   - 全局安装的 `dsh-permission-presets` 存在本地 WSL bash 补丁（非上游 rc.2），未修改；本轮未验证该补丁对 WSL bash 场景的影响。
   - 本轮工作树包含未提交改动：rc.2 基线/bump/文档 + `tests/background-input.test.mjs` CI 平台修复；未 commit/push/tag/publish。
+
+## 52. 2026-12-15 官方 Computer Use vs 本插件 0.7.0 实测对比（L1 无模型矩阵 / L2 同模型任务）
+
+- 目的：按用户批准的计划，在同一台 Windows 11 x64（10.0.26200）、Node v24.22.3、dsh 0.3.0-rc.2、cua-driver 0.52.13（modern）上，对比内置官方 CUA 与本插件 0.7.0 当前工作树；完整方法/表格见 [CU-COMPARE](CU-COMPARE.md)。未提权、脏桌面（仅自建 WPF/WinForms fixture）；临时 `DSH_HOME`/profile/helper 副本，不触碰用户 `~/.dsh` 与全局 npm 包；不 commit/push/tag/publish。
+- 探针（不进入 npm 包）：新增 `evals/lib/cu-compare-fixture.mjs`（WPF/WinForms fixture + 状态 oracle + 精确 HWND 关闭 + 剪贴板/前台/受控输入）、`cu-compare-official.mjs`（临时 `cua-mcp` stdio MCP 客户端 + helper 副本 + 树解析）、`cu-compare-plugin.mjs`（进程内插件适配器）、`probe-cu-compare.mjs`（L1 17 用例）、`probe-cu-compare-model.mjs`（L2 3 任务）；扩展 `evals/lib/host-probe.mjs`（`withPlugin:false` / `localPlugins` / 超时保留 partial events）。`tests/syntax.check.mjs` 加入 5 个新文件（语法 97/97），`tests/docs.facts.json` 同步 `syntaxFiles:97` 与 `packFiles:106`（新增 `docs/CU-COMPARE.md` 入包；工具 23 / 配置 34 不变）。
+- Stage 0 可行性冒烟：官方 `cua-mcp` stdio `initialize/tools/list/cua_get_api_reference/cua_run_code` 成功（复制到临时目录的 `dsh-cua-windows.exe`，`systemInput:true`、25 方法）；临时 headless profile + 临时 `probe-cua-consent` 插件 + 脚本化 mock provider 调用 `cua_run_code` 成功（consent 自动批准 `cua-app-access`，fixture `submits=1`）；插件进程内 `computer_cua` 冒烟成功；`opencode-go/deepseek-v4.1-flash` 小图像请求 HTTP 200。
+- L1 无模型矩阵（17 用例 × 2 臂 × 3 轮，双臂交替、每臂新 fixture；报告 `%TEMP%/cu-compare-l1-full.json`）：
+  - 通过：capabilities、discovery、ax_full、ax_diff、screenshot、background_text、system_input、input_gap、coordinate_click、scroll、drag、select_text、paste、error_semantics 两臂均 3/3（其中 background_text 插件 key 回执异常见下）；108 个 fixture 全部精确关闭，`forcedExactPid=0`，官方两个 MCP 进程 exit 0，剪贴板 6/6 恢复。
+  - 官方差异：`background_click` WPF 子项 `clicks=0`（WinForms `clicks=1`；与官方文档 WPF 后台鼠标限制一致）；`show` 可恢复最小化窗口但 `app.activate()` 三轮均 `FOREGROUND_DENIED`（插件三轮前台成功）。
+  - 本插件缺陷：`element_actions` 与 `background_click` 在默认 `deliveryMode:auto` 下 element click 后台 `unverifiable` 后自动前台重试，导致 `submits=2` / `clicks=2`（3 轮一致）；`pressKey` 回执 `DELIVERY_FAILED` 但夹具观察到按键（`keyEvents=1,lastKey=A`，文本追加 `a`）——直接抓取 driver 0.52.13 原始回执为 `effect:"unverifiable", delivery.mode:"background", escalation.reason:"delivery_failed", route:"synthetic_events"`（summary 明确“已 PostMessage 未验证”），`deliveryFailure` 把精确 `delivery_failed` 当硬失败；`setValue` 后 `showDiff` 插件报 `changes.changed=false`（树含新值），因 `postInputVerify→refreshSnapshotState` 内部 `diffObserve` 刷新了差分基线。详细根因/调用链/测试缺口/建议见 [CU-COMPARE](CU-COMPARE.md) §4.1–§4.6。
+  - 关键数据：AX 全量官方 87 nodes/8774B vs 插件 51 elements/2856B（中位 833ms vs 6157ms）；截图官方 942×801/23.3KB（503ms）vs 插件 940×799/39.1KB（4527ms）；坐标相对+绝对点击两臂均命中（官方 1329ms vs 插件 32837ms）；selectText 均 `BETA`；paste 均写入且插件 `clipboardOverwritten:true`；inputGap 均 `USER_ACTIVE` 拒绝且静默后成功；错误语义均结构化拒绝且状态不变。
+- L2 同宿主同模型（3 任务 × 2 臂 × 3 轮；`opencode-go/deepseek-v4.1-flash`；key 仅子进程 env；单次 6 分钟；报告 `%TEMP%/cu-compare-l2-full.json` + 复跑 `cu-compare-l2-rerun-form-official.json`/`-scroll.json`/`-visual-plugin.json`，合并报告 `cu-compare-l2-combined.json`）：
+  - form：官方 3/3 PASS（`submits=1`，wall 49.3/60.5/67.3s）；插件 3/3 PASS（**`submits=2`**，wall 42.0/44.9/62.8s）；官方每次 10–11 次 auto-consent，插件 0。官方 r3 首次 6 分钟超时（无 step 输出）按 ENV 复跑通过。
+  - scroll：官方 3/3 PASS（wall 187.6/140.5/123.2s，17–23 步，1 个自恢复工具错误/轮，11 consent/轮，cacheRead 311k–509k）；插件 3/3 PASS（wall 54.3/56.2/58.2s，8 步，0 consent）；原始 scroll 运行因夹具未写 `state.status` 被误判，修正夹具后全 6 格复跑。
+  - visual：官方 3/3 PASS（37.2/98.2/74.8s，5–10 步；r3 因夹具无可见反馈点击 2 次）；插件复跑 2/3 PASS + 1 ENV(timeout)（r1 205.8s PASS，r3 51.3s PASS，r2 6 分钟超时但 oracle `targetHits=4`）；原始插件视觉 r1 因 daemon 停止失败、r2/r3 超时，按 daemon 预检 + partial events 修正后复跑。
+- 暴露缺陷最小修复与复核（修改 `lib/cua.js`）：
+  - 修复：`cuaDeliver` 增加 `unverifiedEscalationAllowed`，element_token 的 click/scroll 后台 `unverifiable` 不再触发 L3 `bring_to_front` 重试（坐标路径保留 L3）。
+  - 守门：扩展现有 `tests/delivery-chain.smoke.mjs` D 断言（坐标仍 L3；element_token click/scroll 各一次且无 bring_to_front）；`node tests/delivery-chain.smoke.mjs` 全过；`npm test` **37 套 / 1182 项通过**（断言并入现有 D 检查，计数不变）。
+  - 修复后复核：L1 `element_actions` 插件 **3/3 PASS**（`submits=1`，中位 18.8s）、`background_click` 插件 **3/3 PASS**（WPF/WinForms 均 `clicks=1`，中位 9.0s；官方仍 WPF `clicks=0`）；L2 `form` 插件 1 轮 **PASS**、`submits=1`、wall 39.3s、0 consent（报告 `cu-compare-l1-postfix.json` / `cu-compare-l2-postfix-form-plugin.json`）。
+- 环境/探针异常（如实保留）：cua-driver daemon 原 L2 后段停止（`autostart status: registered (not running)`），已用官方 `cua-driver autostart kick` 重启，L2 探针每次插件臂前后检查并在异常时归类 `ENV(driver_daemon)`；`host-probe.runHeadless` 超时原丢弃 partial events，已改为保留并记 `ENV(timeout)`；视觉夹具无可见反馈导致模型循环，按限制记录不改判为 pass。
+- 未做/边界：未测官方 Web 权限卡/预览/动画 UI；未在 rc.2 重跑真实 DeepSeek `deepseek-flash` addition-only 主路由缓存实验（§49 的 opencode 回退路由 3×3 结论保留，expand 仍 opt-in/默认 dispatcher）；视觉任务 n=3 且夹具无可见反馈，只作方向性；`pressKey` 回执异常未修复，列入后续跟进。清理：本次所有 fixture 均精确关闭（无进程名杀），临时 helper/DSH_HOME/profile 已清理；报告在 `%TEMP%` 未入库；未 commit/push/tag/publish。
+
+## 53. 2026-12-15 CU 对比问题修复（P2–P5）与复验
+
+- 目的与范围：按批准计划修复 §52 暴露的 P2–P5；P1（element_token click/scroll 重复执行）已在 §52 修复并保留在当前工作树。不改公开工具名/参数/配置键/默认 `surfaceMode`/`deliveryMode`/`actionGuard`；不 commit/push/tag/npm publish；所有真机探针继续使用临时 `DSH_HOME`/helper 副本，只按精确 HWND/PID 关闭 fixture，报告写 `%TEMP%`。
+- P2（`pressKey` 回执假 `DELIVERY_FAILED`）：
+  - 实现：`lib/classify.js` 新增 `isAdvisoryDeliveryEscalation()`（`effect:"unverifiable"` + `escalation.reason:"delivery_failed"` + `escalation.target:"foreground"`）；`deliveryFailure()` 仅以顶层硬字段（排除 `escalation.reason`）判硬失败，advisory 形状返回 `null`，由 `settleAction` 走 unverified 成功路径（`actionSent:true`、`dispatchStatus:"possibly_sent"`、`retry:"reobserve"`）。`lib/trajectory.js driverValue()` 增加结构化 `escalation` 与 `hasHint/hasSummary`，不落 `hint/summary` 原文。
+  - 离线：`tests/fixtures/driver/shapes.json` 固化 0.52.13 press_key raw；`tests/driver.normalize.mjs` N15b、`tests/delivery.foreground.mjs` F19/F19a–F19g、`tests/delivery.failures.mjs`、`tests/delivery-chain.smoke.mjs` J、`tests/ptc.test.mjs` D13、`tests/trajectory.test.mjs` T19。
+  - 真机：L1 `background_text` 插件 WPF+WinForms 3 轮 **3/3 PASS**（`keyReceiptOk=true`、`keyEvents=1,lastKey=A`；回执 `dispatched:true/actionSent:true/dispatchStatus:"possibly_sent"/retry:"reobserve"/effect:"unverifiable"`；中位 19.1s）；报告 `%TEMP%/cu-compare-l1-p2p3-fix.json`。
+- P3（`setValue` 后 `showDiff` 无变化）：
+  - 实现：`lib/observe/diff.js diffObserve()` 增加 `{commitHistory=true}`，`false` 时计算差异但不推进/新建 `observeHistory` 基线；`lib/observe.js refreshSnapshotState()` 透传；`lib/actions.js postInputVerify()` 传 `{commitHistory:false}`；`postActionVerify()`/`verifyAfterAction=auto` 保持默认提交。
+  - 离线：`tests/action.echo.mjs` E19c/E19d/E30b；`tests/ptc.test.mjs` C7d/C7e（`getState(disableDiffing:true) → setValue → getState(showDiff:true)`）。
+  - 真机：L1 `ax_diff` 插件 3 轮 **3/3 PASS**，`changes={changed:true, summary:"[5] 输入框 “SEED” → “DIFF-1”", lineCount:1}`、树含新值（中位 5.06s）；同报告 `%TEMP%/cu-compare-l1-p2p3-fix.json`。
+- P4（结构性延迟）：
+  - 实现：PTC `listWindowsFor()` 单次取全量窗口并附 `rawWindows`；`getState`/`ensureSnapshot` 经 `AsyncLocalStorage` 把预取列表传给 `screen_observe`（`lib/observe/target.js withPrefetchedWindows`），跳过重复 `list_windows`；`tools/uia-text.ps1`/`uia-scroll.ps1` 改持久 sidecar（启动 ready、按行 JSON、Add-Type 复用、`shutdown`、单请求超时重置、空闲 120s），`lib/ptc/native.js` 用 `createPersistentSidecar`，`index.js apply` 与 `lib/ops.js stop` 调 `stopNativeUia()` 清理；`lib/sidecar.js` spawn 显式 `shell:false`。
+  - 离线：`tests/ptc.test.mjs` C19/C20（`getState` 单次 `list_windows`/`list_apps`；无快照 typeText 单次 `list_windows`）与 K1–K16b（持久复用、请求字段/base64、非 JSON/非对象、超时、spawn error、child error、stop/重启）；`probe-uia-text.mjs` 改为持久协议客户端。
+  - 真机：L1 `select_text` 插件 3/3 PASS（首轮冷启动 1908ms，后续 276/283ms，中位 283.4ms；修复前中位 1633ms）；`scroll` 插件 3/3 PASS（中位 16.0s，报告 `%TEMP%/cu-compare-l1-p4-sidecar.json`）；残余单次驱动 CLI spawn 成本保留，不宣称追平官方持久 helper。
+- P5（visual 任务循环）：
+  - 实现：`evals/lib/cu-compare-fixture.mjs` Board 命中更新可见 `Status.Text="TARGET-HIT"` 与 `state.status`（不改几何/控件名）；`evals/probe-cu-compare-model.mjs` visual 提示说明命中反馈，oracle 改 `ok=targetHits===1` 并记录 `hit/singleHit/targetMisses/status`。
+  - 真机：L2 visual 两臂各 3 轮（`opencode-go/deepseek-v4.1-flash`，6 分钟超时）：官方 **3/3 PASS**（wall 149.76/71.41/57.51s，中位 71.4s；均 `targetHits=1,targetMisses=0,status="TARGET-HIT"`，11 consents/轮）；插件 **3/3 PASS**（wall 42.45/42.73/39.25s，中位 42.5s；均 `targetHits=1,targetMisses=0,status="TARGET-HIT"`，0 consent）；无超时/ENV。报告 `%TEMP%/cu-compare-l2-visual-fix-official.json`、`%TEMP%/cu-compare-l2-visual-fix-plugin.json`。
+- 全量 L1 复验（报告 `%TEMP%/cu-compare-l1-fix-official.json`、`%TEMP%/cu-compare-l1-fix-plugin.json`）：
+  - 官方：**16/17 PASS**（仅 `background_click` WPF 子项已知 PostMessage 限制 FAIL；`show_activate` 本轮 3/3 PASS，与修复前 FOREGROUND_DENIED 的差异归因桌面前台状态/方差）；54 fixture 精确关闭、`forced=0`；剪贴板 2/3 恢复，1 个原始剪贴板非文本未恢复如实记录。
+  - 插件：**17/17 PASS**（`element_actions` 3/3 `submits=1`；`background_click` WPF/WinForms 3/3 `clicks=1`；`background_text` `keyReceiptOk=true`；`ax_diff` `changed=true`；54 fixture 精确关闭、`forced=0`；剪贴板 3/3 恢复）。
+  - 关键中位（插件修复前→修复后）：element_actions 22.4s→17.6s、background_click 12.3s→8.8s、ax_full 6.16s→4.83s、select_text 1.63s→0.30s；coordinate_click 32.8s→36.2s、screenshot 4.53s→4.97s、show_activate 7.3s→9.0s 等受脏桌面/并发负载与残余 CLI spawn 影响，未宣称整体追平官方（官方对照：AX 986ms、screenshot 568ms、selectText 55.9ms、paste 1.36s）。
+- 门禁与清理：`npm test` **37 套 / 1205 项 / 0 失败**；`node tests/syntax.check.mjs` **97/97**；`node tests/docs.check.mjs` **16 项**；`npm pack --dry-run --json` **106 文件**（无 tests/evals）；真机 fixture 均精确关闭，临时 helper/profile/work 目录清理；未 commit/push/tag/publish。

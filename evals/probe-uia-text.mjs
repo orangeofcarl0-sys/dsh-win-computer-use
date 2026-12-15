@@ -95,16 +95,21 @@ function record(name, ok, detail) {
   console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${detail ? ` — ${detail}` : ''}`)
 }
 
-function runSidecar(text, extra = []) {
+function runSidecar(text, opts = {}) {
   const b64 = (v) => Buffer.from(String(v), 'utf8').toString('base64')
-  const argv = [
-    '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', 'tools/uia-text.ps1',
-    '-Hwnd', String(state.hwnd), '-TargetPid', String(state.pid),
-    '-ScreenX', String(state.screenX), '-ScreenY', String(state.screenY),
-    '-TextB64', b64(text), ...extra,
-  ]
-  const r = spawnSync(ps, argv, { cwd: process.cwd(), encoding: 'utf8', timeout: 20000, windowsHide: true })
-  const line = String(r.stdout || '').trim().split(/\r?\n/).filter(Boolean).pop()
+  const req = JSON.stringify({
+    hwnd: state.hwnd, pid: state.pid, screenX: state.screenX, screenY: state.screenY,
+    textB64: b64(text),
+    prefixB64: opts.prefix ? b64(opts.prefix) : '',
+    suffixB64: opts.suffix ? b64(opts.suffix) : '',
+    selectionType: opts.selectionType || 'text',
+  })
+  const argv = ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', 'tools/uia-text.ps1']
+  const r = spawnSync(ps, argv, {
+    cwd: process.cwd(), input: `${req}\n`, encoding: 'utf8', timeout: 20000, windowsHide: true,
+  })
+  const lines = String(r.stdout || '').trim().split(/\r?\n/).filter(Boolean)
+  const line = lines.filter((x) => !/"ready"\s*:\s*true/.test(x)).pop() || lines.pop()
   try { return JSON.parse(line) } catch { return { ok: false, code: 'probe_parse_failed', error: line || String(r.stderr || '').slice(0, 300) } }
 }
 
@@ -121,16 +126,15 @@ try {
     record('fixture title/token', String(state.title || '').includes(stamp), JSON.stringify(state.title))
     record('fixture text', String(state.text) === 'alpha beta gamma delta', JSON.stringify(state.text))
 
-    const b = (v) => Buffer.from(String(v), 'utf8').toString('base64')
     const text = runSidecar('beta')
     record('text=beta', text.ok === true && text.selectedText === 'beta', JSON.stringify({ code: text.code, selectedText: text.selectedText }))
-    const pref = runSidecar('gamma', ['-PrefixB64', b('beta '), '-SuffixB64', b(' delta'), '-SelectionType', 'text'])
+    const pref = runSidecar('gamma', { prefix: 'beta ', suffix: ' delta', selectionType: 'text' })
     record('prefix/suffix=gamma', pref.ok === true && pref.selectedText === 'gamma', JSON.stringify({ code: pref.code, selectedText: pref.selectedText }))
-    const before = runSidecar('beta', ['-SelectionType', 'cursor_before'])
+    const before = runSidecar('beta', { selectionType: 'cursor_before' })
     record('cursor_before', before.ok === true && before.selectedText === '', JSON.stringify({ code: before.code, selectedText: before.selectedText }))
-    const after = runSidecar('beta', ['-SelectionType', 'cursor_after'])
+    const after = runSidecar('beta', { selectionType: 'cursor_after' })
     record('cursor_after', after.ok === true && after.selectedText === '', JSON.stringify({ code: after.code, selectedText: after.selectedText }))
-    const missing = runSidecar('nosuch', ['-SelectionType', 'text'])
+    const missing = runSidecar('nosuch', { selectionType: 'text' })
     record('not_found diagnostic', missing.ok === false && missing.code === 'text_not_found', JSON.stringify({ code: missing.code }))
   }
 } finally {

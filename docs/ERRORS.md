@@ -151,8 +151,9 @@
 |---|---|---|---|---|
 | `background_unavailable` | 目标输入栈丢弃后台事件 | false | 不消费 | `deliveryMode: auto` 自动前台；或单次 `foreground:true` |
 | `foreground_unavailable` | 前台锁/目标未前台 | false | 不消费 | 自动 L3；仍失败先让目标前置 |
-| `delivery_failed` | 投递未确认（常见于后台按键） | false | 标 suspect | 先 observe，必要时 foreground 重试一次 |
+| `delivery_failed`（顶层硬信号） | 驱动明确报告投递失败 | false | 标 suspect | 先 observe，必要时 foreground 重试一次 |
 | `background_delivery_failed` | 驱动的“建议升级前台”escalation，**不是硬失败** | 仍按 `unverifiable` | 消费 + suspect | 以 `effect`/回读为准；不要因整段 JSON 子串误判 |
+| `effect:unverifiable` + `escalation.reason:"delivery_failed",target:"foreground"` | 0.52.13 `press_key` background：已 PostMessage 发送但未确认，escalation 仅是升级建议 | true（`possibly_sent`） | 消费 + suspect | 先 observe；界面已变勿重复，确认未变再考虑 foreground |
 
 ## 5. 传输层 `DriverCallError.kind`
 
@@ -196,6 +197,7 @@
 
 - `sendinput_blocked`：旧回执文案里可能提到，但私有 helper 实际把 SendInput 失败报成 `exception`；不要据此排查。
 - `background_delivery_failed` 曾被整段 JSON 子串误判成硬失败（t14 r1 的 26/28 次假失败）；现在按词边界识别为 escalation 建议。
+- 0.52.13 `press_key` background 的 `escalation.reason:"delivery_failed"` 曾把已送达按键误报成 `DELIVERY_FAILED`（2026-12-15 对比）；现在仅顶层硬信号判硬失败，`effect:"unverifiable"` + `escalation:{reason:"delivery_failed",target:"foreground"}` 按 `possibly_sent` 成功未验证处理（见 [CU-COMPARE](CU-COMPARE.md) §4.2）。
 - `[snapshot_stale_tokens]` 只与 0.23.2 的像素预取路径有关；0.52+ 的 capture-only 保留 token，不再标记。
 
 ## 9. 人工升级路径

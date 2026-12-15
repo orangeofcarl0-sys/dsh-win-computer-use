@@ -70,6 +70,7 @@ export async function scrollAt(args) {
   if (mode === 'scroll_failed') return { ok: false, code: 'scroll_failed', error: 'helper failed' }
   return { ok: true, scrolled: Math.max(Math.abs(args.deltaX), Math.abs(args.deltaY)) }
 }
+export function stopNativeUia() {}
 export async function selectTextAt(args) {
   globalThis.__ptcTextCall = { ...args }
   const mode = process.env.CUA_STUB_TEXT || ''
@@ -143,8 +144,12 @@ export async function cuaCall(tool, args = {}) {
       }
     }
     const resized = captureOnly && process.env.CUA_STUB_CAPTURE === 'dims'
+    const edited = process.env.CUA_STUB_PTC_EDIT === 'unverifiable' && globalThis.__ptcEdited !== undefined
+    const elements = edited
+      ? ELEMENTS.map((e) => (e.element_index === 1 ? { ...e, value: String(globalThis.__ptcEdited) } : e))
+      : ELEMENTS
     return {
-      window: one, elements: ELEMENTS, element_count: ELEMENTS.length, total_element_count: ELEMENTS.length,
+      window: one, elements, element_count: elements.length, total_element_count: elements.length,
       screenshot_png_b64: PNG1x1, screenshot_mime_type: 'image/png',
       screenshot_width: resized ? 640 : one.bounds.width,
       screenshot_height: resized ? 480 : one.bounds.height,
@@ -156,6 +161,18 @@ export async function cuaCall(tool, args = {}) {
     return { ok: false, effect: 'refused', code: 'element_not_visible', error: 'element not visible' }
   }
   if (tool === 'click' && process.env.CUA_STUB_PTC_CLICK === 'unverified') {
+    return { ok: true, effect: 'unverifiable', delivery: { mode: 'background' } }
+  }
+  if (tool === 'press_key' && process.env.CUA_STUB_PTC_PRESS === 'advisory') {
+    return {
+      delivery: { mode: 'background' }, effect: 'unverifiable',
+      escalation: { reason: 'delivery_failed', target: 'foreground' }, route: 'synthetic_events',
+      hint: 'The key was sent but its effect is not confirmed.',
+      summary: 'Sent a via PostMessage (not verified).',
+    }
+  }
+  if (tool === 'set_value' && process.env.CUA_STUB_PTC_EDIT === 'unverifiable') {
+    globalThis.__ptcEdited = args.value
     return { ok: true, effect: 'unverifiable', delivery: { mode: 'background' } }
   }
   if (tool === 'clipboard_write') return { ok: true, supported: true }
@@ -396,6 +413,52 @@ function errorCode(result) {
   check('C10 旧 snapshot 前缀 → STALE_SNAPSHOT', errorCode(stale) === 'STALE_SNAPSHOT', errorCode(stale) || JSON.stringify(stale))
 }
 
+// ── C1c. PTC 单次调用内复用窗口列表（不重复 list_windows）────────────
+{
+  const s = session({ ptcBridge: 'on' })
+  globalThis.__ptcCalls = []
+  const state = await cuaCall(s, 'getState', { appHandle: 'pid:4242', windowId: 77 })
+  const tools = globalThis.__ptcCalls.map((c) => c.tool)
+  check('C19 getState 仅一次 list_windows/list_apps（预取复用）',
+    state.snapshotId === 's00000001'
+      && tools.filter((t) => t === 'list_windows').length === 1
+      && tools.filter((t) => t === 'list_apps').length === 1,
+    JSON.stringify(tools))
+  snapshotMod.clearSnapshot()
+  globalThis.__ptcCalls = []
+  const typed = await cuaCall(s, 'typeText', { appHandle: 'pid:4242', windowId: 77, text: 'hi' })
+  const tools2 = globalThis.__ptcCalls.map((c) => c.tool)
+  check('C20 无快照 typeText 预取不重复 list_windows',
+    typed.dispatched === true
+      && tools2.filter((t) => t === 'list_windows').length === 1
+      && tools2.filter((t) => t === 'list_apps').length === 1,
+    JSON.stringify(tools2))
+}
+
+// ── C1b. setValue 后 showDiff 必须看到变化（内部回读不消费基线）──────
+{
+  const s = session({ ptcBridge: 'on' })
+  delete globalThis.__ptcEdited
+  await withEnv('CUA_STUB_PTC_EDIT', 'unverifiable', async () => {
+    const base = await cuaCall(s, 'getState', { appHandle: 'pid:4242', windowId: 77, disableDiffing: true })
+    const sv = await cuaCall(s, 'setValue', {
+      appHandle: 'pid:4242', snapshotId: base.snapshotId, elementId: `${base.snapshotId}:1`, value: 'DIFF-1',
+    })
+    const diff = await cuaCall(s, 'getState', {
+      appHandle: 'pid:4242', windowId: 77, showDiff: true, disableDiffing: false,
+    })
+    check('C7d setValue → getState(showDiff) 报告值变化',
+      sv.dispatched === true && sv.effect === 'unverifiable'
+        && diff.changes?.changed === true
+        && (diff.changes.lines || []).some((l) => /hello/.test(l) && /DIFF-1/.test(l)),
+      JSON.stringify({ sv, changes: diff.changes }))
+    const again = await cuaCall(s, 'getState', { appHandle: 'pid:4242', windowId: 77 })
+    check('C7e 显式 getState 提交基线 → 下一次无变化',
+      again.changes?.changed === false, JSON.stringify(again.changes))
+  })
+  delete globalThis.__ptcEdited
+}
+
 // ── C2. getApp selector / getState 默认窗口与截断 ────────────────────
 {
   const s = session({ ptcBridge: 'on' })
@@ -475,6 +538,19 @@ function errorCode(result) {
   check('D12 click 无快照 → 自动观察并建立快照',
     clicked.r.dispatched === true && Array.isArray(clicked.actions) && clicked.observed,
     JSON.stringify({ r: clicked.r, observed: clicked.observed }))
+}
+
+// ── D3. pressKey advisory escalation 不抛 DELIVERY_FAILED ────────────
+{
+  const s = session({ ptcBridge: 'on' })
+  await cuaCall(s, 'getState', { appHandle: 'pid:4242', windowId: 77 })
+  const keyed = await withEnv('CUA_STUB_PTC_PRESS', 'advisory',
+    () => cuaCall(s, 'pressKey', { appHandle: 'pid:4242', windowId: 77, key: 'a' }))
+  check('D13 pressKey advisory → dispatched/possibly_sent 不抛 DELIVERY_FAILED',
+    !keyed.__error && keyed.dispatched === true && keyed.actionSent === true
+      && keyed.dispatchStatus === 'possibly_sent' && keyed.retry === 'reobserve'
+      && keyed.effect === 'unverifiable' && keyed.delivery === 'background',
+    JSON.stringify(keyed))
 }
 
 // ── E. show / scroll / performAction ────────────────────────────────
@@ -1038,83 +1114,111 @@ function errorCode(result) {
   rmSync(dir3, { recursive: true, force: true })
 }
 
-// ── K. native.js 注入式 runner（fake spawn，不启 PowerShell）─────────
+// ── K. native.js 持久 UIA sidecar（fake spawn，不启 PowerShell）────────
 {
   const native = await import(new URL('../lib/ptc/native.js', import.meta.url).href)
   const args = { pid: 4242, hwnd: 77, screenX: 110, screenY: 120, deltaX: 0, deltaY: -2 }
-  const child = ({ stdout = '', stderr = '', code = 0, error = null, silent = false } = {}) => {
+  const textArgs = { pid: 4242, hwnd: 77, screenX: 110, screenY: 120, text: 'hello', prefix: '>', suffix: '<', selectionType: 'text' }
+  const fakeChild = ({ respond = (req) => ({ ok: true, echo: req }), ready = true, error = null } = {}) => {
     const c = new EventEmitter()
     c.stdout = new EventEmitter()
     c.stderr = new EventEmitter()
     c.stdout.setEncoding = () => {}
     c.stderr.setEncoding = () => {}
-    c.kill = () => {}
-    if (!silent) {
-      setImmediate(() => {
-        if (error) { c.emit('error', error); return }
-        if (stdout) c.stdout.emit('data', stdout)
-        if (stderr) c.stderr.emit('data', stderr)
-        c.emit('close', code)
-      })
+    c.requests = []
+    c.killed = false
+    let buffer = ''
+    let closed = false
+    c.stdin = {
+      write(chunk) {
+        buffer += String(chunk)
+        let idx
+        while ((idx = buffer.indexOf('\n')) >= 0) {
+          const line = buffer.slice(0, idx)
+          buffer = buffer.slice(idx + 1)
+          if (!line.trim()) continue
+          let req
+          try { req = JSON.parse(line) } catch { continue }
+          c.requests.push(req)
+          const out = respond(req)
+          if (out === undefined) continue
+          setImmediate(() => {
+            if (closed) return
+            if (out && out.__raw !== undefined) c.stdout.emit('data', String(out.__raw) + '\n')
+            else c.stdout.emit('data', JSON.stringify(out) + '\n')
+          })
+        }
+      },
+      end() {},
     }
+    c.kill = () => { closed = true; c.killed = true }
+    setImmediate(() => {
+      if (error) { c.emit('error', error); return }
+      if (ready) c.stdout.emit('data', '{"ready":true}\n')
+    })
     return c
   }
-  let captured = null
+
+  const spawned = []
   const runner = native.createScrollRunner({
     platform: 'win32',
     scriptPath: 'fake-uia-scroll.ps1',
     exists: () => true,
+    minTimeoutMs: 1,
+    readyTimeoutMs: 60,
     spawnFn: (cmd, argv, opts) => {
-      captured = { cmd, argv, opts }
-      return child({ stdout: 'noise\n{"ok":true,"scrolled":2}\n' })
+      const c = fakeChild({ respond: (req) => ({ ok: true, code: 'ok', moved: true, scrolled: 2, echo: req }) })
+      spawned.push({ cmd, argv, opts, child: c })
+      return c
     },
   })
   const ok = await runner(args)
+  const captured = spawned[0]
   const argv = captured?.argv || []
-  check('K1 scroll 固定 argv / 无 shell',
+  check('K1 scroll 固定 argv（无请求参数）/ 无 shell',
     argv.includes('-File') && argv[argv.indexOf('-File') + 1] === 'fake-uia-scroll.ps1'
-      && argv[argv.indexOf('-Hwnd') + 1] === '77'
-      && argv[argv.indexOf('-TargetPid') + 1] === '4242'
-      && argv[argv.indexOf('-ScreenX') + 1] === '110'
-      && argv[argv.indexOf('-ScreenY') + 1] === '120'
-      && argv[argv.indexOf('-DeltaX') + 1] === '0'
-      && argv[argv.indexOf('-DeltaY') + 1] === '-2'
+      && !argv.includes('-Hwnd') && !argv.includes('-TargetPid')
       && captured.opts.shell === false && captured.opts.windowsHide === true,
-    JSON.stringify(captured))
-  check('K2 成功 JSON 取最后一行', ok.ok === true && ok.scrolled === 2, JSON.stringify(ok))
+    JSON.stringify({ argv, opts: captured?.opts }))
+  check('K2 成功 JSON 且请求字段正确', ok.ok === true && ok.scrolled === 2
+    && ok.echo?.hwnd === 77 && ok.echo?.pid === 4242 && ok.echo?.deltaY === -2, JSON.stringify(ok))
+  const ok2 = await runner({ ...args, deltaY: 3 })
+  check('K2b 复用同一 helper 进程（不重复 spawn）', ok2.ok === true && spawned.length === 1
+    && captured.child.requests.length === 2 && captured.child.requests[1].deltaY === 3,
+  `spawns=${spawned.length} reqs=${captured.child.requests.length}`)
 
   const bad = native.createScrollRunner({
-    platform: 'win32', scriptPath: 'x.ps1', exists: () => true,
-    spawnFn: () => child({ stdout: 'oops', stderr: 'boom', code: 3 }),
+    platform: 'win32', scriptPath: 'x.ps1', exists: () => true, minTimeoutMs: 1, readyTimeoutMs: 60,
+    spawnFn: () => fakeChild({ respond: () => ({ __raw: 'oops' }) }),
   })
   const badR = await bad(args)
-  check('K3 非 JSON → scroll_failed', badR.ok === false && badR.code === 'scroll_failed'
-    && /3|boom/.test(badR.error), JSON.stringify(badR))
+  check('K3 非 JSON 响应 → scroll_failed', badR.ok === false && badR.code === 'scroll_failed'
+    && /oops|non-JSON/i.test(badR.error), JSON.stringify(badR))
 
   const nul = native.createScrollRunner({
-    platform: 'win32', scriptPath: 'x.ps1', exists: () => true,
-    spawnFn: () => child({ stdout: 'null\n' }),
+    platform: 'win32', scriptPath: 'x.ps1', exists: () => true, minTimeoutMs: 1, readyTimeoutMs: 60,
+    spawnFn: () => fakeChild({ respond: () => ({ __raw: 'null' }) }),
   })
   const nulR = await nul(args)
-  check('K4 非对象 → scroll_failed', nulR.ok === false && nulR.code === 'scroll_failed', JSON.stringify(nulR))
+  check('K4 非对象响应 → scroll_failed', nulR.ok === false && nulR.code === 'scroll_failed', JSON.stringify(nulR))
 
   const slow = native.createScrollRunner({
-    platform: 'win32', scriptPath: 'x.ps1', exists: () => true, minTimeoutMs: 5,
-    spawnFn: () => child({ silent: true }),
+    platform: 'win32', scriptPath: 'x.ps1', exists: () => true, minTimeoutMs: 1, readyTimeoutMs: 60,
+    spawnFn: () => fakeChild({ respond: () => undefined }),
   })
   const slowR = await slow(args, { timeoutMs: 5 })
-  check('K5 超时 → timeout', slowR.ok === false && slowR.code === 'timeout', JSON.stringify(slowR))
+  check('K5 单请求超时 → timeout', slowR.ok === false && slowR.code === 'timeout', JSON.stringify(slowR))
 
   const thrown = native.createScrollRunner({
     platform: 'win32', scriptPath: 'x.ps1', exists: () => true,
     spawnFn: () => { throw new Error('no spawn') },
   })
   const thrownR = await thrown(args)
-  check('K6 spawn 抛错 → unavailable', thrownR.ok === false && thrownR.code === 'unavailable', JSON.stringify(thrownR))
+  check('K6 启动抛错 → unavailable', thrownR.ok === false && thrownR.code === 'unavailable', JSON.stringify(thrownR))
 
   const errored = native.createScrollRunner({
     platform: 'win32', scriptPath: 'x.ps1', exists: () => true,
-    spawnFn: () => child({ error: new Error('child failed') }),
+    spawnFn: () => fakeChild({ ready: false, error: new Error('child failed') }),
   })
   const erroredR = await errored(args)
   check('K7 child error → unavailable', erroredR.ok === false && erroredR.code === 'unavailable', JSON.stringify(erroredR))
@@ -1143,37 +1247,54 @@ function errorCode(result) {
   check('K11 show 原生响应原样透传', shown.effect === 'unverifiable' && shown.warning_code === 'show_incomplete'
     && seen?.payload?.hwnd === 2 && seen?.opts?.timeoutMs === 7, JSON.stringify({ shown, seen }))
 
-  const textArgs = { pid: 4242, hwnd: 77, screenX: 110, screenY: 120, text: 'hello', prefix: '>', suffix: '<', selectionType: 'text' }
-  let textCaptured = null
+  const textSpawned = []
   const textRunner = native.createTextRunner({
     platform: 'win32', scriptPath: 'fake-uia-text.ps1', exists: () => true,
+    minTimeoutMs: 1, readyTimeoutMs: 60,
     spawnFn: (cmd, argv, opts) => {
-      textCaptured = { cmd, argv, opts }
-      return child({ stdout: 'noise\n{"ok":true,"selectedText":"hello"}\n' })
+      const c = fakeChild({ respond: (req) => ({ ok: true, selectedText: 'hello', echo: req }) })
+      textSpawned.push({ cmd, argv, opts, child: c })
+      return c
     },
   })
   const textOk = await textRunner(textArgs)
+  const textCaptured = textSpawned[0]
   const textArgv = textCaptured?.argv || []
-  check('K12 selectText 固定 argv / base64 / 无 shell',
+  check('K12 selectText 固定 argv（无请求参数）/ 无 shell',
     textArgv.includes('-File') && textArgv[textArgv.indexOf('-File') + 1] === 'fake-uia-text.ps1'
-      && textArgv[textArgv.indexOf('-Hwnd') + 1] === '77'
-      && textArgv[textArgv.indexOf('-TargetPid') + 1] === '4242'
-      && textArgv[textArgv.indexOf('-ScreenX') + 1] === '110'
-      && textArgv[textArgv.indexOf('-ScreenY') + 1] === '120'
-      && Buffer.from(textArgv[textArgv.indexOf('-TextB64') + 1], 'base64').toString('utf8') === 'hello'
-      && textArgv.includes('-PrefixB64') && textArgv.includes('-SuffixB64')
+      && !textArgv.includes('-Hwnd') && !textArgv.includes('-TextB64')
       && textCaptured.opts.shell === false && textCaptured.opts.windowsHide === true,
-    JSON.stringify(textCaptured))
-  check('K13 selectText 成功 JSON 取最后一行', textOk.ok === true && textOk.selectedText === 'hello', JSON.stringify(textOk))
+    JSON.stringify({ argv: textArgv, opts: textCaptured?.opts }))
+  check('K13 selectText 请求字段/base64 正确',
+    textOk.ok === true && textOk.selectedText === 'hello'
+      && Buffer.from(textOk.echo?.textB64 || '', 'base64').toString('utf8') === 'hello'
+      && Buffer.from(textOk.echo?.prefixB64 || '', 'base64').toString('utf8') === '>'
+      && Buffer.from(textOk.echo?.suffixB64 || '', 'base64').toString('utf8') === '<'
+      && textOk.echo?.selectionType === 'text', JSON.stringify(textOk))
+  const textOk2 = await textRunner({ ...textArgs, text: 'again' })
+  check('K13b selectText 复用同一 helper 进程', textOk2.ok === true && textSpawned.length === 1
+    && textCaptured.child.requests.length === 2
+    && Buffer.from(textCaptured.child.requests[1].textB64, 'base64').toString('utf8') === 'again',
+  `spawns=${textSpawned.length} reqs=${textCaptured.child.requests.length}`)
   const textLinux = native.createTextRunner({ platform: 'linux' })
   const textLinuxR = await textLinux(textArgs)
   check('K14 selectText 非 Windows → unavailable', textLinuxR.ok === false && textLinuxR.code === 'unavailable', JSON.stringify(textLinuxR))
   const textSlow = native.createTextRunner({
-    platform: 'win32', scriptPath: 'x.ps1', exists: () => true, minTimeoutMs: 5,
-    spawnFn: () => child({ silent: true }),
+    platform: 'win32', scriptPath: 'x.ps1', exists: () => true, minTimeoutMs: 1, readyTimeoutMs: 60,
+    spawnFn: () => fakeChild({ respond: () => undefined }),
   })
   const textSlowR = await textSlow(textArgs, { timeoutMs: 5 })
   check('K15 selectText 超时 → timeout', textSlowR.ok === false && textSlowR.code === 'timeout', JSON.stringify(textSlowR))
+
+  const firstChild = textCaptured.child
+  textRunner.stop()
+  check('K16 stop 清理 helper 进程', firstChild.killed === true && textRunner.isRunning() === false,
+    JSON.stringify({ killed: firstChild.killed, running: textRunner.isRunning() }))
+  const restarted = await textRunner({ ...textArgs, text: 'restart' })
+  check('K16b stop 后再次调用重新启动', restarted.ok === true && textSpawned.length === 2,
+    `spawns=${textSpawned.length}`)
+  textRunner.stop()
+  runner.stop()
 }
 
 if (!state.failures) cleanupWork(work)

@@ -146,6 +146,8 @@ export function createTempHost({
   proxyPlugin = false,
   toolHistoryOut = null,
   credentials = false,
+  withPlugin = true,
+  localPlugins = [],
 } = {}) {
   let historyOut = toolHistoryOut
   const work = mkdtempSync(join(tmpdir(), 'dsh-host-probe-'))
@@ -158,11 +160,20 @@ export function createTempHost({
   writeFileSync(join(profileDir, 'package.json'), JSON.stringify({
     name: `dsh-profile-${profileName}`,
     private: true,
-    dsh: { profile: { bundles: ['@deepseek-ai/dsh-base', ...bundles, 'dsh-win-computer-use'] } },
+    dsh: { profile: { bundles: ['@deepseek-ai/dsh-base', ...bundles, ...(withPlugin ? ['dsh-win-computer-use'] : [])] } },
   }, null, 2), 'utf8')
   writeFileSync(join(profileDir, 'cordis.patch.yml'), '[]\n', 'utf8')
   writeFileSync(join(profileDir, 'cordis.yml'), '[]\n', 'utf8')
-  symlinkSync(REPO_ROOT, pluginJunction, 'junction')
+  if (withPlugin) symlinkSync(REPO_ROOT, pluginJunction, 'junction')
+  for (const lp of localPlugins || []) {
+    if (!lp?.name || typeof lp.indexJs !== 'string') throw new Error('localPlugins entries require { name, indexJs }')
+    const pkgDir = join(profileDir, 'node_modules', lp.name)
+    mkdirSync(pkgDir, { recursive: true })
+    writeFileSync(join(pkgDir, 'package.json'), JSON.stringify({
+      name: lp.name, version: '1.0.0', type: 'module', main: 'index.js',
+    }, null, 2), 'utf8')
+    writeFileSync(join(pkgDir, 'index.js'), lp.indexJs, 'utf8')
+  }
 
   if (proxyPlugin) {
     const pkgDir = join(profileDir, 'node_modules', 'probe-tool-history')
@@ -263,14 +274,25 @@ export function apply(ctx) {
       '',
     )
   }
-  overlay.push(
-    '- insert:',
-    '    - id: dsh-win-computer-use',
-    '      name: dsh-win-computer-use',
-    '      config:',
-    ...Object.entries(pluginConfig).map(([k, v]) => `        ${k}: ${typeof v === 'string' ? JSON.stringify(v) : v}`),
-    '',
-  )
+  if (withPlugin) {
+    overlay.push(
+      '- insert:',
+      '    - id: dsh-win-computer-use',
+      '      name: dsh-win-computer-use',
+      '      config:',
+      ...Object.entries(pluginConfig).map(([k, v]) => `        ${k}: ${typeof v === 'string' ? JSON.stringify(v) : v}`),
+      '',
+    )
+  }
+  for (const lp of localPlugins || []) {
+    if (lp.insert === false) continue
+    overlay.push(
+      '- insert:',
+      `    - id: ${lp.name}`,
+      `      name: ${lp.name}`,
+      '',
+    )
+  }
   for (const line of extraOverlay) overlay.push(line)
   const overlayPath = join(work, 'probe.patch.yml')
   writeFileSync(overlayPath, overlay.join('\n') + '\n', 'utf8')
@@ -335,20 +357,37 @@ export function runHeadless({
     })
     let stdout = ''
     let stderr = ''
+    let settled = false
     child.stdout.setEncoding('utf8')
     child.stderr.setEncoding('utf8')
     child.stdout.on('data', (d) => { stdout += d })
     child.stderr.on('data', (d) => { stderr += d })
+    const parseEvents = () => stdout.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).map((l) => {
+      try { return JSON.parse(l) } catch { return { raw: l.slice(0, 300) } }
+    })
     const timer = setTimeout(() => {
+      if (settled) return
+      settled = true
       try { child.kill() } catch {}
-      reject(new Error(`headless timeout after ${timeoutMs}ms`))
+      const err = new Error(`headless timeout after ${timeoutMs}ms`)
+      err.timeout = true
+      err.code = 'TIMEOUT'
+      err.stdout = stdout
+      err.stderr = stderr
+      err.events = parseEvents()
+      reject(err)
     }, timeoutMs)
-    child.on('error', (err) => { clearTimeout(timer); reject(err) })
-    child.on('close', (code) => {
+    child.on('error', (err) => {
+      if (settled) return
+      settled = true
       clearTimeout(timer)
-      const events = stdout.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).map((l) => {
-        try { return JSON.parse(l) } catch { return { raw: l.slice(0, 300) } }
-      })
+      reject(err)
+    })
+    child.on('close', (code) => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      const events = parseEvents()
       resolve({ code, stdout, stderr, events })
     })
   })

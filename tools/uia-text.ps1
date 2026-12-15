@@ -1,20 +1,9 @@
 # UIA TextPattern selectText for PTC (read/write accessibility action; no synthetic input).
-# ASCII-only on purpose: Windows PowerShell 5.1 parses BOM-less files as ANSI.
-# Usage:
-#   powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File uia-text.ps1 `
-#     -Hwnd <hwnd> -TargetPid <pid> -ScreenX <x> -ScreenY <y> `
-#     -TextB64 <base64> [-PrefixB64 <base64>] [-SuffixB64 <base64>] [-SelectionType text]
-# Output: one JSON line on stdout. No screenshot, no file writes.
-param(
-  [Parameter(Mandatory = $true)][long]$Hwnd,
-  [Parameter(Mandatory = $true)][int]$TargetPid,
-  [Parameter(Mandatory = $true)][int]$ScreenX,
-  [Parameter(Mandatory = $true)][int]$ScreenY,
-  [Parameter(Mandatory = $true)][string]$TextB64,
-  [string]$PrefixB64 = '',
-  [string]$SuffixB64 = '',
-  [string]$SelectionType = 'text'
-)
+# Persistent sidecar: ASCII-only on purpose (Windows PowerShell 5.1 parses BOM-less files as ANSI).
+# Protocol: stdin one JSON request per line; stdout one JSON response per line.
+#   {"hwnd":77,"pid":4242,"screenX":110,"screenY":120,"textB64":"...","prefixB64":"...","suffixB64":"...","selectionType":"text"}
+#   {"cmd":"shutdown"} ends the process. Startup emits {"ready":true} after Add-Type.
+# No screenshot, no file writes.
 $ErrorActionPreference = 'Stop'
 try {
   [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
@@ -120,8 +109,8 @@ public static class DshTextNative {
       point = [ordered]@{ x = $ScreenX; y = $ScreenY }
       diagnostics = $diag
     }
-    [Console]::Out.WriteLine((ConvertTo-Json $payload -Compress -Depth 10))
-    exit 0
+    $script:lastFailure = $payload
+    throw 'DSH_UIA_FAILURE'
   }
 
   function Select-Range($tp, $range, [string]$selectionType) {
@@ -145,6 +134,22 @@ public static class DshTextNative {
     return $selected
   }
 
+} catch {
+  $initError = $_.Exception.Message -replace '"', "'"
+  [Console]::Out.WriteLine("{`"ready`":false,`"error`":`"$initError`"}")
+  exit 1
+}
+function Invoke-Request($req) {
+  $script:lastFailure = $null
+  $Hwnd = [long]$req.hwnd
+  $TargetPid = [int]$req.pid
+  $ScreenX = [int]$req.screenX
+  $ScreenY = [int]$req.screenY
+  $TextB64 = [string]$req.textB64
+  $PrefixB64 = [string]$req.prefixB64
+  $SuffixB64 = [string]$req.suffixB64
+  $SelectionType = if ($req.selectionType) { [string]$req.selectionType } else { 'text' }
+  try {
   $text = B64Text $TextB64
   if ([string]::IsNullOrEmpty($text)) {
     New-Failure 'invalid_text' 'text is empty' $null
@@ -279,13 +284,36 @@ public static class DshTextNative {
     point = [ordered]@{ x = $ScreenX; y = $ScreenY }
     diagnostics = [ordered]@{ fromPoint = $fromPointInfo }
   }
-  [Console]::Out.WriteLine((ConvertTo-Json $payload -Compress -Depth 10))
-} catch {
-  $payload = [ordered]@{
-    ok = $false
-    code = 'text_failed'
-    error = [string]$_.Exception.Message
+  return $payload
+  } catch {
+    if ($script:lastFailure) {
+      $failed = $script:lastFailure
+      $script:lastFailure = $null
+      return $failed
+    }
+    return [ordered]@{
+      ok = $false
+      code = 'text_failed'
+      error = [string]$_.Exception.Message
+    }
   }
-  [Console]::Out.WriteLine((ConvertTo-Json $payload -Compress -Depth 10))
-  exit 0
+}
+[Console]::Out.WriteLine('{"ready":true}')
+while ($true) {
+  $line = [Console]::In.ReadLine()
+  if ($null -eq $line) { break }
+  $line = $line.Trim()
+  if ([string]::IsNullOrEmpty($line)) { continue }
+  $req = $null
+  try { $req = $line | ConvertFrom-Json } catch {
+    [Console]::Out.WriteLine('{"ok":false,"code":"bad_request","error":"invalid JSON"}')
+    continue
+  }
+  if ($req.cmd -eq 'shutdown') { break }
+  $result = $null
+  try { $result = Invoke-Request $req } catch {
+    if ($script:lastFailure) { $result = $script:lastFailure; $script:lastFailure = $null }
+    else { $result = [ordered]@{ ok = $false; code = 'text_failed'; error = [string]$_.Exception.Message } }
+  }
+  [Console]::Out.WriteLine((ConvertTo-Json $result -Compress -Depth 10))
 }

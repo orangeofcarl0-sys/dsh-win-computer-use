@@ -2,7 +2,7 @@
 
 > 目的：把 2026-12-14 全仓结构审查的问题、根因、影响、目标设计与分阶段收敛计划固化成可执行文档，避免后续功能继续堆在已有耦合点上。
 > 读者：维护者、要改运行时/工具面/PTC 层的人、发布决策者。
-> 状态：**阶段 0–4 已实施（2026-12-14；阶段 3 除 observe zoom 仍留在 observe.js 编排外，其余拆分完成）**。代码基线为 `main` 0.7.0（未发布）工作树。当前门禁：`npm test` 37 套 / 1182 项、`npm run check` 907 项（语法 92/92）、`docs:check` 16 项、`npm pack` 105 文件；2026-12-15 mock host/live 续测见 EVIDENCE §47。
+> 状态：**阶段 0–4 已实施（2026-12-14；阶段 3 除 observe zoom 仍留在 observe.js 编排外，其余拆分完成）**。代码基线为 `main` 0.7.0（未发布）工作树。当前门禁：`npm test` 37 套 / 1205 项、`npm run check` 907 项（语法 97/97）、`docs:check` 16 项、`npm pack` 106 文件；2026-12-15 mock host/live 续测见 EVIDENCE §47。
 > 证据等级：只读静态审查（import 图、全局状态扫描、函数/文件规模统计）+ 两个策略路径的纯函数直接验证 + 现有离线测试/门禁；**未做**重构后性能基准、真实多 Agent 并发压测或真机重跑。
 > 相关：[ARCHITECTURE](ARCHITECTURE.md) · [RUNTIME-PIPELINE](RUNTIME-PIPELINE.md) · [AUTONOMY](AUTONOMY.md) · [PTC](PTC.md) · [TESTING](TESTING.md) · [DYNAMIC-SURFACE](DYNAMIC-SURFACE.md) · [ROADMAP](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/ROADMAP.md) · [EVIDENCE](EVIDENCE.md)
 
@@ -10,7 +10,7 @@
 
 | 问题 | 结论 |
 |---|---|
-| 项目是否已经“屎山化”？ | 不是。模块边界（`lib/driver/`、快照、回执、策略、PTC 协议/对象层）清楚，import 图无环；回执真实性、离线测试（当前 1182 项）与文档/计数门禁是明显优点，应保留。 |
+| 项目是否已经“屎山化”？ | 不是。模块边界（`lib/driver/`、快照、回执、策略、PTC 协议/对象层）清楚，import 图无环；回执真实性、离线测试（当前 1205 项）与文档/计数门禁是明显优点，应保留。 |
 | 最大风险是什么？ | **不是代码乱，而是“会话级状态”实际是进程/模块全局**（快照、降噪/差分、loopGuard、策略批准、委派预算等）：多 Agent/子 Agent、并发会话、热重载时会串状态，且 `apply()` 重置清单不完整。 |
 | 已确认的正确性缺陷 | PTC `getApp` 自动启动与 `launchApp` 的 `blockedApps` 路径/名字匹配可绕过；guarded 模式下主 Agent 的缓存批准会被子 Agent 继承；`inputGapMs` 只覆盖 4 个调用点，与文档“前台/系统输入动作前”不符。 |
 | 最大维护性风险 | 单点巨型文件/函数（`index.js` 1685 行、`observe.js` 1838 行、`createCuaToolDef` 978 行）；7 份重复 sidecar 启动器；工具名清单/错误码契约靠多份手工列表与中文文案正则维护。 |
@@ -338,7 +338,7 @@ index.js（组合根：配置、宿主注册、PTC 桥接）
 
 ## 7. 验证与门禁
 
-- 每个提交/阶段：`npm test; echo $?`（当前 37 套 / 1182 项）、`npm run check`（907 项；语法 92/92）、`npm run docs:check`（16 项）、`npm pack --dry-run --json` 与 `tests/docs.facts.json`/`docs/store-evidence.md` 对齐。
+- 每个提交/阶段：`npm test; echo $?`（当前 37 套 / 1205 项）、`npm run check`（907 项；语法 97/97）、`npm run docs:check`（16 项）、`npm pack --dry-run --json` 与 `tests/docs.facts.json`/`docs/store-evidence.md` 对齐。
 - 新增测试优先放在现有套件；新增文件必须同步 `package.json` 的 `scripts.test`、`tests/docs.facts.json` 的 `offlineSuites`/`offlineChecks`、`docs/TESTING.md` 套件表与 `VERIFICATION.md`/`store-evidence.md` 的计数。
 - 涉及发布文件的改动（新增 `lib/*.js`、`docs/*.md`）必须同步 `docs/store-evidence.md` 打包清单与 `packFiles`；`tests/`/`evals/` 不进包。
 - 正确性修复必须配可复现的失败测试（先红后绿）；不把“仅离线桩通过”写成真机/缓存已验收。
@@ -405,10 +405,10 @@ index.js（组合根：配置、宿主注册、PTC 桥接）
 | 2.1 toolCatalog | ✅ | 新增 `lib/toolCatalog.js` 单一来源；dispatcher `EXPAND_GROUPS`、guard `OPERATION_TOOLS`、policy `APP_ACTION_TOOLS`/`LOCKED_DENY_TOOLS`、driver `ACTION_TOOLS` 由它派生 | `tests/tool-catalog.test.mjs` TC1-TC6 |
 | 2.2 surface-expand | ✅ | 抽出 `lib/surface-expand.js`；默认/非 expand 的 `computer_do` 输出 schema 不再声明 expand 字段；`supportsAgentScopedTools` 不再要求 `agents` 在 apply 时已存在；删除 `toolParamNames` 双源 | dynamic-surface 71 项全绿；E 节 legacy 降级仍通过 |
 | 2.3 结构化错误 | ✅ | `ACTION_META` 抽到无依赖 `lib/actionMeta.js` 破环；`receiptToPtcError` 优先映射 meta.code；`trajectory.errorFlags` 读取结构化 meta；`runGuarded` 保留 err.code；`lib/authorize.js` 统一 runGuarded 与 PTC native 授权 | PTC 185、trajectory、schema 全绿 |
-| 3 大文件按域拆分 | ✅（zoom 保留在 observe 编排） | `observe.js` 拆出 `observe/format.js`/`target.js`/`diff.js`/`render.js`（1071 行，screenZoom 仍与 screenObserve 同文件以共享降级链）；`ptc/protocol.js` validateRequest → `VALIDATORS` 表；`ptc/tool.js` 拆为 `tool-core.js`/`tool-app.js`/`tool-interact.js`/`tool-support.js`（139 行组合）；`index.js` 拆出 `config.js`/`pipeline.js`/`tool-defs/*.js`（314 行组合根） | 全量 37 套 / 1182 项绿；语法 92/92；pack 105 |
-| 4 per-Agent RuntimeState | ✅ | 新增 `lib/runtimeState.js`（WeakMap<Agent> + AsyncLocalStorage）；snapshot/inputGuards/dedup/observeHistory/lastZoom/appIdentityCache/accessCache/loopGuard/taskCalls 迁移；`wrap`/`wrapPtc` 绑定运行时；`apply()` 一次换代；policy 批准缓存保持 per-Agent 隔离 | `tests/runtime-state.test.mjs` RS1-RS7；全量 37 套 / 1182 项通过 |
+| 3 大文件按域拆分 | ✅（zoom 保留在 observe 编排） | `observe.js` 拆出 `observe/format.js`/`target.js`/`diff.js`/`render.js`（1071 行，screenZoom 仍与 screenObserve 同文件以共享降级链）；`ptc/protocol.js` validateRequest → `VALIDATORS` 表；`ptc/tool.js` 拆为 `tool-core.js`/`tool-app.js`/`tool-interact.js`/`tool-support.js`（139 行组合）；`index.js` 拆出 `config.js`/`pipeline.js`/`tool-defs/*.js`（314 行组合根） | 全量 37 套 / 1205 项绿；语法 97/97；pack 106 |
+| 4 per-Agent RuntimeState | ✅ | 新增 `lib/runtimeState.js`（WeakMap<Agent> + AsyncLocalStorage）；snapshot/inputGuards/dedup/observeHistory/lastZoom/appIdentityCache/accessCache/loopGuard/taskCalls 迁移；`wrap`/`wrapPtc` 绑定运行时；`apply()` 一次换代；policy 批准缓存保持 per-Agent 隔离 | `tests/runtime-state.test.mjs` RS1-RS7；全量 37 套 / 1205 项通过 |
 
-当前门禁：`npm test` **37 套 / 1182 项 / 0 失败**；`npm run check` **907 项**（语法 92/92）；`docs:check` **16 项**；`npm pack --dry-run --json` **105 文件**（无 tests/evals）。未完成项如实保留：DeepSeek 官方 `deepseek-flash` addition-only 主路由缓存实验未测（opencode 回退路由 3×3 实测 9/9 pass，保持 opt-in）；2026-12-15 已升级 dsh 0.3.0-rc.2 并完成差异审计与基础验证（EVIDENCE §51）；observe zoom 仍在 observe.js（与 screenObserve 共用降级链）。
+当前门禁：`npm test` **37 套 / 1205 项 / 0 失败**；`npm run check` **907 项**（语法 97/97）；`docs:check` **16 项**；`npm pack --dry-run --json` **106 文件**（无 tests/evals）。未完成项如实保留：DeepSeek 官方 `deepseek-flash` addition-only 主路由缓存实验未测（opencode 回退路由 3×3 实测 9/9 pass，保持 opt-in）；2026-12-15 已升级 dsh 0.3.0-rc.2 并完成差异审计与基础验证（EVIDENCE §51）；observe zoom 仍在 observe.js（与 screenObserve 共用降级链）。
 
 ## 10. 参考与证据
 

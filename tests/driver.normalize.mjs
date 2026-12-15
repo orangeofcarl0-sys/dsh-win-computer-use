@@ -172,6 +172,18 @@ check('N15 回执保留 previous_fg_hwnd/route 等未知字段', () => {
   assert.equal(r.route, 'uia')
 })
 
+check('N15b 0.52.13 press_key 回执保留 escalation/hint/summary', () => {
+  const raw = shapes.receipts.pressKeyBackgroundEscalation
+  const r = normalizeReceipt(raw)
+  assert.equal(r.effect, 'unverifiable')
+  assert.equal(r.delivery.mode, 'background')
+  assert.equal(r.route, 'synthetic_events')
+  assert.deepEqual(r.escalation, { reason: 'delivery_failed', target: 'foreground' })
+  assert.match(r.hint, /effect is not confirmed/)
+  assert.match(r.summary, /PostMessage/)
+  assert.equal(r.verified, undefined)
+})
+
 check('N16 MCP content[] 文本 JSON + 图片块解包', () => {
   const v = unwrapDriverPayload(shapes.mcpWindow)
   assert.equal(v.pid, 42)

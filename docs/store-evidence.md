@@ -37,9 +37,9 @@ rm -rf "$DSH_HOME"
 
 | 检查 | 命令 | 结果 |
 |---|---|---|
-| 语法 + 安装脚本 | `npm run check` | **92/92** JS + `bash -n install.sh/uninstall.sh` + 文档/任务一致性 |
+| 语法 + 安装脚本 | `npm run check` | **97/97** JS + `bash -n install.sh/uninstall.sh` + 文档/任务一致性 |
 | 入口可加载 | `node -e "import('./index.js')"` | 成功（导出 `name` / `inject` / `Config` / `apply` / `toolDefinitions`） |
-| 离线测试 | `npm test; echo $?` | **37 套 / 1182 ✅ / 0 ❌** |
+| 离线测试 | `npm test; echo $?` | **37 套 / 1205 ✅ / 0 ❌** |
 | dsh 真机加载 | `dsh --profile headless --patch <overlay> ...` | **✅ 2026-11-12**：dsh 0.2.2-rc.1，1 轮 5 步，2 可见/20 隐藏（当时），真实 `screen_observe` + dispatcher 路由 |
 | dsh 0.3 真机加载 | `dsh --profile web --patch <overlay> ...` | **✅ 2026-12-12**：dsh 0.3.0-rc.1，Standard 35 工具（computer_do/screen_observe）、无 computer_cua/run_code；PTC `run_code` + `computer_cua` 工具声明；2026-12-15 临时隔离 mock host 补验 `expand` 的 toolHistory 重启/fork、PTC `run_code` 下一步 SDK（EVIDENCE §47）；2026-12-15 升级 dsh 0.3.0-rc.2 后基础门禁/verify-runtime/live-action/host 探针复跑通过（EVIDENCE §51） |
 | 工具定义面 | `toolDefinitions()`（测试/诊断） | **23 个**：`computer_do` / `screen_observe` / `screen_zoom` / click / double / right / type / set_value / key / scroll / drag / wait / verify / wait_for / clipboard / menu / hover / stop / resume / app_list / app_launch / computer_activate / computer_task；`ptcBridge:on` 时 +`computer_cua` |
@@ -64,7 +64,7 @@ rm -rf "$DSH_HOME"
 
 ## 4. 打包内容
 
-> 本节以 `npm pack --dry-run --json` 的实际输出为准；新增/删除发布文件后必须同步本清单、`tests/docs.facts.json` 与 `tests/package-manifest.test.mjs`。当前基线为 **105 文件**。
+> 本节以 `npm pack --dry-run --json` 的实际输出为准；新增/删除发布文件后必须同步本清单、`tests/docs.facts.json` 与 `tests/package-manifest.test.mjs`。当前基线为 **106 文件**。
 
 ```text
 LICENSE
@@ -79,6 +79,7 @@ docs/BACKGROUND-INPUT.md
 docs/COMPATIBILITY-0.2.2.md
 docs/COMPATIBILITY.md
 docs/CONFIGURATION.md
+docs/CU-COMPARE.md
 docs/CU-RESEARCH.md
 docs/DRIVER-SDK.md
 docs/DYNAMIC-SURFACE.md

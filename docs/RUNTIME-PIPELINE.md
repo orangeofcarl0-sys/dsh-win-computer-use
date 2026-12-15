@@ -138,11 +138,12 @@ ensureDriverInfo（--version/status，进程级缓存）
 
 ### 4.3 投递失败
 
-- `deliveryFailure(value)` 识别 `background_unavailable`、`foreground_unavailable`、`delivery_failed`。`delivery_failed` 用词边界匹配：驱动的 `escalation.reason='background_delivery_failed'` 是“建议升级前台”，结构化 `effect` 仍是 `unverifiable`，不能当成硬失败。
-- `settleAction` 在这类值上返回 `ok:false`，不消费快照；`delivery_failed` 另标 suspect。
-- 普通 `effect:unverifiable` 仍是“已送达但未验证”：`ok:true` + `UNVERIFIED_NOTE`（先观察、界面已变勿重复；确认未变再考虑 foreground）。
+- `deliveryFailure(value)` 识别 `background_unavailable`、`foreground_unavailable`、硬 `delivery_failed`。顶层 `code/reason/message/detail/status/refusal` 中的 `delivery_failed`（词边界）判硬失败；`escalation.reason` 是升级建议，不单独判硬失败。
+- `background_delivery_failed` 与 0.52.13 `press_key` background 的 `effect:"unverifiable"` + `escalation:{reason:"delivery_failed",target:"foreground"}`（`route:"synthetic_events"`）均属于“已发送但未验证 + 建议前台升级”，按 `unverified` 成功处理：`ok:true`、`actionSent:true`、`dispatchStatus:"possibly_sent"`、`retry:"reobserve"`，文案提示先观察勿重复（见 [CU-COMPARE](CU-COMPARE.md) §4.2）。裸 escalation（无 `unverifiable` 证据）或顶层硬信号仍报 `DELIVERY_FAILED`。
+- `settleAction` 对硬投递失败返回 `ok:false`，不消费快照；`delivery_failed` 另标 suspect。普通 `effect:unverifiable` 仍是“已送达但未验证”：`ok:true` + `UNVERIFIED_NOTE`（先观察、界面已变勿重复；确认未变再考虑 foreground）。
+- `trajectory.driver` 摘要记录 `escalation`（字符串截断）与 `hasHint/hasSummary` 布尔，不落 `hint/summary` 原文。
 - 强制前台（`foreground:true` / `deliveryMode=foreground`）遇到 `foreground_unavailable` 时，只要 payload 有 `pid+window_id`，同样执行一次 L3：`bring_to_front` → 前台重试 → 恢复原前台。hotkey 也适用；XAML Accelerator 拒绝不升级。
-- 强制前台 **指针动作（click/scroll/drag）** 改为“先 `bring_to_front` → 只执行一次 → 恢复原前台”，不再失败后重试：重试会把同一形状/同一文件点两遍。`deliveryMode=auto` 的非强制路径仍保留 `unverifiable + click/scroll/drag → L3` 原语义；type/hotkey 不做 unverified L3。
+- 强制前台 **指针动作（click/scroll/drag）** 改为“先 `bring_to_front` → 只执行一次 → 恢复原前台”，不再失败后重试：重试会把同一形状/同一文件点两遍。`deliveryMode=auto` 的非强制路径仅对**非 element_token** 的坐标指针/滚轮保留 `unverifiable + click/scroll/drag → L3`；element_token 动作已发送，不再前台重试（避免重复点击/双提交，2026-12-15）；type/hotkey 不做 unverified L3。
 - L3 恢复原前台：`previous_fg_hwnd` 只有 hwnd，而 `bring_to_front` 要求 `pid+window_id`。`windowMap` 在每次 `list_windows` 时记录 `window_id→pid`；恢复时查 map，未知补一次 `list_windows`。恢复失败/pid 未知时写“原前台恢复未确认/未恢复”，不再假称成功。`bring_to_front` 的 `ok:true + effect:"refused"` 也按拒绝处理。
 - L3 只有 retry 不是 delivery failure/refusal 时才写“重试完成”；否则写“重试仍未送达”。
 - `stale_element_token`：驱动报告编号失效时 `clearSnapshot()`，回执要求重新 observe，不再用旧编号重试；`keyFallback` 点菜单栏前用 `windowState` 重新取唯一菜单栏 token。
@@ -153,7 +154,7 @@ ensureDriverInfo（--version/status，进程级缓存）
 - 输入/设值同样回显目标元素或窗口焦点。
 - 回执文字是模型唯一可靠的状态证据：目标回显 + 下一次观察差分共同承担“动作是否生效”。
 - `verifyAfterAction=auto`（实验性，默认 off）：对 `click/double_click/right_click`（含坐标）与 `key`，在 `unverifiable`/`suspected_noop` 后抓一次无截图 `get_window_state`，把差分写进回执；结构性变化（元素增删/同编号 role 变化）直接清快照，只有值/标题变化时保留 logical snapshot_id 并换新 token。复核会刷新 `at`（延长 TTL）与差分历史；`supersession=enforce` 下可能与 `markConsumed` 组合出 `[snapshot_consumed]`。`type/set_value` 的输入回读独立于本开关。
-- **输入回读（默认开启，仅失败/未验证路径）**：`type_text`/`set_value` 结果为 delivery 失败、unverifiable、suspected_noop，或该窗口已有 inputUnconfirmed 时，抓一次无截图窗口状态，用 Document/AXTextArea/Edit 的 value 与请求文本做 **CRLF→LF 逐字比较**（set_value 精确相等；type_text 允许已有正文下的 contains）。回执只报“一致/不一致/无法回读”和长度，不打印正文；不一致/无法回读（投递失败时）设置 `inputUnconfirmed`。
+- **输入回读（默认开启，仅失败/未验证路径）**：`type_text`/`set_value` 结果为 delivery 失败、unverifiable、suspected_noop，或该窗口已有 inputUnconfirmed 时，抓一次无截图窗口状态，用 Document/AXTextArea/Edit 的 value 与请求文本做 **CRLF→LF 逐字比较**（set_value 精确相等；type_text 允许已有正文下的 contains）。回执只报“一致/不一致/无法回读”和长度，不打印正文；不一致/无法回读（投递失败时）设置 `inputUnconfirmed`。内部回读调用 `refreshSnapshotState(...,{commitHistory:false})`：只做验证与结构变化检测，**不推进模型可见的差分历史**，因此下一次显式 `screen_observe(diff)` / `getState(showDiff:true)` 仍能看到本次输入变化（2026-12-15 修复）。
 - **无回读控件的聚焦输入**：`type_text` 未指定 element 且快照没有 Document/TextArea（Excel 网格、PowerPoint 画布）时，非硬失败的 unverified 结果不调用 `refreshSnapshotState`、不清快照、不设保存门禁；回执提示“未刷新快照，连续输入可继续 Tab/Enter，完成一块后统一核对”。
 - **保存门禁**：`guard` 在 inputUnconfirmed 时只拦保存意图（Ctrl+S/Ctrl+Shift+S、保存/另存为元素或 24px 近邻、保存菜单路径）；type/set_value、Ctrl+A/C/V/X/Z、非保存点击放行。回读一致、同窗口 native observe 或 screen_zoom 会清除门禁；普通 ax observe 不清除。
 - `app_launch`：启动成功即 `ok:true`，前置失败只写“启动成功，但前置未确认”，并输出 `window_id`（可见主窗）；避免把可选前置失败误判为启动失败而重复启动。
@@ -242,6 +243,7 @@ cleanup -> setup -> dsh headless -> oracle -> cleanup
   - `type`/`set_value`/`clipboard`/`computer_task` 的文本只记 `len` + 12 位 SHA-1；
   - `get_window_state` 只记元素数/快照 id/是否有截图，不记整棵树；
   - `list_windows` 只记数量 + 前 8 个窗口的 pid/id/app/title/z（title 截断）；
+  - 动作回执摘要只记 `effect/delivery/route/code/reason/ok/status` 与结构化 `escalation`（字符串截断 64），另记 `hasHint/hasSummary` 布尔，不落 `hint/summary` 原文；
   - 每个工具一个 id，驱动调用通过 AsyncLocalStorage 归属到父工具。
 - 事件：`session_start`、`tool_start`、`tool_end`、`driver`、`loop`、`session_end`。
 - `computer_do` 外壳透明：只记录内层真实工具；`summary.tools` 不把 58 次调用显示成 115。
@@ -266,7 +268,8 @@ cleanup -> setup -> dsh headless -> oracle -> cleanup
 | `suspected_noop` | false | suspect（不 consume） | 先 observe |
 | `background_unavailable` | false | 不 consume | foreground=true 重试 |
 | `foreground_unavailable` | false | 不 consume | 先让目标前台/换控件 |
-| `delivery_failed` | false | suspect | 先 observe，必要时 foreground |
+| 硬 `delivery_failed`（顶层信号） | false | suspect | 先 observe，必要时 foreground |
+| `effect:unverifiable` + `escalation.reason:"delivery_failed"`/`target:"foreground"` | true | consumed + suspect | 已发送但未确认；先 observe，勿重复 |
 | `refusal` / `error` | false | 不 consume | 按拒绝原因处理 |
 | `snapshot_missing` | false | 无 | 全量 observe（query 只读且会清除旧快照） |
 | `snapshot_mismatch` | false | 不清空 | 用最新 observe 的 id；每个 Agent 快照单例 |

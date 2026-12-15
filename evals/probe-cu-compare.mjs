@@ -1,0 +1,1299 @@
+/**
+ * probe-cu-compare.mjs —— 官方 CUA（dsh 0.3.0-rc.2 cua-mcp）与本插件 0.7.0 无模型操作矩阵（不进入 npm 包）。
+ *
+ * 同机、同自建 WPF/WinForms fixture、独立状态 JSON oracle；每用例每轮双臂交替顺序、各用一个新 fixture。
+ * 只按精确 HWND/PID 关闭 fixture，不按进程名杀进程，不触碰用户窗口；临时目录/DSH_HOME 隔离。
+ *
+ * 用法：
+ *   node evals/probe-cu-compare.mjs --cases all --arms official,plugin --rounds 3
+ *   node evals/probe-cu-compare.mjs --cases capabilities,ax_full --rounds 1
+ * 报告：evals/headless-runs/cu-compare/<stamp>-l1.json（gitignore），stdout 打印摘要。
+ * 退出：0 完成（含 FAIL/ENV 记录），1 探针基础设施致命错误。
+ */
+import { mkdirSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { setTimeout as delay } from 'node:timers/promises'
+import {
+  PS, startFixture, createWorkDir, newStamp, summarizeTimes, median,
+  getForegroundWindow, captureClipboard, restoreClipboard, getInputIdleMs,
+  injectHarmlessInput, getWindowInfo, getElementMetrics, windowAction,
+} from './lib/cu-compare-fixture.mjs'
+import {
+  createOfficialClient, copyHelperToTemp, dshVersion, defaultDshRoot,
+} from './lib/cu-compare-official.mjs'
+import {
+  createPluginAdapter, pluginFindElement, pluginElementParams,
+} from './lib/cu-compare-plugin.mjs'
+
+const ROOT = dirname(dirname(fileURLToPath(import.meta.url)))
+const argv = process.argv.slice(2)
+const val = (name, dflt = '') => {
+  const i = argv.indexOf(`--${name}`)
+  return i >= 0 && argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : dflt
+}
+const ARMS = String(val('arms', 'official,plugin')).split(',').map((s) => s.trim()).filter(Boolean)
+const ROUNDS = Math.max(1, Number(val('rounds', '3')) || 3)
+const CASES_ARG = val('cases', 'all')
+const STAMP = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)
+const REPORT_PATH = resolve(ROOT, val('out', join('evals', 'headless-runs', 'cu-compare', `${STAMP}-l1.json`)))
+const KEEP_WORK = argv.includes('--keep-work')
+
+const workRoot = createWorkDir('cu-compare-l1-')
+const initialForeground = safe(getForegroundWindow, null)
+const cleanupLog = { fixtures: [], clipboardRestores: [] }
+const overall = { startedAt: new Date().toISOString(), dshVersion: dshVersion(), dshRoot: defaultDshRoot(), workRoot, rounds: ROUNDS, arms: ARMS }
+
+function safe(fn, dflt) {
+  try { return fn() } catch { return dflt }
+}
+function round1(n) { return Number.isFinite(n) ? Math.round(n * 10) / 10 : null }
+function errText(err) {
+  if (!err) return ''
+  if (typeof err === 'string') return err.slice(0, 1000)
+  if (err.message) return String(err.message).slice(0, 1000)
+  try { return JSON.stringify(err).slice(0, 1000) } catch { return String(err).slice(0, 1000) }
+}
+function firstError(...results) {
+  for (const r of results) {
+    if (!r) continue
+    if (r.error) return errText(r.error)
+    if (r.ok === false && r.texts?.length) return r.texts.join('\n').slice(0, 800)
+  }
+  return ''
+}
+function passFail(ok, { ms = null, oracle = null, details = null, error = '', verdict = null } = {}) {
+  const out = {
+    verdict: verdict || (ok ? 'PASS' : 'FAIL'),
+    ms: round1(ms),
+    ...(oracle !== null ? { oracle } : {}),
+    ...(details ? { details } : {}),
+  }
+  if (error) out.error = String(error).slice(0, 1000)
+  return out
+}
+function combineVerdicts(list) {
+  if (!list.length) return 'ENV'
+  if (list.every((v) => v === 'PASS')) return 'PASS'
+  if (list.every((v) => v === 'ENV')) return 'ENV'
+  if (list.some((v) => v === 'FAIL')) return 'FAIL'
+  if (list.some((v) => v === 'PASS')) return 'PASS'
+  return 'ENV'
+}
+
+function pluginHandle(fx) { return `pid:${fx.state.pid}` }
+function pObserve(plugin, fx, extra = {}) {
+  return plugin.cua('getState', {
+    appHandle: pluginHandle(fx),
+    windowId: fx.state.hwnd,
+    maxElements: 300,
+    disableDiffing: true,
+    ...extra,
+  })
+}
+
+async function withFixture(ctx, kind, fn, opts = {}) {
+  const fx = await startFixture({ kind, ...opts })
+  try {
+    return await fn(fx)
+  } finally {
+    const closeRes = await fx.close()
+    cleanupLog.fixtures.push({ armFixture: kind, title: fx.title, ...closeRes })
+    ctx.fixturesClosed = (ctx.fixturesClosed || 0) + 1
+  }
+}
+
+async function waitQuiet(minMs = 1500, timeoutMs = 5000) {
+  const until = Date.now() + timeoutMs
+  let idle = null
+  while (Date.now() < until) {
+    idle = getInputIdleMs()
+    if (idle === null) return { ok: false, idle }
+    if (idle >= minMs) return { ok: true, idle }
+    await delay(120)
+  }
+  return { ok: false, idle }
+}
+
+// ---------------------------------------------------------------------------
+// 通用官方/插件元素定位代码片段
+// ---------------------------------------------------------------------------
+
+function officialFindLine(varName, auto) {
+  return `const ${varName} = __tree.split('\\n').find((l) => l.includes('automationId="${auto}"'));`
+}
+
+async function officialSelectAndRun(ctx, fx, code, desc) {
+  await ctx.official.select(fx)
+  return ctx.official.runCode(code, desc)
+}
+
+async function closedWindowRefusal(arm, ctx) {
+  const fx = await startFixture({ kind: 'wpf' })
+  let result
+  try {
+    if (arm === 'official') {
+      await ctx.official.select(fx)
+      const closeRes = await fx.close()
+      cleanupLog.fixtures.push({ armFixture: 'wpf', title: fx.title, ...closeRes })
+      const r = await ctx.official.runCode(`
+const __win = globalThis.__cmpWin;
+try { await __win.getScreenshot(); inspect('RESULT:' + JSON.stringify({ ok: true })); }
+catch (__e) { inspect('RESULT:' + JSON.stringify({ ok: false, error: String(__e && __e.message || __e) })); }
+`, 'closed window refusal', 30000)
+      const errorText = r.parsed?.error || (r.parsed?.ok === true ? '' : r.error || (r.texts || []).join('\n'))
+      result = { ms: r.ms, refused: r.parsed?.ok === false && Boolean(errorText) || (r.ok === false && Boolean(r.error)), error: String(errorText || '').slice(0, 500) }
+    } else {
+      const st = await pObserve(ctx.plugin, fx)
+      const handle = pluginHandle(fx)
+      const winId = fx.state.hwnd
+      const closeRes = await fx.close()
+      cleanupLog.fixtures.push({ armFixture: 'wpf', title: fx.title, ...closeRes })
+      const r = await ctx.plugin.cua('screenshot', { appHandle: handle, windowId: winId })
+      const text = r.ok ? JSON.stringify(r.value).slice(0, 300) : String(r.error?.message || JSON.stringify(r.error || ''))
+      result = { ms: r.ms, refused: !r.ok, error: text.slice(0, 500), observeOk: st.ok }
+    }
+  } finally {
+    try { await fx.close() } catch {}
+  }
+  return result
+}
+
+// ---------------------------------------------------------------------------
+// 用例定义
+// ---------------------------------------------------------------------------
+
+const CASES = [
+  {
+    id: 'capabilities',
+    name: '能力清单',
+    fixture: 'none',
+    async run({ arm, ctx }) {
+      if (arm === 'official') {
+        const r = await ctx.official.runCode("inspect('RESULT:' + JSON.stringify(await cua.getCapabilities()))", 'capabilities')
+        const c = r.parsed
+        const ok = r.ok && c && c.platform === 'windows' && Array.isArray(c.methods) && c.methods.length > 0
+        return passFail(ok, {
+          ms: r.ms,
+          oracle: ok,
+          details: {
+            platform: c?.platform,
+            methodsCount: c?.methods?.length,
+            methods: c?.methods,
+            systemInput: c?.systemInput,
+            coordinateSpace: c?.coordinateSpace,
+            keyboard: c?.keyboard,
+            permissions: c?.permissions,
+          },
+          error: r.error,
+        })
+      }
+      const r = await ctx.plugin.cua('getCapabilities', {})
+      const c = r.value
+      const ok = r.ok && c && c.platform === 'win32' && Array.isArray(c.methods) && c.methods.length > 0
+      return passFail(ok, {
+        ms: r.ms,
+        oracle: ok,
+        details: {
+          platform: c?.platform,
+          methodsCount: c?.methods?.length,
+          methods: c?.methods,
+          systemInput: c?.systemInput,
+          systemInputMode: c?.systemInputMode,
+          coordinateSpace: c?.coordinateSpace,
+          keyboard: c?.keyboard,
+          permissions: c?.permissions,
+          driver: c?.driver,
+        },
+        error: r.error?.message,
+      })
+    },
+  },
+  {
+    id: 'discovery',
+    name: '应用/窗口发现与身份',
+    fixture: 'wpf',
+    async run({ arm, ctx }) {
+      return withFixture(ctx, 'wpf', async (fx) => {
+        if (arm === 'official') {
+          const code = `
+const __apps = await cua.listApps();
+const __infos = __apps.filter((a) => /powershell/i.test(a.displayName || '') || /powershell/i.test(a.id || ''));
+let __found = null;
+for (const __info of __infos) {
+  const __app = await cua.getApp(__info.id);
+  const __wins = await __app.getWindows();
+  const __wi = __wins.find((w) => w.title === ${JSON.stringify(fx.title)});
+  if (__wi) { __found = { app: __app, info: __info, wi: __wi }; break; }
+}
+if (!__found) throw new Error('fixture window not found');
+globalThis.__cmpApp = __found.app;
+globalThis.__cmpWin = await __found.app.getWindow(__found.wi.windowId);
+inspect('RESULT:' + JSON.stringify({
+  appCount: __apps.length,
+  matchingApps: __infos.length,
+  app: { displayName: __found.info.displayName, idKind: /^[A-Za-z]:/.test(__found.info.id || '') ? 'exe-path' : 'other', hasPid: __found.info.pid !== undefined },
+  window: { windowIdType: typeof __found.wi.windowId, titleExact: __found.wi.title === ${JSON.stringify(fx.title)}, bounds: __found.wi.bounds, isOnScreen: __found.wi.isOnScreen },
+}));
+`
+          const r = await ctx.official.runCode(code, 'discovery')
+          if (r.ok) ctx.official.markSelected(fx)
+          const p = r.parsed
+          const ok = r.ok && p?.window?.titleExact === true && p.matchingApps >= 1
+          return passFail(ok, { ms: r.ms, oracle: Boolean(p?.window?.titleExact), details: p, error: r.error })
+        }
+        const t0 = performance.now()
+        const la = await ctx.plugin.cua('listApps', {})
+        const ga = await ctx.plugin.cua('getApp', { selector: String(fx.state.pid) })
+        const handle = ga.value?.appHandle
+        const lw = handle ? await ctx.plugin.cua('listWindows', { appHandle: handle }) : { ok: false, error: 'no appHandle' }
+        const ms = performance.now() - t0
+        const wins = Array.isArray(lw.value) ? lw.value : []
+        const win = wins.find((w) => w.windowId === fx.state.hwnd) || wins.find((w) => w.title === fx.title)
+        const selfApp = (la.value || []).find((a) => a.pid === fx.state.pid)
+        const ok = la.ok && ga.ok && lw.ok && Boolean(selfApp) && Boolean(win) && win.title === fx.title
+        return passFail(ok, {
+          ms,
+          oracle: Boolean(win && win.title === fx.title),
+          details: {
+            appCount: Array.isArray(la.value) ? la.value.length : null,
+            selfApp: selfApp ? { pid: selfApp.pid, name: selfApp.name, hasBundleId: Boolean(selfApp.bundleId), hasLaunchPath: Boolean(selfApp.launchPath) } : null,
+            appHandleKind: handle ? String(handle).replace(/:\d+$/, ':<pid>') : null,
+            window: win ? { windowIdType: typeof win.windowId, windowIdNumeric: typeof win.windowId === 'number', titleExact: win.title === fx.title, bounds: win.bounds, isOnScreen: win.isOnScreen } : null,
+            matchesByHwnd: wins.some((w) => w.windowId === fx.state.hwnd),
+            stepMs: { listApps: la.ms, getApp: ga.ms, listWindows: lw.ms },
+          },
+          error: firstError(la, ga, lw),
+        })
+      })
+    },
+  },
+  {
+    id: 'ax_full',
+    name: 'AX 全量读取',
+    fixture: 'wpf',
+    async run({ arm, ctx }) {
+      return withFixture(ctx, 'wpf', async (fx) => {
+        if (arm === 'official') {
+          const r = await officialSelectAndRun(ctx, fx, `
+const __win = globalThis.__cmpWin;
+const __tree = await __win.getAccessibilityTree({ maxElements: 300 });
+const __lines = __tree.split('\\n');
+const __names = ['Input', 'Submit', 'Status', 'ClickMe', 'CUA-ITEM-01'];
+inspect('RESULT:' + JSON.stringify({
+  chars: __tree.length,
+  bytes: new TextEncoder().encode(__tree).length,
+  nodes: __lines.filter((l) => /^\\s*-\\s*\\[/.test(l)).length,
+  found: __names.map((n) => [n, __lines.some((l) => l.includes('"' + n + '"') || l.includes('automationId="' + n + '"'))]),
+}));
+`, 'ax full')
+          const p = r.parsed
+          const foundAll = Array.isArray(p?.found) && p.found.every((x) => x[1] === true)
+          return passFail(r.ok && Boolean(p) && foundAll, {
+            ms: r.ms, oracle: foundAll, details: p, error: r.error || (!foundAll ? 'missing expected controls' : ''),
+          })
+        }
+        const r = await pObserve(ctx.plugin, fx)
+        const v = r.value
+        const tree = String(v?.tree || '')
+        const els = Array.isArray(v?.elements) ? v.elements : []
+        const names = ['Input', 'Submit', 'Status', 'ClickMe', 'CUA-ITEM-01']
+        const found = names.map((n) => [n, els.some((e) => e.label === n) || tree.includes(n)])
+        const foundAll = found.every((x) => x[1] === true)
+        return passFail(r.ok && tree.length > 0 && foundAll, {
+          ms: r.ms,
+          oracle: foundAll,
+          details: {
+            chars: tree.length,
+            bytes: Buffer.byteLength(tree, 'utf8'),
+            elementCount: els.length,
+            treeNodes: (tree.match(/^\[\d+\]/gm) || []).length,
+            snapshotId: v?.snapshotId,
+            truncated: v?.truncated,
+            found,
+          },
+          error: r.error?.message || (!foundAll ? 'missing expected controls' : ''),
+        })
+      })
+    },
+  },
+  {
+    id: 'ax_diff',
+    name: 'AX 差分读取',
+    fixture: 'wpf',
+    async run({ arm, ctx }) {
+      return withFixture(ctx, 'wpf', async (fx) => {
+        if (arm === 'official') {
+          await ctx.official.select(fx)
+          const setup = await ctx.official.runCode(`
+const __win = globalThis.__cmpWin;
+const __tree = await __win.getAccessibilityTree({ maxElements: 300 });
+const __line = __tree.split('\\n').find((l) => l.includes('automationId="Input"'));
+if (!__line) throw new Error('Input element not found');
+const __id = __line.match(/\\[([^\\]]+)\\]/)[1];
+const __sv = await __win.setValue(__id, 'DIFF-1');
+inspect('RESULT:' + JSON.stringify({ inputId: __id, setValue: __sv }));
+`, 'ax diff setup')
+          if (!setup.ok) return passFail(false, { ms: setup.ms, details: { stage: 'setup' }, error: setup.error })
+          const st = await fx.waitState((s) => s.text === 'DIFF-1', 4000)
+          const mutated = st?.text === 'DIFF-1'
+          const diff = await ctx.official.runCode(`
+const __win = globalThis.__cmpWin;
+const __diff = await __win.getAccessibilityTree({ showDiff: true, maxElements: 300 });
+inspect('RESULT:' + JSON.stringify({
+  len: __diff.length,
+  hasNewValue: __diff.includes('DIFF-1'),
+  hasDiffHeading: /diff|change|too large/i.test(__diff),
+  head: __diff.slice(0, 200),
+}));
+`, 'ax diff read')
+          const p = diff.parsed
+          const indicated = Boolean(p && (p.hasNewValue || p.hasDiffHeading))
+          return passFail(mutated && diff.ok && indicated, {
+            ms: diff.ms,
+            oracle: { mutated, hasNewValue: p?.hasNewValue, hasDiffHeading: p?.hasDiffHeading },
+            details: { setupMs: setup.ms, setValue: setup.parsed?.setValue, diff: p },
+            error: diff.error || (!mutated ? 'setValue did not change fixture state' : (!indicated ? 'diff output showed no change marker' : '')),
+          })
+        }
+        const st1 = await pObserve(ctx.plugin, fx)
+        const inputEl = pluginFindElement(st1.value, 'Input')
+        if (!st1.ok || !inputEl) return passFail(false, { ms: st1.ms, details: { stage: 'setup' }, error: st1.error?.message || 'Input element not found' })
+        const sv = await ctx.plugin.cua('setValue', { appHandle: pluginHandle(fx), ...pluginElementParams(st1.value, inputEl), value: 'DIFF-1' })
+        const st = await fx.waitState((s) => s.text === 'DIFF-1', 4000)
+        const mutated = st?.text === 'DIFF-1'
+        const diff = await pObserve(ctx.plugin, fx, { showDiff: true, disableDiffing: false })
+        const v = diff.value
+        const changes = v?.changes
+        const hasNew = String(v?.tree || '').includes('DIFF-1')
+        const indicated = Boolean(changes && changes.changed === true && /DIFF-1/.test(String(changes.summary || '')))
+        return passFail(mutated && sv.ok && diff.ok && indicated && hasNew, {
+          ms: diff.ms,
+          oracle: { mutated, changes: changes ? { changed: changes.changed ?? null, summary: String(changes.summary || '').slice(0, 200), lineCount: changes.lines?.length ?? 0 } : null, treeHasNewValue: hasNew },
+          details: { setValueMs: sv.ms, setValue: sv.value, diff: { snapshotId: v?.snapshotId, truncated: v?.truncated, treeChars: String(v?.tree || '').length } },
+          error: firstError(sv, diff) || (!mutated ? 'setValue did not change fixture state' : (!indicated ? 'showDiff did not report the value change' : (!hasNew ? 'tree missing new value' : ''))),
+        })
+      })
+    },
+  },
+  {
+    id: 'screenshot',
+    name: '窗口截图',
+    fixture: 'wpf',
+    async run({ arm, ctx }) {
+      return withFixture(ctx, 'wpf', async (fx) => {
+        if (arm === 'official') {
+          const r = await officialSelectAndRun(ctx, fx, `
+const __win = globalThis.__cmpWin;
+const __shot = await __win.getScreenshot();
+inspect(__shot);
+inspect('RESULT:' + JSON.stringify({ width: __shot.width, height: __shot.height }));
+`, 'screenshot')
+          const p = r.parsed
+          const img = r.images?.[0]
+          const ok = r.ok && p && p.width > 0 && p.height > 0 && img && img.bytes > 0
+          return passFail(ok, {
+            ms: r.ms, oracle: ok,
+            details: { width: p?.width, height: p?.height, imageBytes: img?.bytes || 0, mimeType: img?.mimeType || null },
+            error: r.error || (!ok ? 'no image content or dimensions' : ''),
+          })
+        }
+        const r = await ctx.plugin.cua('screenshot', { appHandle: pluginHandle(fx), windowId: fx.state.hwnd })
+        const v = r.value
+        const bytes = v?.data ? Buffer.from(String(v.data), 'base64').length : (Number(v?.bytes) || 0)
+        const w = Number(v?.pixelWidth ?? v?.width) || 0
+        const h = Number(v?.pixelHeight ?? v?.height) || 0
+        const ok = r.ok && w > 0 && h > 0 && bytes > 0
+        return passFail(ok, {
+          ms: r.ms, oracle: ok,
+          details: { width: w, height: h, imageBytes: bytes, mimeType: v?.mimeType || null, coordinateSpace: v?.coordinateSpace || null, bounds: v?.bounds || null, hasAttachment: Boolean(v?.attachment) },
+          error: r.error?.message || (!ok ? 'no image data or dimensions' : ''),
+        })
+      })
+    },
+  },
+  {
+    id: 'element_actions',
+    name: '元素 setValue + invoke',
+    fixture: 'wpf',
+    async run({ arm, ctx }) {
+      return withFixture(ctx, 'wpf', async (fx) => {
+        if (arm === 'official') {
+          const r = await officialSelectAndRun(ctx, fx, `
+const __win = globalThis.__cmpWin;
+const __tree1 = await __win.getAccessibilityTree({ maxElements: 300 });
+const __inputLine = __tree1.split('\\n').find((l) => l.includes('automationId="Input"'));
+if (!__inputLine) throw new Error('Input not found');
+const __inputId = __inputLine.match(/\\[([^\\]]+)\\]/)[1];
+const __sv = await __win.setValue(__inputId, 'ELEM-1');
+const __tree2 = await __win.getAccessibilityTree({ maxElements: 300 });
+const __submitLine = __tree2.split('\\n').find((l) => l.includes('automationId="Submit"'));
+if (!__submitLine) throw new Error('Submit not found');
+const __submitId = __submitLine.match(/\\[([^\\]]+)\\]/)[1];
+const __inv = await __win.invoke(__submitId);
+inspect('RESULT:' + JSON.stringify({ setValue: __sv, invoke: __inv }));
+`, 'element actions')
+          await fx.waitState((s) => s.submits >= 1, 5000)
+          await delay(250)
+          const st = fx.readState()
+          const oracleOk = st?.text === 'ELEM-1' && st?.submits === 1 && st?.status === 'SUBMITTED:ELEM-1'
+          return passFail(r.ok && oracleOk, {
+            ms: r.ms, oracle: { text: st?.text, submits: st?.submits, status: st?.status, expectedSubmits: 1 },
+            details: { setValue: r.parsed?.setValue, invoke: r.parsed?.invoke },
+            error: r.error || (!oracleOk ? `oracle mismatch (submits=${st?.submits}, text=${st?.text})` : ''),
+          })
+        }
+        const t0 = performance.now()
+        const st1 = await pObserve(ctx.plugin, fx)
+        const inputEl = pluginFindElement(st1.value, 'Input')
+        if (!st1.ok || !inputEl) return passFail(false, { ms: performance.now() - t0, details: { stage: 'observe1' }, error: st1.error?.message || 'Input not found' })
+        const sv = await ctx.plugin.cua('setValue', { appHandle: pluginHandle(fx), ...pluginElementParams(st1.value, inputEl), value: 'ELEM-1' })
+        await fx.waitState((s) => s.text === 'ELEM-1', 3000)
+        const st2 = await pObserve(ctx.plugin, fx)
+        const submitEl = pluginFindElement(st2.value, 'Submit')
+        const inv = submitEl ? await ctx.plugin.cua('invoke', { appHandle: pluginHandle(fx), ...pluginElementParams(st2.value, submitEl) }) : { ok: false, ms: 0, error: { message: 'Submit not found' } }
+        const ms = performance.now() - t0
+        await fx.waitState((s) => s.submits >= 1, 5000)
+        await delay(350)
+        const st = fx.readState()
+        const oracleOk = st?.text === 'ELEM-1' && st?.submits === 1 && st?.status === 'SUBMITTED:ELEM-1'
+        return passFail(sv.ok && inv.ok && oracleOk, {
+          ms,
+          oracle: { text: st?.text, submits: st?.submits, status: st?.status, expectedSubmits: 1 },
+          details: {
+            setValue: sv.ok ? sv.value : undefined, setValueError: sv.error?.message,
+            invoke: inv.ok ? inv.value : undefined, invokeError: inv.error?.message,
+          },
+          error: (sv.error?.message || inv.error?.message) || (!oracleOk ? `oracle mismatch (submits=${st?.submits}, text=${st?.text})` : ''),
+        })
+      })
+    },
+  },
+  {
+    id: 'background_text',
+    name: '后台文本/按键（WPF + WinForms）',
+    fixture: 'wpf+winforms',
+    async run({ arm, ctx }) {
+      const sub = {}
+      for (const kind of ['wpf', 'winforms']) {
+        sub[kind] = await withFixture(ctx, kind, async (fx) => {
+          const fgBefore = safe(getForegroundWindow, null)
+          if (arm === 'official') {
+            const r = await officialSelectAndRun(ctx, fx, `
+const __win = globalThis.__cmpWin;
+const __tree = await __win.getAccessibilityTree({ maxElements: 300 });
+const __lines = __tree.split('\\n');
+const __inputLine = __lines.find((l) => l.includes('automationId="Input"')) || __lines.find((l) => / Edit .*"Input"/.test(l)) || __lines.find((l) => /Edit/i.test(l));
+const __inputId = __inputLine && __inputLine.match(/\\[([^\\]]+)\\]/)[1];
+const __click = __inputId ? await __win.click(__inputId).catch((e) => ({ error: String(e && e.message || e) })) : { error: 'Input not found' };
+const __type = await __win.typeText('BG-OK').catch((e) => ({ error: String(e && e.message || e) }));
+const __key = await __win.pressKey('a').catch((e) => ({ error: String(e && e.message || e) }));
+inspect('RESULT:' + JSON.stringify({ click: __click, type: __type, key: __key }));
+`, `background text ${kind}`)
+            await fx.waitState((s) => String(s.text || '').includes('BG-OK'), 3000)
+            await delay(350)
+            const st = fx.readState()
+            const fgAfter = safe(getForegroundWindow, null)
+            const typeOk = String(st?.text || '').includes('BG-OK')
+            const keyOk = Number(st?.keyEvents || 0) >= 1
+            const receiptError = r.parsed?.click?.error || r.parsed?.type?.error || r.parsed?.key?.error || r.error
+            return passFail(typeOk && keyOk, {
+              ms: r.ms,
+              oracle: { typeOk, keyOk, text: st?.text, keyEvents: st?.keyEvents, lastKey: st?.lastKey, foregroundChanged: fgBefore !== fgAfter },
+              details: { receipts: r.parsed, receiptError: receiptError || null, foreground: { before: fgBefore, after: fgAfter } },
+              error: (!typeOk ? 'text not observed' : (!keyOk ? 'key event not observed' : '')),
+            })
+          }
+          const t0 = performance.now()
+          const st1 = await pObserve(ctx.plugin, fx)
+          const inputEl = pluginFindElement(st1.value, 'Input')
+          if (!st1.ok || !inputEl) return passFail(false, { ms: performance.now() - t0, details: { stage: 'observe' }, error: st1.error?.message || 'Input not found' })
+          const click = await ctx.plugin.cua('click', { appHandle: pluginHandle(fx), ...pluginElementParams(st1.value, inputEl) })
+          const type = await ctx.plugin.cua('typeText', { appHandle: pluginHandle(fx), windowId: fx.state.hwnd, text: 'BG-OK' })
+          const key = await ctx.plugin.cua('pressKey', { appHandle: pluginHandle(fx), windowId: fx.state.hwnd, key: 'a' })
+          const ms = performance.now() - t0
+          await fx.waitState((s) => String(s.text || '').includes('BG-OK'), 3000)
+          await delay(350)
+          const st = fx.readState()
+          const fgAfter = safe(getForegroundWindow, null)
+          const typeOk = String(st?.text || '').includes('BG-OK')
+          const keyOk = Number(st?.keyEvents || 0) >= 1
+          const keyReceiptOk = key.ok === true && key.value?.dispatched === true
+            && key.value?.actionSent === true && key.value?.dispatchStatus === 'possibly_sent'
+            && key.value?.effect === 'unverifiable'
+          const toolErrors = [click.error?.message, type.error?.message, key.error?.message].filter(Boolean)
+          return passFail(typeOk && keyOk && keyReceiptOk, {
+            ms,
+            oracle: { typeOk, keyOk, keyReceiptOk, text: st?.text, keyEvents: st?.keyEvents, lastKey: st?.lastKey, foregroundChanged: fgBefore !== fgAfter },
+            details: {
+              click: click.ok ? click.value : click.error?.message,
+              type: type.ok ? type.value : type.error?.message,
+              key: key.ok ? key.value : key.error?.message,
+              keyReceiptOk,
+              toolErrors,
+              foreground: { before: fgBefore, after: fgAfter },
+            },
+            error: (!typeOk ? 'text not observed' : (!keyOk ? 'key event not observed' : (!keyReceiptOk ? 'pressKey receipt not success-unverified' : ''))),
+          })
+        })
+      }
+      const verdict = combineVerdicts(Object.values(sub).map((x) => x.verdict))
+      const ms = summarizeTimes(Object.values(sub).map((x) => x.ms))
+      return { verdict, ms: ms.medianMs, oracle: Object.fromEntries(Object.entries(sub).map(([k, v]) => [k, v.oracle])), details: sub, error: Object.values(sub).map((x) => x.error).filter(Boolean).join(' | ').slice(0, 800) }
+    },
+  },
+  {
+    id: 'background_click',
+    name: '后台点击（WPF + WinForms）',
+    fixture: 'wpf+winforms',
+    async run({ arm, ctx }) {
+      const sub = {}
+      for (const kind of ['wpf', 'winforms']) {
+        sub[kind] = await withFixture(ctx, kind, async (fx) => {
+          const fgBefore = safe(getForegroundWindow, null)
+          if (arm === 'official') {
+            const r = await officialSelectAndRun(ctx, fx, `
+const __win = globalThis.__cmpWin;
+const __tree = await __win.getAccessibilityTree({ maxElements: 300 });
+const __line = __tree.split('\\n').find((l) => l.includes('automationId="ClickMe"')) || __tree.split('\\n').find((l) => /Button.*"ClickMe"/.test(l));
+const __id = __line && __line.match(/\\[([^\\]]+)\\]/)[1];
+const __res = __id ? await __win.click(__id).catch((e) => ({ error: String(e && e.message || e) })) : { error: 'ClickMe not found' };
+inspect('RESULT:' + JSON.stringify(__res));
+`, `background click ${kind}`)
+            await fx.waitState((s) => s.clicks >= 1, 3000)
+            await delay(350)
+            const st = fx.readState()
+            const fgAfter = safe(getForegroundWindow, null)
+            const oracleOk = st?.clicks === 1
+            return passFail(r.ok && oracleOk, {
+              ms: r.ms,
+              oracle: { clicks: st?.clicks, expectedClicks: 1, foregroundChanged: fgBefore !== fgAfter },
+              details: { receipt: r.parsed, foreground: { before: fgBefore, after: fgAfter } },
+              error: r.error || (!oracleOk ? `clicks=${st?.clicks}` : ''),
+            })
+          }
+          const t0 = performance.now()
+          const st1 = await pObserve(ctx.plugin, fx)
+          const el = pluginFindElement(st1.value, 'ClickMe')
+          if (!st1.ok || !el) return passFail(false, { ms: performance.now() - t0, details: { stage: 'observe' }, error: st1.error?.message || 'ClickMe not found' })
+          const click = await ctx.plugin.cua('click', { appHandle: pluginHandle(fx), ...pluginElementParams(st1.value, el) })
+          const ms = performance.now() - t0
+          await fx.waitState((s) => s.clicks >= 1, 3000)
+          await delay(450)
+          const st = fx.readState()
+          const fgAfter = safe(getForegroundWindow, null)
+          const oracleOk = st?.clicks === 1
+          return passFail(click.ok && oracleOk, {
+            ms,
+            oracle: { clicks: st?.clicks, expectedClicks: 1, foregroundChanged: fgBefore !== fgAfter },
+            details: { receipt: click.ok ? click.value : undefined, error: click.error?.message, foreground: { before: fgBefore, after: fgAfter } },
+            error: click.error?.message || (!oracleOk ? `clicks=${st?.clicks}` : ''),
+          })
+        })
+      }
+      return {
+        verdict: combineVerdicts(Object.values(sub).map((x) => x.verdict)),
+        ms: summarizeTimes(Object.values(sub).map((x) => x.ms)).medianMs,
+        oracle: Object.fromEntries(Object.entries(sub).map(([k, v]) => [k, v.oracle])),
+        details: sub,
+        error: Object.values(sub).map((x) => x.error).filter(Boolean).join(' | ').slice(0, 800),
+      }
+    },
+  },
+  {
+    id: 'system_input',
+    name: '系统输入（前台点击）',
+    fixture: 'winforms',
+    async run({ arm, ctx }) {
+      return withFixture(ctx, 'winforms', async (fx) => {
+        const q = await waitQuiet(1600, 6000)
+        if (!q.ok) return passFail(false, { verdict: 'ENV', details: { quiet: q }, error: `desktop input not quiet (idleMs=${q.idle})` })
+        const fgBefore = safe(getForegroundWindow, null)
+        if (arm === 'official') {
+          const r = await officialSelectAndRun(ctx, fx, `
+const __win = globalThis.__cmpWin;
+const __app = globalThis.__cmpApp;
+const __act = await __app.activate();
+const __tree = await __win.getAccessibilityTree({ maxElements: 300 });
+const __line = __tree.split('\\n').find((l) => l.includes('automationId="ClickMe"')) || __tree.split('\\n').find((l) => /Button.*"ClickMe"/.test(l));
+const __id = __line && __line.match(/\\[([^\\]]+)\\]/)[1];
+const __res = __id ? await __win.click(__id, { useSystemInput: true }).catch((e) => ({ error: String(e && e.message || e) })) : { error: 'ClickMe not found' };
+inspect('RESULT:' + JSON.stringify({ activate: __act, click: __res }));
+`, 'system input click')
+          await fx.waitState((s) => s.clicks >= 1, 3000)
+          await delay(300)
+          const st = fx.readState()
+          const fgAfter = safe(getForegroundWindow, null)
+          const parsedClick = r.parsed?.click
+          const env = /USER_ACTIVE|FOREGROUND_REQUIRED|INPUT_GAP/i.test(`${r.error} ${JSON.stringify(parsedClick || '')}`)
+          const ok = r.ok && !parsedClick?.error && st?.clicks === 1
+          return passFail(ok, {
+            verdict: env && !ok ? 'ENV' : null,
+            ms: r.ms,
+            oracle: { clicks: st?.clicks, expectedClicks: 1, foreground: fgAfter, fixtureForeground: fgAfter === fx.state.hwnd },
+            details: { activate: r.parsed?.activate, click: parsedClick, foreground: { before: fgBefore, after: fgAfter } },
+            error: r.error || parsedClick?.error || (!ok ? `clicks=${st?.clicks}` : ''),
+          })
+        }
+        const t0 = performance.now()
+        const st1 = await pObserve(ctx.plugin, fx)
+        const el = pluginFindElement(st1.value, 'ClickMe')
+        if (!st1.ok || !el) return passFail(false, { ms: performance.now() - t0, details: { stage: 'observe' }, error: st1.error?.message || 'ClickMe not found' })
+        const act = await ctx.plugin.cua('activate', { appHandle: pluginHandle(fx), windowId: fx.state.hwnd })
+        const click = await ctx.plugin.cua('click', { appHandle: pluginHandle(fx), ...pluginElementParams(st1.value, el), useSystemInput: true })
+        const ms = performance.now() - t0
+        await fx.waitState((s) => s.clicks >= 1, 3000)
+        await delay(300)
+        const st = fx.readState()
+        const fgAfter = safe(getForegroundWindow, null)
+        const env = /USER_ACTIVE|FOREGROUND_REQUIRED|INPUT_GAP/i.test(`${click.error?.message || ''} ${JSON.stringify(click.value || '')}`)
+        const ok = act.ok && click.ok && st?.clicks === 1
+        return passFail(ok, {
+          verdict: env && !ok ? 'ENV' : null,
+          ms,
+          oracle: { clicks: st?.clicks, expectedClicks: 1, foreground: fgAfter, fixtureForeground: fgAfter === fx.state.hwnd },
+          details: { activate: act.ok ? act.value : act.error?.message, click: click.ok ? click.value : click.error?.message, foreground: { before: fgBefore, after: fgAfter } },
+          error: click.error?.message || act.error?.message || (!ok ? `clicks=${st?.clicks}` : ''),
+        })
+      })
+    },
+  },
+  {
+    id: 'input_gap',
+    name: '输入空隙 USER_ACTIVE',
+    fixture: 'winforms',
+    async run({ arm, round, ctx }) {
+      const official = arm === 'official' ? ctx.officialGap : null
+      const plugin = arm === 'plugin' ? ctx.pluginGap : null
+      if (arm === 'official' && !official) return passFail(false, { verdict: 'ENV', error: 'official gap client unavailable' })
+      if (arm === 'plugin' && !plugin) return passFail(false, { verdict: 'ENV', error: 'plugin gap adapter unavailable' })
+      return withFixture(ctx, 'winforms', async (fx) => {
+        const pluginForGap = arm === 'plugin' ? plugin : null
+        // 预热插件 background-input 侧车（show 不改窗口状态，避免首次启动超过 probe 超时导致门禁被跳过）。
+        if (pluginForGap) {
+          await pluginForGap.cua('show', { appHandle: pluginHandle(fx), windowId: fx.state.hwnd })
+          await delay(300)
+        }
+        let target = null
+        if (arm === 'official') {
+          await official.select(fx)
+          const setup = await official.runCode(`
+const __win = globalThis.__cmpWin;
+const __app = globalThis.__cmpApp;
+const __act = await __app.activate();
+const __tree = await __win.getAccessibilityTree({ maxElements: 300 });
+const __line = __tree.split('\\n').find((l) => l.includes('automationId="ClickMe"')) || __tree.split('\\n').find((l) => /Button.*"ClickMe"/.test(l));
+const __id = __line && __line.match(/\\[([^\\]]+)\\]/)[1];
+if (!__id) throw new Error('ClickMe not found');
+globalThis.__cmpGapId = __id;
+inspect('RESULT:' + JSON.stringify({ activate: __act, id: __id }));
+`, 'input gap setupt', 30000)
+          if (!setup.ok || !setup.parsed?.id) return passFail(false, { ms: setup.ms, details: { stage: 'setup', parsed: setup.parsed }, error: setup.error || 'ClickMe id missing' })
+          target = setup.parsed.id
+        } else {
+          const st1 = await pluginForGap.cua('getState', { appHandle: pluginHandle(fx), windowId: fx.state.hwnd, maxElements: 300, disableDiffing: true })
+          const el = pluginFindElement(st1.value, 'ClickMe')
+          if (!st1.ok || !el) return passFail(false, { ms: st1.ms, details: { stage: 'setup' }, error: st1.error?.message || 'ClickMe not found' })
+          const act = await pluginForGap.cua('activate', { appHandle: pluginHandle(fx), windowId: fx.state.hwnd })
+          if (!act.ok) return passFail(false, { ms: act.ms, details: { stage: 'setup-activate' }, error: act.error?.message })
+          target = { appHandle: pluginHandle(fx), ...pluginElementParams(st1.value, el) }
+        }
+        const quiet = await (async () => {
+          const until = Date.now() + 12000
+          let idle = null
+          while (Date.now() < until) {
+            idle = getInputIdleMs()
+            if (idle === null) return { ok: false, idle }
+            if (idle >= 5600) return { ok: true, idle }
+            await delay(200)
+          }
+          return { ok: false, idle }
+        })()
+        if (!quiet.ok) return passFail(false, { verdict: 'ENV', details: { quiet }, error: `could not reach quiet window (idleMs=${quiet.idle})` })
+        const inj = injectHarmlessInput()
+        const idleAfterInj = getInputIdleMs()
+        if (!inj.ok || idleAfterInj === null || idleAfterInj >= 5200) {
+          return passFail(false, { verdict: 'ENV', details: { inject: inj, idleAfterInj }, error: 'synthetic input did not reset input idle as expected' })
+        }
+        let rejectRes, rejectMs
+        if (arm === 'official') {
+          const r = await official.runCode(`
+const __win = globalThis.__cmpWin;
+let __out;
+try { __out = { ok: true, value: await __win.click(globalThis.__cmpGapId, { useSystemInput: true }) }; }
+catch (__e) { __out = { ok: false, error: String(__e && __e.message || __e) }; }
+inspect('RESULT:' + JSON.stringify(__out));
+`, 'input gap active', 30000)
+          rejectMs = r.ms
+          const text = `${r.error || ''} ${JSON.stringify(r.parsed || '')} ${(r.texts || []).join(' ')}`
+          const st = fx.readState()
+          rejectRes = { ok: r.ok, parsed: r.parsed, rejected: /USER_ACTIVE/i.test(text), text: text.slice(0, 500), clicks: st?.clicks }
+        } else {
+          const r = await pluginForGap.cua('click', { ...target, useSystemInput: true })
+          rejectMs = r.ms
+          const text = `${r.error?.message || ''} ${JSON.stringify(r.value || '')}`
+          const st = fx.readState()
+          rejectRes = { ok: r.ok, value: r.value, error: r.error?.message, rejected: /USER_ACTIVE/i.test(text), text: text.slice(0, 500), clicks: st?.clicks }
+        }
+        const rejectedOk = rejectRes.rejected && rejectRes.clicks === 0
+        // 等待空闲窗口后执行同操作，应成功点击一次。
+        const quiet2 = await (async () => {
+          const until = Date.now() + 8000
+          let idle = null
+          while (Date.now() < until) {
+            idle = getInputIdleMs()
+            if (idle === null) return { ok: false, idle }
+            if (idle >= 6000) return { ok: true, idle }
+            await delay(200)
+          }
+          return { ok: false, idle }
+        })()
+        let acceptRes
+        if (arm === 'official') {
+          const r = await official.runCode(`
+const __win = globalThis.__cmpWin;
+try { const __v = await __win.click(globalThis.__cmpGapId, { useSystemInput: true }); inspect('RESULT:' + JSON.stringify({ ok: true, value: __v })); }
+catch (__e) { inspect('RESULT:' + JSON.stringify({ ok: false, error: String(__e && __e.message || __e) })); }
+`, 'input gap quiet', 30000)
+          await fx.waitState((s) => Number(s.clicks || 0) >= 1, 4000)
+          await delay(250)
+          const st = fx.readState()
+          acceptRes = { ms: r.ms, ok: r.ok && r.parsed?.ok === true, parsed: r.parsed, clicks: st?.clicks, accepted: st?.clicks === 1 }
+        } else {
+          const r = await pluginForGap.cua('click', { ...target, useSystemInput: true })
+          await fx.waitState((s) => Number(s.clicks || 0) >= 1, 4000)
+          await delay(350)
+          const st = fx.readState()
+          acceptRes = { ms: r.ms, ok: r.ok, value: r.value, error: r.error?.message, clicks: st?.clicks, accepted: st?.clicks === 1 }
+        }
+        const ok = rejectedOk && acceptRes.accepted
+        return passFail(ok, {
+          ms: rejectMs,
+          oracle: {
+            inject: inj, idleBefore: quiet.idle, idleAfterInj,
+            activeRejected: rejectRes.rejected, clicksAfterReject: rejectRes.clicks,
+            quietReached: quiet2.ok, quietIdle: quiet2.idle,
+            acceptedAfterQuiet: acceptRes.accepted, clicksAfterAccept: acceptRes.clicks,
+          },
+          details: { reject: rejectRes, rejectMs: round1(rejectMs), accept: acceptRes, acceptMs: round1(acceptRes.ms) },
+          error: (!rejectedOk ? 'active phase did not return USER_ACTIVE or mutated fixture' : (!acceptRes.accepted ? 'quiet phase did not click exactly once' : '')),
+        })
+      })
+    },
+  },
+  {
+    id: 'coordinate_click',
+    name: '相对/截图像素坐标点击',
+    fixture: 'wpf',
+    async run({ arm, ctx }) {
+      return withFixture(ctx, 'wpf', async (fx) => {
+        const q = await waitQuiet(1600, 6000)
+        if (!q.ok) return passFail(false, { verdict: 'ENV', details: { quiet: q }, error: `desktop input not quiet (idleMs=${q.idle})` })
+        const metrics = getElementMetrics(fx.state.hwnd, 'ClickMe')
+        if (!metrics?.found || !metrics.centerX || !metrics.window?.width) {
+          return passFail(false, { verdict: 'ENV', details: { metrics }, error: 'could not read ClickMe UIA bounds' })
+        }
+        const relX = Math.max(0, Math.min(999, Math.round((metrics.centerX - metrics.window.x) / metrics.window.width * 1000)))
+        const relY = Math.max(0, Math.min(999, Math.round((metrics.centerY - metrics.window.y) / metrics.window.height * 1000)))
+        if (arm === 'official') {
+          await ctx.official.select(fx)
+          const r1 = await ctx.official.runCode(`
+const __win = globalThis.__cmpWin;
+const __app = globalThis.__cmpApp;
+const __act = await __app.activate();
+const __obs = await __win.getAccessibilityTree({ maxElements: 300 });
+const __clickRel = await __win.click([${relX}, ${relY}], { relative: true, useSystemInput: true });
+inspect('RESULT:' + JSON.stringify({ activate: __act, clickRel: __clickRel }));
+`, 'coord relative click')
+          const r2 = await ctx.official.runCode(`
+const __win = globalThis.__cmpWin;
+const __shot = await __win.getScreenshot();
+inspect(__shot);
+const __px = Math.round(${relX} / 1000 * __shot.width);
+const __py = Math.round(${relY} / 1000 * __shot.height);
+const __clickAbs = await __win.click([__px, __py], { useSystemInput: true });
+inspect('RESULT:' + JSON.stringify({ clickAbs: __clickAbs, px: __px, py: __py, width: __shot.width, height: __shot.height }));
+`, 'coord abs click')
+          await fx.waitState((s) => s.clicks >= 2, 4000)
+          await delay(350)
+          const st = fx.readState()
+          const ok = r1.ok && r2.ok && st?.clicks === 2
+          return passFail(ok, {
+            ms: (r1.ms || 0) + (r2.ms || 0),
+            oracle: { clicks: st?.clicks, expectedClicks: 2, relX, relY },
+            details: { relative: r1.parsed, absolute: r2.parsed, imageBytes: r2.images?.[0]?.bytes || 0, metrics: { centerX: metrics.centerX, centerY: metrics.centerY, window: metrics.window } },
+            error: r1.error || r2.error || (!ok ? `clicks=${st?.clicks}` : ''),
+          })
+        }
+        const t0 = performance.now()
+        const st1 = await pObserve(ctx.plugin, fx)
+        if (!st1.ok) return passFail(false, { ms: performance.now() - t0, details: { stage: 'observe' }, error: st1.error?.message })
+        const act = await ctx.plugin.cua('activate', { appHandle: pluginHandle(fx), windowId: fx.state.hwnd })
+        const rel = await ctx.plugin.cua('click', { appHandle: pluginHandle(fx), windowId: fx.state.hwnd, x: relX, y: relY, relative: true, useSystemInput: true })
+        const shot = await ctx.plugin.cua('screenshot', { appHandle: pluginHandle(fx), windowId: fx.state.hwnd })
+        const sw = Number(shot.value?.pixelWidth ?? shot.value?.width) || 0
+        const sh = Number(shot.value?.pixelHeight ?? shot.value?.height) || 0
+        const px = Math.round(relX / 1000 * sw)
+        const py = Math.round(relY / 1000 * sh)
+        const abs = sw && sh ? await ctx.plugin.cua('click', { appHandle: pluginHandle(fx), windowId: fx.state.hwnd, x: px, y: py, useSystemInput: true }) : { ok: false, error: { message: 'screenshot dims missing' }, ms: 0 }
+        const ms = performance.now() - t0
+        await fx.waitState((s) => s.clicks >= 2, 4000)
+        await delay(350)
+        const st = fx.readState()
+        const ok = act.ok && rel.ok && abs.ok && st?.clicks === 2
+        return passFail(ok, {
+          ms,
+          oracle: { clicks: st?.clicks, expectedClicks: 2, relX, relY },
+          details: {
+            activate: act.ok ? act.value : act.error?.message,
+            relative: rel.ok ? rel.value : rel.error?.message,
+            clickAbs: abs.ok ? abs.value : abs.error?.message,
+            px, py, shotWidth: sw, shotHeight: sh,
+            metrics: { centerX: metrics.centerX, centerY: metrics.centerY, window: metrics.window },
+          },
+          error: firstError(act, rel, abs) || (!ok ? `clicks=${st?.clicks}` : ''),
+        })
+      })
+    },
+  },
+  {
+    id: 'scroll',
+    name: '滚动',
+    fixture: 'wpf',
+    async run({ arm, ctx }) {
+      return withFixture(ctx, 'wpf', async (fx) => {
+        const q = await waitQuiet(1600, 6000)
+        if (!q.ok) return passFail(false, { verdict: 'ENV', details: { quiet: q }, error: `desktop input not quiet (idleMs=${q.idle})` })
+        const metrics = getElementMetrics(fx.state.hwnd, 'ScrollArea')
+        if (!metrics?.found || !metrics.centerX || !metrics.window?.width) {
+          return passFail(false, { verdict: 'ENV', details: { metrics }, error: 'could not read ScrollArea UIA bounds' })
+        }
+        const relX = Math.max(0, Math.min(999, Math.round((metrics.centerX - metrics.window.x) / metrics.window.width * 1000)))
+        const relY = Math.max(0, Math.min(999, Math.round((metrics.centerY - metrics.window.y) / metrics.window.height * 1000)))
+        if (arm === 'official') {
+          const r = await officialSelectAndRun(ctx, fx, `
+const __win = globalThis.__cmpWin;
+const __app = globalThis.__cmpApp;
+const __act = await __app.activate();
+const __obs = await __win.getAccessibilityTree({ maxElements: 300 });
+const __scroll = await __win.scroll({ x: ${relX}, y: ${relY}, deltaLinesX: 0, deltaLinesY: -10, relative: true }).catch((e) => ({ error: String(e && e.message || e) }));
+inspect('RESULT:' + JSON.stringify({ activate: __act, scroll: __scroll, treeLen: __obs.length }));
+`, 'scroll')
+          await fx.waitState((s) => Number(s.scrollOffset) > 0, 4000)
+          await delay(350)
+          const st = fx.readState()
+          const ok = r.ok && !r.parsed?.scroll?.error && Number(st?.scrollOffset) > 0
+          return passFail(ok, {
+            ms: r.ms,
+            oracle: { scrollOffset: st?.scrollOffset, extent: st?.scrollExtent, viewport: st?.scrollViewport, relX, relY },
+            details: { activate: r.parsed?.activate, scroll: r.parsed?.scroll, metrics: { centerX: metrics.centerX, centerY: metrics.centerY, window: metrics.window } },
+            error: r.error || r.parsed?.scroll?.error || (!ok ? `scrollOffset=${st?.scrollOffset}` : ''),
+          })
+        }
+        const t0 = performance.now()
+        const st1 = await pObserve(ctx.plugin, fx)
+        if (!st1.ok) return passFail(false, { ms: performance.now() - t0, details: { stage: 'observe' }, error: st1.error?.message })
+        const act = await ctx.plugin.cua('activate', { appHandle: pluginHandle(fx), windowId: fx.state.hwnd })
+        const scroll = await ctx.plugin.cua('scroll', { appHandle: pluginHandle(fx), windowId: fx.state.hwnd, x: relX, y: relY, relative: true, deltaLinesX: 0, deltaLinesY: -10 })
+        const ms = performance.now() - t0
+        await fx.waitState((s) => Number(s.scrollOffset) > 0, 4000)
+        await delay(350)
+        const st = fx.readState()
+        const ok = act.ok && scroll.ok && Number(st?.scrollOffset) > 0
+        return passFail(ok, {
+          ms,
+          oracle: { scrollOffset: st?.scrollOffset, extent: st?.scrollExtent, viewport: st?.scrollViewport, relX, relY },
+          details: { activate: act.ok ? act.value : act.error?.message, scroll: scroll.ok ? scroll.value : scroll.error?.message, metrics: { centerX: metrics.centerX, centerY: metrics.centerY, window: metrics.window } },
+          error: firstError(act, scroll) || (!ok ? `scrollOffset=${st?.scrollOffset}` : ''),
+        })
+      })
+    },
+  },
+  {
+    id: 'drag',
+    name: '拖拽',
+    fixture: 'winforms',
+    async run({ arm, ctx }) {
+      return withFixture(ctx, 'winforms', async (fx) => {
+        const q = await waitQuiet(1600, 6000)
+        if (!q.ok) return passFail(false, { verdict: 'ENV', details: { quiet: q }, error: `desktop input not quiet (idleMs=${q.idle})` })
+        const metrics = getElementMetrics(fx.state.hwnd, 'Board')
+        const stBoard = fx.readState()
+        const useState = !metrics?.found && stBoard?.boardWidth > 0 && stBoard?.boardHeight > 0 && stBoard?.windowWidth > 0
+        const br = useState
+          ? { x: stBoard.boardX, y: stBoard.boardY, width: stBoard.boardWidth, height: stBoard.boardHeight }
+          : metrics?.rect
+        const winRect = useState
+          ? { x: stBoard.windowX, y: stBoard.windowY, width: stBoard.windowWidth, height: stBoard.windowHeight }
+          : metrics?.window
+        if (!br || !winRect?.width) {
+          return passFail(false, { verdict: 'ENV', details: { metrics, stBoard }, error: 'could not read Board bounds' })
+        }
+        const wx = winRect.x; const wy = winRect.y
+        const ww = winRect.width; const wh = winRect.height
+        const sx = Math.max(0, Math.min(999, Math.round((br.x + br.width * 0.2 - wx) / ww * 1000)))
+        const sy = Math.max(0, Math.min(999, Math.round((br.y + br.height * 0.5 - wy) / wh * 1000)))
+        const ex = Math.max(0, Math.min(999, Math.round((br.x + br.width * 0.8 - wx) / ww * 1000)))
+        const ey = Math.max(0, Math.min(999, Math.round((br.y + br.height * 0.5 - wy) / wh * 1000)))
+        if (arm === 'official') {
+          const r = await officialSelectAndRun(ctx, fx, `
+const __win = globalThis.__cmpWin;
+const __app = globalThis.__cmpApp;
+const __act = await __app.activate();
+const __obs = await __win.getAccessibilityTree({ maxElements: 300 });
+const __drag = await __win.drag([${sx}, ${sy}], [${ex}, ${ey}], { relative: true, useSystemInput: true }).catch((e) => ({ error: String(e && e.message || e) }));
+inspect('RESULT:' + JSON.stringify({ activate: __act, drag: __drag, treeLen: __obs.length }));
+`, 'drag')
+          await fx.waitState((s) => s.dragCompleted === true || s.dragUp === true, 4000)
+          await delay(350)
+          const st = fx.readState()
+          const oracleOk = st?.dragCompleted === true && st?.dragUp === true
+          return passFail(r.ok && !r.parsed?.drag?.error && oracleOk, {
+            ms: r.ms,
+            oracle: { dragDown: st?.dragDown, dragMoves: st?.dragMoves, dragUp: st?.dragUp, dragCompleted: st?.dragCompleted, rel: { sx, sy, ex, ey } },
+            details: { activate: r.parsed?.activate, drag: r.parsed?.drag, metrics },
+            error: r.error || r.parsed?.drag?.error || (!oracleOk ? 'drag not observed complete' : ''),
+          })
+        }
+        const t0 = performance.now()
+        const st1 = await pObserve(ctx.plugin, fx)
+        if (!st1.ok) return passFail(false, { ms: performance.now() - t0, details: { stage: 'observe' }, error: st1.error?.message })
+        const act = await ctx.plugin.cua('activate', { appHandle: pluginHandle(fx), windowId: fx.state.hwnd })
+        const drag = await ctx.plugin.cua('drag', { appHandle: pluginHandle(fx), windowId: fx.state.hwnd, fromX: sx, fromY: sy, toX: ex, toY: ey, relative: true, useSystemInput: true })
+        const ms = performance.now() - t0
+        await fx.waitState((s) => s.dragCompleted === true || s.dragUp === true, 4000)
+        await delay(350)
+        const st = fx.readState()
+        const oracleOk = st?.dragCompleted === true && st?.dragUp === true
+        return passFail(act.ok && drag.ok && oracleOk, {
+          ms,
+          oracle: { dragDown: st?.dragDown, dragMoves: st?.dragMoves, dragUp: st?.dragUp, dragCompleted: st?.dragCompleted, rel: { sx, sy, ex, ey } },
+          details: { activate: act.ok ? act.value : act.error?.message, drag: drag.ok ? drag.value : drag.error?.message, metrics },
+          error: firstError(act, drag) || (!oracleOk ? 'drag not observed complete' : ''),
+        })
+      })
+    },
+  },
+  {
+    id: 'select_text',
+    name: 'selectText',
+    fixture: 'wpf',
+    async run({ arm, ctx }) {
+      return withFixture(ctx, 'wpf', async (fx) => {
+        if (arm === 'official') {
+          await ctx.official.select(fx)
+          const setup = await ctx.official.runCode(`
+const __win = globalThis.__cmpWin;
+const __tree = await __win.getAccessibilityTree({ maxElements: 300 });
+const __line = __tree.split('\\n').find((l) => l.includes('automationId="Input"'));
+if (!__line) throw new Error('Input not found');
+const __id = __line.match(/\\[([^\\]]+)\\]/)[1];
+const __sv = await __win.setValue(__id, 'ALPHA BETA GAMMA');
+const __tree2 = await __win.getAccessibilityTree({ maxElements: 300 });
+const __line2 = __tree2.split('\\n').find((l) => l.includes('automationId="Input"'));
+const __id2 = __line2 && __line2.match(/\\[([^\\]]+)\\]/)[1];
+inspect('RESULT:' + JSON.stringify({ setValue: __sv, inputId: __id2 }));
+`, 'select_text setup')
+          const inputId = setup.parsed?.inputId
+          if (!setup.ok || !inputId) return passFail(false, { ms: setup.ms, details: { stage: 'setup', parsed: setup.parsed }, error: setup.error || 'inputId missing' })
+          const r = await ctx.official.runCode(`
+const __win = globalThis.__cmpWin;
+const __res = await __win.selectText(${JSON.stringify(inputId)}, 'BETA', { selectionType: 'text' }).catch((e) => ({ ok: false, error: String(e && e.message || e) }));
+inspect('RESULT:' + JSON.stringify({ select: __res }));
+`, 'select_text')
+          await fx.waitState((s) => s.selectedText === 'BETA' || (s.selectionStart === 6 && s.selectionLength === 4), 3000)
+          await delay(250)
+          const st = fx.readState()
+          const oracleOk = st?.selectedText === 'BETA' || (st?.selectionStart === 6 && st?.selectionLength === 4)
+          const sel = r.parsed?.select
+          return passFail(r.ok && sel?.ok !== false && !sel?.error && oracleOk, {
+            ms: r.ms,
+            oracle: { selectedText: st?.selectedText, selectionStart: st?.selectionStart, selectionLength: st?.selectionLength, expected: 'BETA' },
+            details: { setupMs: setup.ms, setValue: setup.parsed?.setValue, select: sel },
+            error: r.error || sel?.error || (!oracleOk ? 'selection not observed' : ''),
+          })
+        }
+        const st1 = await pObserve(ctx.plugin, fx)
+        const inputEl = pluginFindElement(st1.value, 'Input')
+        if (!st1.ok || !inputEl) return passFail(false, { ms: st1.ms, details: { stage: 'observe1' }, error: st1.error?.message || 'Input not found' })
+        const sv = await ctx.plugin.cua('setValue', { appHandle: pluginHandle(fx), ...pluginElementParams(st1.value, inputEl), value: 'ALPHA BETA GAMMA' })
+        const st2 = await pObserve(ctx.plugin, fx)
+        const inputEl2 = pluginFindElement(st2.value, 'Input')
+        if (!sv.ok || !st2.ok || !inputEl2) return passFail(false, { ms: sv.ms + st2.ms, details: { stage: 'setup', sv: sv.value, svErr: sv.error?.message, st2Err: st2.error?.message }, error: firstError(sv, st2) || 'Input missing after setValue' })
+        const r = await ctx.plugin.cua('selectText', { appHandle: pluginHandle(fx), windowId: fx.state.hwnd, ...pluginElementParams(st2.value, inputEl2), text: 'BETA', selectionType: 'text' })
+        await fx.waitState((s) => s.selectedText === 'BETA' || (s.selectionStart === 6 && s.selectionLength === 4), 3000)
+        await delay(250)
+        const st = fx.readState()
+        const oracleOk = st?.selectedText === 'BETA' || (st?.selectionStart === 6 && st?.selectionLength === 4)
+        return passFail(r.ok && oracleOk, {
+          ms: r.ms,
+          oracle: { selectedText: st?.selectedText, selectionStart: st?.selectionStart, selectionLength: st?.selectionLength, expected: 'BETA' },
+          details: { setupMs: sv.ms + st2.ms, select: r.ok ? r.value : r.error?.message },
+          error: r.error?.message || (!oracleOk ? 'selection not observed' : ''),
+        })
+      })
+    },
+  },
+  {
+    id: 'paste',
+    name: 'paste（含剪贴板副作用）',
+    fixture: 'wpf',
+    async run({ arm, ctx }) {
+      const clipBefore = captureClipboard()
+      let restoreRes = { restored: false, reason: 'not attempted' }
+      try {
+        return await withFixture(ctx, 'wpf', async (fx) => {
+          const q = await waitQuiet(1600, 6000)
+          if (!q.ok) return passFail(false, { verdict: 'ENV', details: { quiet: q }, error: `desktop input not quiet (idleMs=${q.idle})` })
+          if (arm === 'official') {
+            const r = await officialSelectAndRun(ctx, fx, `
+const __win = globalThis.__cmpWin;
+const __app = globalThis.__cmpApp;
+const __act = await __app.activate();
+const __tree = await __win.getAccessibilityTree({ maxElements: 300 });
+const __line = __tree.split('\\n').find((l) => l.includes('automationId="Input"'));
+if (!__line) throw new Error('Input not found');
+const __id = __line.match(/\\[([^\\]]+)\\]/)[1];
+const __click = await __win.click(__id, { useSystemInput: true });
+const __paste = await __win.paste('PASTE-OK').catch((e) => ({ error: String(e && e.message || e) }));
+inspect('RESULT:' + JSON.stringify({ activate: __act, click: __click, paste: __paste }));
+`, 'paste')
+            await fx.waitState((s) => String(s.text || '').includes('PASTE-OK'), 4000)
+            await delay(300)
+            const st = fx.readState()
+            const oracleOk = String(st?.text || '').includes('PASTE-OK')
+            return passFail(r.ok && !r.parsed?.paste?.error && oracleOk, {
+              ms: r.ms,
+              oracle: { text: st?.text, containsMarker: oracleOk },
+              details: { activate: r.parsed?.activate, click: r.parsed?.click, paste: r.parsed?.paste },
+              error: r.error || r.parsed?.paste?.error || (!oracleOk ? 'pasted text not observed' : ''),
+            })
+          }
+          const t0 = performance.now()
+          const st1 = await pObserve(ctx.plugin, fx)
+          const inputEl = pluginFindElement(st1.value, 'Input')
+          if (!st1.ok || !inputEl) return passFail(false, { ms: performance.now() - t0, details: { stage: 'observe' }, error: st1.error?.message || 'Input not found' })
+          const act = await ctx.plugin.cua('activate', { appHandle: pluginHandle(fx), windowId: fx.state.hwnd })
+          const click = await ctx.plugin.cua('click', { appHandle: pluginHandle(fx), ...pluginElementParams(st1.value, inputEl), useSystemInput: true })
+          const paste = await ctx.plugin.cua('paste', { appHandle: pluginHandle(fx), windowId: fx.state.hwnd, text: 'PASTE-OK' })
+          const ms = performance.now() - t0
+          await fx.waitState((s) => String(s.text || '').includes('PASTE-OK'), 4000)
+          await delay(300)
+          const st = fx.readState()
+          const oracleOk = String(st?.text || '').includes('PASTE-OK')
+          return passFail(act.ok && click.ok && paste.ok && oracleOk, {
+            ms,
+            oracle: { text: st?.text, containsMarker: oracleOk, clipboardOverwritten: paste.value?.clipboardOverwritten === true },
+            details: { activate: act.ok ? act.value : act.error?.message, click: click.ok ? click.value : click.error?.message, paste: paste.ok ? paste.value : paste.error?.message },
+            error: firstError(act, click, paste) || (!oracleOk ? 'pasted text not observed' : ''),
+          })
+        })
+      } finally {
+        restoreRes = restoreClipboard(clipBefore)
+        cleanupLog.clipboardRestores.push({ arm, ...restoreRes })
+      }
+    },
+  },
+  {
+    id: 'show_activate',
+    name: 'show 恢复 / activate 前台',
+    fixture: 'wpf',
+    async run({ arm, ctx }) {
+      return withFixture(ctx, 'wpf', async (fx) => {
+        if (arm === 'official') await ctx.official.select(fx)
+        windowAction(fx.state.hwnd, 'minimize')
+        await fx.waitState((s) => s.minimized === true, 3000)
+        await delay(250)
+        const infoMin = getWindowInfo(fx.state.hwnd)
+        if (!infoMin.iconic) {
+          return passFail(false, { verdict: 'ENV', oracle: infoMin, details: { stage: 'prepare minimize' }, error: 'fixture did not minimize' })
+        }
+        let showRes, showMs
+        if (arm === 'official') {
+          const r = await ctx.official.runCode(`
+const __win = globalThis.__cmpWin;
+const __show = await __win.show().catch((e) => ({ error: String(e && e.message || e) }));
+inspect('RESULT:' + JSON.stringify({ show: __show }));
+`, 'show')
+          showRes = r.parsed?.show; showMs = r.ms
+        } else {
+          const t0 = performance.now()
+          const r = await ctx.plugin.cua('show', { appHandle: pluginHandle(fx), windowId: fx.state.hwnd })
+          showMs = performance.now() - t0
+          showRes = r.ok ? r.value : { error: r.error?.message }
+        }
+        await fx.waitState((s) => s.minimized === false, 3000)
+        await delay(350)
+        const infoShow = getWindowInfo(fx.state.hwnd)
+        const stShow = fx.readState()
+        const restored = infoShow.iconic === false && stShow?.minimized === false
+        let actRes, actMs
+        if (arm === 'official') {
+          const r = await ctx.official.runCode(`
+const __app = globalThis.__cmpApp;
+const __act = await __app.activate().catch((e) => ({ error: String(e && e.message || e) }));
+inspect('RESULT:' + JSON.stringify({ activate: __act }));
+`, 'activate')
+          actRes = r.parsed?.activate; actMs = r.ms
+        } else {
+          const t0 = performance.now()
+          const r = await ctx.plugin.cua('activate', { appHandle: pluginHandle(fx), windowId: fx.state.hwnd })
+          actMs = performance.now() - t0
+          actRes = r.ok ? r.value : { error: r.error?.message }
+        }
+        await delay(500)
+        const fgAfter = safe(getForegroundWindow, null)
+        const activateOk = Boolean(actRes && !actRes.error) && fgAfter === fx.state.hwnd
+        const ok = restored && activateOk
+        return passFail(ok, {
+          ms: showMs + actMs,
+          oracle: { minimizedBefore: infoMin.iconic, restored, foregroundAfterActivate: fgAfter, fixtureForeground: fgAfter === fx.state.hwnd },
+          details: { show: showRes, showMs: round1(showMs), activate: actRes, activateMs: round1(actMs), icons: { afterShow: infoShow.iconic } },
+          error: (!restored ? 'show did not restore window' : (!activateOk ? `activate did not make fixture foreground (fg=${fgAfter})` : '')),
+        })
+      })
+    },
+  },
+  {
+    id: 'error_semantics',
+    name: '失败/错误语义',
+    fixture: 'wpf',
+    async run({ arm, ctx }) {
+      return withFixture(ctx, 'wpf', async (fx) => {
+        if (arm === 'official') {
+          const r = await officialSelectAndRun(ctx, fx, `
+const __win = globalThis.__cmpWin;
+const __tree = await __win.getAccessibilityTree({ maxElements: 300 });
+const __out = { treeNodes: __tree.split('\\n').filter((l) => /^\\s*-\\s*\\[/.test(l)).length };
+try { __out.invalidInvoke = await __win.invoke('999/999/999'); } catch (__e) { __out.invalidInvokeError = String(__e && __e.message || __e); }
+try { __out.invalidAction = await __win.performAction('999/999/999', 'Bogus.Nope'); } catch (__e) { __out.invalidActionError = String(__e && __e.message || __e); }
+try { __out.invalidClick = await __win.click([], {}); } catch (__e) { __out.invalidClickError = String(__e && __e.message || __e); }
+inspect('RESULT:' + JSON.stringify(__out));
+`, 'error semantics')
+          await delay(300)
+          const st = fx.readState()
+          const anyStructured = (o) => o && (o.error || o.invalidInvokeError || o.invalidActionError || o.invalidClickError || o.dispatched === false || (o.invalidInvoke && o.invalidInvoke.dispatched === false))
+          const refused = Boolean(r.parsed && (r.parsed.invalidInvokeError || r.parsed.invalidInvoke?.dispatched === false || r.parsed.invalidActionError || r.parsed.invalidClickError))
+          const unchanged = st?.text === 'SEED' && st?.submits === 0 && st?.clicks === 0
+          const closed = await closedWindowRefusal(arm, ctx)
+          const ok = refused && unchanged && closed.refused
+          return passFail(ok, {
+            ms: r.ms, oracle: { refused, stateUnchanged: unchanged, closedWindowRefused: closed.refused, text: st?.text, submits: st?.submits, clicks: st?.clicks },
+            details: { live: r.parsed, closedWindow: closed },
+            error: r.error || (!refused ? 'no structured refusal' : (!unchanged ? 'state mutated' : (!closed.refused ? 'closed window was not refused' : ''))),
+          })
+        }
+        const st1 = await pObserve(ctx.plugin, fx)
+        const snap = st1.value
+        const badInvoke = snap ? await ctx.plugin.cua('invoke', { appHandle: pluginHandle(fx), elementId: `${snap.snapshotId}:9999`, snapshotId: snap.snapshotId }) : { ok: false, error: { message: 'observe failed' }, ms: 0 }
+        const unknown = await ctx.plugin.cua('definitelyNotAMethod', {})
+        const badClick = await ctx.plugin.cua('click', { appHandle: pluginHandle(fx), windowId: fx.state.hwnd, x: 'bad', y: 'bad' })
+        await delay(300)
+        const st = fx.readState()
+        const refused = [badInvoke, unknown, badClick].every((r) => !r.ok || (r.value && r.value.ok === false))
+        const unchanged = st?.text === 'SEED' && st?.submits === 0 && st?.clicks === 0
+        const closed = await closedWindowRefusal(arm, ctx)
+        const ok = refused && unchanged && closed.refused
+        return passFail(ok, {
+          ms: (badInvoke.ms || 0) + (unknown.ms || 0) + (badClick.ms || 0),
+          oracle: { refused, stateUnchanged: unchanged, closedWindowRefused: closed.refused, text: st?.text, submits: st?.submits, clicks: st?.clicks },
+          details: {
+            invalidInvoke: badInvoke.ok ? badInvoke.value : badInvoke.error?.message,
+            unknownMethod: unknown.ok ? unknown.value : unknown.error?.message,
+            badClick: badClick.ok ? badClick.value : badClick.error?.message,
+            closedWindow: closed,
+          },
+          error: !refused ? 'one or more invalid calls were not refused' : (!unchanged ? 'state mutated' : (!closed.refused ? 'closed window was not refused' : '')),
+        })
+      })
+    },
+  },
+]
+
+async function main() {
+  const selected = CASES_ARG === 'all'
+    ? CASES
+    : CASES.filter((c) => CASES_ARG.split(',').map((s) => s.trim()).includes(c.id))
+  if (!selected.length) throw new Error(`no cases match ${CASES_ARG}`)
+  const helperExe = copyHelperToTemp(workRoot)
+  overall.helperCopied = Boolean(helperExe)
+  const plugin = await createPluginAdapter({}, { rootDir: ROOT, label: 'main' })
+  const pluginGap = await createPluginAdapter({ inputGapMs: 5000 }, { rootDir: ROOT, label: 'gap' })
+  overall.pluginConfig = plugin.config
+  overall.pluginGapConfig = pluginGap.config
+  const ctx = {
+    official: await createOfficialClient({ rootWork: workRoot, helperExe, name: 'main' }),
+    plugin,
+    officialGap: null,
+    pluginGap,
+  }
+  const report = { ...overall, startedAt: new Date().toISOString(), cases: [], cleanup: cleanupLog }
+  const finish = async () => {
+    if (ctx.officialGap) report.officialGapClose = await ctx.officialGap.close()
+    report.officialClose = await ctx.official.close()
+    report.cleanup = { ...cleanupLog, fixturesClosed: ctx.fixturesClosed || 0 }
+    report.finishedAt = new Date().toISOString()
+    mkdirSync(dirname(REPORT_PATH), { recursive: true })
+    writeFileSync(REPORT_PATH, JSON.stringify(report, null, 2), 'utf8')
+    if (!KEEP_WORK) { try { rmSync(workRoot, { recursive: true, force: true }) } catch {} }
+  }
+  try {
+    if (ARMS.includes('official') || (ARMS.includes('plugin') && selected.some((c) => c.id === 'input_gap'))) {
+      // input_gap 需要独立的官方高 inputGap 配置；延迟创建以缩短普通用例启动时间。
+      if (selected.some((c) => c.id === 'input_gap') && ARMS.includes('official')) {
+        ctx.officialGap = await createOfficialClient({
+          rootWork: workRoot, helperExe, name: 'gap',
+          extraProviderLines: ['inputGap:', '  useSystemInput:', '    quietForMs: 5000', '    maxWaitMs: 1000', '    events: all'],
+        })
+      }
+    }
+    for (const caseDef of selected) {
+      const rec = { id: caseDef.id, name: caseDef.name, fixture: caseDef.fixture, rounds: [] }
+      console.log(`\n=== ${caseDef.id} — ${caseDef.name} ===`)
+      for (let round = 1; round <= ROUNDS; round++) {
+        const order = round % 2 === 1 ? ['official', 'plugin'] : ['plugin', 'official']
+        const rRec = { round, order: order.filter((a) => ARMS.includes(a)), arms: {} }
+        for (const arm of rRec.order) {
+          try {
+            const res = await caseDef.run({ arm, round, ctx })
+            rRec.arms[arm] = res
+            const msTxt = res.ms !== null && res.ms !== undefined ? ` ${res.ms}ms` : ''
+            console.log(`  r${round} ${arm.padEnd(8)} ${res.verdict}${msTxt}${res.error ? ' — ' + String(res.error).slice(0, 180) : ''}`)
+          } catch (err) {
+            rRec.arms[arm] = passFail(false, { error: errText(err?.stack || err) })
+            console.log(`  r${round} ${arm.padEnd(8)} FAIL (exception) — ${errText(err).slice(0, 220)}`)
+          }
+        }
+        rec.rounds.push(rRec)
+      }
+      rec.summary = {}
+      for (const arm of ARMS) {
+        const results = rec.rounds.map((r) => r.arms[arm]).filter(Boolean)
+        const count = (v) => results.filter((r) => r.verdict === v).length
+        rec.summary[arm] = {
+          pass: count('PASS'), fail: count('FAIL'), env: count('ENV'),
+          verdict: results.every((r) => r.verdict === 'PASS') ? 'PASS' : (results.every((r) => r.verdict === 'ENV') ? 'ENV' : (results.some((r) => r.verdict === 'FAIL') ? 'FAIL' : 'MIXED')),
+          times: summarizeTimes(results.map((r) => r.ms)),
+        }
+      }
+      report.cases.push(rec)
+    }
+  } finally {
+    await finish()
+  }
+  // 摘要
+  console.log(`\n=== SUMMARY (${REPORT_PATH}) ===`)
+  for (const c of report.cases) {
+    const parts = ARMS.map((arm) => {
+      const s = c.summary[arm]
+      return `${arm}=${s.verdict}(${s.pass}/${s.pass + s.fail + s.env} pass, med=${s.times.medianMs}ms)`
+    })
+    console.log(`${c.id.padEnd(18)} ${parts.join('  ')}`)
+  }
+  console.log(`fixtures closed=${report.cleanup.fixturesClosed} forced=${report.cleanup.fixtures.filter((f) => f.forcedExactPid).length} clipboardRestores=${JSON.stringify(report.cleanup.clipboardRestores)}`)
+}
+
+main().catch((err) => {
+  console.error('PROBE FATAL', err?.stack || err)
+  process.exit(1)
+})

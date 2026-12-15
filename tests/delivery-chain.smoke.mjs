@@ -101,8 +101,22 @@ const payload = (extra = {}) => ({
   }
   const r = await cuaDeliver('click', payload(), 'auto', { call })
   const btf = history.find((c) => c.tool === 'bring_to_front')
-  check('D: unverifiable 触发 L3 且注入 window_id', /绕锁/.test(r.note) && btf?.args.window_id === 7,
-    history.map((c) => c.tool).join(' -> '))
+  // element_token 动作已发送，unverifiable 不应再前台重试（否则重复点击/双提交）。
+  const elementHistory = []
+  const elementCall = async (tool) => {
+    elementHistory.push({ tool })
+    if (tool === 'click' || tool === 'scroll') return { effect: 'unverifiable', delivery: { mode: 'background' } }
+    return {}
+  }
+  const rElClick = await cuaDeliver('click', payload({ element_token: 'tok-0' }), 'auto', { call: elementCall })
+  const rElScroll = await cuaDeliver('scroll', payload({ element_token: 'tok-0' }), 'auto', { call: elementCall })
+  check('D: unverifiable 触发 L3 且注入 window_id；element_token 不重试',
+    /绕锁/.test(r.note) && btf?.args.window_id === 7
+      && rElClick.value?.effect === 'unverifiable' && rElScroll.value?.effect === 'unverifiable'
+      && elementHistory.filter((c) => c.tool === 'click').length === 1
+      && elementHistory.filter((c) => c.tool === 'scroll').length === 1
+      && !elementHistory.some((c) => c.tool === 'bring_to_front'),
+    `${history.map((c) => c.tool).join(' -> ')} | element=${elementHistory.map((c) => c.tool).join(',')}`)
 }
 
 // ── E: 强制后台 → 单次调用、无升级 ───────────────────────────────────
@@ -155,6 +169,28 @@ const payload = (extra = {}) => ({
   const r = await cuaDeliver('scroll', payload({ pid: undefined }), 'auto', { call })
   check('H: 无 pid 不做 bring_to_front', !history.some((c) => c.tool === 'bring_to_front') && /前台锁拦截/.test(r.note),
     `calls=${history.length}`)
+}
+
+// ── J: press_key 0.52.13 advisory escalation 不触发 L3，原样返回 ──────
+{
+  const history = freshHistory()
+  const advisory = {
+    delivery: { mode: 'background' },
+    effect: 'unverifiable',
+    escalation: { reason: 'delivery_failed', target: 'foreground' },
+    route: 'synthetic_events',
+    hint: 'The key was sent but its effect is not confirmed.',
+    summary: 'Sent a via PostMessage (not verified).',
+  }
+  const call = async (tool, args = {}) => {
+    history.push({ tool, args })
+    return advisory
+  }
+  const r = await cuaDeliver('press_key', payload({ key: 'a' }), 'auto', { call })
+  check('J: press_key advisory 不升级且原样保留',
+    r.value?.effect === 'unverifiable' && r.value?.escalation?.reason === 'delivery_failed'
+      && r.note === '' && history.length === 1 && history[0].tool === 'press_key',
+    `calls=${history.map((c) => c.tool).join(',')}`)
 }
 
 // ── I: L3 绕锁后仍前台锁拒 → 不得写“重试完成” ───────────────────────

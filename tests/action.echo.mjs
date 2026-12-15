@@ -25,7 +25,7 @@ export function isUnverified(v) {
 }
 export function deliveryFailure() { return null }
 
-export const es = { title: 's4-t01-seed.txt - Notepad', status: '0 个字符', role: 'Button', body: '' }
+export const es = { title: 's4-t01-seed.txt - Notepad', status: '0 个字符', role: 'Button', body: '', edit: 's4-t01-seed.txt' }
 export const clicks = []
 export const frontCalls = []
 const WINDOW = () => ({
@@ -79,7 +79,7 @@ export async function cuaCall(tool, args = {}) {
         { element_index: 0, element_token: 'save', role: 'Button', label: '保存(S)', frame: { x: 700, y: 500, w: 0, h: 0 }, enabled: true },
         { element_index: 1, element_token: 'yes', role: 'Button', label: '是(Y)', frame: { x: 357, y: 171, w: 0, h: 0 }, enabled: true },
         { element_index: 2, element_token: 'no', role: es.role, label: '否(N)', frame: { x: 465, y: 171, w: 0, h: 0 }, enabled: true },
-        { element_index: 3, element_token: 'name', role: 'Edit', label: '文件名:', value: 's4-t01-seed.txt', frame: { x: 400, y: 300, w: 200, h: 30 }, enabled: true },
+        { element_index: 3, element_token: 'name', role: 'Edit', label: '文件名:', value: es.edit, frame: { x: 400, y: 300, w: 200, h: 30 }, enabled: true },
         { element_index: 4, element_token: 'status', role: 'Text', label: es.status, frame: { x: 100, y: 550, w: 100, h: 20 } },
         { element_index: 5, element_token: 'doc', role: 'Document', label: '文本编辑器', value: es.body, frame: { x: 100, y: 100, w: 600, h: 400 } },
         { element_index: 6, element_token: 'file-menu', role: 'MenuItem', label: '文件', frame: { x: 100, y: 100, w: 60, h: 20 }, enabled: true },
@@ -104,8 +104,12 @@ export async function cuaCall(tool, args = {}) {
     case 'get_desktop_state': return { screenshot_width: 800, screenshot_height: 600 }
     case 'set_value': {
       const mode = process.env.CUA_INPUT_MODE || 'good'
-      if (mode === 'good') es.body = String(args.value || '')
-      else if (mode === 'corrupt') es.body = String(args.value || '').slice(0, -2)
+      const next = mode === 'good' ? String(args.value || '')
+        : (mode === 'corrupt' ? String(args.value || '').slice(0, -2) : null)
+      if (next !== null) {
+        if (args.element_token === 'name') es.edit = next
+        else es.body = next
+      }
       return { ok: true, effect: process.env.CUA_UNVERIFIED === '1' ? 'unverifiable' : 'confirmed' }
     }
     default: return { ok: true }
@@ -329,6 +333,26 @@ const saveAfterSvGood = await call('computer_click', { element: 0 })
 check('E19b: set_value 回读一致 → 可保存', /输入回读：一致/.test(raw(svGood))
   && saveAfterSvGood.ok === true, raw(svGood))
 
+// 11b. 内部输入回读不消费差分基线：set_value 后显式观察必须报告变化
+stub.es.edit = 'OLD'
+;({ call, obs } = await fresh({ actionGuard: 'off' }))
+process.env.CUA_UNVERIFIED = '1'
+process.env.CUA_INPUT_MODE = 'good'
+const svSeq = await call('computer_do', { action: 'call', tool: 'computer_set_value', args: { element: 3, value: 'DIFF-1' } })
+delete process.env.CUA_INPUT_MODE
+delete process.env.CUA_UNVERIFIED
+const afterSvObs = await call('screen_observe', { window_id: 7, mode: 'ax', diff: 'full' })
+check('E19c: set_value 回读不消费基线 → showDiff 报旧值→新值',
+  svSeq.ok === true && /输入回读：一致/.test(raw(svSeq))
+    && afterSvObs.changedSinceLast === true && afterSvObs.changes?.changed === true
+    && /OLD/.test(afterSvObs.changes?.summary || '') && /DIFF-1/.test(afterSvObs.changes?.summary || '')
+    && (afterSvObs.changes?.lines || []).some((l) => /OLD/.test(l) && /DIFF-1/.test(l)),
+  JSON.stringify({ seq: raw(svSeq).slice(0, 120), obs: afterSvObs.changes }))
+const afterSvObs2 = await call('screen_observe', { window_id: 7, mode: 'ax' })
+check('E19d: 显式观察仍提交基线 → 再次观察无可见变化',
+  afterSvObs2.changedSinceLast === false && afterSvObs2.changes?.changed === false,
+  JSON.stringify(afterSvObs2.changes))
+
 // 12. Document 正文不出现在模型可见树/回执
 ;({ call, obs } = await fresh())
 stub.es.body = 'SECRET-BODY-123'
@@ -405,6 +429,21 @@ const typedDocStill = await call('computer_type', { text: 'x' })
 delete process.env.CUA_UNVERIFIED
 check('E30: 有 Document 仍走输入回读', typedDocStill.ok === true
   && /输入回读/.test(raw(typedDocStill)) && !/未刷新快照/.test(raw(typedDocStill)), raw(typedDocStill).slice(0, 220))
+
+// 16b. type_text 的内部回读同样不消费差分基线
+stub.es.body = 'OLD-TEXT'
+;({ call, obs } = await fresh({ actionGuard: 'off' }))
+process.env.CUA_UNVERIFIED = '1'
+process.env.CUA_INPUT_MODE = 'good'
+const typedSeq = await call('computer_type', { text: 'TYPED-1' })
+delete process.env.CUA_INPUT_MODE
+delete process.env.CUA_UNVERIFIED
+const afterTypeObs = await call('screen_observe', { window_id: 7, mode: 'ax' })
+check('E30b: type_text 回读不消费基线 → 显式观察报 Document 变化',
+  typedSeq.ok === true && /输入回读：一致/.test(raw(typedSeq))
+    && afterTypeObs.changedSinceLast === true && afterTypeObs.changes?.changed === true
+    && /Document|文档/.test(afterTypeObs.changes?.summary || ''),
+  JSON.stringify({ seq: raw(typedSeq).slice(0, 120), obs: afterTypeObs.changes }))
 
 // 17. 标题栏拖动：回执明确“移动窗口”，并清掉已失效的窗口原点快照
 ;({ call, obs } = await fresh({ actionGuard: 'off' }))

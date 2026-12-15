@@ -163,7 +163,7 @@
   - 工具面隔离：展开前后 `AgentToolRegistry` 名字集合与 `ToolStep` 步骤捕获边界（旧 step 看不到新增工具）；隐藏工具直接调用不可解析；展开工具仍是 `toolDefinitions()` 同一对象，仍走未知参数/guard/stop 管线；`computer_do.call` 对可见工具提示直接调用。
   - 生命周期：`agent/created`、preset 切换、已有 agent 初始化、apply 重置、多 Agent 隔离、非预设事件无副作用；PTC 两套注册表共存；0.2.2 缺 `include` 的 warning + dispatcher 降级路径。
 - `tests/dispatcher.test.mjs` 更新 surfaceMode 枚举断言（`dispatcher/hybrid/expand`，仍无 `dynamic`）。
-- 离线总数：**37 套 / 1182 项 / 0 失败**（`npm test`）；`npm run check` 907 项（语法 92/92）；`npm pack --dry-run --json` 105 文件（含 `docs/STRUCTURE-REVIEW.md`；无测试/探针入包）。
+- 离线总数：**37 套 / 1205 项 / 0 失败**（`npm test`）；`npm run check` 907 项（语法 97/97）；`npm pack --dry-run --json` 106 文件（含 `docs/STRUCTURE-REVIEW.md`、`docs/CU-COMPARE.md`；无测试/探针入包）。
 - 文档/事实：已同步 `tests/docs.facts.json`、`docs/TOOLS.md`、`docs/CONFIGURATION.md`、`docs/COMPATIBILITY.md`、`docs/ARCHITECTURE.md`、`docs/TESTING.md`、`VERIFICATION.md`、`docs/store-evidence.md`、`CHANGELOG.md`、`docs/EVIDENCE.md` §43。
 
 ### 5.2 宿主集成探针（dsh 0.3，**部分完成**）
@@ -256,7 +256,7 @@
 | `evals/`（不进入 npm 包） | ✅ 已新增 `evals/lib/host-probe.mjs`、`evals/probe-expand-host.mjs`（restart/fork/ptc/downgrade）、`evals/probe-ptc-live.mjs`（paste/inputgap）与 `evals/probe-cache-ab.mjs`（真实模型 3×3 缓存/成本矩阵）；结果见 EVIDENCE §47/§49 |
 | `docs/TOOLS.md` / `CONFIGURATION.md` / `COMPATIBILITY.md` / `ARCHITECTURE.md` / `TESTING.md` / `VERIFICATION.md` / `CHANGELOG.md` / `docs/DYNAMIC-SURFACE.md` / `docs/EVIDENCE.md` / `docs/store-evidence.md` | ✅ 已同步动作/分组/计数/限制与离线证据（EVIDENCE §43） |
 | `ROADMAP.md` | ✅ C23 更新为“已实现（opt-in 实验；host 续测与 opencode 真实模型缓存实验完成，保持 opt-in；主路由未测；2026-12-15 升级 rc.2 后 host 探针复跑通过，EVIDENCE §51）” |
-| `tests/docs.facts.json` | ✅ 离线 37 套 / 1182 项；工具 23 / 配置 34；pack 105（含结构收敛新增 lib 模块） |
+| `tests/docs.facts.json` | ✅ 离线 37 套 / 1205 项；工具 23 / 配置 34；pack 106（含结构收敛新增 lib 模块与 CU-COMPARE） |
 
 ## 8. 参考来源
 

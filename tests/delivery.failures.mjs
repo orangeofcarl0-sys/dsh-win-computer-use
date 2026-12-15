@@ -20,7 +20,16 @@ export function deliveryFailure(v) {
   const s = typeof v === 'string' ? v : JSON.stringify(v || {})
   if (/foreground_unavailable/i.test(s)) return 'foreground'
   if (/background_unavailable/i.test(s)) return 'background'
-  if (/\\bdelivery_failed\\b/i.test(s)) return 'delivery_failed'
+  const obj = v && typeof v === 'object' && !Array.isArray(v) ? v : null
+  if (obj) {
+    const hard = [obj.code, obj.error_code, obj.reason, obj.message, obj.detail,
+      obj.refusal?.code, obj.refusal?.message, obj.refusal?.reason, obj.status]
+      .filter((x) => typeof x === 'string' && x).join(' ')
+    if (/\\bdelivery_failed\\b|\\bdelivery failed\\b/i.test(hard)) return 'delivery_failed'
+    if (obj.effect === 'unverifiable' && obj.escalation?.reason === 'delivery_failed'
+      && obj.escalation?.target === 'foreground') return null
+  }
+  if (/\\bdelivery_failed\\b|\\bdelivery failed\\b/i.test(s)) return 'delivery_failed'
   return null
 }
 const WINDOW = { pid: 42, window_id: 7, app_name: 'Stub', title: 'Stub', bounds: { x: 100, y: 100, width: 800, height: 600 }, z_index: 5, is_on_screen: true }
@@ -28,7 +37,13 @@ function failure() {
   const mode = process.env.CUA_DELIVERY_MODE || 'background'
   if (mode === 'background') return { code: 'background_unavailable', detail: 'stub' }
   if (mode === 'foreground') return { code: 'foreground_unavailable', detail: 'stub' }
-  if (mode === 'delivery_failed') return { effect: 'unverifiable', delivery: { mode: 'background' }, escalation: { reason: 'delivery_failed', target: 'foreground' } }
+  if (mode === 'delivery_failed') return { effect: 'unverifiable', code: 'delivery_failed', detail: 'stub hard failure' }
+  if (mode === 'advisory_delivery_failed') return {
+    delivery: { mode: 'background' }, effect: 'unverifiable',
+    escalation: { reason: 'delivery_failed', target: 'foreground' }, route: 'synthetic_events',
+    hint: 'The key was sent but its effect is not confirmed. Read what changed before sending it again.',
+    summary: 'Sent a via PostMessage (not verified).',
+  }
   if (mode === 'background_delivery_failed') return { effect: 'unverifiable', delivery: { mode: 'background' }, escalation: { reason: 'background_delivery_failed', target: 'foreground' } }
   if (mode === 'unverified') return { effect: 'unverifiable', delivery: { mode: 'background' } }
   return { ok: true, effect: 'confirmed', delivery: { mode: 'background' } }
@@ -166,6 +181,15 @@ process.env.CUA_DELIVERY_MODE = 'background_delivery_failed'
   const r = await call('computer_type', { text: 'x', snapshot_id: obs.snapshotId })
   check('D-bg-delivery-failed-type: 仍为 ok:true 且不报未送达',
     r.ok === true && !/未送达/.test(r.result || '') && /未验证/.test(r.result || ''), r.result)
+}
+
+process.env.CUA_DELIVERY_MODE = 'advisory_delivery_failed'
+{
+  const { call, obs } = await fresh()
+  const r = await call('computer_key', { key: 'a', snapshot_id: obs.snapshotId })
+  check('D-advisory-delivery-failed-key: 0.52.13 press_key 不报未送达/仍成功未验证',
+    r.ok === true && !/未送达/.test(r.result || '') && /未验证/.test(r.result || '')
+      && /按键\(a\)完成/.test(r.result || ''), r.result)
 }
 
 process.env.CUA_DELIVERY_MODE = 'ok'

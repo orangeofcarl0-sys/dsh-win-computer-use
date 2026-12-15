@@ -1,7 +1,7 @@
 # 文档索引 — dsh-win-computer-use
 
 > 目的：按“读者要做什么”组织全部文档，并明确每篇文档描述的是**当前实现**、**历史证据**还是**研究分析**。
-> 状态：当前索引（最后核对 2026-12-14）。
+> 状态：当前索引（最后核对 2026-12-15）。
 > 入口：[README](../README.md) · [INSTALL](INSTALL.md) · [FAQ](FAQ.md) · [TOOLS](TOOLS.md) · [CONFIGURATION](CONFIGURATION.md) · [AUTONOMY](AUTONOMY.md) · [PTC](PTC.md) · [TROUBLESHOOTING](TROUBLESHOOTING.md)。
 
 ## 1. 按读者选择
@@ -13,8 +13,8 @@
 | 排查具体失败 | [TROUBLESHOOTING](TROUBLESHOOTING.md) | [ERRORS](ERRORS.md) · [WINDOWS](WINDOWS.md) · [DRIVER-SDK](DRIVER-SDK.md) |
 | 安全/权限审查 | [SECURITY](SECURITY.md) → [PERMISSIONS](../PERMISSIONS.md) | [AUTONOMY](AUTONOMY.md) · [store-evidence](store-evidence.md) · [VERIFICATION](../VERIFICATION.md) |
 | 维护/发布 | [MAINTAINING](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/MAINTAINING.md) | [ARCHITECTURE](ARCHITECTURE.md) · [TESTING](TESTING.md) · [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md) |
-| 评测/基准 | [TESTING](TESTING.md) | [evals/README](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/evals/README.md) · [RETIRED](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/evals/RETIRED.md) · [BLOCKED](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/evals/BLOCKED.md) · [EVIDENCE](EVIDENCE.md) · [TRAJECTORY-ANALYSIS](TRAJECTORY-ANALYSIS.md) |
-| 研究/方案对比 | [CU-RESEARCH](CU-RESEARCH.md) | [TRAJECTORY-ANALYSIS](TRAJECTORY-ANALYSIS.md) · [ARCHITECTURE](ARCHITECTURE.md) |
+| 评测/基准 | [TESTING](TESTING.md) | [evals/README](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/evals/README.md) · [RETIRED](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/evals/RETIRED.md) · [BLOCKED](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/evals/BLOCKED.md) · [EVIDENCE](EVIDENCE.md) · [TRAJECTORY-ANALYSIS](TRAJECTORY-ANALYSIS.md) · [CU-COMPARE](CU-COMPARE.md) |
+| 研究/方案对比 | [CU-RESEARCH](CU-RESEARCH.md) · [CU-COMPARE](CU-COMPARE.md) | [TRAJECTORY-ANALYSIS](TRAJECTORY-ANALYSIS.md) · [ARCHITECTURE](ARCHITECTURE.md) |
 
 ## 2. 按任务选择
 
@@ -37,6 +37,7 @@
 | 处理 Windows 前台锁、UIPI、坐标、清理 | [WINDOWS](WINDOWS.md) |
 | 启用/排障实验性后台输入（B0/B1/B2/B3） | [BACKGROUND-INPUT](BACKGROUND-INPUT.md) |
 | 跑测试、加测试、看测试分层 | [TESTING](TESTING.md) |
+| 对比官方 Computer Use 与本插件实测结果 | [CU-COMPARE](CU-COMPARE.md) |
 | 看某次运行/探针的原始结果 | [EVIDENCE](EVIDENCE.md) |
 | 看模型在 t11/t12 等任务上的行为 | [TRAJECTORY-ANALYSIS](TRAJECTORY-ANALYSIS.md) |
 | 看 STORE 安装/启动/卸载证据 | [store-evidence](store-evidence.md) |
@@ -128,7 +129,7 @@ S1-S4 现在表示**测试阶段**：S1 基础功能、S2 像素定位、S3 覆�
 
 ```bash
 npm run docs:check    # 工具/配置/错误码覆盖、链接、过期数字、标题结构
-npm run check         # 语法 92/92 + 文档/任务一致性
+npm run check         # 语法 97/97 + 文档/任务一致性
 ```
 
 改工具、配置键、错误码、权限面或发布文件时，按 [MAINTAINING](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/MAINTAINING.md) 的检查清单同步文档，并更新 `tests/docs.facts.json`。

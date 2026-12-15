@@ -81,6 +81,14 @@ logDriverCall('drag', {
   pid: 1, window_id: 2, from_x: 10, from_y: 20, to_x: 30, to_y: 40,
   duration_ms: 0, steps: 30, from_zoom: true,
 }, 12, { ok: true, effect: 'confirmed' }, null)
+logDriverCall('press_key', { pid: 1, window_id: 2, key: 'a', delivery_mode: 'background' }, 5, {
+  effect: 'unverifiable',
+  delivery: { mode: 'background' },
+  escalation: { reason: 'delivery_failed', target: 'foreground' },
+  route: 'synthetic_events',
+  hint: 'KEY-HINT-SECRET the key was sent but not confirmed',
+  summary: 'KEY-SUMMARY-SECRET sent via PostMessage',
+}, null)
 const summary = trajectoryStop()
 const lines = readFileSync(file, 'utf8').split(/\r?\n/).filter(Boolean).map((l) => JSON.parse(l))
 const text = readFileSync(file, 'utf8')
@@ -120,6 +128,15 @@ check('T17: driver drag 保留 from/steps/from_zoom', Boolean(dragDrv)
 check('T18: policy_decision 事件且不改变 tools 计数', lines.some((e) => e.type === 'policy_decision'
   && e.tool === 'computer_key' && e.code === 'policy_blocked_app' && e.app === 'Notepad')
   && summary.tools === 21, `tools=${summary.tools}`)
+const pressDrv = lines.find((e) => e.type === 'driver' && e.tool === 'press_key')
+check('T19: driver 事件记录 escalation 且不落 hint/summary 原文', Boolean(pressDrv)
+  && pressDrv.effect === 'unverifiable'
+  && pressDrv.escalation?.reason === 'delivery_failed'
+  && pressDrv.escalation?.target === 'foreground'
+  && pressDrv.hasHint === true && pressDrv.hasSummary === true
+  && pressDrv.hint === undefined && pressDrv.summary === undefined
+  && !text.includes('KEY-HINT-SECRET') && !text.includes('KEY-SUMMARY-SECRET'),
+  JSON.stringify({ escalation: pressDrv?.escalation, hasHint: pressDrv?.hasHint }))
 
 rmSync(dir, { recursive: true, force: true })
 console.log(`\n结果：${checks.length === 0 ? '✅ 全部通过' : '❌ ' + checks.length + ' 项失败'}`)

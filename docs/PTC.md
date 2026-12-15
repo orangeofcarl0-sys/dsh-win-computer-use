@@ -187,7 +187,8 @@ node evals/probe-uia-patterns.mjs --pid 4242 --window-id 77 --max 300 --json
 - `computer_cua` 不直接调驱动做输入；输入经现有工具与 guard/policy。
 - 子 Agent 默认不能移动真实指针；`useSystemInput:true` 的真实指针路径仍受 `autonomy.realPointer` 约束，动作类映射为前台投递。
 - 截图经 attachments 限额检查；render 不输出 base64。
-- 没有新增可执行文件；`show` 复用 `tools/background-input.ps1`，`scroll` 新增 `tools/uia-scroll.ps1`，`selectText` 新增 `tools/uia-text.ps1`（均为固定 argv、无 shell、无文件/网络、same-pid 校验）。探针在 `evals/`，不入 npm 包。
+- 没有新增可执行文件；`show` 复用 `tools/background-input.ps1`；`scroll`/`selectText` 使用持久 sidecar `tools/uia-scroll.ps1` / `tools/uia-text.ps1`（按行 JSON 请求/响应，固定 argv、无 shell、无文件/网络、same-pid 校验，单请求超时重置、空闲退出；`computer_stop`/`apply` 清理）。探针在 `evals/`，不入 npm 包。
+- PTC 单次调用内复用已取得的窗口列表（`getState`/`ensureSnapshot` 经内部上下文预取给 `screen_observe`，跳过重复 `list_windows`）；不跨调用缓存，不新增工具参数/schema。
 - 不是官方 provider：不注册 `computerUse`，不提供 `cuaAccess`/权限页/持久授权。
 - 单快照、无应用级 AX、缺口方法诊断均为已知限制。
 
@@ -216,7 +217,7 @@ PTC dogfood：`ptcBridge:on` + image-capable 模型；运行 §3 示例；确认
 
 ### 10.3 2026-12-13 0.7.0 离线结果
 
-- `npm test` 37 套 / **1182** 项全绿（含 2026-12-14 新增 `dynamic-surface` 71 项；`expand` 与 `computer_cua` 两套 `AgentToolRegistry` 离线共存）；`npm run check` 907 项通过；`verify-runtime` 18/18。
+- `npm test` 37 套 / **1205** 项全绿（含 2026-12-14 新增 `dynamic-surface` 71 项；`expand` 与 `computer_cua` 两套 `AgentToolRegistry` 离线共存）；`npm run check` 907 项通过；`verify-runtime` 18/18。
 - PTC 新增：`useSystemInput`/`systemInput`、`launchApp`、`getActionSchema`、`holdMs`、`paste`、`selectText`、`actionSent/retry/foregroundChanged`、`changes.lines/showDiff`、`elements`。
 - 真机 selectText（2026-12-14，自建 WPF TextBox fixture）：`text` 选中 `beta`、`prefix/suffix` 选中 `gamma`、`cursor_before/after` 成功、`text_not_found` 诊断；修复了 `UIAutomationTypes` 未加载与枚举命名空间（见 [EVIDENCE](EVIDENCE.md) §42）。
 - 真机 live（2026-12-15，自建 WPF fixture + 真实 cua-driver/background-input）：`paste` **8/8**（TextBox 落字、剪贴板覆盖/恢复、html 拒绝）；`inputGap` **8/8**（合成输入刷新 idle → `USER_ACTIVE` 拒绝且未投递；空闲 3s 后点击成功）；`hold_ms` 驱动拒绝已在 §42 验证（fail-closed）。详见 [EVIDENCE](EVIDENCE.md) §47。

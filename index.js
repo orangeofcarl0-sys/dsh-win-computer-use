@@ -88,6 +88,7 @@ function installCuaTool(ctx, cuaDef) {
 import { screenObserve, screenZoom } from './lib/observe.js'
 import { resetCursorMotion } from './lib/human.js'
 import { resetBackgroundInput } from './lib/backgroundInput.js'
+import { stopNativeUia } from './lib/ptc/native.js'
 import { resetNativeButtonTrigger } from './lib/nativeButtonTrigger.js'
 import { checkRepeat, noteObserveChange } from './lib/loopGuard.js'
 import { getSnapshot, clearSnapshot, markConsumed, markSuspect } from './lib/snapshot.js'
@@ -140,6 +141,7 @@ export function apply(ctx, config) {
   resetWindowMap()
   resetCursorMotion()
   resetBackgroundInput()  // 实验性后台输入 helper 按会话重置（无 helper 时零开销）
+  stopNativeUia()  // 持久 UIA text/scroll sidecar 按会话重置，避免残留 PowerShell
   resetNativeButtonTrigger()  // 原生按钮 10s latch 按会话重置
   resetPolicySession()  // guarded 会话级批准按会话重置
 

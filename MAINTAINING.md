@@ -13,7 +13,7 @@
 - **版本**：`v0.6.0` 已发布（2026-11-23；npm `dsh-win-computer-use@0.6.0`，tag `v0.6.0`）；`main` = **0.7.0（未发布）**：dsh 0.3 兼容 + PTC 官方兼容面（`actionSent/retry`、`useSystemInput`、`launchApp`、`getActionSchema`、`holdMs`、`paste`、`selectText`、`showDiff`）+ opt-in 实验面 `surfaceMode=expand`（mock host 集成/重启/fork/PTC/0.2.2 降级已验证；opencode-go/deepseek-v4.1-flash 3×3 真实模型实测 9/9 pass 但无重复收益/非 toolUpdate 路由，保持 opt-in、默认 `dispatcher`；DeepSeek 主路由未测；2026-12-15 已升级 0.3.0-rc.2 并完成差异审计与基础验证，host 探针 restart 12/12、fork 10/10、ptc 8/8，EVIDENCE §51）。
 - **工具面**：23 工具 = 22 桌面能力 + 1 dispatcher；默认 `dispatcher` 可见 2 / 隐藏 21；`hybrid` 可见 7 / 隐藏 16；`expand`（实验，仅 dsh 0.3）初始 2 / 隐藏 21，按组 per-Agent 追加；`ptcBridge:on` 时 PTC preset 额外有 `computer_cua`。
 - **安全姿态**：无感自治——零审批、零打断；凭据硬保护是唯一内容级硬拒绝；极危只注记。
-- **测试基线**：`npm test` 37 套 / **1182** 项；`npm run check` 语法 **92/92** + 文档/任务一致性；`verify-runtime` **18/18**（0.23.2 与 0.52.13 均通过）。
+- **测试基线**：`npm test` 37 套 / **1205** 项；`npm run check` 语法 **97/97** + 文档/任务一致性；`verify-runtime` **18/18**（0.23.2 与 0.52.13 均通过）。官方 CUA vs 本插件实测对比见 [docs/CU-COMPARE.md](docs/CU-COMPARE.md)（EVIDENCE §52、§53）。
 
 ## 2. 环境
 

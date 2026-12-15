@@ -21,8 +21,8 @@
 | 结构密码扫描 | `powershell.exe` + `tools/uia-password-scan.ps1` | Windows，只读 UIA/样式位 |
 | 私有拖拽 | `powershell.exe` + `tools/private-drag.ps1` | Windows 前台 SendInput；仅 modifier/dwell 路径 |
 | 实验后台输入 | `powershell.exe` + `tools/background-input.ps1` | Windows 实验性 B0/B1/B2/B3；同 pid；三键默认 off；B1/B2/B3 需 `allowedApps`；无文件/网络；PTC `show` 复用 `SW_SHOWNOACTIVATE` |
-| PTC 点滚动 | `powershell.exe` + `tools/uia-scroll.ps1` | UIA ScrollPattern；同 pid + 点命中校验；固定 argv；无文件/网络；仅 `computer_cua.scroll` 调用 |
-| PTC 文本选择 | `powershell.exe` + `tools/uia-text.ps1` | UIA TextPattern；同 pid + 点命中校验；固定 argv + base64 文本；无文件/网络；仅 `computer_cua.selectText` 调用 |
+| PTC 点滚动 | `powershell.exe` + `tools/uia-scroll.ps1` | UIA ScrollPattern；同 pid + 点命中校验；持久 sidecar（固定 argv、stdin 按行 JSON；空闲退出/超时重置）；无文件/网络；仅 `computer_cua.scroll` 调用 |
+| PTC 文本选择 | `powershell.exe` + `tools/uia-text.ps1` | UIA TextPattern；同 pid + 点命中校验；持久 sidecar（固定 argv、stdin 按行 JSON + base64 文本；空闲退出/超时重置）；无文件/网络；仅 `computer_cua.selectText` 调用 |
 | 原生对话框 | `powershell.exe` + `tools/native-dialog.ps1` | Windows 标准 `#32770` 模态对话框：只读子控件枚举 + `BM_CLICK`；`nativeDialogs:off` 禁用 |
 | 原生菜单 | `powershell.exe` + `tools/native-menu.ps1` | Windows 经典 HMENU：同 pid、精确路径、叶子命令、`PostMessage(WM_COMMAND)`；`nativeMenus:off` 禁用 |
 | 原生 Button | `powershell.exe` + `tools/native-button.ps1` | Windows 标准 Win32/WinForms Button：同 pid、唯一 class/style/label/屏幕点匹配、单次 `BM_CLICK`；`nativeButtonTrigger:off` 禁用 |

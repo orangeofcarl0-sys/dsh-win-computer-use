@@ -108,7 +108,7 @@
 
 - `on` 只影响 PTC preset；没有 `agentPresets` 服务的 standalone 组合会全局注册（便于嵌入式/测试）。
 - `computer_cua` 不进入 dispatcher catalog；不能经 `computer_do({action:"call"})` 路由。
-- `show` 复用 `tools/background-input.ps1`（SW_SHOWNOACTIVATE）；`scroll` 使用 `tools/uia-scroll.ps1`（UIA ScrollPattern）；`performAction` 只支持 Invoke/ValuePattern.SetValue；`selectText` 依赖 UIA TextPattern，`paste` 为 text-only 且覆盖剪贴板；`sendKeyEvent` 仍返回 `CAPABILITY_UNAVAILABLE` + 替代路径。
+- `show` 复用 `tools/background-input.ps1`（SW_SHOWNOACTIVATE）；`scroll`/`selectText` 使用持久 UIA sidecar（`tools/uia-scroll.ps1` / `tools/uia-text.ps1`，按行 JSON、单请求超时重置、空闲退出、`apply`/`computer_stop` 清理）；`performAction` 只支持 Invoke/ValuePattern.SetValue；`paste` 为 text-only 且覆盖剪贴板；`sendKeyEvent` 仍返回 `CAPABILITY_UNAVAILABLE` + 替代路径。
 - 完整契约、方法矩阵、错误码与探针见 [PTC](PTC.md)。
 
 ## 3. 环境变量

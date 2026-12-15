@@ -13,6 +13,8 @@
  * 运行：node tests/delivery.foreground.mjs
  */
 import { cuaDeliver, deliveryFailure, isUnverified } from '../lib/cua.js'
+import { settleAction, ACTION_META } from '../lib/receipt.js'
+import { receiptToPtcError } from '../lib/ptc/protocol.js'
 import { resetWindowMap } from '../lib/windowMap.js'
 import { makeChecks } from './lib/harness.mjs'
 
@@ -145,14 +147,42 @@ function makeCall({ retry = 'ok' } = {}) {
   check('F13: 非 foreground 异常保持抛出', threw)
 }
 
-// 8. 投递分类：background_delivery_failed 是 escalation 建议，不是硬失败
+// 8. 投递分类：escalation 建议不是硬失败；顶层硬信号仍是硬失败
 {
   const payload = { effect: 'unverifiable', escalation: { reason: 'background_delivery_failed', target: 'foreground' } }
   check('F17: background_delivery_failed 不算 delivery_failed', deliveryFailure(payload) === null, JSON.stringify(payload))
   check('F18: background_delivery_failed 仍是 unverified', isUnverified(payload) === true, JSON.stringify(payload))
-  check('F19: 精确 delivery_failed 仍是硬失败', deliveryFailure({ escalation: { reason: 'delivery_failed' } }) === 'delivery_failed')
+  check('F19: 裸 escalation（无 unverifiable 证据）仍是硬失败', deliveryFailure({ escalation: { reason: 'delivery_failed' } }) === 'delivery_failed')
   check('F20: 字符串形态同样按词边界', deliveryFailure('escalation.reason=background_delivery_failed') === null
     && deliveryFailure('delivery_failed') === 'delivery_failed')
+
+  const advisory = {
+    delivery: { mode: 'background' },
+    effect: 'unverifiable',
+    escalation: { reason: 'delivery_failed', target: 'foreground' },
+    route: 'synthetic_events',
+    hint: 'The key was sent but its effect is not confirmed. Read what changed before sending it again.',
+    summary: 'Sent a via PostMessage (not verified). If it didn\'t land, retry with delivery_mode:"foreground".',
+  }
+  check('F19a: 0.52.13 press_key advisory shape 不算硬失败', deliveryFailure(advisory) === null, JSON.stringify(advisory))
+  check('F19b: 0.52.13 press_key advisory shape 仍是 unverified', isUnverified(advisory) === true)
+  check('F19c: 字符串 JSON advisory shape 同样不算硬失败',
+    deliveryFailure(JSON.stringify(advisory)) === null, JSON.stringify(advisory))
+  check('F19d: 顶层硬 delivery_failed 仍优先于 unverifiable',
+    deliveryFailure({ effect: 'unverifiable', code: 'delivery_failed', escalation: { reason: 'delivery_failed', target: 'foreground' } }) === 'delivery_failed')
+
+  const settled = settleAction('press_key', advisory, { label: '按键', key: 'a' })
+  const meta = settled[ACTION_META]
+  check('F19e: advisory settleAction 为成功未验证而非未送达',
+    settled.ok === true && !/未送达/.test(settled.result || '') && /未验证/.test(settled.result || ''), settled.result)
+  check('F19f: advisory meta 为 possibly_sent/reobserve 且无 DELIVERY_FAILED',
+    meta?.actionSent === true && meta?.dispatchStatus === 'possibly_sent'
+      && meta?.retry === 'reobserve' && meta?.effect === 'unverifiable'
+      && meta?.delivery === 'background' && !meta?.code, JSON.stringify(meta))
+  const hard = settleAction('press_key', { effect: 'unverifiable', code: 'delivery_failed' }, { label: '按键', key: 'a' })
+  check('F19g: 硬失败仍映射 PTC DELIVERY_FAILED',
+    hard.ok === false && hard[ACTION_META]?.code === 'DELIVERY_FAILED'
+      && receiptToPtcError(hard.result, hard[ACTION_META]).code === 'DELIVERY_FAILED', hard.result)
 }
 
 // 9. 强制前台 drag 前置后只拖一次（重试会画两遍）

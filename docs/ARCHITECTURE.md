@@ -88,11 +88,11 @@ flowchart LR
 | `lib/surface-expand.js` | `createExpandSurface` | expand per-Agent WeakMap 状态机、分组累加/幂等、AgentToolRegistry 同步、非 Agent 拒绝 | dispatcher |
 | `lib/ptc/protocol.js` | `PtcError`、`validateRequest`、`parseAppHandle`、`parseElementId`、`receiptToPtcError`、`METHOD_SUPPORT`、`CORE_METHODS` | PTC 协议校验、稳定错误码、能力矩阵/缺口诊断 | — |
 | `lib/ptc/tool.js` | `createCuaToolDef` | `computer_cua` 组合入口（139 行）：核心 + 应用/交互方法工厂 + method dispatch + 工具定义 | protocol / trajectory / tool-core / tool-app / tool-interact |
-| `lib/ptc/tool-core.js` | `createCoreRuntime` | 内层 callInner/ACTION_META、窗口选择、authorizeNative、应用解析、快照绑定 | cua / snapshot / authorize / receipt / protocol / tool-support |
+| `lib/ptc/tool-core.js` | `createCoreRuntime` | 内层 callInner/ACTION_META、窗口选择、authorizeNative、应用解析、快照绑定；单次调用内复用窗口列表预取 | cua / snapshot / authorize / receipt / protocol / tool-support |
 | `lib/ptc/tool-app.js` | `createAppMethods` | capabilities/listApps/findApps/getApp/launchApp/listWindows/getState/listActions/getActionSchema/activate/screenshot | cua / observe / protocol / tool-support |
 | `lib/ptc/tool-interact.js` | `createInteractMethods` | invoke/setValue/typeText/pressKey/mouseMove/click/drag/show/scroll/selectText/performAction/paste | snapshot / native / protocol / tool-support |
 | `lib/ptc/tool-support.js` | `windowRecord`、`mapModifiers`、`canonicalActionName`、`ACTION_SCHEMAS`、`wantsSystemInput` | PTC 工具纯映射辅助 | protocol |
-| `lib/ptc/native.js` | `showWindow`、`scrollAt`、`selectTextAt`、`createShowWindow`、`createScrollRunner`、`createTextRunner` | PTC 原生桥：show 复用 background-input helper；scroll/selectText 经 sidecar 固定 argv 调 `tools/uia-scroll.ps1` / `tools/uia-text.ps1`；工厂用于 fake spawn 测试 | backgroundInput / sidecar |
+| `lib/ptc/native.js` | `showWindow`、`scrollAt`、`selectTextAt`、`createShowWindow`、`createScrollRunner`、`createTextRunner`、`stopNativeUia` | PTC 原生桥：show 复用 background-input helper；scroll/selectText 经持久 sidecar（按行 JSON，复用 Add-Type，单请求超时/空闲退出）调 `tools/uia-scroll.ps1` / `tools/uia-text.ps1`；工厂用于 fake spawn 测试 | backgroundInput / sidecar |
 | `lib/ptc/facade.js` | `connectCua`、`connectWinCua`、`CuaError` | PTC 对象层：app/window 对象、每 app snapshot 跟踪、元素 ID 前缀、截图 bytes | node:buffer |
 | `lib/windowMap.js` | `rememberWindows`、`pidOfWindow`、`resetWindowMap` | list_windows 的 window_id→pid 缓存；L3 恢复原前台查 pid | — |
 | `lib/receipt.js` | `receipt`、`refusalReceipt`、`timeoutReceipt`、`settleAction`、`UNVERIFIED_NOTE`、`SUSPECTED_NOOP_NOTE`、`INPUT_UNVERIFIED_NOTE`、`SET_VALUE_NOTE` | 动作回执唯一出口：规范化 → 判拒绝 → 标快照 → 紧凑文本；驱动超时的工具特定下一步 | cua / engine / snapshot |
@@ -371,9 +371,9 @@ flowchart TD
 stateDiagram-v2
   [*] --> Background: deliveryMode=auto/background
   Background --> Foreground: background_unavailable
-  Background --> BringToFront: unverifiable + 指针类 + pid
+  Background --> BringToFront: unverifiable + 指针类 + pid + 非 element_token
   Foreground --> BringToFront: foreground_unavailable
-  Foreground --> BringToFront: unverifiable + 指针类 + pid
+  Foreground --> BringToFront: unverifiable + 指针类 + pid + 非 element_token
   BringToFront --> Restore: bring_to_front 成功 + 目标动作完成
   Restore --> [*]
   Background --> [*]: 成功
@@ -385,7 +385,7 @@ stateDiagram-v2
 | `deliveryMode: foreground` 或单次 `foreground:true` | 直接 L2 |
 | L1 命中 `background_unavailable` | L2 重试；回执注明“已前台重试一次” |
 | L2 命中 `foreground_unavailable` | L3（`hotkey` 或无 `pid` 除外） |
-| L1/L2 返回 `unverifiable` 且工具 ∈ `{click, scroll, drag}` 且有 `pid` | L3 |
+| L1/L2 返回 `unverifiable` 且工具 ∈ `{click, scroll, drag}`、有 `pid` 且无 `element_token` | L3；element_token 已发送动作不重试（避免重复点击/双提交） |
 | 强制前台（`foreground:true`）的 click/scroll/drag | 不走失败后重试：先 `bring_to_front`，只执行一次，再恢复原前台；避免重复点击/滚动/画形状 |
 | `hotkey` 命中前台锁 | 不 L3（XAML 先验拒绝重试同样失败），回执说明；组合键本身自动前台 |
 | 无 `pid`（desktop scope） | 不 L3（无锁可绕） |
@@ -488,7 +488,7 @@ stateDiagram-v2
 
 ## 14. 测试与证据
 
-- 离线：37 套、1182 项检查（2026-12-14；schema 52 场景；PTC 185 项；dynamic-surface 71 项；sidecar/tool-catalog/runtime-state 新增 30 项；结构收敛见 [STRUCTURE-REVIEW](STRUCTURE-REVIEW.md)）。分层、失败模式与新增测试方法见 [TESTING](TESTING.md)；驱动版本兼容层见 [DRIVER-SDK](DRIVER-SDK.md)；完整运行时链路见 [RUNTIME-PIPELINE](RUNTIME-PIPELINE.md)。
+- 离线：37 套、1205 项检查（2026-12-15；schema 52 场景；PTC 198 项；dynamic-surface 71 项；sidecar/tool-catalog/runtime-state 新增 30 项；结构收敛见 [STRUCTURE-REVIEW](STRUCTURE-REVIEW.md)）。分层、失败模式与新增测试方法见 [TESTING](TESTING.md)；驱动版本兼容层见 [DRIVER-SDK](DRIVER-SDK.md)；完整运行时链路见 [RUNTIME-PIPELINE](RUNTIME-PIPELINE.md)。
 - 真机：dsh 0.3.0-rc.1 Web 门控（Standard 35 工具、无 computer_cua/run_code；PTC run_code + computer_cua 声明）与 `verify-runtime` 18/18（2026-12-12）；2026-12-15 升级 0.3.0-rc.2 后复跑 `verify-runtime` 18/18、`live-action.e2e` 33/33、host 探针 restart 12/12 / fork 10/10 / ptc 8/8（EVIDENCE §51）；历史 0.2.2-rc.1 headless 1 轮 5 步（2 可见/21 隐藏，2026-11-12 当时为 20）、`live-action.e2e` 33/33（2026-11-22）。
 - 评测：`evals/` 41 条任务，S1 10 / S2 5 / S3 26 / S4 17（成员 58，可重叠；含 x1 委派通道）+ oracle 双向验证（app/network 依赖任务可 SKIP）；t21/t22/a11y01 通过 `variants/<id>.json` 支持 `--variants` 参数化。
 - 反向证据：`evals/oracle-mutation.mjs` 对 37 条可变任务注入错误但像成功的产物，要求 oracle exit 1；`probe-ops`/`probe-launch`/`probe-modifier-drop` 覆盖原语、app_launch 收尾与 Explorer modifier drop；`ac6-summary` 汇总 token/步数。未覆盖项见 `evals/BLOCKED.md`。

@@ -111,7 +111,7 @@
 
 **部署时须知**：启用 GLM 兜底 = 把截图内容发送到智谱端点；启用 native/vision = 把截图交给模型 provider。两者都可能在截图中包含敏感信息。
 
-`ptcBridge:on` 的 `computer_cua` 把同一能力以对象层暴露给 PTC preset：常规动作仍经现有工具/驱动，截图走 attachments；`show` 复用 `tools/background-input.ps1` 的 `SW_SHOWNOACTIVATE`，`scroll` 固定 argv 调用 `tools/uia-scroll.ps1`（UIA ScrollPattern、同 pid/点校验，无文件/网络），`selectText` 固定 argv 调用 `tools/uia-text.ps1`（UIA TextPattern、同 pid/点校验、base64 文本，无文件/网络）。`performAction` 只做 Invoke/ValuePattern.SetValue；`sendKeyEvent` 返回结构化诊断，不做近似；`paste` 为 text-only 且覆盖剪贴板。它不是官方 provider，不提供 `cuaAccess` 或逐应用同意 UI。
+`ptcBridge:on` 的 `computer_cua` 把同一能力以对象层暴露给 PTC preset：常规动作仍经现有工具/驱动，截图走 attachments；`show` 复用 `tools/background-input.ps1` 的 `SW_SHOWNOACTIVATE`，`scroll` 通过持久 sidecar 调用 `tools/uia-scroll.ps1`（固定 argv、stdin 按行 JSON；UIA ScrollPattern、同 pid/点校验，无文件/网络），`selectText` 通过持久 sidecar 调用 `tools/uia-text.ps1`（固定 argv、stdin 按行 JSON + base64 文本；UIA TextPattern、同 pid/点校验，无文件/网络），空闲退出/超时重置并在 stop/apply 清理。`performAction` 只做 Invoke/ValuePattern.SetValue；`sendKeyEvent` 返回结构化诊断，不做近似；`paste` 为 text-only 且覆盖剪贴板。它不是官方 provider，不提供 `cuaAccess` 或逐应用同意 UI。
 
 ## 7. 委派权限
 

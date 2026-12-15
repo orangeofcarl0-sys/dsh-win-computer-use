@@ -1,17 +1,9 @@
 # UIA point scroll for PTC (read/write accessibility action; no synthetic input).
-# ASCII-only on purpose: Windows PowerShell 5.1 parses BOM-less files as ANSI.
-# Usage:
-#   powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File uia-scroll.ps1 `
-#     -Hwnd <hwnd> -TargetPid <pid> -ScreenX <x> -ScreenY <y> -DeltaX <n> -DeltaY <n>
-# Output: one JSON line on stdout. No screenshot, no file writes.
-param(
-  [Parameter(Mandatory = $true)][long]$Hwnd,
-  [Parameter(Mandatory = $true)][int]$TargetPid,
-  [Parameter(Mandatory = $true)][int]$ScreenX,
-  [Parameter(Mandatory = $true)][int]$ScreenY,
-  [int]$DeltaX = 0,
-  [int]$DeltaY = 0
-)
+# Persistent sidecar: ASCII-only on purpose (Windows PowerShell 5.1 parses BOM-less files as ANSI).
+# Protocol: stdin one JSON request per line; stdout one JSON response per line.
+#   {"hwnd":77,"pid":4242,"screenX":110,"screenY":120,"deltaX":0,"deltaY":-2}
+#   {"cmd":"shutdown"} ends the process. Startup emits {"ready":true} after Add-Type.
+# No screenshot, no file writes.
 $ErrorActionPreference = 'Stop'
 try {
   [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
@@ -120,10 +112,28 @@ public static class DshScrollNative {
       point = [ordered]@{ x = $ScreenX; y = $ScreenY }
       diagnostics = $diag
     }
-    [Console]::Out.WriteLine((ConvertTo-Json $payload -Compress -Depth 10))
-    exit 0
+    $script:lastFailure = $payload
+    throw 'DSH_UIA_FAILURE'
   }
-
+} catch {
+  $initError = $_.Exception.Message -replace '"', "'"
+  [Console]::Out.WriteLine("{`"ready`":false,`"error`":`"$initError`"}")
+  exit 1
+}
+function Invoke-Request($req) {
+  $script:lastFailure = $null
+  $script:sawScrollPattern = $false
+  $script:sawSubtreePattern = $false
+  $script:axisBlocked = 0
+  $script:scanVisited = 0
+  $script:scanTruncated = $false
+  $Hwnd = [long]$req.hwnd
+  $TargetPid = [int]$req.pid
+  $ScreenX = [int]$req.screenX
+  $ScreenY = [int]$req.screenY
+  $DeltaX = [int]$req.deltaX
+  $DeltaY = [int]$req.deltaY
+  try {
   $target = [IntPtr]$Hwnd
   if (-not [DshScrollNative]::IsWindow($target)) {
     New-Failure 'window_not_found' 'window not found' $null
@@ -341,8 +351,7 @@ public static class DshScrollNative {
       point = [ordered]@{ x = $ScreenX; y = $ScreenY }
       diagnostics = $diag
     }
-    [Console]::Out.WriteLine((ConvertTo-Json $payload -Compress -Depth 10))
-    exit 0
+    return $payload
   }
 
   $vAfter = $vBefore
@@ -438,10 +447,36 @@ public static class DshScrollNative {
   } else {
     $base.code = 'ok'
   }
-  [Console]::Out.WriteLine((ConvertTo-Json $base -Compress -Depth 10))
-  exit 0
-} catch {
-  $msg = $_.Exception.Message -replace '"', "'"
-  "{`"ok`":false,`"code`":`"scroll_failed`",`"error`":`"$msg`"}"
-  exit 0
+  return $base
+  } catch {
+    if ($script:lastFailure) {
+      $failed = $script:lastFailure
+      $script:lastFailure = $null
+      return $failed
+    }
+    return [ordered]@{
+      ok = $false
+      code = 'scroll_failed'
+      error = [string]$_.Exception.Message
+    }
+  }
+}
+[Console]::Out.WriteLine('{"ready":true}')
+while ($true) {
+  $line = [Console]::In.ReadLine()
+  if ($null -eq $line) { break }
+  $line = $line.Trim()
+  if ([string]::IsNullOrEmpty($line)) { continue }
+  $req = $null
+  try { $req = $line | ConvertFrom-Json } catch {
+    [Console]::Out.WriteLine('{"ok":false,"code":"bad_request","error":"invalid JSON"}')
+    continue
+  }
+  if ($req.cmd -eq 'shutdown') { break }
+  $result = $null
+  try { $result = Invoke-Request $req } catch {
+    if ($script:lastFailure) { $result = $script:lastFailure; $script:lastFailure = $null }
+    else { $result = [ordered]@{ ok = $false; code = 'scroll_failed'; error = [string]$_.Exception.Message } }
+  }
+  [Console]::Out.WriteLine((ConvertTo-Json $result -Compress -Depth 10))
 }

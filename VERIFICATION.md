@@ -9,12 +9,12 @@
 
 | 验证面 | 结果 | 平台 | 证据 |
 |---|---|---|---|
-| 离线测试 | **37 套 / 1182 ✅ / 0 ❌** | Windows（跨平台 Node 可跑） | `npm test; echo $?` |
+| 离线测试 | **37 套 / 1205 ✅ / 0 ❌** | Windows（跨平台 Node 可跑） | `npm test; echo $?` |
 | 自治策略 | 2026-12-14：`policy.test` **46 项**；auto 零提示、locked fail-closed、guarded 会话缓存、子 Agent 真实指针 deny、relative 坐标/图像预检、aumid:/path: 身份 | Windows（离线） | `node tests/policy.test.mjs` |
 | PTC 真机 | 2026-11-23：headless `run_code` **38/38**；WPF scroll **7/7**（moved/percent/offset、at-limit、多轴）；Web 四阶段 **25/25**（gating、onImage、实际滚动、show/stop/resume）；驱动 `--version` 超时重试恢复 `0.52.13 (modern)` | Windows 11 + dsh 0.2.2-rc.5 | [EVIDENCE §38](docs/EVIDENCE.md) |
 | PTC 0.7.0 兼容面 | 2026-12-14 离线 **1182/0**（PTC 185）；WPF TextBox `selectText` 真机 8/8；`hold_ms` 被 0.52.13 schema 拒绝并 fail-closed；**2026-12-15 `paste` 真机 live 8/8**（WPF TextBox 落字、剪贴板覆盖/恢复、html 拒绝）与 **`inputGap` 真机 live 8/8**（合成输入刷新 idle→`USER_ACTIVE` 拒绝未投递；等待 3s 后成功点击） | Windows 11 / cua-driver 0.52.13 | [EVIDENCE §42](docs/EVIDENCE.md)、[EVIDENCE §47](docs/EVIDENCE.md) |
 | `expand` 动态展开面（实验性） | 2026-12-14 离线 `dynamic-surface.test` **71 项**；真实 `dsh 0.3.0-rc.1/rc.2` headless/Web mock provider 验证 25→26 工具、同一步不可调用、下一步进入插件；2026-12-15 host 续测：`toolHistory` 重启 12/12、fork 10/10、PTC `run_code` 下一步 SDK 8/8、dsh `0.2.2-rc.5` 真实宿主降级 8/8；**真实 `opencode-go/deepseek-v4.1-flash` 3×3 缓存/成本实验**：9/9 pass，dispatcher/hybrid/expand 中位 hit 94.91%/96.13%/97.34%、估算 $0.000940/$0.001155/$0.000853，无重复步数收益且 expand total token 更高 → 保持 opt-in、默认 `dispatcher`（EVIDENCE §49）；真实 `deepseek-flash` addition-only 主路由未测；2026-12-15 在 `0.3.0-rc.2` 复跑 restart 12/12、fork 10/10、PTC 8/8（EVIDENCE §51） | Windows 11 / dsh 0.3.0-rc.1/rc.2、0.2.2-rc.5 / opencode-go | [EVIDENCE §46](docs/EVIDENCE.md)、[EVIDENCE §47](docs/EVIDENCE.md)、[EVIDENCE §49](docs/EVIDENCE.md)、[DYNAMIC-SURFACE](docs/DYNAMIC-SURFACE.md) §5.2/§5.3 |
-| 语法/安装脚本 | **92/92 JS + 2 个 bash -n** | Windows | `npm run check` |
+| 语法/安装脚本 | **97/97 JS + 2 个 bash -n** | Windows | `npm run check` |
 | 文档/任务一致性 | **✅**（工具/配置/错误码/链接/过期数字 + S1-S4 阶段/脚本/AC2） | 跨平台 | `npm run check` |
 | 真驱动运行时 | **18/18**（0.23.2 与 0.52.13 均通过；含 native 文本快照 id）；2026-11-22 在 0.52.13 复跑 **18/18**；**2026-12-15 当前 0.7.0 工作树复跑 18/18**（exit 0） | Windows 11 | `node verify-runtime.mjs`；[EVIDENCE §48](docs/EVIDENCE.md) |
 | 驱动兼容层 | **✅**：0.23.2 与 0.53 fixtures 归一化一致；fake spawn 传输错误；真实 observe/refresh 端到端 | Windows（离线） | `tests/driver.*.mjs` |
@@ -61,6 +61,7 @@
 | dsh 0.2.2 兼容升级 | **✅ P0/P1/P2**（`startActivation` / vision 默认 / 附件限额 / PTC） | Windows 11 / dsh 0.2.2-rc.1 | 见 EVIDENCE §26.4；契约矩阵见 [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) |
 | dsh 0.3.0-rc.1 适配 | **✅**（PTC 门控走 AgentToolRegistry；Standard 无 computer_cua/run_code） | Windows 11 / dsh 0.3.0-rc.1 | 见 EVIDENCE §41；契约矩阵见 [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) |
 | dsh 0.3.0-rc.2 适配 | **✅ 基础验证**（rc.1→rc.2 工具/PTC/Session 契约无行为变化；内置 CUA 设置化迁移与本插件无交叉） | Windows 11 / dsh 0.3.0-rc.2 | 见 EVIDENCE §51；契约矩阵见 [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) |
+| 官方 CUA vs 本插件实测 | 2026-12-15：初始 L1 17 用例 ×2 臂 ×3 轮（两臂各 15/17 PASS；官方失败 WPF 后台点击与 `activate` FOREGROUND_DENIED；插件失败 element/后台点击重复）；L2 3 任务 ×2 臂 ×3 轮同 opencode 模型（form/scroll 两臂 3/3 PASS；visual 官方 3/3 PASS、插件 2 PASS + 1 ENV timeout 且目标命中 4 次；官方每轮 10–11 次 auto-consent，插件 0；修复后 L2 form 插件 1 轮 PASS `submits=1`）。**P2–P5 修复后复验**：全量 L1 官方 16/17 PASS（仅 WPF `background_click` 已知限制）、插件 **17/17 PASS**（element_actions submits=1、background_click clicks=1、background_text keyReceiptOk、ax_diff changed=true）；L2 visual 两臂各 3/3 PASS 且均 `targetHits=1,status=TARGET-HIT`（官方中位 71.4s、插件 42.5s）；select_text 插件中位 1633→303.6ms；`probe-uia-text` 8/8 PASS | Windows 11 / dsh 0.3.0-rc.2 / opencode-go/deepseek-v4.1-flash | [docs/CU-COMPARE.md](docs/CU-COMPARE.md) §4/§6、[EVIDENCE §52](docs/EVIDENCE.md)、[EVIDENCE §53](docs/EVIDENCE.md) |
 | 打包面 | 以 `npm pack --dry-run --json` 为准；当前值见 `tests/docs.facts.json` | — | `npm pack --dry-run --json` |
 | npm / 部署 | **npm 已发布 `dsh-win-computer-use@0.6.0`；web profile 已安装 0.6.0（运行中的 web 进程需重启）** | — | `npm view dsh-win-computer-use version`；[PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md) |
 
@@ -151,8 +152,8 @@ node evals/probe-ptc-live.mjs --case inputgap
 
 判据：
 
-- `npm test` 退出码 0，且最后每套都打印“全部通过”；总数 **1182**。
-- `npm run check` 退出码 0：语法 **92/92** + 文档/任务一致性（S1-S4 阶段、脚本、AC2）。
+- `npm test` 退出码 0，且最后每套都打印“全部通过”；总数 **1205**。
+- `npm run check` 退出码 0：语法 **97/97** + 文档/任务一致性（S1-S4 阶段、脚本、AC2）。
 - `verify-runtime` 输出 `结果：18/18 通过`。
 - `live-action` 输出 **33/33**（会打开临时记事本窗口；不杀进程，残留标签人工关闭）。
 - `verify-oracles` S1 + x1 clean 组 **10/10**；S4 dirty 组的 SKIP 要单独看，不要写成 PASS。

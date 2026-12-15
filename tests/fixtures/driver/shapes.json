@@ -25,6 +25,14 @@
       "effect": "unverifiable",
       "delivery": { "mode": "background" },
       "escalation": { "reason": "background_delivery_failed", "target": "foreground" }
+    },
+    "pressKeyBackgroundEscalation": {
+      "delivery": { "mode": "background" },
+      "effect": "unverifiable",
+      "escalation": { "reason": "delivery_failed", "target": "foreground" },
+      "route": "synthetic_events",
+      "hint": "The key was sent but its effect is not confirmed. Read what changed before sending it again.",
+      "summary": "Sent a via PostMessage (not verified). If it didn't land, retry with delivery_mode:\"foreground\"."
     }
   },
   "clipboard": { "plain_text": "hello", "types": ["text"] },
