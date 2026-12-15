@@ -181,25 +181,25 @@ L1 汇总：**本插件 17/17 PASS；官方 15/17 PASS**。官方两处失败分
 
 ## 5. 插件默认路径性能（最新复跑）
 
-`node evals/probe-plugin-perf.mjs --profiles default,ablation --rounds 3`（2026-12-15，[EVIDENCE §59](EVIDENCE.md)）：**72/72 PASS**，`cleanupFailures=0`、剪贴板恢复失败 0、72 个 fixture 全部精确关闭、`forcedExactPid=0`。默认配置指 `lib/config.js` 默认值（`passwordScan:auto`、`actionGuard:on`、`observeDedup:summary`、`maxElements:120`、`ptcBridge:off`）；`default-ptc` 仅额外打开 `ptcBridge`；`ablation` 为原对比探针的消融配置（`passwordScan/actionGuard/observeDedup:off`、`maxElements:300`、`ptcBridge:on`）。
+`node evals/probe-plugin-perf.mjs --profiles default,ablation --rounds 3`（2026-12-15 发布前门禁复跑，[EVIDENCE §61](EVIDENCE.md)）：**72/72 PASS**，`cleanupFailures=0`、剪贴板恢复失败 0、72 个 fixture 全部精确关闭、`forcedExactPid=0`。默认配置指 `lib/config.js` 默认值（`passwordScan:auto`、`actionGuard:on`、`observeDedup:summary`、`maxElements:120`、`ptcBridge:off`）；`default-ptc` 仅额外打开 `ptcBridge`；`ablation` 为原对比探针的消融配置（`passwordScan/actionGuard/observeDedup:off`、`maxElements:300`、`ptcBridge:on`）。
 
 | 配置/用例 | 3 轮中位（ms） |
 |---|---:|
-| default `ax_full` | 741.9 |
-| default `ax_repeat`（同窗口两次） | 1288.4 |
-| default `native_screenshot` | 783 |
-| default `element_actions` | 3096 |
-| default `background_click` | 1596.4 |
-| default `background_text` | 1660.7 |
-| default `coordinate_click` | 1548.1 |
-| default-ptc `ptc_getState` | 1811.2 |
-| default-ptc `ptc_click` | 2052.1 |
-| default-ptc `ptc_typeText` | 3414.2 |
-| default-ptc `ptc_selectText` | 7616.4 |
-| default-ptc `ptc_paste` | 4818.2 |
+| default `ax_full` | 959.3 |
+| default `ax_repeat`（同窗口两次） | 1719 |
+| default `native_screenshot` | 856.9 |
+| default `element_actions` | 3573.2 |
+| default `background_click` | 1710.9 |
+| default `background_text` | 1731.5 |
+| default `coordinate_click` | 1858.7 |
+| default-ptc `ptc_getState` | 2309.6 |
+| default-ptc `ptc_click` | 2711.8 |
+| default-ptc `ptc_typeText` | 3898.9 |
+| default-ptc `ptc_selectText` | 8379.7 |
+| default-ptc `ptc_paste` | 4882.3 |
 
-- ablation 同轮 72/72 PASS：`ax_full` 556.2ms、`element_actions` 2464.4ms、`coordinate_click` 866.2ms、`ptc_selectText` 7046.6ms。
-- 以上为单机、脏桌面、n=3 的方向性数据，不构成对其他机器/驱动版本的承诺；报告在 `%TEMP%/cu-plugin-perf-rerun.json`，不入库。
+- ablation 同轮 72/72 PASS：`ax_full` 554.2ms、`element_actions` 2725.4ms、`coordinate_click` 1385.8ms、`ptc_getState` 1806.8ms、`ptc_click` 2136.5ms、`ptc_typeText` 3322.1ms、`ptc_selectText` 7617.1ms、`ptc_paste` 4999.4ms。
+- 以上为单机、脏桌面、n=3 的方向性数据，不构成对其他机器/驱动版本的承诺；本轮发布前门禁报告在 `%TEMP%/rel08-perf.json`，不入库。
 
 ## 6. 边界与未计入 pass 项
 

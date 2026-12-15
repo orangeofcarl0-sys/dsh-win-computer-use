@@ -2,7 +2,7 @@
 
 > 目的：记录项目方向、已交付摘要、当前优先级、冻结实验、驱动/评测现状、明确不做与决策记录；作为路线讨论的可追溯入口，而不是承诺清单。
 > 读者：维护者、贡献者、使用者、评测者。
-> 状态：维护｜最后核对 2026-12-15（`v0.7.0` 已发布；0.7.0 后优化、复审修复、文档重写与 A22 修复已推送 `main`（`2de2ac9`、`00971d5`），未发布；工作树干净）。
+> 状态：维护｜最后核对 2026-12-15（`v0.8.0` 已发布；默认路径持久化优化、复审修复、A22 修复、文档重写与对比统计随 0.8.0 发布；工作树干净；C28 残余延迟已排期）。
 > 相关：[CHANGELOG](CHANGELOG.md) · [docs/EVIDENCE](docs/EVIDENCE.md) · [docs/README](docs/README.md) · [docs/DYNAMIC-SURFACE](docs/DYNAMIC-SURFACE.md) · [docs/STRUCTURE-REVIEW](docs/STRUCTURE-REVIEW.md) · [docs/CU-COMPARE](docs/CU-COMPARE.md) · [VERIFICATION](VERIFICATION.md) · [PUBLISH](PUBLISH.md)。
 
 > 这是个人项目路线图。**触发条件**决定何时解冻；没有触发条件的事项不排期。历史细节见 [CHANGELOG](CHANGELOG.md) 与 [docs/EVIDENCE](docs/EVIDENCE.md)，当前事实以 [VERIFICATION](VERIFICATION.md) 与 `tests/docs.facts.json` 为准。
@@ -11,6 +11,7 @@
 
 | 版本 | 主题 | 关键结果 |
 |---|---|---|
+| 0.8.0 | 默认路径持久化 + 生命周期/状态隔离修复 + A22 修复 + 文档/对比统计 | 2026-12-15 发布（tag `v0.8.0`）；MCP 持久 transport、密码扫描持久 sidecar、PTC 请求作用域、sidecar/MCP 代际与 deadline、`lib/lifecycle.js`/`ctx.effect`/privateDrag/`computer_stop` 停 MCP、`lastClickTarget` 入 `RuntimeState`、`selectText` 策略重授权与密码硬化、文档体系重写与 CU-COMPARE 最新数据/总体统计；发布前门禁结果见 [VERIFICATION](VERIFICATION.md) §1.1 与 [docs/EVIDENCE](docs/EVIDENCE.md) §61 |
 | 0.7.0 | dsh 0.3 兼容 + 官方 CUA 兼容面 + P1–P5 对比修复 + opt-in `expand` | 2026-12-15 发布（tag `v0.7.0`，提交 `7ef6827`）；PTC 回执 `actionSent/retry`、`useSystemInput`、`launchApp`、`getActionSchema`、`holdMs`、`paste`、`selectText`、`showDiff`、`aumid:/path:` 身份、`inputGap`；`surfaceMode=expand`（仅 dsh 0.3、默认仍 dispatcher）；发布前门禁 18/18、live 33/33、oracle 40/41（S4 16/17，当时口径），发布时离线 1205 项、pack 106 文件（当时值）；官方 CUA 对比见 [docs/EVIDENCE](docs/EVIDENCE.md) 附录 A（插件 17 项全 PASS、官方 16/17；EVIDENCE §53） |
 | 0.6.0 | PTC 对象桥接 L1/L2 + 自治策略契约 | `computer_cua`（`ptcBridge` 默认 off）、`autonomy`（auto/locked/guarded）、relative 坐标、WPF scroll 实际滚动、驱动探测重试；发布前当时 18/18、live 33/33、oracle 40/41（S4 16/17） |
 | 0.5.9 | 实验后台输入 + 原生菜单/按钮兜底 + UIPI 回执映射 | B0/B1/B2/B3（默认 off）、`nativeMenus`、`nativeButtonTrigger`、UIPI 拒绝分类；发布前当时 18/18、live 33/33、oracle 16/17+10/10、UAC 7/7 |
@@ -25,11 +26,11 @@
 | 0.5.0 | 工具改进包 | verify / wait_for / clipboard / menu / hover / stop / resume；12→19 工具 |
 | 0.4.x | 无感自治 + zoom | 删除审批网关；三级投递链；`screen_zoom` 定位原语；虚拟光标主题 |
 
-## 2. 当前优先（0.7.0 发布后）
+## 2. 当前优先（0.8.0 发布后）
 
 | # | 事项 | 状态 | 说明 |
 |---|---|---|---|
-| C6 | web profile 部署 | 0.7.0 已安装并重启 | 备份 `dsh-win-computer-use.0.6.0-kept`；3080 已监听（401 认证端点）；`--dump-config` 含插件块；**会话内冒烟待用户侧执行**。见 [PUBLISH](PUBLISH.md) §6/§10 |
+| C6 | web profile 部署 | 0.8.0 已安装并重启 | 备份 `dsh-win-computer-use.0.7.0-kept`（更早 0.6.0 备份保留）；3080 已监听（401 认证端点）；`--dump-config` 含插件块；**会话内冒烟待用户侧执行**。见 [PUBLISH](PUBLISH.md) §6/§10 |
 | C12 | eval 任务级复跑 + AC6 | 待排期 | 降噪/预算的 per-task token/步数对比；需空闲桌面与纯净 daemon；AC6 长任务 t11/t14/t15 待跑 |
 | C13 | daemon 高完整性/清理 | 上游已关闭，保留观测 | #3607 已 completed；0.52.13 实测 daemon High 但 PowerShell 子进程 Medium，按实际 IL 清理 |
 | C14 | #3908 实战影响面 | 跟踪 | WinUI3 hotkey/menu 不可达；已给控件指引 + 实验性回退 |
@@ -44,8 +45,8 @@
 | C23 | 动态展开工具面（`expand`） | 已实现并随 0.7.0 发布为 **opt-in 实验面**；保持默认 `dispatcher` | 基于 dsh 0.3 `AgentToolRegistry`/`ToolStep`/`tool-addition` 的 append-only 展开面；离线 `dynamic-surface` 71 项通过；2026-12-14 真实 dsh 0.3.0-rc.1 headless mock 验证；2026-12-15 续测 toolHistory 重启 12/12、fork 10/10、PTC `run_code` 下一步 SDK 8/8、0.2.2-rc.5 真实宿主降级 8/8（EVIDENCE §47）；rc.2 复跑 restart 12/12、fork 10/10、ptc 8/8（EVIDENCE §51）；真实 `opencode-go/deepseek-v4.1-flash` 3×3 实测 9/9 pass、无成功率回退但无重复步数收益且 expand total token 更高；该自定义路由未声明 `toolUpdate`（fallback），按规则不构成正面证据（EVIDENCE §49）→ **保持 opt-in、默认 dispatcher**。**未完成**：真实 `deepseek-flash`（addition-only）/`deepseek-v4-pro` 主路由实验；见 [DYNAMIC-SURFACE](docs/DYNAMIC-SURFACE.md) §5 |
 | C24 | 结构审查与收敛（P0/P1/P2） | **已完成（2026-12-14；zoom 仍在 observe.js）** | P0：PTC 启动策略绕过、guarded 批准缓存、`apply` 重置/`DEDUP_STATE`、`inputGap` 覆盖、文档漂移；P1：sidecar/前台/capture 去重、`toolCatalog`、结构化错误、`expand` 抽取；P2：per-Agent `RuntimeState`；阶段 3：observe/PTC/index 拆分（组合根 314 行）。当时门禁：离线 37 套/1182 项、pack 105 文件；后续复审修复见 C27；见 [docs/STRUCTURE-REVIEW](docs/STRUCTURE-REVIEW.md) §11 |
 | C25 | 官方 CUA vs 本插件实测对比（0.7.0） | **已完成（2026-12-15）；随 0.7.0 发布；P1–P5 已修并复验** | 初始 L1 17 用例 ×2 臂 ×3 轮两臂各 15/17 PASS（官方 WPF 后台点击/activate 前台锁；插件 element/后台点击重复——P1 已修）；L2 初始 form/scroll 两臂 3/3 PASS、visual 官方 3/3 PASS、插件 2 PASS + 1 ENV(timeout)。P2–P5 修复后：全量 L1 官方 16/17 PASS（仅 WPF `background_click` 已知限制）、插件 17 项全 PASS（element_actions submits=1、background_click clicks=1、background_text keyReceiptOk、ax_diff changed=true）；L2 visual 两臂各 3/3 PASS 且均 `targetHits=1,status=TARGET-HIT`（官方中位 71.4s、插件 42.5s）；select_text 中位 1633→303.6ms；`probe-uia-text` 8/8；见 [docs/EVIDENCE](docs/EVIDENCE.md) 附录 A、EVIDENCE §52/§53；发布前当时门禁：语法 97/97、离线 37/1205、docs 16、pack 106 |
-| C26 | 0.7.0 后默认路径优化（未发布） | **已实现并验证（2026-12-15）；已推送 `2de2ac9`，未 tag/npm publish/部署** | 官方 `cua-driver mcp --socket` 持久 transport（旧驱动/失败回退 CLI）、密码扫描持久 sidecar、PTC 请求级 apps/windows 并行去重、坐标 restore 跳过 + capture/move 并行、无 element type 焦点 settle；默认路径中位 `ax_full` 4,543→762ms、`element_actions` 16,564→2,955ms、`coordinate_click` 14,351→1,541ms、`ptc_paste` 24,002→5,021ms；实现阶段当时门禁 37 套/1223 项、语法 99/99、pack 107，合入 C27 复审修复后当前工作树为 37 套/1240 项、语法 100/100、pack 108；`verify-runtime` 18/18（MCP+CLI）、live 33/33、safety 13/13；见 [docs/CU-COMPARE](docs/CU-COMPARE.md) §5、EVIDENCE §56 |
-| C27 | 0.7.0 后优化复审修复（持久进程/状态隔离/分层，未发布） | **已实现并验证（2026-12-15）；已推送 `2de2ac9`，未 tag/npm publish/部署** | sidecar/MCP 代际与 stop/队列 deadline、privateDrag + `ctx.effect` 卸载清理、`computer_stop` 停 MCP、`lastClickTarget` 入 RuntimeState、移除 `lastActive`、request-scope 中性化与死代码清理；当前工作树 37 套/1240 项、语法 100/100、pack 108；runtime 18/18（MCP+CLI）、safety 13/13、live 33/33；见 EVIDENCE §57；文档重写与 A22 修复另见 `2de2ac9`/`00971d5` |
+| C26 | 默认路径优化 | **已随 0.8.0 发布（2026-12-15）** | 官方 `cua-driver mcp --socket` 持久 transport（旧驱动/失败回退 CLI）、密码扫描持久 sidecar、PTC 请求级 apps/windows 并行去重、坐标 restore 跳过 + capture/move 并行、无 element type 焦点 settle；默认路径中位 `ax_full` 4,543→762ms、`element_actions` 16,564→2,955ms、`coordinate_click` 14,351→1,541ms、`ptc_paste` 24,002→5,021ms；实现阶段当时门禁 37 套/1223 项、语法 99/99、pack 107，合入 C27 复审修复后当前工作树为 37 套/1240 项、语法 100/100、pack 108；`verify-runtime` 18/18（MCP+CLI）、live 33/33、safety 13/13；见 [docs/CU-COMPARE](docs/CU-COMPARE.md) §5、EVIDENCE §56 |
+| C27 | 优化复审修复（持久进程/状态隔离/分层） | **已随 0.8.0 发布（2026-12-15）** | sidecar/MCP 代际与 stop/队列 deadline、privateDrag + `ctx.effect` 卸载清理、`computer_stop` 停 MCP、`lastClickTarget` 入 RuntimeState、移除 `lastActive`、request-scope 中性化与死代码清理；当前工作树 37 套/1240 项、语法 100/100、pack 108；runtime 18/18（MCP+CLI）、safety 13/13、live 33/33；见 EVIDENCE §57；文档重写与 A22 修复另见 `2de2ac9`/`00971d5` |
 | C28 | 延迟归因与后续优化（排期） | 待排期 | 2026-12-15 分析：默认路径已持久化 MCP transport + PowerShell sidecar，剩余长延迟**不是每次调用重启进程**，主要是：(a) 首轮冷启动（MCP 握手、PowerShell `Add-Type`/sidecar 启动；如 `ax_full` r1 2460.5ms → 热 741.9/680.9ms、`ptc_getState` r1 3963.2ms → 热 1649.4/1811.2ms、`selectText` 冷 select 1590.8ms → 热 250.4/399.4ms）；(b) 单场景多次串行 driver 请求与 setup（`element_actions` 4 次调用；`ptc_click` 2.05s 中 getState ~1.81–1.98s；`ptc_paste` 4.82s = getState + activate 1.25s + click + paste；`ptc_selectText` 7.62s 中 setup 5.28–5.96s）；(c) 单次驱动语义耗时（getState/activate/type/paste ~0.5–2s）；(d) 回退/低频一次性进程（CLI transport 回退、nativeDialogs/Menus/Button、旧驱动/初始化失败）。下一步：减少串行 driver 请求/重复 getState/activate 等待、评估冷启动预热与 sidecar 生命周期；不得破坏快照/策略/安全语义。详见 [docs/CU-COMPARE](docs/CU-COMPARE.md) §4/§5 与 [docs/EVIDENCE](docs/EVIDENCE.md) §59/§60 |
 
 > 0.5.7 的 C1–C5、C7–C11 已完成（文档体系、install 配置、task 描述、toolFilter 删除、scroll/drag snapshot_id、headless 加载、zoom 坐标语义、Web runner 退役、wa2 归因、dsh 0.2.2 升级）；细节见 [CHANGELOG](CHANGELOG.md) 与 [docs/EVIDENCE](docs/EVIDENCE.md)。
@@ -168,7 +169,7 @@
 - **上游 #3586/#3587 落地** → 重评快照 TTL/supersession/suspect。
 - **要发布/默认启用 `expand`** → 先完成支持 `toolUpdate` 的主路由（`deepseek-flash` addition-only）与更重桌面任务实测，并确认缓存/成本收益；当前 host mock 与 opencode 3×3 已完成但不足以默认启用，默认保持 `dispatcher`。
 - **要严格限制子 agent** → 先确认宿主 `tools.restrict()` 是否接受作用域工具名；否则用宿主自己的子 agent 配置。
-- **要发布 0.7.0 后工作树** → 先确定新版本号并 bump，跑 [PUBLISH](PUBLISH.md) §3 全量门禁（含 `docs:check`），并取得用户“发布”授权。
+- **要发布 0.8.0 后的新工作树** → 先确定新版本号并 bump，跑 [PUBLISH](PUBLISH.md) §3 全量门禁（含 `docs:check`），并取得用户“发布”授权。
 - **要扩到 macOS/Linux** → 先补目标平台的真机验证与承诺矩阵，不要直接改 README 状态。
 - **要新增驱动工具** → 先过 [DRIVER-SDK](docs/DRIVER-SDK.md) §6 的分层/归一化/错误码/测试步骤。
 - **要改运行时状态模型、工具清单或拆分大模块** → 先按 [STRUCTURE-REVIEW](docs/STRUCTURE-REVIEW.md) 的阶段顺序、验收与不做清单执行；P0 正确性修复优先于机械重构；持久进程/状态改动需同步 `lib/lifecycle.js` 与 `runtime-state`/`sidecar`/`driver.transport` 断言。

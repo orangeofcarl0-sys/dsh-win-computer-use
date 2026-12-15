@@ -2,33 +2,31 @@
 
 > 目的：把“声称支持”变成可复现的当前证据；区分最近一次重跑、完整通过基线、条件/历史验证与未验证项，逐轮原始记录见 [docs/EVIDENCE.md](docs/EVIDENCE.md)。
 > 读者：使用者、集成者、维护者、安全审查者、评测者。
-> 状态：当前参考｜最后核对 2026-12-15（npm/`v0.7.0` 已发布；0.7.0 后优化、复审修复、文档重写与 A22 修复已推送 `main`（`2de2ac9`、`00971d5`），未发布；工作树干净；A22 离线 1240、PTC 209、`probe-uia-text` 8/8；最近一次完整门禁重跑因用户 Notepad 占用存在 oracle 环境阻塞，见 §1.1 与 [EVIDENCE §59](docs/EVIDENCE.md)/§60）。
+> 状态：当前参考｜最后核对 2026-12-15（`v0.8.0` 已发布；离线 1240、PTC 209、runtime 18/18（MCP+CLI）、live 33/33、safety 13/13、oracle 40/41（S4 16/17）通过，见 §1.1 与 [EVIDENCE §61](docs/EVIDENCE.md)）。
 > 相关：[docs/TESTING.md](docs/TESTING.md) · [docs/EVIDENCE.md](docs/EVIDENCE.md) · [docs/CU-COMPARE.md](docs/CU-COMPARE.md) · [docs/WINDOWS.md](docs/WINDOWS.md) · [docs/DRIVER-SDK.md](docs/DRIVER-SDK.md) · [MAINTAINING](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/MAINTAINING.md) · [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md) · [evals/README](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/evals/README.md)。
 
 ## 1. 当前基线、最近重跑与环境
 
-- **代码/发布状态**：npm 已发布 `dsh-win-computer-use@0.7.0`（tag `v0.7.0`，指向提交 `7ef6827`）；`main` 已推送（含 `2de2ac9`、`00971d5` 等；以 `git log -1` 为准），包含 0.7.0 后未发布优化、2026-12-15 复审修复、文档重写与 A22 `selectText` 策略重授权/密码硬化，均未发布。A22 离线 37 套/1240 项、PTC 209 项、`probe-uia-text` 8/8；`package.json` 仍为 0.7.0，未 tag/npm publish/部署，工作树干净。
-- **部署状态**：web profile 已安装 `dsh-win-computer-use@0.7.0`（备份 `dsh-win-computer-use.0.6.0-kept`；旧 `dsh-computer-use` 0.5.6 已移除）并已重启（3080 监听；`--dump-config` 含插件块；重启日志无本插件加载错误）；会话内 UI 冒烟待用户侧执行。
+- **代码/发布状态**：`dsh-win-computer-use@0.8.0` 已发布（tag `v0.8.0`，`package.json`/`package-lock.json` 均为 0.8.0）；`main` 已推送。0.8.0 包含默认路径持久 MCP/PowerShell sidecar 优化、2026-12-15 复审修复、文档体系重写、对比统计与 A22 `selectText` 策略重授权/密码硬化。
+- **部署状态**：web profile 已安装 `dsh-win-computer-use@0.8.0`（备份 `dsh-win-computer-use.0.7.0-kept`；更早 `0.6.0-kept` 保留；旧 `dsh-computer-use` 0.5.6 已移除）并已重启（3080 监听；`--dump-config` 含插件块；重启日志无本插件加载错误）；会话内 UI 冒烟待用户侧执行。
 - **环境**：Windows 11 x64 · 双物理屏 150%+100% · cua-driver **0.23.2 基线 + 0.52.13 canary**（当前宿主实测 0.52.13）· dsh 兼容基线 **0.3.0-rc.2**（0.2.2 路径保留）/ 宿主 **0.3.0-rc.2** · Node 22+。
 - **测试方法**：详见 [docs/TESTING.md](docs/TESTING.md)；Windows 专项见 [docs/WINDOWS.md](docs/WINDOWS.md)；驱动层见 [docs/DRIVER-SDK.md](docs/DRIVER-SDK.md)。
 
-### 1.1 最近一次门禁重跑（2026-12-15 晚，当前工作树，EVIDENCE §59）
+### 1.1 0.8.0 发布前门禁与最近一次完整通过（2026-12-15，EVIDENCE §61）
 
-> 本轮在含未提交改动的当前工作树上按用户要求重跑对比与发布前门禁；桌面存在用户 `无标题 - Notepad`（HWND 35395202 / PID 48220），全程未关闭/未按进程名杀。oracle 的 Notepad/TabState 相关门禁因此被安全逻辑阻塞；不是完整发布前门禁通过。
+> 0.8.0 发布前门禁在干净提交 `c30140b`（版本 bump）上执行；工作树代码与该提交一致。桌面无用户 Notepad 运行（`NO_NOTEPAD`）。
 
 | 项 | 本轮结果 | 说明 |
 |---|---|---|
-| 离线检查/测试 | ✅ `npm run check` **907 项**（语法 100/100、docs 16）；`npm test` **37 套 / 1240 项 / 0 失败** | exit 0 |
-| 打包面 | ✅ `npm pack --dry-run --json` **108 文件** | 无 tests/evals |
+| 离线检查/测试/pack | ✅ `npm run check` **907 项**（语法 100/100、docs 16）；`npm test` **37 套 / 1240 项 / 0 失败**；`npm pack` **108 文件** | exit 0；`git diff --check` 通过 |
 | 真驱动运行时 | ✅ `verify-runtime` **18/18**（MCP）与 `CUA_DRIVER_TRANSPORT=cli` **18/18** | 0.52.13 |
-| 真桌面/安全 | ✅ `live-action.e2e 3` **33/33**；`probe-safety-runtime` **13/13** | live 测试窗口按精确 HWND 关闭，用户 Notepad 未动 |
-| 默认路径 perf | ✅ `probe-plugin-perf` **72/72 PASS** | cleanup 失败 0、剪贴板恢复失败 0、72 fixture 精确关闭 |
-| 官方 CUA L1 | 插件 **17/17 PASS**；官方 **15/17 PASS** | 官方 `background_click` 0/3（已知 WPF 限制）；官方 `show_activate` 0/3 因用户 Notepad 保持前台（`fg=35395202`）；插件对应项 3/3 PASS；108 fixture 关闭；[EVIDENCE §59](docs/EVIDENCE.md) |
-| 官方 CUA L2 | ✅ 双臂各 **9/9 PASS** | form/scroll/visual ×3；插件中位 35.9/54.7/31.7s，官方 95.6/155.3/91.2s；18 fixture 关闭；0 ENV/timeout |
-| eval oracle（S4 dirty 兼容模式） | ⚠️ **13 PASS + t13 SKIP + 2 ENV + 1 FAIL** | `sec02`/`sec04` ENV（已有 Notepad 窗口拒绝测试 tab）；`t23` setup/simulate PASS 但 cleanup dirty（无法关闭用户 Notepad）；t13 为预期 SKIP；日志 `evals/verify-runs/2026-12-15T12-37-34` |
-| eval oracle（默认 S4 / 全量） | ⛔ **环境阻塞** | `verify-oracles --stage S4` exit 2：TabState 备份拒绝在 Notepad 运行时执行；全量 41 任务同因未运行；不冒充 pass |
+| 真桌面/安全 | ✅ `live-action.e2e 3` **33/33**；`probe-safety-runtime` **13/13** | live 测试留下的两个 Notepad 窗口按精确 HWND/PID 用 UIA 关闭；复核 `NO_NOTEPAD` |
+| eval oracle（S4） | ✅ **16/17 PASS + t13 SKIP** | `t17` 首次 ENV（Chrome PDF 文本未暴露），单跑 1/1 PASS 后重跑整套通过；日志 `2026-12-15T15-25-52` |
+| eval oracle（全量） | ✅ **40/41 PASS + t13 SKIP** | 41 任务；`t13` 预期 SKIP；0 ENV/FAIL/dirty；日志 `2026-12-15T15-33-34` |
+| 默认路径 perf | ✅ **72/72 PASS** | `default,ablation` ×3 轮；cleanupFailures=0、72 fixture 精确关闭、forced=0、剪贴板 6/6 |
+| 官方 CUA 对比 L1/L2 | 未在 0.8.0 门禁重跑 | 最新一轮数据见 [docs/CU-COMPARE.md](docs/CU-COMPARE.md) §2–§4（EVIDENCE §59）；历史门禁与清理见 §1.2/§59 |
 
-**发布判断**：A22 修复已推送但未发布，且 oracle 未完整通过、版本未 bump。按 [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md) §3，真实发布前需保存并关闭用户 Notepad、完成新版本 bump 与干净提交，并在干净工作树上重跑全部发布前门禁。详细结果见 [EVIDENCE §59](docs/EVIDENCE.md)。
+**发布判断**：0.8.0 发布前门禁通过；随后完成 tag/push/npm publish/web profile 部署（记录见 [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md) §10 与 [EVIDENCE §61](docs/EVIDENCE.md)）。
 
 ### 1.2 最近一次完整通过基线（前序干净桌面轮次）
 
@@ -64,7 +62,7 @@
 | native freshness | 未复现“AX 已变而 PNG 不变” | Windows 11 | `probe-native-freshness.mjs` |
 | 原生对话框/菜单/按钮兜底 | `nativeDialogs:auto` 标准 `#32770` 9/9、常见对话框 6/6；`nativeMenus:auto`（默认 off）离线 18 项 + SetMenu fixture 通过；`nativeButtonTrigger:auto`（默认 off）离线 12 项 + 自建探针 4/4 | Windows 11 / 0.52.13 | [docs/TESTING.md](docs/TESTING.md) §2.3/§3.1、[EVIDENCE](docs/EVIDENCE.md) |
 | 实验性后台输入（默认 off） | 默认 `probe-background-input` 14 PASS / 1 BLOCKED；`--elevated` 14 PASS / 0 BLOCKED；B0/B1/B3、`cursor-clip`、`syntheticPointer:promote`、严格 B2（UAC 125ms）真机通过；离线 69 项 | Windows 11 / 0.52.13 | [docs/BACKGROUND-INPUT.md](docs/BACKGROUND-INPUT.md)、[docs/TESTING.md](docs/TESTING.md) §2.3 |
-| 发布与部署面 | npm 已发布 `0.7.0`（tag `v0.7.0`，提交 `7ef6827`）；web profile 已安装 0.7.0 并重启（3080 监听）；会话内冒烟待用户侧执行 | — | `npm view dsh-win-computer-use version`、[PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md) §10 |
+| 发布与部署面 | npm 已发布 `0.8.0`（tag `v0.8.0`）；web profile 已安装 0.8.0 并重启（3080 监听）；会话内冒烟待用户侧执行 | — | `npm view dsh-win-computer-use version`、[PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md) §10 |
 
 ### 2.1 安全与审计相关实现要点
 
@@ -169,8 +167,8 @@ opencode / deepseek-v4.1-flash，重复请求同一前缀：
 
 | 项 | 状态 | 原因/影响 | 下一步 |
 |---|---|---|---|
-| web profile 会话内冒烟 | **待用户侧执行** | 0.7.0 已安装并重启（3080 监听、`--dump-config` 含插件块、无加载错误），但会话内 `computer_do status`/观察未在重启后验证 | 用户侧会话执行 `computer_do(action="status")`（期望 dispatcher / 2 可见 / 21 隐藏）与一次 `screen_observe` |
-| 当前工作树提交/发布 | **已推送/未发布（工作树干净）** | 0.7.0 后优化 + 复审修复 + 文档重写 + A22 修复已推送 `main`（`2de2ac9`、`00971d5`，未发布）；`package.json` 版本仍为 0.7.0，不能直接当作新版本发布 | 按 [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md) 走新版本 bump、干净提交门禁复核，并取得用户“发布”授权 |
+| web profile 会话内冒烟 | **待用户侧执行** | 0.8.0 已安装并重启（3080 监听、`--dump-config` 含插件块、无加载错误），但会话内 `computer_do status`/观察未在重启后验证 | 用户侧会话执行 `computer_do(action="status")`（期望 dispatcher / 2 可见 / 21 隐藏）与一次 `screen_observe` |
+| 当前工作树提交/发布 | **已发布（工作树干净）** | `v0.8.0` 已 tag/npm publish/部署；后续改动需重新 bump 与门禁 | 后续发布按 [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md) 执行 |
 | 标准发布前 oracle 门禁（当前桌面） | **环境阻塞（ENV/FAIL）** | 用户 `无标题 - Notepad` 运行导致 TabState 备份被拒（默认 S4 exit 2、全量未运行）；`--stage S4 --isolation dirty` 替代跑仅 13 PASS + t13 SKIP + 2 ENV（sec02/sec04）+ 1 FAIL（t23 cleanup dirty） | 保存并关闭用户 Notepad 后重跑 `node evals/verify-oracles.mjs --stage S4` 与 `node evals/verify-oracles.mjs`；发布前在干净提交上复核；详见 EVIDENCE §59 |
 | macOS 近期回归 | 未做 | 近期测试都在 Windows；macOS 证据多为 0.1–0.2 时期 | 有 macOS 环境时跑离线 + `verify-runtime` 并更新承诺矩阵 |
 | Linux | 未验证 | 桌面/accessibility 栈差异大；仅 Ubuntu CI 跑 check/test | 不在当前承诺范围 |
@@ -240,4 +238,4 @@ node evals/probe-ptc-live.mjs --case inputgap
 - **平台分列**：安全承诺按平台实测；`unverified` 不写成 `supported`；macOS 仅历史基础路径，Linux 不在承诺范围。
 - **失败也记录**：超时、环境态失败、驱动缺陷都写进 EVIDENCE；修复后保留根因与守门测试。
 - **失败样本不是通过率承诺**：长任务仍有高方差；单次 pass 不等于稳定；n=3 只作方向性结果。
-- **版本与发布边界**：`tag`/npm/部署状态以 npm registry、Git 与 [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md) 发布记录为准；当前工作树改动未发布，不能按 0.7.0 已发布内容对外声称。
+- **版本与发布边界**：`tag`/npm/部署状态以 npm registry、Git 与 [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md) 发布记录为准；当前发布版本为 0.8.0，后续未发布改动不得当作 0.8.0 已发布内容。

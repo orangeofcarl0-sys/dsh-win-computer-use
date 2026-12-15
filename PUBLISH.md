@@ -2,10 +2,10 @@
 
 > 目的：规范版本口径、发布前门禁、tag/npm 发布、web profile 部署、回滚与发布记录，避免把工作树或未发布改动当成已发布版本。
 > 读者：本仓库维护者、部署者。
-> 状态：维护｜最后核对 2026-12-15（`v0.7.0` 已发布；0.7.0 后优化、复审修复、文档重写与 A22 修复已推送 `main`（`2de2ac9`、`00971d5`），未发布；工作树干净；最近一次完整门禁重跑存在用户 Notepad 环境阻塞，见 §3.1；A22 修复后离线门禁见 §3.2）。
+> 状态：维护｜最后核对 2026-12-15（`v0.8.0` 已发布；默认路径持久化优化、生命周期/状态隔离复审修复、A22 修复、文档重写与对比统计随 0.8.0 发布；工作树干净；发布前门禁见 §3.3；历史 0.7.0/二次复跑记录见 §3.1/§3.2）。
 > 相关：[CHANGELOG](CHANGELOG.md) · [VERIFICATION](VERIFICATION.md) · [MAINTAINING](MAINTAINING.md) · [ROADMAP](ROADMAP.md) · [docs/README](docs/README.md) · [docs/EVIDENCE](docs/EVIDENCE.md)。
 
-> **授权规则**：push / tag / npm publish / 部署切换**只在用户明确说“发布”时执行**；本地提交自主。发布物是**干净提交 + 注解 tag**，不是工作区。`2de2ac9` 与 A22 修复 `00971d5` 已按用户明确 push 指令推送；在另行授权前不得 tag/npm publish/部署，也不得当作 0.7.0 的新内容发布。
+> **授权规则**：push / tag / npm publish / 部署切换**只在用户明确说“发布”时执行**；本地提交自主。发布物是**干净提交 + 注解 tag**，不是工作区。`v0.8.0` 已按用户明确“发布”授权完成 tag/npm publish/部署；后续改动在另行授权前不得 tag/npm publish/部署。
 
 ## 1. 当前状态
 
@@ -13,21 +13,21 @@
 |---|---|
 | 仓库 | `https://github.com/orangeofcarl0-sys/dsh-win-computer-use`（public，MIT） |
 | 默认分支 | `main`（单分支；旧 `v0.3` 已合并/删除） |
-| 最新发布 tag | `v0.7.0`（注解 tag，指向提交 `7ef6827`） |
+| 最新发布 tag | `v0.8.0`（注解 tag，指向 0.8.0 发布提交） |
 | `main` HEAD | 以 `git log -1` 为准；不要写死提交号 |
-| `package.json` version | `0.7.0`（已发布；当前工作树未 bump） |
-| npm | 已发布 `dsh-win-computer-use@0.7.0`（latest）；`npm view dsh-win-computer-use version dist-tags` 复核 |
-| 当前工作树 | **干净/未发布**：0.7.0 后优化 + 复审修复 + 文档重写（`2de2ac9`）+ A22 修复（`00971d5`）已推送 `main`；`package.json` 仍为 0.7.0，未 tag/npm publish/部署 |
-| 部署 | web profile 已安装 `dsh-win-computer-use@0.7.0`（备份 `dsh-win-computer-use.0.6.0-kept`）；已重启 dsh web（3080 监听）；旧 `dsh-computer-use` 0.5.6 已移除（`dsh-computer-use.0.5.5-kept` 保留）；会话内冒烟待用户侧执行 |
+| `package.json` version | `0.8.0`（已发布；与 tag `v0.8.0` 一致） |
+| npm | 已发布 `dsh-win-computer-use@0.8.0`（latest）；`npm view dsh-win-computer-use version dist-tags` 复核 |
+| 当前工作树 | **干净/已发布**：0.8.0（默认路径持久化优化 + 复审修复 + A22 修复 + 文档/对比统计）已 tag/push/npm publish 并部署 web profile |
+| 部署 | web profile 已安装 `dsh-win-computer-use@0.8.0`（备份 `dsh-win-computer-use.0.7.0-kept`；更早 `dsh-win-computer-use.0.6.0-kept` 保留）；已重启 dsh web（3080 监听）；旧 `dsh-computer-use` 0.5.6 已移除（`dsh-computer-use.0.5.5-kept` 保留）；会话内冒烟待用户侧执行 |
 | 派生 | 由 [988hj7tczd-oss/dsh-computer-use](https://github.com/988hj7tczd-oss/dsh-computer-use) @ `07477f4`（MIT）派生，独立维护 |
 
 ## 2. 版本口径
 
 | 项 | 约定 |
 |---|---|
-| 版本号 | `package.json` / `package-lock.json` 的 `version` = tag 名去掉 `v`；当前两者均为 `0.7.0` |
-| 新版本 bump | 0.7.0 后工作树要发布时必须先确定新版本号并同步 bump `package.json`、`package-lock.json`、`CHANGELOG.md`（以及涉及版本状态的 `README`/`ROADMAP`/`PUBLISH`/`MAINTAINING`）；**不要在未 bump 时打 tag 或发布** |
-| CHANGELOG | 顶部为最新一节；当前顶部是“0.7.0 后未发布优化（2026-12-15）”。发布新版本时把它整理为该版本的 `## x.y.z (YYYY-MM-DD)` 章节（保留 0.7.0 已发布记录与“当时快照”说明） |
+| 版本号 | `package.json` / `package-lock.json` 的 `version` = tag 名去掉 `v`；当前两者均为 `0.8.0` |
+| 新版本 bump | 0.8.0 后工作树要发布时必须先确定新版本号并同步 bump `package.json`、`package-lock.json`、`CHANGELOG.md`（以及涉及版本状态的 `README`/`ROADMAP`/`PUBLISH`/`MAINTAINING`）；**不要在未 bump 时打 tag 或发布** |
+| CHANGELOG | 顶部为最新一节；当前顶部是 `## 0.8.0 (2026-12-15)`（保留 0.7.0 及更早已发布记录与“当时快照”说明） |
 | tag | **注解 tag**：`git tag -a v<新版本> -m "<新版本>：<发布说明首行>"`；tag 必须指向发布提交 |
 | 分支 | 只推 `main`；不再维护发布分支 |
 | 发布物 | 提交 + 注解 tag + npm tarball；不是工作区，也不包含 `tests/`、`evals/`、`node_modules/` |
@@ -107,6 +107,20 @@ node -e "const f=require('./tests/docs.facts.json'); console.log(f)"
 | `node evals/probe-uia-text.mjs` | **8/8 PASS**（真实 WPF TextBox；精确 HWND 关闭） | ✅ |
 | 完整发布前门禁 | 未在 A22 修复后的干净提交上重跑 runtime/live/safety/oracle/perf | 发布前必须重跑 |
 
+### 3.3 0.8.0 发布前门禁（2026-12-15，EVIDENCE §61）
+
+> 在 0.8.0 版本 bump 干净提交 `c30140b` 上执行；桌面无用户 Notepad。
+
+| 门禁 | 结果 | 判定 |
+|---|---|---|
+| `npm run check` / `npm test` / `npm pack` | 907 项 / 37 套 **1240** 项 0 失败 / 108 文件 | ✅ |
+| `verify-runtime` MCP + CLI | 18/18 + 18/18 | ✅ |
+| `live-action.e2e 3` / `probe-safety-runtime` | 33/33 / 13/13（测试 Notepad 窗口按精确 HWND 关闭，复核无残留） | ✅ |
+| `verify-oracles --stage S4` | 16/17 PASS + t13 SKIP | ✅ |
+| `verify-oracles`（全量 41 任务） | 40/41 PASS + t13 SKIP | ✅ |
+| `probe-plugin-perf` default,ablation ×3 | 72/72 PASS，cleanupFailures=0、fixture 72/72 关闭、forced=0 | ✅ |
+| 打包面 | 108 文件，无 tests/evals | ✅ |
+
 历史上真正抓出过问题的检查：
 
 - **schema 严格校验**：抓过输出 schema 缺口、结构化拒绝误报成功；
@@ -147,7 +161,7 @@ git log --oneline -1
 - 不要推 `v0.3`（分支已不存在）；
 - 不要在未 bump 版本时打 tag；
 - 不要用 `--force` 推 `main`；
-- 不要带着未提交工作树发布；不要把当前 0.7.0 后工作树直接按 `0.7.0` 发布；
+- 不要带着未提交工作树发布；不要把 0.8.0 后的新工作树直接按 `0.8.0` 发布；
 - 不要把 `tests/`、`evals/`、`node_modules/`、`.dsh-test/` 或真值报告加入 `files`/发布包。
 
 ## 5. 发布后
@@ -163,18 +177,18 @@ git log --oneline -1
 
 ## 6. 部署到 web profile
 
-**现状**：web profile 跑的是**拷贝**，不是指向仓库的链接；发布 tag 不会自动进入用户 harness。切换必须重新安装/链接并重启。当前 web profile 是 **0.7.0**（未部署当前未发布工作树）。
+**现状**：web profile 跑的是**拷贝**，不是指向仓库的链接；发布 tag 不会自动进入用户 harness。切换必须重新安装/链接并重启。当前 web profile 是 **0.8.0**（已部署并重启）。
 
 ```bash
 # 1. 备份当前目录（不要直接覆盖旧版；保留回滚能力）
 #    当前插件目录：~/.dsh/profiles/web/node_modules/dsh-win-computer-use
-#    保留备份示例：dsh-win-computer-use.0.6.0-kept
+#    保留备份示例：dsh-win-computer-use.0.7.0-kept
 #    （旧名 dsh-computer-use 请确认是否仍被 profile 启用；不要同时启用两个 id）
 
 # 2. 安装新版本（任选其一）
-#    A. npm 发布包（需宿主支持；当前为 0.7.0）：
-#       dsh plugin --profile web add dsh-win-computer-use@0.7.0
-#    B. 源码安装（链接仓库；会得到工作树而不是 npm 0.7.0）：
+#    A. npm 发布包（需宿主支持；当前为 0.8.0）：
+#       dsh plugin --profile web add dsh-win-computer-use@0.8.0
+#    B. 源码安装（链接仓库；会得到工作树而不是 npm 0.8.0）：
 #       DSH_HOME=<path/to/dsh-home> ./install.sh
 #    C. 手动 junction/拷贝 + 确认 cordis.patch.yml insert 块
 
@@ -199,7 +213,7 @@ dsh --profile web --dump-config | grep dsh-win-computer-use
 
 ## 7. npm 发布
 
-> dsh-market 优先走 npm tarball；`dsh plugin add <包名>` 从 npm 解析。`dsh-win-computer-use@0.7.0` 已于 2026-12-15 发布（当时 106 文件）；**当前工作树 108 文件尚未发布**，下一次发布必须走新版本 bump + §3 门禁。
+> dsh-market 优先走 npm tarball；`dsh plugin add <包名>` 从 npm 解析。`dsh-win-computer-use@0.8.0` 已于 2026-12-15 发布（**108 文件**）；下一次发布必须走新版本 bump + §3 门禁。
 
 ```bash
 npm pack --dry-run --json        # 先看实际文件清单（以输出为准；当前 108 文件）
@@ -254,4 +268,4 @@ dsh plugin --profile web add dsh-win-computer-use@<新版本>
 
 > 历史 tag 均为注解 tag；更早版本见 `git tag`。上表“当时门禁”只是对应版本发布时的快照，不能替代当前基线。
 >
-> **0.7.0 后（未发布）**：优化、复审修复与文档重写已推送 `main`（`2de2ac9`）；A22 修复已推送 `00971d5`（未发布，详见 [CHANGELOG](CHANGELOG.md) 顶部与 [docs/EVIDENCE](docs/EVIDENCE.md) §56/§57/§60）。当前离线 **37 套 / 1240 项**、语法 **100/100**、pack **108 文件**、`probe-uia-text` 8/8；前轮 runtime **18/18**（MCP 与 CLI）、safety 13/13、live 33/33；未发布（未 tag/npm publish/部署），发布需用户另行授权并完成新版本 bump 与干净提交门禁。
+> **0.8.0（2026-12-15）**：默认路径持久化优化、生命周期/状态隔离复审修复、A22 修复、文档体系重写与对比统计已随 0.8.0 发布；离线 **37 套 / 1240 项**、语法 **100/100**、pack **108 文件**，发布前门禁见 §3.3 与 [docs/EVIDENCE](docs/EVIDENCE.md) §61。

@@ -1483,3 +1483,18 @@ L1 `ax_diff` 插件（3 轮一致）：先 `getState(disableDiffing:true)` → `
 
 - 实测 `cua-driver platform 0.52.13` 公开支持 `mcp`（stdio JSON-RPC）、`serve`/`--socket`（默认 Windows 命名管道 `\\.\pipe\cua-driver`）与 `call --socket`；本实现只依赖该公开协议，不逆向内部 daemon IPC。0.23.2 无 `mcp` 时按初始化失败自动回退 CLI（离线 fake 覆盖 + 真机 `CUA_DRIVER_TRANSPORT=cli` 18/18）。
 - 0.52.13 MCP transport lease 会拒绝复用被旧 transport 占用的 `session` 标签（`session_unavailable`）；默认 `CUA_SESSION` 改为按进程生成 `dsh-win-computer-use-<pid>`（仍可被 `CUA_SESSION` 覆盖），避免跨插件进程/历史会话冲突。MCP 子进程由 `apply`/`verify-runtime` 显式收尾；CLI 每次调用的残余成本仍是 fallback/旧驱动路径的结构性边界。
+
+## 61. 2026-12-15 0.8.0 发布前门禁与发布准备
+
+- 版本：0.8.0（版本 bump 提交 `c30140b`）；发布前门禁在该干净提交上执行；当时桌面已无用户 Notepad（`NO_NOTEPAD`）。
+- 离线与打包：`npm run check` **907 项通过**（语法 100/100、docs:check 16、tasks 907）；`npm test` **37 套 / 1240 项 / 0 失败**；`npm pack --dry-run --json` **108 文件**；`git diff --check` exit 0。
+- 真机运行时/动作/安全：`node verify-runtime.mjs` **18/18**（默认 MCP）与 `CUA_DRIVER_TRANSPORT=cli node verify-runtime.mjs` **18/18**；`node tests/live-action.e2e.mjs 3` **33/33**；`node evals/probe-safety-runtime.mjs` **13/13**。
+  - live-action 结束后脚本留下测试 Notepad 标签/窗口（未自动关闭）：先按精确 HWND `58594284`（标题 `无标题 - Notepad`、PID 41388）与随后出现的 HWND `44831582`（标题 `LIVE-E2E-508137.txt - Notepad`、同 PID）用 UIA `WindowPattern.Close` 校验标题/PID 后关闭；复核 `NO_NOTEPAD`；未按进程名杀任何进程。
+- Eval oracle：
+  - `node evals/verify-oracles.mjs --stage S4` 首次：**15/17 PASS + 1 ENV + t13 SKIP**；`t17` 为 ENV `browser/Excel unavailable: no text exposed`（Chrome PDF viewer 首次未暴露 UIA 文本，日志 `evals/verify-runs/2026-12-15T15-13-56`）。
+  - 单跑 `node evals/verify-oracles.mjs --tasks t17 --stage S4`：**1/1 PASS**（日志 `2026-12-15T15-25-20`）；重跑 `--stage S4`：**16/17 PASS + t13 SKIP**（日志 `2026-12-15T15-25-52`）。
+  - 全量 `node evals/verify-oracles.mjs`：**40/41 PASS + t13 SKIP**（exit 0；日志 `2026-12-15T15-33-34`）。
+- 默认路径性能：`node evals/probe-plugin-perf.mjs --profiles default,ablation --rounds 3 --out %TEMP%/rel08-perf.json`：**72/72 PASS**，`cleanupFailures=0`、72 fixture 全部精确关闭、`forcedExactPid=0`、剪贴板恢复 6/6、`fatal=null`。
+  - 最新中位（ms）：default `ax_full` 959.3、`ax_repeat` 1719、`native_screenshot` 856.9、`element_actions` 3573.2、`background_click` 1710.9、`background_text` 1731.5、`coordinate_click` 1858.7；default-ptc `ptc_getState` 2309.6、`ptc_click` 2711.8、`ptc_typeText` 3898.9、`ptc_selectText` 8379.7、`ptc_paste` 4882.3；ablation `ax_full` 554.2、`element_actions` 2725.4、`coordinate_click` 1385.8、`ptc_getState` 1806.8、`ptc_click` 2136.5、`ptc_typeText` 3322.1、`ptc_selectText` 7617.1、`ptc_paste` 4999.4。
+- 清理/残留检查：After live/perf 无 Notepad、无残留 helper/MCP 进程；未按进程名杀进程；未触碰用户 Firefox 窗口。
+- 结论：0.8.0 发布前门禁通过。发布动作（commit/tag/push/npm publish/web profile 部署）在后续提交与本文件后续记录中更新。

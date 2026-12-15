@@ -2,7 +2,7 @@
 
 > 目的：说明模块边界、工具面、请求/观察/动作管线、快照与状态隔离、投递链、委派、持久 helper 与扩展不变量。
 > 读者：要改代码、做代码审查或排查行为的人。
-> 状态：当前实现｜最后核对 2026-12-15（`main` 0.7.0 已发布；当前工作树另含 0.7.0 后未发布优化；结构收敛阶段 0–4 已实施，阶段 3 中 `screenZoom` 仍保留在 `observe.js` 以共享降级链）。
+> 状态：当前实现｜最后核对 2026-12-15（0.8.0 已发布；默认路径持久化与生命周期/状态隔离修复已随 0.8.0 发布；结构收敛阶段 0–4 已实施，阶段 3 中 `screenZoom` 仍保留在 `observe.js` 以共享降级链）。
 > 相关文档：[RUNTIME-PIPELINE](RUNTIME-PIPELINE.md) · [TOOLS](TOOLS.md) · [CONFIGURATION](CONFIGURATION.md) · [ERRORS](ERRORS.md) · [SECURITY](SECURITY.md) · [STRUCTURE-REVIEW](STRUCTURE-REVIEW.md) · [docs/README](README.md)。
 
 ## 1. 目标与非目标
@@ -623,7 +623,7 @@ PTC 与 observe 共用同一模块：`lib/ptc/tool-core.js` 用 `scopeLookup` �
 | A19 | 实验性后台输入 | `backgroundInput`/`syntheticPointer`/`anchoredInput` 默认 off；只对无交互 UIA 的目标；B1 遮挡失败关闭；B2 `cursor` 依赖 `BlockInput`，`cursor-clip` 用 `ClipCursor` 免提权；B3 会移窗口 | B0/B1/B3 真机通过；严格 B2 默认非提权失败关闭、提权后 PASS、`cursor-clip` PASS；实测见 [BACKGROUND-INPUT](BACKGROUND-INPUT.md) | 生产不自动提权；不把 BLOCKED 当 PASS |
 | A22 | PTC `selectText` 策略 | **已修复（2026-12-15，提交 `00971d5`）**：`selectText` 在 helper 前调用 `authorizeNative('computer_key', ...)`，并拒绝 `is_password`/密码候选（`password_protected`）；`tools/uia-text.ps1` 跳过 `IsPassword` 候选；`blockedApps`/`sensitiveApps`/`locked`/`allowedApps`/guarded/策略审计均覆盖 | 修复前缺口已关闭；回归见 `tests/ptc.test.mjs` F2d–F2i 与 [EVIDENCE](EVIDENCE.md) §60 | 保留历史记录；不再作为当前已知缺口 |
 | G6 | 平台 | macOS 近期未回归；Linux 未验证 | 不要把“能加载”当“已验收” | 见 [COMPATIBILITY](COMPATIBILITY.md) |
-| G7 | 部署 | web profile 已安装 `dsh-win-computer-use@0.7.0`（备份 `dsh-win-computer-use.0.6.0-kept`）并已重启 dsh web；3080 监听 | 会话内冒烟待做 | 会话内冒烟（`computer_do status` → 2 可见 / 21 隐藏） |
+| G7 | 部署 | web profile 已安装 `dsh-win-computer-use@0.8.0`（备份 `dsh-win-computer-use.0.7.0-kept`）并已重启 dsh web；3080 监听 | 会话内冒烟待做 | 会话内冒烟（`computer_do status` → 2 可见 / 21 隐藏） |
 
 ## 16. 测试与证据
 

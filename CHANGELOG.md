@@ -1,6 +1,6 @@
 # Changelog
 
-> **版本状态（2026-12-15）**：`main` = 0.8.0（**未发布，发布前门禁进行中**；默认路径持久化 MCP/PowerShell sidecar 优化、生命周期/状态隔离复审修复、A22 `selectText` 策略与密码硬化、文档体系重写与对比统计）；上一发布为 `v0.7.0`（npm `dsh-win-computer-use@0.7.0`，tag `v0.7.0` 指向 `7ef6827`）。dsh 兼容基线为 **0.2.2-rc.1–0.3.0-rc.2**。web profile 当前仍为 0.7.0（备份 `dsh-win-computer-use.0.6.0-kept`）。
+> **版本状态（2026-12-15）**：`v0.8.0` 已发布并推送 npm（`dsh-win-computer-use@0.8.0`，tag `v0.8.0`）；`main` = 0.8.0（已推送；默认路径持久化 MCP/PowerShell sidecar 优化、生命周期/状态隔离复审修复、A22 `selectText` 策略与密码硬化、文档体系重写与对比统计；默认工具面仍 `dispatcher`）。上一发布为 `v0.7.0`（`7ef6827`）。dsh 兼容基线为 **0.2.2-rc.1–0.3.0-rc.2**。web profile 已安装 0.8.0（备份 `dsh-win-computer-use.0.7.0-kept`）。
 > 各版本条目内的测试/文件计数是**当时快照**；当前值以 `tests/docs.facts.json` 与 [VERIFICATION](VERIFICATION.md) 为准。
 > 逐轮步数、探针输出与失败样本见 [docs/EVIDENCE.md](docs/EVIDENCE.md)；当前契约见 [docs/TOOLS.md](docs/TOOLS.md)、[docs/CONFIGURATION.md](docs/CONFIGURATION.md)、[docs/ERRORS.md](docs/ERRORS.md)。
 
@@ -33,7 +33,8 @@
 - 工具面文案修正：`screen_observe` 描述/native/vision 回执由“全局单例”改为 `per-Agent 单例`（与 RuntimeState 实现一致）；`computer_drag.modifier` 参数描述改为“驱动支持 dragModifier 时优先原生，旧驱动/`dragEngine:private`/`dwell_ms>0` 走私有 helper”，与 `computer_drag` 工具描述一致。
 - 文档体系重写（2026-12-15）：以 [docs/README.md](docs/README.md) 为唯一索引建立“当前参考/维护/历史证据/研究分析”分层与事实来源表；重写 README、安装、工具、配置、安全/权限、架构、运行时、驱动、兼容、Windows、后台输入、PTC、动态面、错误、排障、测试、验证、打包证据与维护/发布/路线图文档；修正 INSTALL 过期版本、全局单例表述、过时计数与过期链接；历史 EVIDENCE 保持 append-only 并在文末记录本次文档重写验证。
 - 对比/发布前门禁重跑（2026-12-15，EVIDENCE §59，当时工作树 1234 项；A22 修复后离线 1240 见 EVIDENCE §60）：check 907、test 37/1234、pack 108、verify-runtime 18/18（MCP+CLI）、safety 13/13、live 33/33、perf 72/72 均通过；官方 CUA 对比 L1 插件 17/17（官方 15/17：WPF `background_click` 已知限制 + 用户 Notepad 前台环境导致 `show_activate` 0/3）、L2 双臂各 9/9 通过。eval oracle 默认 S4/全量因用户 Notepad 运行被 TabState 备份保护阻塞（S4 dirty 兼容替代跑 13 PASS + t13 SKIP + 2 ENV + 1 FAIL），未计入 pass；详见 [docs/EVIDENCE.md](docs/EVIDENCE.md) §59、[VERIFICATION](VERIFICATION.md) §1.1、[docs/CU-COMPARE.md](docs/CU-COMPARE.md) §2–§4。该轮工作树未达干净提交上的完整发布前门禁；后续优化/复审修复/文档重写已推送 `2de2ac9`（未发布），A22 修复已推送 `00971d5`（未发布，见 EVIDENCE §60）。
-- 本轮未发布。
+- 0.8.0 发布前门禁（2026-12-15，EVIDENCE §61）：`npm run check` **907 项**；`npm test` **37 套 / 1240 项**；`npm pack` **108 文件**；`verify-runtime` **18/18**（MCP 与 CLI）；`live-action` **33/33**；`probe-safety-runtime` **13/13**；oracle 默认 S4 **16/17 PASS + t13 SKIP**、全量 **40/41 PASS + t13 SKIP**；`probe-plugin-perf` default/ablation ×3 **72/72 PASS**（cleanupFailures=0、72 fixture 精确关闭、forced=0、剪贴板 6/6）。
+- 发布状态：见 [PUBLISH](PUBLISH.md) §10 与 [docs/EVIDENCE.md](docs/EVIDENCE.md) §61。
 
 ## 0.7.0 (2026-12-15)
 

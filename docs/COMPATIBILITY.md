@@ -2,7 +2,7 @@
 
 > 目的：一张表看清 Node、dsh、驱动、OS、模型的“已实测/支持/预期/未验证”状态，以及驱动兼容层与传输形态的边界。
 > 读者：部署者、集成者、升级审查者、维护者。
-> 状态：当前实现｜最后核对 2026-12-15（npm `0.7.0` 已发布；0.7.0 后优化、复审修复、文档重写（`2de2ac9`）与 A22 修复（`00971d5`：selectText 策略重授权/密码硬化）已推送 `main`，未发布；工作树干净；未 tag/npm publish/部署）。
+> 状态：当前实现｜最后核对 2026-12-15（npm `0.8.0` 已发布；默认路径持久化优化、复审修复、A22 修复、文档重写与对比统计随 0.8.0 发布；工作树干净）。
 > 相关文档：[DRIVER-SDK](DRIVER-SDK.md) · [INSTALL](INSTALL.md) · [WINDOWS](WINDOWS.md) · [PTC](PTC.md) · [DYNAMIC-SURFACE](DYNAMIC-SURFACE.md) · [VERIFICATION](../VERIFICATION.md) · [EVIDENCE](EVIDENCE.md)。
 
 ## 1. 支持级别

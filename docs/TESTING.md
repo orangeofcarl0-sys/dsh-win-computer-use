@@ -400,7 +400,7 @@ node evals/headless-run.mjs --tasks t15 --repeats 5 --timeout-min 20 --patch eva
 - **Linux**：仅 Ubuntu CI 跑 `npm run check` / `npm test`；`probe-platform.mjs` 在非 Windows 只报 BLOCKED。无 Linux 任务套件，`verify-runtime` 可选；Linux 不作为发布门禁，文档不写“已支持”。
 - **Windows 专项**：`probe-display` 已记录 2 屏/混合 DPI；`dpi01` AC2 已过，真实模型跨屏点击 2026-11-22 PASS（历史样本）；`probe-common-dialogs` 对 Open/Save/Font/Color/Print 标准 `#32770` 6/6 PASS；`probe-wpf-dialog` WPF 模态 7/7 PASS；`probe-gesture-truth` private PASS、driver 中间 move BLOCKED；Chromium file chooser/print preview 仍 BLOCKED；虚拟桌面无驱动原语且 `win` 组合键 fail-closed → BLOCKED；UAC/安装器、Protected View、IME、Electron、Settings、VLC 仍在 [evals/BLOCKED](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/evals/BLOCKED.md)。
 - **真实模型缓存/成本**：`expand` 的 opencode 回退路由 3×3 已完成；真实 `deepseek-flash` addition-only 主路由与 `deepseek-v4-pro` 对照未测；默认仍 `dispatcher`。
-- **分支/工作树**：0.7.0 后未发布优化、2026-12-15 复审修复与文档重写（`2de2ac9`）及 A22 修复（`00971d5`：`selectText` 策略重授权/密码硬化）已推送 `main`，未发布；离线 1240、PTC 209、`probe-uia-text` 8/8（EVIDENCE §60）；工作树干净。
+- **当前版本/分支**：0.8.0 已发布（tag `v0.8.0`）；离线 1240、PTC 209、`probe-uia-text` 8/8；工作树干净。
 
 ## 11. 当前基线（2026-12-15）与历史索引
 
@@ -417,7 +417,7 @@ node evals/headless-run.mjs --tasks t15 --repeats 5 --timeout-min 20 --patch eva
 | oracle（干净桌面基线） | 全量 **40/41 PASS + t13 SKIP**；S4 **16/17 PASS + t13 SKIP**；0 FAIL/ENV/dirty（见 EVIDENCE §50；本轮环境阻塞见 §11.3） |
 | 评测参数化/像素 | p01-p03 AC2 **3/3**；t21/t22/a11y01 variants **9/9** |
 | 对比复验 | 插件 **17/17** PASS；官方 **16/17**（干净环境基线，EVIDENCE §53）/ **15/17**（本轮用户 Notepad 前台环境，EVIDENCE §59）；L2 双臂各 **9/9**（§11.3） |
-| 版本/部署 | npm `dsh-win-computer-use@0.7.0`（tag `v0.7.0`，提交 `7ef6827`）；web profile 已安装 0.7.0（备份 `dsh-win-computer-use.0.6.0-kept`）并重启，会话内冒烟待用户侧执行；0.7.0 后未发布改动（`2de2ac9`、`00971d5`）已推送 `main`，工作树干净，未 tag/npm publish/部署 |
+| 版本/部署 | npm `dsh-win-computer-use@0.8.0`（tag `v0.8.0`）；web profile 已安装 0.8.0（备份 `dsh-win-computer-use.0.7.0-kept`）并重启，会话内冒烟待用户侧执行 |
 
 ### 11.2 最近一次当前工作树门禁重跑（2026-12-15，EVIDENCE §59）
 
