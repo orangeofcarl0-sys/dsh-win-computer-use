@@ -37,7 +37,7 @@
 | 处理 Windows 前台锁、UIPI、坐标、清理 | [WINDOWS](WINDOWS.md) |
 | 启用/排障实验性后台输入（B0/B1/B2/B3） | [BACKGROUND-INPUT](BACKGROUND-INPUT.md) |
 | 跑测试、加测试、看测试分层 | [TESTING](TESTING.md) |
-| 对比官方 Computer Use 与本插件实测结果 | [CU-COMPARE](CU-COMPARE.md) |
+| 了解官方 Computer Use（来源/版本/官方文档）并对比本插件实测结果 | [CU-COMPARE](CU-COMPARE.md)（官方来源与引用见 §1.1） |
 | 看某次运行/探针的原始结果 | [EVIDENCE](EVIDENCE.md) |
 | 看模型在 t11/t12 等任务上的行为 | [TRAJECTORY-ANALYSIS](TRAJECTORY-ANALYSIS.md) |
 | 看 STORE 安装/启动/卸载证据 | [store-evidence](store-evidence.md) |
@@ -87,6 +87,7 @@
 | 权限面（spawn/网络/env/文件） | [PERMISSIONS](../PERMISSIONS.md) + `package.json dsh.permissions` |
 | 打包文件清单 | [store-evidence](store-evidence.md) + `npm pack --dry-run --json` |
 | 版本与发布状态 | [CHANGELOG](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/CHANGELOG.md) + `package.json` + npm/tag |
+| 官方 Computer Use 定义/版本/官方引用 | [CU-COMPARE](CU-COMPARE.md) §1.1 + [官方计算机操作子系统文档](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/subsystems/computer-use.zh.md)（外部权威来源） |
 | 测试/文档计数基线 | `tests/docs.facts.json`（`npm run check` 校验） |
 
 ## 5. 术语表
@@ -94,6 +95,8 @@
 | 术语 | 含义 |
 |---|---|
 | **观察** | `screen_observe`：读取目标窗口的 AX/UIA 树、native 截图或视觉描述。 |
+| **官方 Computer Use（官方 CUA / 官方 CU）** | DeepSeek Harness 内置的 Computer Use：官方包 `@deepseek-ai/dsh-computer-use` + `@deepseek-ai/dsh-cua` + Windows `@deepseek-ai/dsh-cua-windows` + MCP profile `@deepseek-ai/dsh-cua-mcp`（dsh 0.3.0-rc.2 基线）；默认值/限制以[官方用户指南](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/user/guide/computer-use.zh.md)与[子系统文档](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/subsystems/computer-use.zh.md)为准；来源与实测对比口径见 [CU-COMPARE](CU-COMPARE.md) §1.1。 |
+| **官方 computerUse provider** | dsh 的 `ctx.computerUse` 单槽位注册，由官方 `@deepseek-ai/dsh-computer-use` 提供；本插件不注册该槽位（见 [PTC](PTC.md) §1）。 |
 | **快照** | 一次成功全量观察建立的编号表 + 窗口元数据；动作依赖它。默认 TTL 60s。 |
 | **per-Agent 单快照** | 每个 Agent 只有一个快照（`RuntimeState` + `AsyncLocalStorage` 隔离）；同一 Agent 内任意窗口的新全量观察都会替换 `snapshot_id`，不同 Agent/子 Agent 互不影响；无上下文时只读 `defaultRuntime`。 |
 | **编号** | `screen_observe` 输出的 `[N]`，即 `element_index`；动作里用 `element: N`。 |

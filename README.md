@@ -21,7 +21,7 @@
 
 ## 这是什么
 
-给 [DeepSeek Harness](https://github.com/988hj7tczd-oss/harness-desktop) 增加一层**可观察、可验证、Windows 深度实测**的桌面操作能力。底层通过 [cua-driver](https://github.com/trycua/cua) 驱动本地桌面；插件本身不内置截图循环，也不替模型做决策——它把“看、点、输、验”拆成细粒度工具，由模型组合。
+给 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（dsh）增加一层**可观察、可验证、Windows 深度实测**的桌面操作能力。dsh 自带的[官方 Computer Use](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/user/guide/computer-use.zh.md)（`@deepseek-ai/dsh-computer-use` + `@deepseek-ai/dsh-cua-windows`）是独立的 provider；本插件不注册官方 `computerUse` 槽位，两者同机实测对比见 [docs/CU-COMPARE.md](docs/CU-COMPARE.md)。底层通过 [cua-driver](https://github.com/trycua/cua) 驱动本地桌面；插件本身不内置截图循环，也不替模型做决策——它把“看、点、输、验”拆成细粒度工具，由模型组合。
 
 - 点击默认走虚拟光标（可见滑行，不移动真实指针）；`computer_hover(real=true)` 是真实指针例外。
 - 默认后台投递，不抢焦点；需要前台时短暂切换并恢复原前台。
@@ -160,13 +160,13 @@ macOS 与 Linux 均按未验证处理：macOS 只有 0.1–0.2 时期的基础�
 
 ## 文档
 
-**唯一文档索引是 [docs/README.md](docs/README.md)**（按读者/任务/状态组织，含术语表与阅读路径）。快速入口：[INSTALL](docs/INSTALL.md)（安装/升级/卸载）· [TOOLS](docs/TOOLS.md)（23 个工具）· [CONFIGURATION](docs/CONFIGURATION.md)（34 个配置键）· [PTC](docs/PTC.md)（对象层/协议/能力诊断）· [ERRORS](docs/ERRORS.md) / [TROUBLESHOOTING](docs/TROUBLESHOOTING.md)（错误码/排障）· [SECURITY](docs/SECURITY.md) / [PERMISSIONS](PERMISSIONS.md)（安全/权限）· [ARCHITECTURE](docs/ARCHITECTURE.md) / [RUNTIME-PIPELINE](docs/RUNTIME-PIPELINE.md)（内部结构）· [TESTING](docs/TESTING.md) / [VERIFICATION](VERIFICATION.md)（测试/当前验证矩阵）· [EVIDENCE](docs/EVIDENCE.md)（按日期的运行证据与失败样本）。
+**唯一文档索引是 [docs/README.md](docs/README.md)**（按读者/任务/状态组织，含术语表与阅读路径）。快速入口：[INSTALL](docs/INSTALL.md)（安装/升级/卸载）· [TOOLS](docs/TOOLS.md)（23 个工具）· [CONFIGURATION](docs/CONFIGURATION.md)（34 个配置键）· [PTC](docs/PTC.md)（对象层/协议/能力诊断）· [ERRORS](docs/ERRORS.md) / [TROUBLESHOOTING](docs/TROUBLESHOOTING.md)（错误码/排障）· [SECURITY](docs/SECURITY.md) / [PERMISSIONS](PERMISSIONS.md)（安全/权限）· [ARCHITECTURE](docs/ARCHITECTURE.md) / [RUNTIME-PIPELINE](docs/RUNTIME-PIPELINE.md)（内部结构）· [TESTING](docs/TESTING.md) / [VERIFICATION](VERIFICATION.md)（测试/当前验证矩阵）· [CU-COMPARE](docs/CU-COMPARE.md)（官方 Computer Use 来源、引用与实测对比）· [EVIDENCE](docs/EVIDENCE.md)（按日期的运行证据与失败样本）。
 
 开发与验证命令见 [TESTING](docs/TESTING.md)；维护者环境、硬知识与发布检查见 [MAINTAINING](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/MAINTAINING.md) 与 [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md)。
 
 ## English (brief)
 
-Windows-first Computer Use plugin for the DeepSeek Harness: 23 tools (22 desktop capabilities + one dispatcher), with **2 stable tools visible by default** and the other 21 routed through `computer_do`. It drives local desktops through [cua-driver](https://github.com/trycua/cua) with an isolated virtual cursor.
+Windows-first Computer Use plugin for the DeepSeek Harness: 23 tools (22 desktop capabilities + one dispatcher), with **2 stable tools visible by default** and the other 21 routed through `computer_do`. It drives local desktops through [cua-driver](https://github.com/trycua/cua) with an isolated virtual cursor. It is independent of dsh's built-in [official Computer Use](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/user/guide/computer-use.zh.md) (`@deepseek-ai/dsh-computer-use`) and does not register the official `computerUse` provider slot; measured comparison in [docs/CU-COMPARE.md](docs/CU-COMPARE.md).
 
 - **Loop**: `screen_observe` (AX/UIA index tree, native screenshot, or vision observer) → act by `element` index or window-screenshot pixels → verify.
 - **Stance — zero-friction autonomy**: no approval prompts; background-first delivery escalates to foreground/`bring_to_front` and restores the previous foreground. The only content-level hard refusal is automated password entry (`typing` / `set_value`); `extremePatterns` adds non-blocking warning notes.

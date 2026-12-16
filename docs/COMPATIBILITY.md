@@ -177,8 +177,8 @@ node tests/live-action.e2e.mjs 3
 - PTC SDK 只绑定可见工具；隐藏工具必须经 `computer_do`。
 - `surfaceMode=expand` 仅支持 dsh 0.3（`AgentToolRegistry` + `ctx.tools.include` + `agents` 服务）；0.2.2 记录 warning 并降级为 `dispatcher`。展开后新工具从下一条模型请求起生效；同一步调用会 `UNKNOWN_TOOL`；首期无回收/自动回落；默认仍 `dispatcher`。
 - 真实模型 3×3 缓存/成本实验在 `opencode-go/deepseek-v4.1-flash`（无 `toolUpdate` 声明的回退路由）完成：9/9 pass 但无重复步数收益且 expand total token 更高，保持 opt-in；DeepSeek 官方 addition-only 主路由未测（EVIDENCE §49）。2026-12-15 在 dsh 0.3.0-rc.2 复跑离线 1234、runtime 18/18、live-action 33/33 与 host 探针 restart 12/12、fork 10/10、PTC 8/8（EVIDENCE §51）；A22 修复后离线 1240。
-- PTC 对象桥接 `computer_cua` 默认 off；开启后仅 PTC preset 可见（Web gating 实测），单快照、无应用级 AX；`show` 已实现；`scroll` 依赖目标点 UIA `ScrollPattern`（WPF `ScrollViewer` 实测移动；WinForms/PowerShell 托管目标可能不暴露 pattern，按 capability 记录）；`selectText` 依赖 `TextPattern`（WPF TextBox 真机 8/8）；`paste` 为 text-only 覆盖剪贴板；`performAction` 仅 Invoke/SetValue；`sendKeyEvent` 仍返回能力诊断；不是官方 provider。`holdMs` 在 0.52.13 被拒绝并返回选项诊断（EVIDENCE §42）。
-- 官方 CUA 对比：前序干净环境 L1 插件 17/17、官方 16/17（仅 WPF `background_click` 已知 PostMessage 限制；EVIDENCE §53）；2026-12-15 当前工作树二次复跑插件仍 17/17、L2 双臂 9/9，官方 15/17（另含用户 Notepad 前台导致 `show_activate` 0/3），oracle 受用户 Notepad 环境阻塞（EVIDENCE §59）；L2 同 opencode 模型插件中位更快，不等同于所有真实模型/provider 的全面性能承诺。
+- PTC 对象桥接 `computer_cua` 默认 off；开启后仅 PTC preset 可见（Web gating 实测），单快照、无应用级 AX；`show` 已实现；`scroll` 依赖目标点 UIA `ScrollPattern`（WPF `ScrollViewer` 实测移动；WinForms/PowerShell 托管目标可能不暴露 pattern，按 capability 记录）；`selectText` 依赖 `TextPattern`（WPF TextBox 真机 8/8）；`paste` 为 text-only 覆盖剪贴板；`performAction` 仅 Invoke/SetValue；`sendKeyEvent` 仍返回能力诊断；不是官方 provider（官方 Computer Use 来源/引用见 [CU-COMPARE](CU-COMPARE.md#11-官方-computer-use定义与引用)）。`holdMs` 在 0.52.13 被拒绝并返回选项诊断（EVIDENCE §42）。
+- 官方 CUA 对比（官方对象与引用见 [CU-COMPARE](CU-COMPARE.md#11-官方-computer-use定义与引用)）：前序干净环境 L1 插件 17/17、官方 16/17（仅 WPF `background_click` 已知 PostMessage 限制；EVIDENCE §53）；2026-12-15 当前工作树二次复跑插件仍 17/17、L2 双臂 9/9，官方 15/17（另含用户 Notepad 前台导致 `show_activate` 0/3），oracle 受用户 Notepad 环境阻塞（EVIDENCE §59）；L2 同 opencode 模型插件中位更快，不等同于所有真实模型/provider 的全面性能承诺。
 - macOS/Linux 的 Windows 专属行为不适用或未验证；macOS 近期未回归。
 
 ## 9. 复现

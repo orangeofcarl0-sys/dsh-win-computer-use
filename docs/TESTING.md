@@ -30,7 +30,7 @@
 | 评测任务运行 | S1-S4 | `node evals/headless-run.mjs --stage S1` | 41 条任务 | 多步任务收敛、步数/成本、模型行为（Web runner 已退役） |
 | 默认路径性能 | S1 | `node evals/probe-plugin-perf.mjs --profiles default,ablation --rounds 3` | 12 用例 × 配置 × 3 轮；精确一次 oracle + 驱动调用分解；报告 `%TEMP%`，不进包 | 默认/消融/PTC 延迟、精确一次副作用、驱动调用次数 |
 | dsh host 探针（mock provider） | S1/S3 | `node evals/probe-expand-host.mjs --mode restart\|fork\|ptc`；`--mode downgrade` | 2026-12-15：rc.2 restart **12/12**、fork **10/10**、ptc **8/8**；0.2.2-rc.5 降级 8/8（EVIDENCE §47/§51） | `expand` 的 toolHistory 重启/fork、PTC 下一步 SDK、0.2.2 降级 |
-| 官方 CUA 对比 | S1-S4 | `node evals/probe-cu-compare.mjs` / `probe-cu-compare-model.mjs` | 前序干净环境复验：插件 17/17、官方 16/17（WPF `background_click` 已知限制）；L2 visual 两臂各 3/3（EVIDENCE §53）；当前工作树二次复跑见 §11.2 | 同机/同夹具 L1 确定性矩阵与 L2 同模型端到端对比、回执/重复提交检查 |
+| 官方 CUA 对比 | S1-S4 | `node evals/probe-cu-compare.mjs` / `probe-cu-compare-model.mjs` | 前序干净环境复验：插件 17/17、官方 16/17（WPF `background_click` 已知限制）；L2 visual 两臂各 3/3（EVIDENCE §53）；当前工作树二次复跑见 §11.2 | 同机/同夹具 L1 确定性矩阵与 L2 同模型端到端对比、回执/重复提交检查；官方来源/引用见 [CU-COMPARE](CU-COMPARE.md) §1.1 |
 
 > 规模列中的 PASS/BLOCKED 为最近一次记录的日期与结果；逐轮历史、失败样本与环境态见 [EVIDENCE](EVIDENCE.md)。任务级 eval 的 41 条任务、阶段成员与脚本约定见 [evals/README](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/evals/README.md)。
 
@@ -425,7 +425,7 @@ node evals/headless-run.mjs --tasks t15 --repeats 5 --timeout-min 20 --patch eva
 |---|---|---|
 | 离线/检查/打包 | ✅ check 907、test 37/1240、pack 108（A22 修复后；前一轮 §59 为 1234） | 全过 |
 | 运行时/真桌面/安全 | ✅ runtime MCP/CLI 18/18、live 33/33、safety 13/13、perf 72/72 | 测试 Notepad 窗口按精确 HWND 关闭；用户 Notepad 未动 |
-| 对比测试 | 插件 L1 17/17；官方 L1 15/17（WPF `background_click` 已知 + 用户 Notepad 前台导致 `show_activate` 0/3）；L2 双臂 9/9（EVIDENCE §59） | 108+18 fixture 全部精确关闭；详见 [CU-COMPARE](CU-COMPARE.md) §2–§4 与 [VERIFICATION](../VERIFICATION.md) §1.1 |
+| 对比测试（官方来源/引用见 [CU-COMPARE](CU-COMPARE.md) §1.1） | 插件 L1 17/17；官方 L1 15/17（WPF `background_click` 已知 + 用户 Notepad 前台导致 `show_activate` 0/3）；L2 双臂 9/9（EVIDENCE §59） | 108+18 fixture 全部精确关闭；详见 [CU-COMPARE](CU-COMPARE.md) §2–§4 与 [VERIFICATION](../VERIFICATION.md) §1.1 |
 | eval oracle | ⛔ 默认 S4 exit 2 / 全量未运行（TabState 备份因用户 Notepad 运行被拒） | 替代跑 `--stage S4 --isolation dirty`：13 PASS + t13 SKIP + 2 ENV（sec02/sec04）+ 1 FAIL（t23 cleanup dirty）；不冒充 pass |
 | 发布结论 | **未达完整发布前门禁** | A22 修复已推送但未发布；需关闭用户 Notepad、bump + 干净提交后重跑默认 oracle 全部门禁并取得发布授权 |
 

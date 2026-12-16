@@ -24,7 +24,7 @@
 | eval oracle（S4） | ✅ **16/17 PASS + t13 SKIP** | `t17` 首次 ENV（Chrome PDF 文本未暴露），单跑 1/1 PASS 后重跑整套通过；日志 `2026-12-15T15-25-52` |
 | eval oracle（全量） | ✅ **40/41 PASS + t13 SKIP** | 41 任务；`t13` 预期 SKIP；0 ENV/FAIL/dirty；日志 `2026-12-15T15-33-34` |
 | 默认路径 perf | ✅ **72/72 PASS** | `default,ablation` ×3 轮；cleanupFailures=0、72 fixture 精确关闭、forced=0、剪贴板 6/6 |
-| 官方 CUA 对比 L1/L2 | 未在 0.8.0 门禁重跑 | 最新一轮数据见 [docs/CU-COMPARE.md](docs/CU-COMPARE.md) §2–§4（EVIDENCE §59）；历史门禁与清理见 §1.2/§59 |
+| 官方 CUA 对比 L1/L2 | 未在 0.8.0 门禁重跑 | 官方来源/引用见 [docs/CU-COMPARE.md](docs/CU-COMPARE.md) §1.1；最新一轮数据见同文 §2–§4（EVIDENCE §59）；历史门禁与清理见 §1.2/§59 |
 
 **发布判断**：0.8.0 发布前门禁通过并已完成发布：tag `v0.8.0`（`c04401b`）、npm `dsh-win-computer-use@0.8.0`（latest）、web profile 已安装 0.8.0 并重启（备份 `dsh-win-computer-use.0.7.0-kept`）；记录见 [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md) §10 与 [EVIDENCE §61](docs/EVIDENCE.md)/§62。
 
@@ -42,7 +42,7 @@
 | eval oracle（S4 dirty） | **16/17 PASS + t13 SKIP**（0 FAIL/ENV/dirty；17 项 cleanup 全部通过） | Windows 11 | [EVIDENCE §50](docs/EVIDENCE.md)（同上） |
 | 评测参数化/像素 | p01-p03 AC2 **3/3 PASS**；t21/t22/a11y01 × variant 1-3 AC2 **9/9 PASS** | Windows 11 | 历史记录（EVIDENCE）、`node tests/tasks.check.mjs` |
 | 任务/阶段元数据 | 41 条任务：S1 10 / S2 5 / S3 26 / S4 17（成员 58）；`tasks.check` **907 项通过** | 跨平台（静态） | `node tests/tasks.check.mjs` |
-| 官方 CUA 对比复验 | 插件 **17/17 PASS**；官方 **16/17 PASS**（干净桌面前序轮次，仅 WPF `background_click` 已知限制）、**15/17**（本轮含用户 Notepad 前台环境，见 §1.1）；L2 双臂各 **9/9 PASS**（§59） | Windows 11 / dsh 0.3.0-rc.2 / opencode-go | [docs/CU-COMPARE.md](docs/CU-COMPARE.md) §2–§4、[EVIDENCE §53](docs/EVIDENCE.md)、[EVIDENCE §59](docs/EVIDENCE.md) |
+| 官方 CUA 对比复验（官方来源/引用见 [docs/CU-COMPARE.md](docs/CU-COMPARE.md) §1.1） | 插件 **17/17 PASS**；官方 **16/17 PASS**（干净桌面前序轮次，仅 WPF `background_click` 已知限制）、**15/17**（本轮含用户 Notepad 前台环境，见 §1.1）；L2 双臂各 **9/9 PASS**（§59） | Windows 11 / dsh 0.3.0-rc.2 / opencode-go | [docs/CU-COMPARE.md](docs/CU-COMPARE.md) §2–§4、[EVIDENCE §53](docs/EVIDENCE.md)、[EVIDENCE §59](docs/EVIDENCE.md) |
 | 默认路径优化（未发布工作树） | ✅ 默认路径中位 `ax_full` 4,543→762ms、`element_actions` 16,564→2,955ms、`coordinate_click` 14,351→1,541ms、`ptc_paste` 24,002→5,021ms；本轮复跑 72/72 PASS（default 中位 `ax_full` 741.9ms 等，见 §59） | Windows 11 / cua-driver 0.52.13 | `probe-plugin-perf.mjs`；[EVIDENCE §56](docs/EVIDENCE.md)、[EVIDENCE §59](docs/EVIDENCE.md)、[docs/CU-COMPARE.md](docs/CU-COMPARE.md) §5/§2–§3 |
 | 持久进程/状态隔离复审修复（未发布工作树） | ✅ sidecar/MCP 代际与 stop/队列 deadline、lifecycle 清理、`lastClickTarget` 入 RuntimeState、移除 `lastActive`、request-scope 中性化与死代码清理；离线 37/1234、语法 100/100、pack 108、runtime MCP/CLI 18/18、safety 13/13、live 33/33 | Windows 11 / cua-driver 0.52.13 | [EVIDENCE §57](docs/EVIDENCE.md) |
 

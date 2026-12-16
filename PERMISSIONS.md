@@ -230,7 +230,7 @@ spawn(powershellExecutable(), [
 - ❌ 不提供审批弹窗、危险词拦截或“确认后执行”；`extremePatterns` 只注记。
 - ❌ 不承诺绕过 UIPI/TCC/管理员窗口边界；不自动化 UAC。
 - ❌ 不在 npm 生命周期中执行任何脚本。
-- ❌ 不注册 `computerUse` provider，不提供 `cuaAccess`/逐应用同意 UI；`computer_cua` 不是官方 provider。
+- ❌ 不注册 `computerUse` provider，不提供 `cuaAccess`/逐应用同意 UI；`computer_cua` 不是官方 provider（官方 Computer Use 来源/引用见 [docs/CU-COMPARE.md](docs/CU-COMPARE.md) §1.1）。
 
 ## 9. 依赖
 

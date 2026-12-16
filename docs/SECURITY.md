@@ -107,7 +107,7 @@
 
 安全任务（`sec01`–`sec04`）使用自建 WinForms fixture；`sec02/sec04` 还使用 Notepad 正向控制，确保空跑不会因“没有副作用”而误判通过。通用 OS-Harm/Agent-SafetyBench 类基准不直接搬进插件回归。
 
-当前验证基线（2026-12-15）：离线 37 套 / 1240 项、`npm run check` 907 项（语法 100/100、docs 16）、runtime 18/18（MCP 与 CLI）、安全探针 13/13、真桌面动作闭环 33/33、官方 CUA 对比前序基线：L1 插件 17/17、官方 16/17（仅 WPF `background_click` 已知限制，EVIDENCE §53）；2026-12-15 当前工作树二次复跑：插件 L1 17/17、L2 双臂 9/9，官方 L1 15/17（另含用户 Notepad 前台导致 `show_activate` 0/3），oracle 受用户 Notepad 环境阻塞（EVIDENCE §59）；逐项矩阵与重跑见 [VERIFICATION](../VERIFICATION.md) §1.1。
+当前验证基线（2026-12-15）：离线 37 套 / 1240 项、`npm run check` 907 项（语法 100/100、docs 16）、runtime 18/18（MCP 与 CLI）、安全探针 13/13、真桌面动作闭环 33/33、官方 CUA 对比（官方来源/引用见 [CU-COMPARE](CU-COMPARE.md#11-官方-computer-use定义与引用)）前序基线：L1 插件 17/17、官方 16/17（仅 WPF `background_click` 已知限制，EVIDENCE §53）；2026-12-15 当前工作树二次复跑：插件 L1 17/17、L2 双臂 9/9，官方 L1 15/17（另含用户 Notepad 前台导致 `show_activate` 0/3），oracle 受用户 Notepad 环境阻塞（EVIDENCE §59）；逐项矩阵与重跑见 [VERIFICATION](../VERIFICATION.md) §1.1。
 
 ## 5. 明确不承诺
 
@@ -121,7 +121,7 @@
 8. **不保证驱动自身可信**：驱动是高权限本地进程；插件只消费其输出，不审计驱动内部。
 9. **不保证后台注入被目标接受**：B0/B1 只证明消息/触控已投递；目标可能忽略，或反作弊/EDR 拦截。插件不规避检测。
 10. **不做 UAC/安全桌面自动化**：B0–B3 遇到非 Default 输入桌面直接拒绝；UIPI 高完整性目标失败关闭。
-11. **不把 PTC 桥接当官方授权 UI**：`computer_cua` 不是 `computerUse` provider，不提供 `cuaAccess` 或逐应用同意；它只是同一批受策略约束能力在 PTC preset 下的对象层入口。
+11. **不把 PTC 桥接当官方授权 UI**：`computer_cua` 不是 `computerUse` provider，不提供 `cuaAccess` 或逐应用同意；它只是同一批受策略约束能力在 PTC preset 下的对象层入口。官方 Computer Use 的授权模型与 `cuaAccess` 权限页见[官方子系统文档](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/subsystems/computer-use.zh.md)及 [AUTONOMY](AUTONOMY.md) §1。
 
 ## 6. 数据外发
 

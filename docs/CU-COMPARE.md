@@ -1,7 +1,7 @@
 # CU-COMPARE — 官方 Computer Use（dsh 0.3.0-rc.2）与本插件实测对比
 
 > 目的：在同一台 Windows 主机、同一组自建 WPF/WinForms fixture、同一真实模型路由与独立 oracle 下，
-> 对 dsh 内置官方 Computer Use 与本插件（`dsh-win-computer-use`）做可复现的实际对比。
+> 对 dsh 内置官方 Computer Use（DeepSeek Harness 官方实现，引用来源见 §1.1）与本插件（`dsh-win-computer-use`）做可复现的实际对比。
 > 读者：维护者、评测者、关注官方 CU 对齐的人。
 > 状态：研究/实测记录（最后核对 2026-12-15；**本文只保留最新一轮二次复跑数据**；首轮、P1–P5 修复复验与优化前后性能等历史记录迁至 [EVIDENCE](EVIDENCE.md) 附录 A，不在本文重复）。
 > 数据时点：2026-12-15 二次复跑（[EVIDENCE §59](EVIDENCE.md)）；报告在 `%TEMP%`：`cu-compare-l1-rerun.json`、`cu-compare-l2-rerun.json`、`cu-plugin-perf-rerun.json`。数据采集早于 A22 安全修复（`00971d5`）；A22 只影响显式策略/密码目标，默认配置下本对比路径未变，但 A22 后未重跑。
@@ -27,20 +27,37 @@
 
 > 口径与明细：L1 见 §2、L2 见 §3、总体分析见 §4、插件默认路径性能见 §5、边界见 §6；该表为便于速览的汇总，不替代分项数据。
 
-## 1. 测试臂与隔离
+## 1. 对比对象、引用来源与测试臂
 
-### L1：无模型、确定性操作矩阵
+### 1.1 官方 Computer Use：定义与引用
+
+本文的“官方 CUA / 官方 CU”专指 **DeepSeek Harness（dsh）内置 Computer Use**，不是本插件使用的 `cua-driver`（trycua/cua），也不是其他产品的 Computer Use。引用基线为 dsh `0.3.0-rc.2`；官方仓库为 [deepseek-ai/deepseek-harness](https://github.com/deepseek-ai/deepseek-harness)（默认分支 `master`）。
+
+| 项 | 官方 Computer Use（dsh 内置） | 引用 |
+|---|---|---|
+| 官方包与版本 | `@deepseek-ai/dsh-computer-use`（`computerUse` provider 注册槽）、`@deepseek-ai/dsh-cua`（共享应用/窗口对象、授权与执行）、`@deepseek-ai/dsh-cua-windows`（Windows 原生 UIA helper）、`@deepseek-ai/dsh-cua-mcp`（MCP stdio profile）；本机实测版本均为 `0.3.0-rc.2` | [CUA 核心包](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/computer-use/cua/README.zh.md) · [Windows 后端](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/computer-use/cua-windows/README.zh.md) · [Computer Use MCP](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/computer-use/cua-mcp/README.zh.md) · [provider 注册](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/computer-use/computer-use/README.zh.md) |
+| 官方文档 | 用户指南《自动电脑操作》；子系统《计算机操作》 | [用户指南](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/user/guide/computer-use.zh.md) · [子系统文档](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/subsystems/computer-use.zh.md) |
+| 官方能力定位 | DSH 内置、默认关闭；在“插件 → 内置插件配置”开启“自动电脑操作”；官方文档列明 macOS 14+ 与 Windows 11 x64（Windows x64 helper 随包）；管理员等高权限应用、锁屏/UAC 场景不可操作 | [用户指南](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/user/guide/computer-use.zh.md) |
+| 官方授权模型 | 按应用授权：首次访问应用由用户允许，可选“记住对此应用的选择”持久保存；`cuaAccess` 提供权限页/撤销；“允许请求使用系统鼠标和键盘”默认关闭 | [用户指南](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/user/guide/computer-use.zh.md) · [子系统文档](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/subsystems/computer-use.zh.md) |
+| 官方程序接口 | 对象层为 `cua` 对象（`connectCua`）：PTC 模式经显式 bridge 使用，其他普通模式通过 `cua_run_code` 自动提供持久 `cua`；`cua-mcp` profile（`dsh --profile cua-mcp`）向 MCP 客户端暴露 `cua_get_api_reference`、`cua_run_code`、`cua_reset`。本对比 L1 走 `cua-mcp` stdio，L2 走官方 provider + PTC 运行时 | [子系统文档](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/subsystems/computer-use.zh.md) · [CUA 核心包](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/computer-use/cua/README.zh.md) · [Computer Use MCP](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/computer-use/cua-mcp/README.zh.md) |
+| 官方 Windows 已知限制 | [Windows 后端 — 已知限制](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/computer-use/cua-windows/README.zh.md#known-limitations-and-deferred-work) 明确：后台输入（`useSystemInput` 省略或为 false）的键盘不支持 UWP；鼠标不支持启用 mouse-in-pointer 的 UI 框架（UWP、WPF、WinUI），Chromium 系已知可用；`scroll` 始终经系统指针发送滚轮输入 | 与本对比 L1 官方 `background_click` WPF 子项 `clicks=0` 一致（§2）；属于官方公开的已知限制 |
+| 与本插件的关系 | 两套独立实现：本插件为 `dsh-win-computer-use`（消费 `cua-driver`，自有 23 工具 + 可选 `computer_cua` 桥），**不注册**官方 `computerUse` 槽位，不提供 `cuaAccess`/逐应用同意 UI，也不使用 `dsh-cua-windows` helper。两者可在同一宿主/桌面并存；`computer_do({action:"status"})` 检测到官方 provider 时会提示共享桌面、建议只启用一套 | [README](../README.md) · [PTC](PTC.md) §1 · [AUTONOMY](AUTONOMY.md) §1 |
+
+- 口径说明：L1“官方 25 方法（含 `toggleMouse`/`sendKeyEvent`）”来自官方 `cua_get_api_reference`/`getCapabilities` 的运行时返回；官方文档未逐项列出完整方法表，本文只按实测返回记录，不外推到其他版本。
+- 本对比中官方臂的临时 overlay 与探针设置（如 `blockSystemInput:false`、`requireSystemInputApproval:false`、临时 `probe-cua-consent` 自动应答 `cua-app-access`）仅用于对齐能力、让无头模型可运行，不代表官方默认配置；官方默认值以引用文档为准。
+
+### 1.2 L1：无模型、确定性操作矩阵
 
 | 臂 | 实际接口与配置 |
 |---|---|
-| 官方 CUA | 临时 `DSH_HOME` 启动 `dsh --profile cua-mcp --patch <tmp-overlay>`（stdio MCP），探针调用 `cua_get_api_reference` / `cua_run_code`，走真实 `dsh-cua` + `dsh-cua-windows` helper（WGC 截图 + UIA + PostMessage/SendInput）与私有 PTC 运行时。`DSH_CUA_CONSENT=allow`、临时 `DSH_CUA_WORKSPACE`；overlay 设置 `blockSystemInput:false`、`requireSystemInputApproval:false`，helper 目录复制到临时目录并用 `helperPath` 指向，避免 helper 日志写回全局 npm 包。 |
+| 官方 CUA | 临时 `DSH_HOME` 启动 `dsh --profile cua-mcp --patch <tmp-overlay>`（stdio MCP），探针调用 `cua_get_api_reference` / `cua_run_code`，走真实 `@deepseek-ai/dsh-cua` + `@deepseek-ai/dsh-cua-windows` helper（WGC 截图 + UIA + PostMessage/SendInput）与私有 PTC 运行时（官方来源见 §1.1）。`DSH_CUA_CONSENT=allow`、临时 `DSH_CUA_WORKSPACE`；overlay 设置 `blockSystemInput:false`、`requireSystemInputApproval:false`，helper 目录复制到临时目录并用 `helperPath` 指向，避免 helper 日志写回全局 npm 包。 |
 | 本插件 | 对比时点工作树（后提交为 `2de2ac9`）`index.js` 进程内加载，真实 `cua-driver 0.52.13`；按 `probe-ptc-live.mjs` 方式直接执行 `computer_cua` 与原生工具，配置 `ptcBridge:on`、`surfaceMode:dispatcher`、`ttlMs:60000`、`maxElements:300`、`deliveryMode:auto`、`passwordScan:off`、`actionGuard:off`、`observeDedup:off`、`inputGapMs:0`。`inputGap` 用例另用 `inputGapMs:5000` 副本；官方 `inputGap` 用例用 `quietForMs:5000/maxWaitMs:1000` overlay。 |
 
 - 共享 WPF fixture：`Input`、`Submit`、`ClickMe`、`Minimize`、`Status`、`ScrollArea`（30 个 `CUA-ITEM-xx` 项）、`Board`（红方块 + 鼠标事件）；WinForms fixture：`Input`、`Submit`、`ClickMe`、`Minimize`、`Status`、`Board`（`ShowWithoutActivation`）。唯一标题、状态 JSON 独立 oracle、记录精确 HWND/PID/启动时间。
 - 每个用例每轮双臂交替顺序（奇数轮 official→plugin，偶数轮 plugin→official）；每臂一个全新 fixture；只按精确 HWND 关闭，不按进程名杀进程。
 - L1 每项 3 轮。计时口径：官方含 MCP stdio + `cua_run_code` 程序往返，插件含进程内工具包装 + 真实驱动调用；**不是纯算法基准**，用于比较各自工具路径的实际操作耗时。
 
-### L2：同宿主、同模型真实端到端
+### 1.3 L2：同宿主、同模型真实端到端
 
 - 两臂均为临时 `DSH_HOME` + `dsh-base` + `dsh-headless` profile，同一真实模型路由 `opencode-go/deepseek-v4.1-flash`（`opencode go 6649` 规则；key 只进子进程 env，不打印/不落盘/不入库；模型声明 `input:[text,image]`），`--permission-mode read-only --approval-policy never --json`，单次超时 6 分钟。
 - 官方臂 overlay 插入 `@deepseek-ai/dsh-computer-use` 与 `@deepseek-ai/dsh-cua-windows`（`agentPreset:ptc`、`blockSystemInput:false`、`requireSystemInputApproval:false`、`helperPath` 指向临时副本），并安装临时 `probe-cua-consent` 插件作为 `user-questions/request` 的 `prepend` 应答器，自动批准 `cua-app-access`；headless Agent 因此获得直接 `cua_run_code`。不启用 Web 权限卡/预览 UI。
@@ -58,7 +75,7 @@
 | 窗口截图 | PASS 3/3（579.9ms） | PASS 3/3（1292.1ms） | 官方 942×801 PNG / 23054 bytes；插件 940×799 PNG / 39519 bytes（bounds 942×801）、attachment 存在。 |
 | 元素 setValue + invoke | PASS 3/3（1761.4ms） | PASS 3/3（5173.3ms） | 两者均 `submits=1`、终态 `SUBMITTED:ELEM-1`；插件 invoke 回执 `delivery:"background"`、`effect:"unverifiable"`，未重复执行。 |
 | 后台文本/按键 | PASS 3/3（966.5ms） | PASS 3/3（4989.9ms） | WPF 与 WinForms 均观察到文本 `BG-OK` 与 `keyEvents=1,lastKey=A`；插件 `keyReceiptOk=true`、前台 HWND 前后不变。 |
-| 后台点击 | FAIL 0/3（691ms） | PASS 3/3（2417.7ms） | 官方 WPF `clicks=0`（已知 PostMessage 鼠标限制），WinForms 子项通过；插件 WPF/WinForms 均 `clicks=1`。 |
+| 后台点击 | FAIL 0/3（691ms） | PASS 3/3（2417.7ms） | 官方 WPF `clicks=0`（官方[已知限制](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/computer-use/cua-windows/README.zh.md#known-limitations-and-deferred-work)：mouse-in-pointer 的 WPF 不支持后台鼠标），WinForms 子项通过；插件 WPF/WinForms 均 `clicks=1`。 |
 | 系统输入（前台点击） | PASS 3/3（758.6ms） | PASS 3/3（2477.8ms） | 两者均激活窗口并以前台/系统输入点击 `ClickMe` 一次；foreground HWND 前后一致（恢复原前台）。 |
 | 输入空隙 `USER_ACTIVE` | PASS 3/3（1044.7ms） | PASS 3/3（2054.7ms） | 立即点击均被拒绝 `clicks=0`（官方 rejectMs 1050、插件 2014.2）；静默后均成功 `clicks=1`（官方 acceptMs 68.5、插件 176）。 |
 | 相对/截图像素坐标点击 | PASS 3/3（1677ms） | PASS 3/3（6896.1ms） | 相对与截图坐标均命中 `ClickMe`；官方 px 311,139（942×801），插件 px 310,139（940×799）。 |
@@ -69,7 +86,7 @@
 | `show`/`activate` | **FAIL 0/3**（247.9ms） | PASS 3/3（2175.5ms） | 官方 `show` 恢复原位但 `activate` 均返回 `FOREGROUND_DENIED`（fixture 未到前台，前台停在用户 Notepad HWND 35395202）；插件 `show` 2400.3ms + `activate` 1097.9ms，fixture 到前台。 |
 | 失败/错误语义 | PASS 3/3（980.9ms） | PASS 3/3（0.6ms） | 非法元素/未知方法/非法参数/关闭窗口：两者均结构化拒绝且 fixture 状态不变；插件 `STALE_SNAPSHOT`/`INVALID_ARGUMENT`/`APP_NOT_FOUND`，官方 `INVALID_ELEMENT`/`WINDOW_CHANGED`。 |
 
-L1 汇总：**本插件 17/17 PASS；官方 15/17 PASS**。官方两处失败分别为 `background_click` 的 WPF 子项（官方已知 PostMessage 鼠标限制）与 `show_activate`（受桌面前台被用户 Notepad 占用影响，是环境方差；插件对应项 3/3 PASS）。**108 个 fixture 窗口全部精确关闭**（`forcedExactPid=0`）、剪贴板 **6/6** 恢复、残留 helper/MCP 进程检查干净。
+L1 汇总：**本插件 17/17 PASS；官方 15/17 PASS**。官方两处失败分别为 `background_click` 的 WPF 子项（官方[已知限制](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/computer-use/cua-windows/README.zh.md#known-limitations-and-deferred-work) 公开的 mouse-in-pointer WPF 后台鼠标限制）与 `show_activate`（受桌面前台被用户 Notepad 占用影响，是环境方差；插件对应项 3/3 PASS）。**108 个 fixture 窗口全部精确关闭**（`forcedExactPid=0`）、剪贴板 **6/6** 恢复、残留 helper/MCP 进程检查干净。
 
 **L1 性能口径阅读**：官方经 MCP stdio + REPL 往返，插件经进程内包装 + 真实 `cua-driver 0.52.13`（MCP 持久 transport）；不是纯算法基准。最新一轮中单次延迟官方仍低于插件（如 AX 828ms vs 1456ms、截图 580ms vs 1292ms、`selectText` 56.5ms vs 263.7ms、坐标点击 1677ms vs 6896ms），差距较早期轮次已明显收窄；插件默认路径的最新独立性能数据见 §5。
 
@@ -97,7 +114,7 @@ L1 汇总：**本插件 17/17 PASS；官方 15/17 PASS**。官方两处失败分
 
 | 层 | 官方 CUA | 本插件 | 说明 |
 |---|---|---|---|
-| L1 用例（17） | **15/17 = 88.2%** | **17/17 = 100%** | 官方失败 2 项：`background_click`（WPF 已知 PostMessage 限制）、`show_activate`（用户 Notepad 前台环境）；插件全部通过 |
+| L1 用例（17） | **15/17 = 88.2%** | **17/17 = 100%** | 官方失败 2 项：`background_click`（官方已知的 WPF 后台鼠标限制）、`show_activate`（用户 Notepad 前台环境）；插件全部通过 |
 | L1 执行轮次（51/臂） | **45/51 = 88.2%** | **51/51 = 100%** | 同一失败项各 3 轮 |
 | L2 任务运行（9/臂） | **9/9 = 100%** | **9/9 = 100%** | 两臂均无 FAIL/ENV/timeout；oracle 终态均正确 |
 | 合计（L1 轮次 + L2 运行，60/臂） | **54/60 = 90.0%** | **60/60 = 100%** | 粗略合并，仅用于总览；L1 为确定性用例、L2 为模型任务 |
@@ -204,7 +221,7 @@ L1 汇总：**本插件 17/17 PASS；官方 15/17 PASS**。官方两处失败分
 ## 6. 边界与未计入 pass 项
 
 - 本轮 L1/L2 只覆盖自建 WPF/WinForms fixture；不比较 Web 权限卡/预览/动画 UI，也不覆盖多显示器/跨 IL/远程桌面。
-- 单机脏桌面、n=3 仅作方向性；官方 `background_click` WPF 失败为已知 PostMessage 限制；官方 `show_activate` 失败与用户 Notepad 前台（HWND 35395202）相关，不写成插件差异，也不覆盖历史干净环境记录。
+- 单机脏桌面、n=3 仅作方向性；官方 `background_click` WPF 失败对应官方 [Windows 后端已知限制](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/computer-use/cua-windows/README.zh.md#known-limitations-and-deferred-work)（mouse-in-pointer UI 框架的后台鼠标限制）；官方 `show_activate` 失败与用户 Notepad 前台（HWND 35395202）相关，不写成插件差异，也不覆盖历史干净环境记录。
 - eval oracle 默认 S4/全量因用户 Notepad 运行被 TabState 备份保护阻塞；`--isolation dirty` 替代跑为 13 PASS + t13 SKIP + 2 ENV + 1 FAIL（t23 cleanup dirty），未计入 pass。详见 [EVIDENCE §59](EVIDENCE.md) 与 [VERIFICATION](../VERIFICATION.md) §1.1。
 - 数据采集早于 A22 修复（`00971d5`）；A22 只影响显式策略/密码目标，默认配置下本对比路径未变，但 A22 后未重跑本对比。
 - 历史首轮对比、P1–P5 缺陷根因与修复复验、优化前后性能见 [EVIDENCE](EVIDENCE.md) 附录 A（原 `docs/CU-COMPARE.md` §2–§7）；最新一轮完整门禁与清理记录见 [EVIDENCE §59](EVIDENCE.md)。所有报告在 `%TEMP%`，未入库；所有 fixture 仅按精确 HWND/PID 清理，未按进程名杀进程。

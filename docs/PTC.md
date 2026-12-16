@@ -9,7 +9,9 @@
 
 `ptcBridge` 默认 `off`。开启后只对 PTC preset 的 Agent 注册 `computer_cua`；默认工具面仍是 23 个工具（dispatcher 2 可见 / 21 隐藏）。
 
-本页描述的是 **PTC 对象层与原始协议子集**，**不是官方 provider**：本插件不注册 `computerUse` provider，不提供 `cuaAccess` 或逐应用同意 UI，也不占用官方单槽位。PTC 程序通过 `tools.computer_cua` 使用桥接；普通 Agent 看不到它。
+本页描述的是 **PTC 对象层与原始协议子集**，**不是官方 Computer Use provider**。这里“官方 Computer Use”指 DeepSeek Harness 内置实现（`@deepseek-ai/dsh-computer-use` + 共享库 `@deepseek-ai/dsh-cua` + Windows 后端 `@deepseek-ai/dsh-cua-windows`；对象层为 `cua` 对象/`connectCua`，非 PTC 下经 `cua_run_code` 提供；引用见 [CU-COMPARE](CU-COMPARE.md#11-官方-computer-use定义与引用) 与[官方子系统文档](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/subsystems/computer-use.zh.md)）。本插件不注册 `computerUse` provider，不提供 `cuaAccess` 或逐应用同意 UI，也不占用官方单槽位。PTC 程序通过 `tools.computer_cua` 使用桥接；普通 Agent 看不到它。
+
+下表左侧为官方 Computer Use 文档/对象层（[CUA 核心包](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/computer-use/cua/README.zh.md)）的契约纪律；右侧是本插件刻意不照搬的官方 provider 机制。
 
 | 借鉴的契约纪律 | 不照搬的部分 |
 |---|---|
@@ -94,7 +96,7 @@ var shot = await win.getScreenshot({ emit: false });
 - `show`、`scroll`、`paste`、`selectText` 是 direct native 动作，在桥接层使用同一 `evaluatePolicy` 重新授权（`show` 套 `computer_activate` 规则、`scroll` 套 `computer_scroll` 规则、`paste` 与 `selectText` 套 `computer_key` 规则；`paste` 在写剪贴板前授权，`selectText` 在调用 helper 前授权）。`selectText` 还拒绝 `is_password` 元素/密码候选控件（`CAPABILITY_UNAVAILABLE`，`details.code=password_protected`），helper 侧跳过 `UIA IsPassword` 候选。
 - `typeText`/`pressKey`/`click`/`drag` 的 `useSystemInput:true` 映射为前台投递；`mouseMove` 的 `useSystemPointer` 或 `useSystemInput` 映射为 `computer_hover(real=true)`，因此受 `autonomy.realPointer`、子 Agent 真实指针限制与 guarded 询问约束；缺少 `screenOrigin` 时返回缺口错误。
 - `click.holdMs` 在驱动 `clickHold=false`（0.52.13）时返回 `CAPABILITY_OPTION_UNAVAILABLE`，不会静默降级为普通点击。
-- `getCapabilities` 的 `methodSupport` 为非官方扩展字段；官方 bridge 解析时会忽略它。facade 用它解释缺口。
+- `getCapabilities` 的 `methodSupport` 为非官方扩展字段；官方 `connectCua`/bridge（见[官方 CUA 核心包](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/computer-use/cua/README.zh.md)）解析时会忽略它。facade 用它解释缺口。
 
 ## 5. 缺口与选项诊断
 
@@ -219,3 +221,4 @@ PTC dogfood：`ptcBridge:on` + image-capable 模型；运行 §3 示例；确认
 - [COMPATIBILITY](COMPATIBILITY.md)：dsh 0.2.2/0.3 契约与 PTC 门控。
 - [ARCHITECTURE](ARCHITECTURE.md)：`lib/ptc/*` 模块地图与请求作用域。
 - 源码：`lib/ptc/protocol.js`（`METHOD_SUPPORT`/`METHOD_NAMES`/错误映射）、`lib/ptc/facade.js`（对象层）、`lib/ptc/tool*.js`（协议执行）、`lib/ptc/native.js`（show/scroll/selectText 桥）。
+- 官方 Computer Use 引用：[CU-COMPARE](CU-COMPARE.md#11-官方-computer-use定义与引用) · [官方子系统文档](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/subsystems/computer-use.zh.md) · [官方 CUA 核心包](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/computer-use/cua/README.zh.md) · [官方 Windows 后端](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/computer-use/cua-windows/README.zh.md)。

@@ -52,7 +52,7 @@
 { "action": "status" }
 ```
 
-返回当前模式、直接可见工具、隐藏数量与驱动状态行；`tools` 为隐藏工具名数组。`expand` 模式还返回 `groups`（已展开分组），文本以 `surface=expand` 开头。0.2.2 宿主上配置 `expand` 时降级为 `dispatcher`，`status` 文本会附降级提示。还会显示自治策略摘要与检测到的官方 CU provider 冲突提示。
+返回当前模式、直接可见工具、隐藏数量与驱动状态行；`tools` 为隐藏工具名数组。`expand` 模式还返回 `groups`（已展开分组），文本以 `surface=expand` 开头。0.2.2 宿主上配置 `expand` 时降级为 `dispatcher`，`status` 文本会附降级提示。还会显示自治策略摘要与检测到的官方 CU provider 冲突提示（官方 `computerUse` provider = dsh 内置 Computer Use，来源见 [CU-COMPARE](CU-COMPARE.md#11-官方-computer-use定义与引用)）。
 
 ### 2.4 `expand`（仅 `surfaceMode=expand`）
 
@@ -379,7 +379,7 @@
 | `query` | string | 否 | — | `catalog` 关键词 |
 | `groups` | string[] | 否 | — | 仅 `expand` 模式：`observe`/`actions`/`apps`/`verify`/`ops`/`task` 子集，省略=全部 |
 
-见 §2。输出 `tool`/`surface`/`tools`/`scope`/`data`，`screen_zoom`/native 还可能带 `image`。`action="status"` 还显示自治策略（mode/名单数量/真实指针/委派）与检测到的官方 CU provider 冲突提示；策略语义见 [AUTONOMY](AUTONOMY.md)。
+见 §2。输出 `tool`/`surface`/`tools`/`scope`/`data`，`screen_zoom`/native 还可能带 `image`。`action="status"` 还显示自治策略（mode/名单数量/真实指针/委派）与检测到的官方 CU provider 冲突提示（官方 `computerUse` provider 来源见 [CU-COMPARE](CU-COMPARE.md#11-官方-computer-use定义与引用)）；策略语义见 [AUTONOMY](AUTONOMY.md)。
 
 ## 7. 选择指南
 
@@ -459,7 +459,7 @@
 
 ### 11.3 输出与错误
 
-- 成功返回官方形状 JSON（数组或对象）；失败抛 `CODE: message`，PTC 中表现为 tool rejection。
+- 成功返回官方 Computer Use 协议形状 JSON（数组或对象；协议来源见 [PTC](PTC.md) §1 与 [CU-COMPARE](CU-COMPARE.md#11-官方-computer-use定义与引用)）；失败抛 `CODE: message`，PTC 中表现为 tool rejection。
 - 动作回执带 `actionSent`、`dispatchStatus`（accepted/possibly_sent/not_sent）、`retry`（reobserve/retry/never）、`effect`/`delivery`；`dispatched:true` 不等于效果发生。
 - 缺口方法：`sendKeyEvent` 返回 `CAPABILITY_UNAVAILABLE`，`details` 带 `method/status/reason/alternatives/probe`。
 - `performAction` 的未映射 action、`scroll` 的无 ScrollPattern 目标、`selectText` 的 `text_pattern_missing` 也返回 `CAPABILITY_UNAVAILABLE`（带 `availableActions`/替代）。

@@ -630,7 +630,7 @@ PTC 与 observe 共用同一模块：`lib/ptc/tool-core.js` 用 `scopeLookup` �
 - 离线：37 套、1240 项检查（2026-12-15；schema 52 场景；PTC 209 项；dynamic-surface 71 项；sidecar 20、runtime-state 11、driver.transport 21、posture 43、tools 29；结构收敛与复审修复见 [STRUCTURE-REVIEW](STRUCTURE-REVIEW.md)）。分层、失败模式与新增测试方法见 [TESTING](TESTING.md)；驱动版本兼容层见 [DRIVER-SDK](DRIVER-SDK.md)；完整运行时链路见 [RUNTIME-PIPELINE](RUNTIME-PIPELINE.md)。
 - 语法/文档/打包：`npm run check` 907 项（语法 100/100、docs 16、tasks）；`npm pack --dry-run --json` 108 文件（无 `tests/`、`evals/`）；`git diff --check` 通过。
 - 真机：`node verify-runtime.mjs` 18/18（默认 MCP 与 `CUA_DRIVER_TRANSPORT=cli` 各 18/18）；`node tests/live-action.e2e.mjs 3` 33/33；`node evals/probe-safety-runtime.mjs` 13/13；2026-12-15 dsh 0.3.0-rc.2 升级后复跑 + host 探针 restart 12/12 / fork 10/10 / ptc 8/8（EVIDENCE §51/§56/§57）。
-- 对比基准：官方 CUA L1 前序干净环境插件 17/17、官方 16/17（WPF `background_click` 已知限制），L2 visual 两臂各 3/3（EVIDENCE §53）；2026-12-15 二次复跑插件 L1 17/17、L2 双臂 9/9，官方 15/17（用户 Notepad 前台导致 `show_activate` 0/3），EVIDENCE §59；历史 0.2.2-rc.1 headless 5 步（2 可见 / 21 隐藏，2026-11-12 当时为 20）。
+- 对比基准（官方 CUA 来源与引用见 [CU-COMPARE](CU-COMPARE.md#11-官方-computer-use定义与引用)）：官方 CUA L1 前序干净环境插件 17/17、官方 16/17（WPF `background_click` 已知限制），L2 visual 两臂各 3/3（EVIDENCE §53）；2026-12-15 二次复跑插件 L1 17/17、L2 双臂 9/9，官方 15/17（用户 Notepad 前台导致 `show_activate` 0/3），EVIDENCE §59；历史 0.2.2-rc.1 headless 5 步（2 可见 / 21 隐藏，2026-11-12 当时为 20）。
 - 评测：`evals/` 41 条任务，S1 10 / S2 5 / S3 26 / S4 17（成员 58，可重叠）；oracle 双向验证；未覆盖项见 [evals/BLOCKED](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/evals/BLOCKED.md)。
 - 当前矩阵：[VERIFICATION](../VERIFICATION.md)；按日期证据：[EVIDENCE](EVIDENCE.md)；模型行为：[TRAJECTORY-ANALYSIS](TRAJECTORY-ANALYSIS.md)。
 

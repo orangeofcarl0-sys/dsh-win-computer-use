@@ -7,7 +7,7 @@
 
 ## 1. 立场
 
-官方 CUA 的授权模型是“每次应用操作前问用户”。本插件保留它的**语义契约**（应用身份、作用域、撤销、审计），但把判定权交给确定性策略引擎：
+官方 Computer Use（dsh 内置，来源见 [CU-COMPARE](CU-COMPARE.md#11-官方-computer-use定义与引用)）的授权模型以应用为单位：首次访问应用由用户允许，可选“记住对此应用的选择”持久保存；“允许请求使用系统鼠标和键盘”默认关闭，需要时按会话申请（[官方用户指南](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/user/guide/computer-use.zh.md)、[子系统文档](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/subsystems/computer-use.zh.md)）。本插件保留它的**语义契约**（应用身份、作用域、撤销、审计），但把判定权交给确定性策略引擎：
 
 - **auto（默认）**：零 `userQuestions`；`blockedApps` 拒绝，`sensitiveApps` 只读，子 Agent 默认不能移动真实指针；
 - **locked**：只允许 `allowedApps` 内的应用；禁真实指针/委派；`allowedApps` 为空时 fail-closed；
@@ -100,7 +100,7 @@ opsGate（computer_stop 锁存；computer_do 外壳自身跳过，由内层工�
 
 - 默认允许不加注记，避免污染成功回执；`guard` 的极危/凭据注记与 `policy` 的 `policyNote` 会附在结果文本后。
 - 策略拒绝回执以 `[policy_*]` 开头（如 `[policy_blocked_app]`、`[policy_sensitive_app]`），并给出下一步（观察仍可用、如何放行/切换模式）。
-- `computer_do({action:'status'})` 显示模式、名单数量、真实指针/委派设置与 `allowedApps` 数量；若检测到官方 `computerUse` provider，附“共享桌面，建议只启用一套”提示。
+- `computer_do({action:'status'})` 显示模式、名单数量、真实指针/委派设置与 `allowedApps` 数量；若检测到官方 `computerUse` provider（dsh 单槽位，由官方 `@deepseek-ai/dsh-computer-use` 注册；经 `ctx.get('computerUse')?.providerName` 检测，来源见 [CU-COMPARE](CU-COMPARE.md#11-官方-computer-use定义与引用)），附“共享桌面，建议只启用一套”提示。
 - 轨迹开启时，`authorizeAction` 每次策略判定都写 `policy_decision` 事件（`tool`/`decision`/`rule`/`code`/`app`/`origin`）；不新增 tool 事件，`summary.tools` 计数不变。
 
 ## 8. 坐标契约（relative）

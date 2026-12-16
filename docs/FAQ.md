@@ -84,3 +84,7 @@ Win11 记事本单进程多窗口/多标签，进程可能同时持有用户未�
 ## 20. 验证/测试数字应该看哪里？历史数字为什么和当前不同？
 
 当前事实只以 [tests/docs.facts.json](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/tests/docs.facts.json)、[VERIFICATION](../VERIFICATION.md) 与 [TESTING](TESTING.md) 为准；每类事实的单一权威来源见 [docs/README](README.md) §4。当前基线（2026-12-15）是：37 套 / 1240 项离线检查，`npm run check` 通过（语法 100/100、`docs:check` 16 项、tasks 校验 907 项），`verify-runtime` 18/18（MCP 与 CLI 各一次），oracle 全量 40/41 + t13 SKIP，pack 108 文件。带日期的旧数字（例如当时任务集 23 条的 22/23、或 0.7.0 发布前的旧计数）只在 [EVIDENCE](EVIDENCE.md) 与明确标注“当时/历史”的上下文中有效，不应当作当前基线。逐轮探针输出与失败样本统一追加在 [EVIDENCE](EVIDENCE.md)。
+
+## 21. 官方 Computer Use 是什么？本插件和它是什么关系？
+
+“官方 Computer Use（官方 CUA）”指 DeepSeek Harness（dsh）内置的 Computer Use：`@deepseek-ai/dsh-computer-use` provider 槽 + 共享库 `@deepseek-ai/dsh-cua` + Windows 后端 `@deepseek-ai/dsh-cua-windows`（MCP profile 为 `@deepseek-ai/dsh-cua-mcp`）；官方文档见[自动电脑操作](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/user/guide/computer-use.zh.md)与[计算机操作子系统](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/subsystems/computer-use.zh.md)。本插件 `dsh-win-computer-use` 是独立实现（消费 `cua-driver`），**不注册**官方 `computerUse` 槽位、不提供 `cuaAccess`/逐应用同意 UI，也不使用 `dsh-cua-windows` helper；两者可在同一桌面并存，官方 provider 存在时 `computer_do({action:"status"})` 会提示只启用一套。同机同模型实测对比与官方来源/版本引用见 [CU-COMPARE](CU-COMPARE.md#11-官方-computer-use定义与引用) 与 §2–§4。
