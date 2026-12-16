@@ -6,7 +6,7 @@
   "hybridHidden": 16,
   "configKeys": 34,
   "offlineSuites": 37,
-  "offlineChecks": 1240,
+  "offlineChecks": 1266,
   "syntaxFiles": 100,
   "runtimeChecks": 18,
   "packFiles": 108,
@@ -16,11 +16,11 @@
   "stageS3": 26,
   "stageS4": 17,
   "stageMemberships": 58,
-  "dshBaseline": "0.3.0-rc.2",
-  "dshToolsBaseline": "0.3.0-rc.2",
-  "schemasteryBaseline": "3.20.0",
+  "dshBaseline": "0.3.0-rc.3",
+  "dshToolsBaseline": "0.3.0-rc.3",
+  "schemasteryBaseline": "3.20.1",
   "nodeMin": "22.18.0",
   "driverBaseline": "0.23.2",
   "driverCanary": "0.52.13",
-  "lastVerified": "2026-12-15"
+  "lastVerified": "2026-12-16"
 }

@@ -80,13 +80,14 @@
    - `SendMessageTimeout(WM_ACTIVATE)` 到 root owner（假激活，不切前台）；
    - `PostMessage(WM_MOUSEMOVE)` → 10ms → `WM_LBUTTONDOWN` → 30ms → `WM_LBUTTONUP`；
    - 右键用 `WM_RBUTTONDOWN/UP`；双击用第二组 down/up，`CS_DBLCLKS` 时用 `WM_LBUTTONDBLCLK`。
+   - **接收控件清理**：PostMessage 前重新校验 `ChildAt` 解析的实际接收控件属于目标窗口且 PID 相同；保存实际接收 HWND/PID 供 up/清理使用。up 重试前检查 `IsWindow`/归属：控件已销毁 → `receiverDestroyed:true`（记录可丢弃，不锁存）；控件变化/未入队 → `receiver_changed` / `unreleased:true`；其他 up 失败 → `mouse_up_failed` + `unreleased:true`。
 
 鼠标用 `PostMessage`（异步，避免游戏主线程阻塞）；文本/按键用 `SendMessageTimeout`（同步等待窗口过程，稳定优先）。两者都是 B0，不移动光标/前台。回执会标明 `delivery.mode` 是 `background-message` 还是 `win32-control`，后者只证明控件消息已送达，不证明业务效果。
 
 ### 5.2 键盘/文本
 
 - 目标选择：`FocusOrTarget(hwnd)`——目标线程的焦点若是目标本身/子窗口则用焦点；否则直接用目标窗口，避免把按键发给同线程的无关窗口。
-- `key`：plain key（return/esc/tab/space/backspace/delete/insert/方向/Home/End/PageUp/PageDown/F1-F12/字母/数字）；`WM_KEYDOWN/UP` + 扫描码 + extended 位。组合键不接管。
+- `key`：plain key（return/esc/tab/space/backspace/delete/insert/方向/Home/End/PageUp/PageDown/F1-F12/字母/数字）；`WM_KEYDOWN/UP` + 扫描码 + extended 位。组合键不接管。`WM_KEYDOWN` 超时/返回 0 时仍向同一仍存在的焦点控件尝试 `WM_KEYUP`，回执返回 `keyDownUncertain:true`、`keyUpEnqueued`、`unreleased`（映射 `background_input_partial_delivery`），不再直接当未发送；控件销毁则记录可丢弃。
 - `text`：有 element 时取该点下的子窗口；无 element 时取 `FocusOrTarget`；`ES_PASSWORD` 直接拒绝；逐 UTF-16 code unit `WM_CHAR`，每字符约 15ms。当前脚本的文本路径回执为 `method:"wm_char", verified:false`（消费侧也兼容 `wm_settext`/`em_replacesel` 形态），并可能带 `complete`/`partial`/`sent_chars`；未验证或部分投递时不要整段重复。
 - 不支持 IME、代理对合并、组合键；`computer_type` 的追加语义保持不变。长文本请求超时按文本长度放宽（上限 30000ms），避免固定 5s 截断。
 
@@ -94,7 +95,7 @@
 
 - `CreateSyntheticPointerDevice(PT_TOUCH, 2, POINTER_FEEDBACK_NONE)`；Windows 10 1809+。
 - 4×4 topmost `WS_EX_TOOLWINDOW|WS_EX_NOACTIVATE|WS_EX_LAYERED` anchor，alpha=1，放在避开目标窗口的屏幕角落；anchor 窗口过程消费 `WM_POINTER` 并返回 0，吃掉主指针身份。
-- 点击帧：anchor down → 12ms → 目标 touch down → 12ms → touch up → 12ms → anchor up。
+- 点击帧：anchor down → 12ms → 目标 touch down → 12ms → target touch up（id=2）→ 12ms → anchor up（id=1）；失败/超时按逆序尝试释放 target 再释放 anchor，并回传 `unreleased`/worker unhealthy，脏 worker 不复用。
 - **遮挡失败关闭**：`WindowFromPoint` 必须是目标/子窗口；否则 `background_input_occluded`，**不提升窗口、不改 alpha、不注入**。提示先 `computer_activate` 或移开遮挡窗口；anchor 被 topmost 遮挡返回 `background_input_anchor_blocked`。
 - 最小化/不可见/点在桌面外/anchor 被遮挡 → 失败关闭。
 - 只支持左单击；无滚轮/键盘/右键/双击/修饰键。
@@ -162,6 +163,7 @@ anchoredInput: off         # off | cursor | cursor-clip | window（B2/B3）
 - `confirmed`：只有控件消息/回读可确认时；
 - `unverifiable`：B0 鼠标、B1、B2、B3；B0 文本可能 `confirmed`（helper 回读一致时）或 `unverifiable`；
 - 未验证会触发 `markSuspect`，下一次动作先观察；部分投递/还原失败会带 `warning_code` 与 `complete:false`。
+- 清理失败/结果未知（`unreleased=true`、`key_down_uncertain=true`、`mouse_up_failed`/`key_up_failed`/`inject_up_failed`/`receiver_changed`/`cursor_restore_failed`/`clip_restore_failed`/`input_unblock_failed`/`window_restore_failed`、`complete=false` 且非 `receiver_destroyed`，或 helper 超时/退出/坏响应）会登记**全局输入安全锁存**；后续输入被 `[input_cleanup_suspect]` 拒绝（跨 Agent），需检查桌面后 `computer_stop` → `computer_resume` 或 apply 解锁；`receiver_destroyed=true` 仅丢弃记录，不锁存。
 
 拒绝码：
 
@@ -183,7 +185,7 @@ anchoredInput: off         # off | cursor | cursor-clip | window（B2/B3）
 | `background_input_synthetic_unavailable` | 系统不支持合成触控 |
 | `background_input_injection_failed` | 合成触控/注入失败，结果未知或未完整 |
 | `background_input_window_not_available` | 目标不可见/最小化/已消失；未发送 |
-| `background_input_partial_delivery` | 只投递了部分输入 |
+| `background_input_partial_delivery` | 只投递了部分输入（鼠标 up/按键 up/文本未发完；含 `key_down_uncertain`/`receiver_changed`） |
 | `background_input_password_denied` | 焦点/目标是密码框 |
 | `background_input_timeout` | helper 超时，结果未知 |
 | `background_input_helper_exited` | helper 异常退出，结果未知 |

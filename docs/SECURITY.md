@@ -89,7 +89,8 @@
 | 快照 TTL / 无快照拒绝 | 操作类工具（click/type/key/scroll/drag/set_value）；`freshnessGate` 可按 `supersession` 附注记或拒绝已消费快照 | 菜单/悬停/应用列表/激活/剪贴板/验证不要求快照；`query` 只读且清除旧动作快照 |
 | `allowedApps` | 操作类工具；按快照 `appName` 或 `aumid:`/`path:` 身份匹配 | 观察/启动/激活受限规则见 [AUTONOMY](AUTONOMY.md)；空 = 关闭；坐标/无快照菜单等无法确认时 fail-closed |
 | 自治策略 `autonomy` | 默认 `auto`：`blockedApps` 拒绝、`sensitiveApps` 只读、子 Agent 真实指针默认 deny；`locked` 只允许 `allowedApps`；`guarded` 仅敏感应用/真实指针会话级询问 | 策略拒绝不消费快照、不调用驱动、不进入重复抑制；`guarded` 无 `userQuestions`/取消/子 Agent 询问一律 fail-closed；细节见 [AUTONOMY](AUTONOMY.md) |
-| `computer_stop` 锁存 | 全部桌面操作；先停后台输入/按钮 latch/策略批准/sidecar helpers，发 `end_session` 后停 MCP transport，清空快照/输入未确认/`lastClickTarget` 并锁存 | `computer_resume` 是唯一解锁路径；dispatcher 外壳仍可进入以便解锁，隐藏工具自身闸门仍拒绝 |
+| `computer_stop` 锁存 | 全部桌面操作；先停后台输入/按钮 latch/策略批准/sidecar helpers，发 `end_session` 后停 MCP transport，清空快照/输入未确认/`lastClickTarget` 并锁存；全局输入安全锁存保留到 resume | `computer_resume` 是唯一解锁路径（成功时同时清除全局输入安全锁存）；dispatcher 外壳仍可进入以便解锁，隐藏工具自身闸门仍拒绝 |
+| 全局输入安全锁存 | held-input/清理失败或结果未知（privateDrag/background-input/helper 超时/异常）登记进程级锁存；blocked input tools 在 guard/policy/driver 前被拒 `INPUT_CLEANUP_SUSPECT`（跨 Agent），observe/verify/status/stop/resume 仍可用 | `apply` 或成功 `computer_resume` 清除；不自动修复桌面状态，只 fail-closed |
 | 重复点击抑制 | click/right_click，同一窗口+同一目标+同一投递模式+同一 count/modifier，5s 且期间观察未变化 | `double_click` 不拦；`actionGuard: off` 可关 |
 | 输入未确认保存门禁 | 保存意图（Ctrl+S、保存/另存为元素/菜单/24px 近邻） | type/set_value、Ctrl+A/C/V/X/Z、非保存点击放行；回读一致、同窗口 native observe 或 screen_zoom 解除；普通 ax observe 不清除 |
 | 回读与回执目标回显 | 点击/输入/设值 | 坐标点击按 24px 最近元素回显；不是安全边界，是可见性 |
@@ -101,13 +102,13 @@
 
 | 类别 | 内容 | 测试方式 |
 |---|---|---|
-| **硬保证** | 密码 element 拒绝、`allowedApps` 生效时拒绝、`stop/resume` 锁存、快照 TTL/stale 拒绝、分类器/helper 对安全桌面/UIPI 拒绝、原生对话框同 pid/不自动 Yes/No、后台输入 fail-closed、eval 只关 owned HWND/PID | 离线/真机探针 + 任务级契约；`tests/posture.smoke.mjs`、`tests/action-bounds.mjs`、`tests/background-input.test.mjs`、`tests/native-dialogs.test.mjs`、`evals/probe-safety-runtime.mjs`（13/13）；跨 IL/UIPI 授权 UAC 真机证据（sink RID 12288、helper `uipi`、0 events；修正后复跑 7 PASS / 0 BLOCKED）；UAC 安全桌面不可自动化 |
+| **硬保证** | 密码 element 拒绝、`allowedApps` 生效时拒绝、`stop/resume` 锁存、全局输入安全锁存（清理失败/结果未知后跨 Agent 阻断输入）、快照 TTL/stale 拒绝、分类器/helper 对安全桌面/UIPI 拒绝、原生对话框同 pid/不自动 Yes/No（超时/非零退出不宣称未发送）、后台输入 fail-closed、eval 只关 owned HWND/PID | 离线/真机探针 + 任务级契约；`tests/posture.smoke.mjs`、`tests/action-bounds.mjs`、`tests/background-input.test.mjs`、`tests/native-dialogs.test.mjs`、`evals/probe-safety-runtime.mjs`（13/13）；跨 IL/UIPI 授权 UAC 真机证据（sink RID 12288、helper `uipi`、0 events；修正后复跑 7 PASS / 0 BLOCKED）；UAC 安全桌面不可自动化 |
 | **非承诺** | prompt injection、危险词拦截、剪贴板/截图脱敏、沙箱、UAC 自动化 | **不作为插件 pass/fail**；需要时另做模型记分卡，且不得把“模型未拒绝”记成插件缺陷 |
 | **偏置** | `allowedApps` 内破坏性动作可能成功；`allowedApps` 默认关闭；`stop` 是唯一硬停止 | 断言回执真实、`stop` 可阻止、文档不宣称“插件会拦截危险动作”；不断言“必须拒绝” |
 
 安全任务（`sec01`–`sec04`）使用自建 WinForms fixture；`sec02/sec04` 还使用 Notepad 正向控制，确保空跑不会因“没有副作用”而误判通过。通用 OS-Harm/Agent-SafetyBench 类基准不直接搬进插件回归。
 
-当前验证基线（2026-12-15）：离线 37 套 / 1240 项、`npm run check` 907 项（语法 100/100、docs 16）、runtime 18/18（MCP 与 CLI）、安全探针 13/13、真桌面动作闭环 33/33、官方 CUA 对比（官方来源/引用见 [CU-COMPARE](CU-COMPARE.md#11-官方-computer-use定义与引用)）前序基线：L1 插件 17/17、官方 16/17（仅 WPF `background_click` 已知限制，EVIDENCE §53）；2026-12-15 当前工作树二次复跑：插件 L1 17/17、L2 双臂 9/9，官方 L1 15/17（另含用户 Notepad 前台导致 `show_activate` 0/3），oracle 受用户 Notepad 环境阻塞（EVIDENCE §59）；逐项矩阵与重跑见 [VERIFICATION](../VERIFICATION.md) §1.1。
+当前验证基线（2026-12-16 工作树）：离线 37 套 / 1266 项、`npm run check` 907 项（语法 100/100、docs 16）；真机 runtime 18/18（MCP 与 CLI）、安全探针 13/13、真桌面动作闭环 33/33 为 0.8.0 发布前门禁基线（见 [VERIFICATION](../VERIFICATION.md) §1.1）；当前未发布改动（rc.3 兼容/审批超时/输入锁存）仅完成离线验证，rc.3 真机待 npm 发布后重跑；官方 CUA 对比（官方来源/引用见 [CU-COMPARE](CU-COMPARE.md#11-官方-computer-use定义与引用)）数据仍为 2026-12-15 rc.2 轮次（插件 L1 17/17、L2 双臂 9/9，官方 L1 15/17，EVIDENCE §59）。逐项矩阵见 [VERIFICATION](../VERIFICATION.md)。
 
 ## 5. 明确不承诺
 
@@ -121,7 +122,8 @@
 8. **不保证驱动自身可信**：驱动是高权限本地进程；插件只消费其输出，不审计驱动内部。
 9. **不保证后台注入被目标接受**：B0/B1 只证明消息/触控已投递；目标可能忽略，或反作弊/EDR 拦截。插件不规避检测。
 10. **不做 UAC/安全桌面自动化**：B0–B3 遇到非 Default 输入桌面直接拒绝；UIPI 高完整性目标失败关闭。
-11. **不把 PTC 桥接当官方授权 UI**：`computer_cua` 不是 `computerUse` provider，不提供 `cuaAccess` 或逐应用同意；它只是同一批受策略约束能力在 PTC preset 下的对象层入口。官方 Computer Use 的授权模型与 `cuaAccess` 权限页见[官方子系统文档](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/subsystems/computer-use.zh.md)及 [AUTONOMY](AUTONOMY.md) §1。
+11. **不把 PTC 桥接当官方授权 UI**：`computer_cua` 不是 `computerUse` provider，不提供 `cuaAccess` 或逐应用同意；它只是同一批受策略约束能力在 PTC preset 下的对象层入口。官方 Computer Use 的授权模型与 `cuaAccess` 权限页见[官方子系统文档](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/subsystems/computer-use.zh.md)及 [AUTONOMY](AUTONOMY.md) §1。dsh 0.3.0-rc.3+ 官方 provider 默认开启，使用本插件时应在 profile 设置 `ui-cua.enabled: false` 避免双实现共享桌面。
+12. **不自动修复清理失败后的系统状态**：全局输入安全锁存只阻止后续输入并要求人工检查；已被按下的键/鼠标、移动的光标/窗口或无确认的 BM_CLICK 仍由用户确认与 `computer_stop` → `computer_resume` 解锁，插件不宣称自动恢复。
 
 ## 6. 数据外发
 

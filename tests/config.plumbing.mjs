@@ -122,7 +122,16 @@ check('A4 重命名白名单与实际一致', Object.keys(RENAME).every((k) => s
 check('A5 静态兜底登记项都是真实存在的键', Object.keys(STATIC_ONLY).every((k) => schemaKeys.includes(k)), Object.keys(STATIC_ONLY).join(', '))
 
 // ── B. 动态哨兵：每个可观测键 → 行为必须随之变化 ──────────────────────
+const asked = []
+const questionStub = {
+  async ask(req) {
+    asked.push(req)
+    const q = req?.questions?.[0]
+    return { answers: [{ id: q?.id, selected: [q?.options?.[0]?.label] }] }
+  },
+}
 const ctxServices = makeServices({
+  userQuestions: questionStub,
   llm: {
     async resolveModelInfo(provider, model) { return { provider, id: model, inputModalities: ['text', 'image'] } },
     async * stream() { yield { type: 'text-delta', text: '（哨兵视觉描述）' } },
@@ -348,6 +357,24 @@ const observeArgs = { window: '4242', mode: 'ax' }
   await ok.call('screen_observe', observeArgs)
   const pass = await ok.call('computer_click', { x: 5, y: 5 })
   check('B18 autonomy 默认放行', pass.ok === true, ok.raw(pass).slice(0, 60))
+}
+
+// B18b autonomy.approvalTimeoutMs：嵌套键值透传，默认 false 不传 timeoutMs（旧宿主兼容）
+{
+  const t = await freshConfig({ autonomy: { mode: 'guarded', sensitiveApps: ['Notepad'], approvalTimeoutMs: 4321 } })
+  await t.call('screen_observe', observeArgs)
+  asked.length = 0
+  const r = await t.call('computer_click', { x: 5, y: 5 })
+  check('B18b autonomy.approvalTimeoutMs 透传 ask.timeoutMs',
+    r.ok === true && asked[0]?.timeoutMs === 4321, String(asked[0]?.timeoutMs))
+
+  const off = await freshConfig({ autonomy: { mode: 'guarded', sensitiveApps: ['Notepad'] } })
+  await off.call('screen_observe', observeArgs)
+  asked.length = 0
+  const r2 = await off.call('computer_click', { x: 5, y: 5 })
+  check('B18c autonomy.approvalTimeoutMs 默认 false 不传 timeoutMs',
+    r2.ok === true && asked[0] !== undefined && !Object.prototype.hasOwnProperty.call(asked[0], 'timeoutMs'),
+    JSON.stringify(Object.keys(asked[0] || {})))
 }
 
 // B19 ptcBridge：off 不注册 computer_cua；on 才注册（默认工具面不变）

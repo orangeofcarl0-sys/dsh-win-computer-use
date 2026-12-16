@@ -2,7 +2,7 @@
 
 > 目的：说明 Windows 10/11 上的完整性级别、驱动与 sidecar 进程形态、前台锁、输入通道、坐标/DPI、私有拖拽、结构密码扫描、模态处理与窗口清理规则。
 > 读者：Windows 用户、排障者、维护者、安全审查者。
-> 状态：当前实现｜最后核对 2026-12-15（真机环境：Windows 11 x64 · 双屏 150%+100% · cua-driver 0.52.13 · dsh 0.3.0-rc.2 基线；驱动基线 0.23.2 / canary 0.52.13）。
+> 状态：当前实现｜最后核对 2026-12-16（真机环境：Windows 11 x64 · 双屏 150%+100% · cua-driver 0.52.13 · dsh 0.3.0-rc.3 基线；驱动基线 0.23.2 / canary 0.52.13）。
 > 相关文档：[TROUBLESHOOTING](TROUBLESHOOTING.md) · [COMPATIBILITY](COMPATIBILITY.md) · [DRIVER-SDK](DRIVER-SDK.md) · [BACKGROUND-INPUT](BACKGROUND-INPUT.md) · [TOOLS](TOOLS.md) · [EVIDENCE](EVIDENCE.md) · [VERIFICATION](../VERIFICATION.md)。
 
 ## 1. 前置、完整性与进程形态

@@ -220,7 +220,7 @@ spawn(powershellExecutable(), [
 | 原生对话框/菜单/Button 边界 | ✅ 真机探针 | 不适用 | 不适用 | `native-dialogs` / `native-menus` / `native-button-trigger` 套件 + `evals/probe-native-*` |
 | 后台输入 fail-closed | ✅ 真机（提权轮）/默认非提权 B2 BLOCKED | 不适用 | 不适用 | `background-input.test` + `evals/probe-background-input.mjs` |
 
-当前验证基线（2026-12-15）：离线 37 套 / 1234 项、`npm run check` 907 项（语法 100/100、docs 16）、pack 108 文件、runtime 18/18（MCP 与 CLI）、安全探针 13/13、真桌面闭环 33/33、L1 对比前序基线插件 17/17、官方 16/17（WPF `background_click` 已知限制，EVIDENCE §53）；二次复跑插件 L1 17/17、L2 双臂 9/9，官方 15/17（用户 Notepad 前台），oracle 受用户 Notepad 环境阻塞（EVIDENCE §59）。详见 [VERIFICATION.md](VERIFICATION.md) §1.1 与 [docs/EVIDENCE.md](docs/EVIDENCE.md) §57/§59。
+当前验证基线（2026-12-16）：离线 37 套 / 1266 项、`npm run check` 907 项（语法 100/100、docs 16）、pack 108 文件、runtime 18/18（MCP 与 CLI）、安全探针 13/13、真桌面闭环 33/33、L1 对比前序基线插件 17/17、官方 16/17（WPF `background_click` 已知限制，EVIDENCE §53）；二次复跑插件 L1 17/17、L2 双臂 9/9，官方 15/17（用户 Notepad 前台），oracle 受用户 Notepad 环境阻塞（EVIDENCE §59）。详见 [VERIFICATION.md](VERIFICATION.md) §1.1 与 [docs/EVIDENCE.md](docs/EVIDENCE.md) §57/§59。
 
 ## 8. 明确不做
 
@@ -239,7 +239,7 @@ spawn(powershellExecutable(), [
 | `@deepseek-ai/dsh-tools` | `defineTool` 注册与 schema 投影、`AgentToolRegistry`（0.3） | 宿主（peerDependencies `>=0.2.2-rc.1 <0.4.0-0`） |
 | `@deepseek-ai/schemastery` | 配置 schema | 宿主（peerDependencies `>=3.19.0 <4`） |
 
-`devDependencies` 固定实测宿主版本 `0.3.0-rc.2` / `3.20.0`；发布包不带 `node_modules`。Node 要求 `>=22.18.0`。
+`devDependencies` 固定实测宿主版本 `0.3.0-rc.3` / `3.20.1`；发布包不带 `node_modules`。Node 要求 `>=22.18.0`。
 
 ## 10. 失败边界
 

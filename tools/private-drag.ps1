@@ -68,6 +68,10 @@ public static class DshPrivateDrag
     static extern bool SetForegroundWindow(IntPtr hWnd);
     [DllImport("user32.dll")]
     static extern uint GetWindowThreadProcessId(IntPtr hWnd, IntPtr processId);
+    [DllImport("user32.dll", EntryPoint = "GetWindowThreadProcessId")]
+    static extern uint GetWindowPidOf(IntPtr hWnd, out uint processId);
+    [DllImport("user32.dll")]
+    static extern bool IsWindow(IntPtr hWnd);
     [DllImport("kernel32.dll")]
     static extern uint GetCurrentThreadId();
     [DllImport("user32.dll")]
@@ -182,10 +186,18 @@ public static class DshPrivateDrag
     static string Fail(string code, int sent, string detail)
     {
         return "{\"ok\":false,\"code\":\"" + Esc(code) + "\",\"sent\":" + sent
-            + ",\"detail\":\"" + Esc(detail) + "\"}";
+            + ",\"detail\":\"" + Esc(detail) + "\",\"foregroundRestored\":true"
+            + ",\"stuckButton\":false,\"stuckModifiers\":\"\",\"cleanupOk\":true}";
     }
 
-    public static string Drag(int hwnd, int fromX, int fromY, int toX, int toY,
+    static uint PidOf(IntPtr hwnd)
+    {
+        uint pid = 0;
+        GetWindowPidOf(hwnd, out pid);
+        return pid;
+    }
+
+    public static string Drag(int hwnd, int pid, int fromX, int fromY, int toX, int toY,
         int steps, int durationMs, int dwellMs, int button, string[] modifiers)
     {
         int sent = 0;
@@ -197,6 +209,7 @@ public static class DshPrivateDrag
         uint previousThread = 0;
         uint currentThread = 0;
         bool foregroundRestored = true;
+        bool cleanupOk = true;
         string failure = "";
 
         if (steps < 1) steps = 1;
@@ -221,6 +234,10 @@ public static class DshPrivateDrag
             if (hwnd == 0)
             {
                 return Fail("bad_window", sent, "hwnd is 0");
+            }
+            if (!IsWindow(target) || (pid > 0 && (int)PidOf(target) != pid))
+            {
+                return Fail("bad_window", sent, "target window missing or pid mismatch");
             }
 
             int vx = GetSystemMetrics(76);
@@ -253,6 +270,10 @@ public static class DshPrivateDrag
             {
                 return Fail("foreground_unavailable", sent, "target did not become foreground");
             }
+            if (!IsWindow(target) || (pid > 0 && (int)PidOf(target) != pid))
+            {
+                return Fail("bad_window", sent, "target window changed before drag");
+            }
 
             SetCursorPos(fromX, fromY);
             sent += SendChecked(MouseInput(MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK,
@@ -274,6 +295,10 @@ public static class DshPrivateDrag
                 held[i] = true;
             }
             Thread.Sleep(30);
+            if (!IsWindow(target) || (pid > 0 && (int)PidOf(target) != pid))
+            {
+                throw new InvalidOperationException("target_changed before mouse down");
+            }
 
             sent += SendChecked(MouseInput(downFlag, 0, 0));
             buttonDown = true;
@@ -328,14 +353,14 @@ public static class DshPrivateDrag
         {
             if (buttonDown)
             {
-                try { SendOne(MouseInput(upFlag, 0, 0)); } catch { }
+                try { if (SendOne(MouseInput(upFlag, 0, 0)) != 1) cleanupOk = false; } catch { cleanupOk = false; }
                 buttonDown = false;
             }
             for (int i = held.Length - 1; i >= 0; i--)
             {
                 if (held[i] && vks[i] != 0)
                 {
-                    try { SendOne(KeyInput(vks[i], true)); } catch { }
+                    try { if (SendOne(KeyInput(vks[i], true)) != 1) cleanupOk = false; } catch { cleanupOk = false; }
                     held[i] = false;
                 }
             }
@@ -365,16 +390,18 @@ public static class DshPrivateDrag
                 stuck.Append(vks[i]);
             }
         }
+        bool clean = cleanupOk && !stuckButton && stuck.Length == 0;
         if (failure.Length > 0)
         {
             return "{\"ok\":false,\"code\":\"exception\",\"sent\":" + sent
-                + ",\"detail\":\"" + Esc(failure) + "\",\"stuckButton\":" + (stuckButton ? "true" : "false")
-                + ",\"stuckModifiers\":\"" + Esc(stuck.ToString()) + "\"}";
+                + ",\"detail\":\"" + Esc(failure) + "\",\"foregroundRestored\":" + (foregroundRestored ? "true" : "false")
+                + ",\"stuckButton\":" + (stuckButton ? "true" : "false")
+                + ",\"stuckModifiers\":\"" + Esc(stuck.ToString()) + "\",\"cleanupOk\":" + (clean ? "true" : "false") + "}";
         }
         return "{\"ok\":true,\"code\":\"\",\"sent\":" + sent
             + ",\"foregroundRestored\":" + (foregroundRestored ? "true" : "false")
             + ",\"stuckButton\":" + (stuckButton ? "true" : "false")
-            + ",\"stuckModifiers\":\"" + Esc(stuck.ToString()) + "\"}";
+            + ",\"stuckModifiers\":\"" + Esc(stuck.ToString()) + "\",\"cleanupOk\":" + (clean ? "true" : "false") + "}";
     }
 }
 '@
@@ -395,13 +422,13 @@ while ($true) {
             $mods = [string[]]@($req.modifier | ForEach-Object { [string]$_ })
         }
         $out = [DshPrivateDrag]::Drag(
-            [int]$req.hwnd, [int]$req.fromX, [int]$req.fromY, [int]$req.toX, [int]$req.toY,
+            [int]$req.hwnd, [int]$req.pid, [int]$req.fromX, [int]$req.fromY, [int]$req.toX, [int]$req.toY,
             [int]$req.steps, [int]$req.durationMs, [int]$req.dwellMs, [int]$req.button, $mods)
         [Console]::Out.WriteLine($out)
     } catch {
         $msg = [string]$_.Exception.Message
         $msg = $msg.Replace('\', '\\').Replace('"', '\"').Replace("`r", ' ').Replace("`n", ' ')
-        [Console]::Out.WriteLine('{"ok":false,"code":"exception","sent":0,"detail":"' + $msg + '"}')
+        [Console]::Out.WriteLine('{"ok":false,"code":"exception","sent":0,"detail":"' + $msg + '","foregroundRestored":true,"stuckButton":false,"stuckModifiers":"","cleanupOk":false}')
     }
     [Console]::Out.Flush()
 }

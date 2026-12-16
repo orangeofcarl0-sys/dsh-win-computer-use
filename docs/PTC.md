@@ -9,7 +9,7 @@
 
 `ptcBridge` 默认 `off`。开启后只对 PTC preset 的 Agent 注册 `computer_cua`；默认工具面仍是 23 个工具（dispatcher 2 可见 / 21 隐藏）。
 
-本页描述的是 **PTC 对象层与原始协议子集**，**不是官方 Computer Use provider**。这里“官方 Computer Use”指 DeepSeek Harness 内置实现（`@deepseek-ai/dsh-computer-use` + 共享库 `@deepseek-ai/dsh-cua` + Windows 后端 `@deepseek-ai/dsh-cua-windows`；对象层为 `cua` 对象/`connectCua`，非 PTC 下经 `cua_run_code` 提供；引用见 [CU-COMPARE](CU-COMPARE.md#11-官方-computer-use定义与引用) 与[官方子系统文档](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/subsystems/computer-use.zh.md)）。本插件不注册 `computerUse` provider，不提供 `cuaAccess` 或逐应用同意 UI，也不占用官方单槽位。PTC 程序通过 `tools.computer_cua` 使用桥接；普通 Agent 看不到它。
+本页描述的是 **PTC 对象层与原始协议子集**，**不是官方 Computer Use provider**。这里“官方 Computer Use”指 DeepSeek Harness 内置实现（`@deepseek-ai/dsh-computer-use` + 共享库 `@deepseek-ai/dsh-cua` + Windows 后端 `@deepseek-ai/dsh-cua-windows`；对象层为 `cua` 对象/`connectCua`，非 PTC 下经 `cua_run_code` 提供；引用见 [CU-COMPARE](CU-COMPARE.md#11-官方-computer-use定义与引用) 与[官方子系统文档](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/subsystems/computer-use.zh.md)）。本插件不注册 `computerUse` provider，不提供 `cuaAccess` 或逐应用同意 UI，也不占用官方单槽位。PTC 程序通过 `tools.computer_cua` 使用桥接；普通 Agent 看不到它。官方 Computer Use 在 dsh 0.3.0-rc.3+ 默认开启（`ui-cua.enabled` 默认 true），同时启用会共享同一桌面；建议只启用一套（用本插件时设 `ui-cua.enabled: false`）。
 
 下表左侧为官方 Computer Use 文档/对象层（[CUA 核心包](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/computer-use/cua/README.zh.md)）的契约纪律；右侧是本插件刻意不照搬的官方 provider 机制。
 
@@ -92,7 +92,7 @@ var shot = await win.getScreenshot({ emit: false });
 
 补充说明：
 
-- 所有输入动作经现有隐藏工具执行，因此 `autonomy`、`computer_stop` 锁存、重复点击抑制、UIPI/投递阶梯、密码保护全部继承。
+- 所有输入动作经现有隐藏工具执行，因此 `autonomy`、`computer_stop` 锁存、重复点击抑制、UIPI/投递阶梯、密码保护全部继承。输入类 hidden 工具与 direct native 动作在 guard/policy/driver 前还检查全局输入安全锁存（`INPUT_CLEANUP_SUSPECT`）；guarded 询问遵循 `autonomy.approvalTimeoutMs`（超时 fail-closed，`POLICY_APPROVAL_TIMEOUT`，不缓存）。
 - `show`、`scroll`、`paste`、`selectText` 是 direct native 动作，在桥接层使用同一 `evaluatePolicy` 重新授权（`show` 套 `computer_activate` 规则、`scroll` 套 `computer_scroll` 规则、`paste` 与 `selectText` 套 `computer_key` 规则；`paste` 在写剪贴板前授权，`selectText` 在调用 helper 前授权）。`selectText` 还拒绝 `is_password` 元素/密码候选控件（`CAPABILITY_UNAVAILABLE`，`details.code=password_protected`），helper 侧跳过 `UIA IsPassword` 候选。
 - `typeText`/`pressKey`/`click`/`drag` 的 `useSystemInput:true` 映射为前台投递；`mouseMove` 的 `useSystemPointer` 或 `useSystemInput` 映射为 `computer_hover(real=true)`，因此受 `autonomy.realPointer`、子 Agent 真实指针限制与 guarded 询问约束；缺少 `screenOrigin` 时返回缺口错误。
 - `click.holdMs` 在驱动 `clickHold=false`（0.52.13）时返回 `CAPABILITY_OPTION_UNAVAILABLE`，不会静默降级为普通点击。
@@ -194,8 +194,8 @@ node evals/probe-uia-patterns.mjs --pid 4242 --window-id 77 --max 300 --json
 
 | 范围 | 当前状态 |
 |---|---|
-| 离线 PTC | `tests/ptc.test.mjs` 209 项：门控/preset、协议校验、快照生命周期、动作映射、show/scroll/performAction/selectText/paste、selectText 策略重授权/sensitive/guarded/locked 与密码保护（F2d–F2i）、缺口与选项错误矩阵、facade、策略/stop 继承、请求作用域与持久 UIA sidecar 生命周期 |
-| 离线基线 | 37 套 / 1240 项；`npm run check` 907 项（语法 100/100，文档 16）；`npm pack --dry-run --json` 108 文件 |
+| 离线 PTC | `tests/ptc.test.mjs` 211 项：门控/preset、协议校验、快照生命周期、动作映射、show/scroll/performAction/selectText/paste、selectText 策略重授权/sensitive/guarded/locked 与密码保护（F2d–F2i）、guarded 超时与全局输入锁存（F2f2/F2f3）、缺口与选项错误矩阵、facade、策略/stop 继承、请求作用域与持久 UIA sidecar 生命周期 |
+| 离线基线 | 37 套 / 1266 项（2026-12-16 工作树）；`npm run check` 907 项（语法 100/100，文档 16）；`npm pack --dry-run --json` 108 文件 |
 | 真机基线 | `node verify-runtime.mjs` 18/18；`node evals/probe-safety-runtime.mjs` 13/13；`node tests/live-action.e2e.mjs 3` 33/33 |
 | 真机 PTC | 自建 WPF fixture + 真实驱动：selectText（[EVIDENCE](EVIDENCE.md) §42）；paste 8/8、inputGap 8/8（§47）；WPF scroll 7/7 与 0.2.2 headless `run_code` 38/38、Web 四阶段 25/25（§38） |
 | 宿主集成 | dsh 0.3.0-rc.1/rc.2 mock host 的 PTC `run_code` 下一步 SDK 绑定 8/8（[EVIDENCE](EVIDENCE.md) §47/§51）；0.2.2 门控与降级见 §47 |

@@ -44,8 +44,8 @@ check('schemastery 走 peerDependencies 且基线为 3.19.0', () => {
 })
 
 check('devDependencies 固定实测宿主版本', () => {
-  assert.equal(pkg.devDependencies?.['@deepseek-ai/dsh-tools'], '0.3.0-rc.2')
-  assert.equal(pkg.devDependencies?.['@deepseek-ai/schemastery'], '3.20.0')
+  assert.equal(pkg.devDependencies?.['@deepseek-ai/dsh-tools'], '0.3.0-rc.3')
+  assert.equal(pkg.devDependencies?.['@deepseek-ai/schemastery'], '3.20.1')
 })
 
 check('dsh 兼容基线（0.2.2-rc.1 ~ 0.4.0-0）', () => {

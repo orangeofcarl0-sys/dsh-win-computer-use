@@ -95,8 +95,11 @@ check('P29 guarded 子 Agent 敏感应用直接拒绝',
 function questionsStub(label) {
   const svc = {
     calls: 0,
-    async ask({ questions }) {
+    requests: [],
+    async ask(req) {
       svc.calls++
+      svc.requests.push(req)
+      const { questions } = req
       return { answers: [{ id: questions[0].id, selected: [label(questions[0])] }] }
     },
   }
@@ -154,6 +157,47 @@ const ctxWith = (svc) => ({ get: (n) => (n === 'userQuestions' ? svc : undefined
     `calls=${svc.calls} sub=${sub.code}`)
   const b1 = await resolvePolicyDecision(ctxWith(svc), mainB, d)
   check('P31 不同主 Agent 的批准缓存互相隔离', b1.ok === true && svc.calls === 2, `calls=${svc.calls}`)
+}
+{
+  resetPolicySession()
+  const svc = questionsStub(() => '允许本会话')
+  const d = allow({ mode: 'guarded', sensitiveApps: ['Stub'] }, click)
+  await resolvePolicyDecision(ctxWith(svc), mainExec, d)
+  check('P32 默认不向旧宿主传 timeoutMs',
+    svc.calls === 1 && !Object.prototype.hasOwnProperty.call(svc.requests[0] || {}, 'timeoutMs'),
+    JSON.stringify(Object.keys(svc.requests[0] || {})))
+}
+{
+  resetPolicySession()
+  const svc = questionsStub(() => '允许本会话')
+  const d = allow({ mode: 'guarded', sensitiveApps: ['Stub'] }, click)
+  await resolvePolicyDecision(ctxWith(svc), mainExec, d, { timeoutMs: 30000 })
+  check('P33 autonomy.approvalTimeoutMs 透传为 ask.timeoutMs',
+    svc.calls === 1 && svc.requests[0]?.timeoutMs === 30000,
+    String(svc.requests[0]?.timeoutMs))
+}
+{
+  resetPolicySession()
+  const svc = { calls: 0, async ask() { svc.calls++; const e = new Error('timed out'); e.code = 'ASK_TIMED_OUT'; throw e } }
+  const d = allow({ mode: 'guarded', sensitiveApps: ['Stub'] }, click)
+  const first = await resolvePolicyDecision(ctxWith(svc), mainExec, d, { timeoutMs: 30000 })
+  const second = await resolvePolicyDecision(ctxWith(svc), mainExec, d, { timeoutMs: 30000 })
+  check('P34 ASK_TIMED_OUT fail-closed 且不缓存（再次询问）',
+    first.ok === false && second.ok === false
+      && first.code === 'policy_approval_timeout' && second.code === 'policy_approval_timeout'
+      && svc.calls === 2,
+    `${first.code}/${second.code} calls=${svc.calls}`)
+}
+{
+  resetPolicySession()
+  const svc = { calls: 0, async ask() { svc.calls++; const e = new Error('cancel'); e.code = 'ASK_CANCELLED'; throw e } }
+  const d = allow({ mode: 'guarded', sensitiveApps: ['Stub'] }, click)
+  const first = await resolvePolicyDecision(ctxWith(svc), mainExec, d)
+  const second = await resolvePolicyDecision(ctxWith(svc), mainExec, d)
+  check('P35 ASK_CANCELLED 缓存拒绝且不重复询问',
+    first.ok === false && second.ok === false && first.code === 'policy_approval_cancelled'
+      && second.code === 'policy_approval_denied' && svc.calls === 1,
+    `${first.code}/${second.code} calls=${svc.calls}`)
 }
 
 // ── 集成：真实 wrap/guard/receipt + 桩驱动 ───────────────────────────
@@ -255,6 +299,20 @@ async function setup(autonomy, { services = makeServices(), agent = agentMain } 
     `calls=${svc.calls}`)
 }
 {
+  const timeoutSvc = { calls: 0, async ask() { timeoutSvc.calls++; const e = new Error('timed out'); e.code = 'ASK_TIMED_OUT'; throw e } }
+  const { reg, exec } = await setup(
+    { mode: 'guarded', sensitiveApps: ['Stub'], approvalTimeoutMs: 1234 },
+    { services: makeServices({ userQuestions: timeoutSvc }) },
+  )
+  const r1 = await callWith(reg, exec, 'computer_click', { x: 10, y: 10 })
+  const r2 = await callWith(reg, exec, 'computer_click', { x: 11, y: 11 })
+  check('I4b guarded 审批超时 fail-closed、不缓存、driver 未调用',
+    r1.ok === false && r2.ok === false
+      && /policy_approval_timeout/.test(String(r1.result)) && /policy_approval_timeout/.test(String(r2.result))
+      && timeoutSvc.calls === 2 && !calls.some((c) => c.tool === 'click'),
+    `calls=${timeoutSvc.calls} ${String(r1.result).slice(0, 90)}`)
+}
+{
   const subAgent = { id: 'policy-sub', session: { header: { origin: 'subagent' } } }
   const { reg, exec } = await setup({}, { agent: subAgent })
   const r = await callWith(reg, exec, 'computer_hover', { x: 1, y: 1, real: true })
@@ -289,7 +347,15 @@ async function setup(autonomy, { services = makeServices(), agent = agentMain } 
   const { reg, exec } = await setup({}, { services: makeServices({ computerUse: { providerName: 'dsh-cua' } }) })
   const r = await callWith(reg, exec, 'computer_do', { action: 'status' })
   check('I9 status 含策略与 provider 冲突提示',
-    r.ok === true && /策略：auto/.test(String(r.result)) && /Provider：dsh-cua/.test(String(r.result)),
+    r.ok === true && /策略：auto/.test(String(r.result)) && /Provider：dsh-cua/.test(String(r.result))
+      && /ui-cua\.enabled: false/.test(String(r.result)),
+    String(r.result).slice(0, 160))
+}
+{
+  const { reg, exec } = await setup({}, { services: makeServices({ computerUse: { providerName: '' } }) })
+  const r = await callWith(reg, exec, 'computer_do', { action: 'status' })
+  check('I9b status 无有效 provider 时不输出冲突行',
+    r.ok === true && !/Provider：/.test(String(r.result)),
     String(r.result).slice(0, 120))
 }
 {

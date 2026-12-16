@@ -95,8 +95,8 @@
 | 术语 | 含义 |
 |---|---|
 | **观察** | `screen_observe`：读取目标窗口的 AX/UIA 树、native 截图或视觉描述。 |
-| **官方 Computer Use（官方 CUA / 官方 CU）** | DeepSeek Harness 内置的 Computer Use：官方包 `@deepseek-ai/dsh-computer-use` + `@deepseek-ai/dsh-cua` + Windows `@deepseek-ai/dsh-cua-windows` + MCP profile `@deepseek-ai/dsh-cua-mcp`（dsh 0.3.0-rc.2 基线）；默认值/限制以[官方用户指南](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/user/guide/computer-use.zh.md)与[子系统文档](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/subsystems/computer-use.zh.md)为准；来源与实测对比口径见 [CU-COMPARE](CU-COMPARE.md) §1.1。 |
-| **官方 computerUse provider** | dsh 的 `ctx.computerUse` 单槽位注册，由官方 `@deepseek-ai/dsh-computer-use` 提供；本插件不注册该槽位（见 [PTC](PTC.md) §1）。 |
+| **官方 Computer Use（官方 CUA / 官方 CU）** | DeepSeek Harness 内置的 Computer Use：官方包 `@deepseek-ai/dsh-computer-use` + `@deepseek-ai/dsh-cua` + Windows `@deepseek-ai/dsh-cua-windows` + MCP profile `@deepseek-ai/dsh-cua-mcp`（实测基线 dsh 0.3.0-rc.3，默认开启）；默认值/限制以[官方用户指南](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/user/guide/computer-use.zh.md)与[子系统文档](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/subsystems/computer-use.zh.md)为准；来源与实测对比口径见 [CU-COMPARE](CU-COMPARE.md) §1.1。同时启用官方 provider 与本插件会共享桌面，建议只启用一套；dsh 0.3.0-rc.3+ Chat 预设只允许 `web_search`/`web_fetch`，会过滤本插件工具。 |
+| **官方 computerUse provider** | dsh 的 `ctx.computerUse` 单槽位注册，由官方 `@deepseek-ai/dsh-computer-use` 提供；本插件不注册该槽位（见 [PTC](PTC.md) §1）；dsh 0.3.0-rc.3+ 默认启用，使用本插件时需在 profile 设置 `ui-cua.enabled: false`。 |
 | **快照** | 一次成功全量观察建立的编号表 + 窗口元数据；动作依赖它。默认 TTL 60s。 |
 | **per-Agent 单快照** | 每个 Agent 只有一个快照（`RuntimeState` + `AsyncLocalStorage` 隔离）；同一 Agent 内任意窗口的新全量观察都会替换 `snapshot_id`，不同 Agent/子 Agent 互不影响；无上下文时只读 `defaultRuntime`。 |
 | **编号** | `screen_observe` 输出的 `[N]`，即 `element_index`；动作里用 `element: N`。 |

@@ -2,7 +2,7 @@
 
 > 目的：从零装好 `cua-driver` 与 `dsh-win-computer-use`，完成第一次观察，并知道如何升级、回退与卸载。
 > 读者：首次使用者、部署维护者。
-> 状态：当前实现（最后核对 2026-12-15；npm 最新发布 `0.8.0`）。
+> 状态：当前实现（最后核对 2026-12-16；npm 最新发布 `0.8.0`；当前工作树含未发布 rc.3 兼容改动）。
 > 相关：[README](../README.md) · [CONFIGURATION](CONFIGURATION.md) · [TROUBLESHOOTING](TROUBLESHOOTING.md) · [store-evidence](store-evidence.md)。
 
 ## 1. 前置条件
@@ -11,7 +11,7 @@
 |---|---|---|
 | 操作系统 | Windows 10/11 x64 | Windows 是深度实测目标；macOS 与 Linux 未验证 |
 | Node.js | `>=22.18.0` | `package.json` 的 `engines` 与 `dsh.compatibility.node` |
-| dsh | `>=0.2.2-rc.1 <0.4.0-0` | 兼容基线 `0.3.0-rc.2`（0.2.2 路径保留）；宿主自带 `@deepseek-ai/dsh-tools 0.3.0-rc.2` 与 `schemastery 3.20.0` |
+| dsh | `>=0.2.2-rc.1 <0.4.0-0` | 兼容基线 `0.3.0-rc.3`（0.2.2 路径保留）；宿主自带 `@deepseek-ai/dsh-tools 0.3.0-rc.3` 与 `schemastery 3.20.1` |
 | cua-driver | `0.23.2` 基线 / `0.52.13` canary | 驱动 CLI 与 daemon 必须同版本；兼容层见 [DRIVER-SDK](DRIVER-SDK.md) |
 | 图形会话 | 有可见窗口 | 无窗口时 `screen_observe` 会返回候选为空；headless 环境不适合桌面动作 |
 | 模型 | 支持工具调用 | `native`/`screen_zoom` 还要求当前模型声明 image 输入 |

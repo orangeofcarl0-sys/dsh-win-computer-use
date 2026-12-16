@@ -5,14 +5,15 @@
  *   restart  headless 展开一轮 → 进程退出 → --session-id 恢复；检查 Session.toolHistory() 投影
  *   fork     临时 Web profile 展开一轮 → session/fork → 子会话请求；检查 fork 后投影
  *   ptc      临时 Web profile（ptcBridge:on + expand）→ PTC rollout run_code 下一步 SDK 绑定
+ *   rc3      dsh 0.3.0-rc.3+：Chat 预设仅 web_search/web_fetch；官方 provider 默认开启 status 冲突提示；ui-cua.enabled:false 后无提示且 hybrid/标准面可用
  *
  * 仅使用临时 DSH_HOME/profile、当前工作树 junction 与本地 127.0.0.1 mock provider；
  * 不读取真实凭据、不触碰 ~/.dsh、不访问外网；临时目录/进程在 finally 清理。
  *
- * 用法：node evals/probe-expand-host.mjs --mode restart|fork|ptc [--dsh-bin <path>]
+ * 用法：node evals/probe-expand-host.mjs --mode restart|fork|ptc|rc3|downgrade [--dsh-bin <path>]
  * 退出：0 PASS，1 FAIL，2 ENV/BLOCKED。
  */
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   DEFAULT_DSH_BIN, REPO_ROOT, closeChild, createTempHost, dshVersion, pathForYaml,
@@ -415,6 +416,180 @@ async function ptcMode() {
 }
 
 
+function appendSessionPersistence(host, extraOverlay = []) {
+  const sessionsDir = join(host.work, 'sessions')
+  const storagesDir = join(host.work, 'storages')
+  const attachDir = join(host.work, 'attachments')
+  const cwd = join(host.work, 'cwd')
+  for (const d of [sessionsDir, storagesDir, attachDir, cwd]) mkdirSync(d, { recursive: true })
+  const overlayPath = host.overlayPath
+  const original = readFileSync(overlayPath, 'utf8')
+  writeFileSync(overlayPath, original + [
+    ...extraOverlay,
+    '',
+    '- id: session-persistence-jsonl',
+    '  config:',
+    `    root: ${pathForYaml(sessionsDir)}`,
+    '',
+    '- id: storage-json',
+    '  config:',
+    `    root: ${pathForYaml(storagesDir)}`,
+    '',
+    '- id: attachment-local',
+    '  config:',
+    `    dshHome: ${pathForYaml(attachDir)}`,
+    '',
+    '- id: agent-preset-registry',
+    '  config:',
+    '    default: standard',
+    '    selectedDefault: standard',
+    '',
+  ].join('\n'), 'utf8')
+  return cwd
+}
+
+async function rc3Mode() {
+  const chatCalls = []
+  const standardCalls = []
+  let standardStep = 0
+  const mockA = await startMockModelServer((body) => {
+    if (!isAgentRequest(body)) return { text: 'AUX' }
+    const names = body.tools.map((t) => t?.function?.name || t?.name)
+    if (names.includes('computer_do')) {
+      standardCalls.push(names)
+      if (standardStep++ === 0) return { tool_calls: [{ name: 'computer_do', arguments: { action: 'status' } }] }
+      return { text: 'RC3-STANDARD-DONE' }
+    }
+    chatCalls.push(names)
+    return { text: 'RC3-CHAT-DONE' }
+  })
+  const hostA = createTempHost({
+    bundles: ['@deepseek-ai/dsh-web-app'],
+    mockBaseURL: mockA.baseURL,
+    pluginConfig: {
+      surfaceMode: 'dispatcher', ttlMs: 60000, maxElements: 120,
+      passwordScan: 'off', deliveryMode: 'auto',
+    },
+    credentials: true,
+  })
+  const cwdA = appendSessionPersistence(hostA)
+  let webA = null
+  try {
+    webA = await startWebHost({ dshBin: DSH_BIN, host: hostA })
+    const presetsA = await webA.rpc('agentPresets/list', {})
+    note('rc3 preset list', (presetsA?.presets || []).map((p) => p.id || p.name))
+
+    const chatCreated = await webA.rpc('session/create', { request: { cwd: cwdA, agentPreset: 'chat' } })
+    const chatId = chatCreated.sessionId
+    check('rc3 chat session created', Boolean(chatId) && chatCreated.agentPreset === 'chat', chatCreated)
+    await webA.rpc('session/prompt', {
+      request: {
+        requestId: randomUUID(), sessionId: chatId, mode: 'queue',
+        content: [{ type: 'text', text: 'chat allowlist check' }],
+      },
+    })
+    await waitSessionIdle(webA, chatId)
+    const chatEvents = await sessionEvents(webA, chatId)
+    const chatRequestTools = chatCalls[0] || []
+    const chatHeaderTools = toolNamesFromEvents(chatEvents)
+    const chatAllow = ['web_search', 'web_fetch']
+    const chatSubset = (names) => names.length > 0 && names.includes('web_fetch')
+      && names.every((n) => chatAllow.includes(n))
+    check('rc3 chat preset model tools within web_search/web_fetch allowlist',
+      chatSubset(chatRequestTools),
+      { tools: chatRequestTools, note: 'mock provider route is not search-ready; upstream readiness may hide web_search' })
+    check('rc3 chat header tools within web_search/web_fetch allowlist',
+      chatSubset(chatHeaderTools),
+      { tools: chatHeaderTools })
+    check('rc3 chat excludes plugin/official CUA tools',
+      !chatRequestTools.some((n) => ['computer_do', 'screen_observe', 'screen_zoom', 'computer_cua', 'run_code'].includes(n)),
+      chatRequestTools)
+    check('rc3 chat final answer present', /RC3-CHAT-DONE/.test(webEventText(chatEvents)),
+      webEventText(chatEvents).slice(0, 160))
+
+    const standardCreated = await webA.rpc('session/create', { request: { cwd: cwdA, agentPreset: 'standard' } })
+    const standardId = standardCreated.sessionId
+    check('rc3 standard session created', Boolean(standardId) && standardCreated.agentPreset === 'standard', standardCreated)
+    await webA.rpc('session/prompt', {
+      request: {
+        requestId: randomUUID(), sessionId: standardId, mode: 'queue',
+        content: [{ type: 'text', text: 'status provider conflict check' }],
+      },
+    })
+    await waitSessionIdle(webA, standardId)
+    const standardEvents = await sessionEvents(webA, standardId)
+    const standardResults = toolResultsFromEvents(standardEvents)
+    const standardText = standardResults.map((r) => r.text).join('\n') + '\n' + webEventText(standardEvents)
+    check('rc3 standard dispatcher request exposes computer_do/screen_observe',
+      (standardCalls[0] || []).includes('computer_do') && (standardCalls[0] || []).includes('screen_observe')
+        && !(standardCalls[0] || []).includes('screen_zoom'),
+      standardCalls[0])
+    check('rc3 default official provider enabled and status shows conflict/disable hint',
+      /Provider：/.test(standardText) && /ui-cua\.enabled: false/.test(standardText)
+        && /0\.3\.0-rc\.3\+/.test(standardText),
+      standardText.slice(0, 800))
+    check('rc3 standard final answer present', /RC3-STANDARD-DONE/.test(standardText),
+      standardText.slice(-200))
+  } finally {
+    if (webA) await webA.close()
+    await mockA.close()
+    hostA.cleanup()
+  }
+
+  const disabledCalls = []
+  let disabledStep = 0
+  const mockB = await startMockModelServer((body) => {
+    if (!isAgentRequest(body)) return { text: 'AUX' }
+    disabledCalls.push(body.tools.map((t) => t?.function?.name || t?.name))
+    if (disabledStep++ === 0) return { tool_calls: [{ name: 'computer_do', arguments: { action: 'status' } }] }
+    return { text: 'RC3-DISABLED-DONE' }
+  })
+  const hostB = createTempHost({
+    bundles: ['@deepseek-ai/dsh-web-app'],
+    mockBaseURL: mockB.baseURL,
+    pluginConfig: {
+      surfaceMode: 'hybrid', ttlMs: 60000, maxElements: 120,
+      passwordScan: 'off', deliveryMode: 'auto',
+    },
+    credentials: true,
+    extraOverlay: [
+      '- id: ui-cua',
+      '  config:',
+      '    enabled: false',
+    ],
+  })
+  const cwdB = appendSessionPersistence(hostB)
+  let webB = null
+  try {
+    webB = await startWebHost({ dshBin: DSH_BIN, host: hostB })
+    const created = await webB.rpc('session/create', { request: { cwd: cwdB, agentPreset: 'standard' } })
+    const sessionId = created.sessionId
+    check('rc3 ui-cua disabled session created', Boolean(sessionId), created)
+    await webB.rpc('session/prompt', {
+      request: {
+        requestId: randomUUID(), sessionId, mode: 'queue',
+        content: [{ type: 'text', text: 'status with official ui-cua disabled' }],
+      },
+    })
+    await waitSessionIdle(webB, sessionId)
+    const events = await sessionEvents(webB, sessionId)
+    const statusText = toolResultsFromEvents(events).map((r) => r.text).join('\n') + '\n' + webEventText(events)
+    const hybridTools = disabledCalls[0] || []
+    check('rc3 ui-cua disabled suppresses provider conflict hint',
+      !/Provider：/.test(statusText) && /hybrid 模式/.test(statusText), statusText.slice(0, 800))
+    check('rc3 hybrid surface exposes stable + hot native tools',
+      ['computer_do', 'screen_observe', 'computer_click', 'computer_type', 'computer_key', 'computer_scroll', 'computer_verify']
+        .every((n) => hybridTools.includes(n)),
+      hybridTools.filter((n) => /^computer_|^screen_|^app_/.test(n)))
+    check('rc3 ui-cua disabled final answer present', /RC3-DISABLED-DONE/.test(statusText),
+      statusText.slice(-200))
+  } finally {
+    if (webB) await webB.close()
+    await mockB.close()
+    hostB.cleanup()
+  }
+}
+
 async function downgradeMode() {
   const agentCalls = []
   const mock = await startMockModelServer((body) => {
@@ -474,6 +649,7 @@ try {
   if (MODE === 'restart') await restartMode()
   else if (MODE === 'fork') await forkMode()
   else if (MODE === 'ptc') await ptcMode()
+  else if (MODE === 'rc3') await rc3Mode()
   else if (MODE === 'downgrade') await downgradeMode()
   else throw new Error(`unknown mode: ${MODE}`)
 } catch (err) {

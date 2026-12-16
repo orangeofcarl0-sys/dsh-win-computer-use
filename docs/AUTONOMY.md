@@ -15,6 +15,8 @@
 
 因此 auto 不是“没有契约”，而是“契约由配置 + 硬边界 + 回执/轨迹审计执行”，不需要逐步请求用户。
 
+> dsh 0.3.0-rc.3+ 的官方自动电脑操作默认开启（上游源码基线，来源见 [CU-COMPARE](CU-COMPARE.md#11-官方-computer-use定义与引用)）；与官方 provider 同时启用会共享同一桌面，建议只启用一套（使用本插件时在 profile 的 `cordis.patch.yml` 设置 `ui-cua.enabled: false`）。
+
 ## 2. 模式
 
 | 模式 | 是否询问用户 | 应用操作 | 真实指针 | 委派 |
@@ -36,9 +38,10 @@ autonomy:
   subagents:
     realPointer: deny     # deny | inherit（默认 deny）
     delegation: allow     # allow | deny
+  approvalTimeoutMs: false # false=关闭；guarded 询问超时（毫秒，需宿主支持 timeoutMs，dsh 0.3.0-rc.3+）
 ```
 
-- 未配置 `autonomy` 时等价于 `mode:auto`、空名单、`realPointer:auto`、`subagents.realPointer:deny`、`delegation:allow`。
+- 未配置 `autonomy` 时等价于 `mode:auto`、空名单、`realPointer:auto`、`subagents.realPointer:deny`、`delegation:allow`、`approvalTimeoutMs:false`。
 - `blockedApps` / `sensitiveApps` / `allowedApps` 的匹配支持：应用名精确匹配、`aumid:<bundleId>`、`path:<launchPath>`（大小写不敏感）、以及直接写可执行路径（含分隔符或以 `.exe` 结尾）。
 - 应用身份来自快照 `appName`/`bundleId`/`launchPath`；`app_launch` 同时读取 `name`/`bundle_id`/`launch_path`，旧调用方把路径放进 `bundle_id` 时兼容映射为 `launchPath`。
 - `allowedApps` 仍是既有白名单；非空时对操作类工具之外，也覆盖 `computer_menu` / `computer_hover` / `computer_activate` / `app_launch`。
@@ -92,15 +95,17 @@ opsGate（computer_stop 锁存；computer_do 外壳自身跳过，由内层工�
 - 仅 `sensitiveApps` 首次操作与真实指针首次移动询问；普通应用不询问。
 - 每次 `apply()` 或 `computer_stop` 会重置批准缓存；缓存按 Agent 用 `WeakMap` 隔离，无 Agent 的嵌入/测试调用使用独立匿名表，不会跨 Agent 继承。
 - 会话缓存键：`app:<appName>`、`pointer:real`；允许/拒绝后本会话不再问。用户取消（`ASK_CANCELLED`）会缓存为拒绝并返回 `policy_approval_cancelled`。
+- `autonomy.approvalTimeoutMs`（默认 `false`）：为正整数时在 `questions.ask` 中传 `timeoutMs`（仅宿主支持 `timeoutMs` 的 dsh 0.3.0-rc.3+ 生效；默认不传，兼容旧宿主）。宿主以 `ASK_TIMED_OUT` 拒绝时返回 `policy_approval_timeout`，**不写 allow/deny 缓存**、fail-closed、不发送操作。
 - 子 Agent 不能询问：敏感应用返回 `policy_subagent_app`，真实指针返回 `policy_subagent_pointer`；`resolvePolicyDecision` 还会拒绝 `origin=subagent` 的 ask。
-- `ctx.get('userQuestions')` 缺失、无 agent、异常 → fail-closed（`policy_approval_unavailable`）；用户拒绝 → `policy_approval_denied`。
+- `ctx.get('userQuestions')` 缺失、无 agent、非超时异常 → fail-closed（`policy_approval_unavailable`）；用户拒绝 → `policy_approval_denied`；超时 → `policy_approval_timeout`。
+- **全局输入安全锁存**：held-input/清理失败或结果未知（privateDrag 异常/stuck/超时、background-input `unreleased`/清理失败、helper 超时/退出等）会登记进程级锁存；后续产生输入/副作用的工具在 guard/policy/driver 前被拒为 `[input_cleanup_suspect]`（跨 Agent），只允许观察/验证/等待/状态/`computer_stop`/`computer_resume`。`computer_resume` 成功或 `apply` 清除锁存，不自动修复桌面状态。
 - 不持久化、不提供“Always allow”；询问选项只有“允许本会话/拒绝”。
 
 ## 7. 回执与审计
 
 - 默认允许不加注记，避免污染成功回执；`guard` 的极危/凭据注记与 `policy` 的 `policyNote` 会附在结果文本后。
 - 策略拒绝回执以 `[policy_*]` 开头（如 `[policy_blocked_app]`、`[policy_sensitive_app]`），并给出下一步（观察仍可用、如何放行/切换模式）。
-- `computer_do({action:'status'})` 显示模式、名单数量、真实指针/委派设置与 `allowedApps` 数量；若检测到官方 `computerUse` provider（dsh 单槽位，由官方 `@deepseek-ai/dsh-computer-use` 注册；经 `ctx.get('computerUse')?.providerName` 检测，来源见 [CU-COMPARE](CU-COMPARE.md#11-官方-computer-use定义与引用)），附“共享桌面，建议只启用一套”提示。
+- `computer_do({action:'status'})` 显示模式、名单数量、真实指针/委派设置与 `allowedApps` 数量；若检测到官方 `computerUse` provider（dsh 单槽位，由官方 `@deepseek-ai/dsh-computer-use` 注册；经 `ctx.get('computerUse')?.providerName` 检测，来源见 [CU-COMPARE](CU-COMPARE.md#11-官方-computer-use定义与引用)），附“共享桌面，建议只启用一套”提示与 `ui-cua.enabled: false` 关闭指引；存在全局输入安全锁存时另显示锁存来源与 `computer_stop` → `computer_resume` 解锁指引。
 - 轨迹开启时，`authorizeAction` 每次策略判定都写 `policy_decision` 事件（`tool`/`decision`/`rule`/`code`/`app`/`origin`）；不新增 tool 事件，`summary.tools` 计数不变。
 
 ## 8. 坐标契约（relative）
@@ -120,6 +125,7 @@ opsGate（computer_stop 锁存；computer_do 外壳自身跳过，由内层工�
 - 无快照的 `computer_menu` / `computer_activate` / `computer_hover` 无法套用应用级规则；`allowedApps` 非空时会因无法确认而拒绝，`blockedApps`/`sensitiveApps` 也不会命中未知应用。
 - 坐标模式的密码框/敏感输入仍无法在元素级预判；`sensitiveApps` 是应用级兜底，密码硬保护仍是元素级（仅编号模式可预知）。
 - `locked` 不改变 `deliveryMode` 的自动前台升级；它只拒绝显式应用操作/真实指针/委派。
+- 全局输入安全锁存只阻止后续工具调用并要求人工检查，不自动释放系统按键/鼠标/窗口/光标状态，也不替代 OS 或驱动自身清理。
 - guarded 只覆盖敏感应用与真实指针，不是“每个应用都问”；默认 auto 仍零提示。
 - `computer_task` 的子 Agent 工具集不由本插件限制（宿主 `startActivation` 无 `toolFilter`）；策略只决定是否允许/如何委派。
 
@@ -162,6 +168,6 @@ allowedApps: [Calculator, Notepad]
 |---|---|
 | 离线策略 | `tests/policy.test.mjs`：auto/locked/guarded 矩阵、`policy_subagent_app`、guarded 缓存按 Agent 隔离、子 Agent、委派预算、相对坐标、图像预检 |
 | 离线 PTC 策略 | `tests/ptc.test.mjs`：`launchApp` 的 blockedApps（name/path:/aumid:）、show/scroll/selectText 的 `POLICY_DENIED`、sensitiveApps auto/guarded fail-closed、locked/allowedApps、selectText 策略审计与密码保护、`computer_cua` 继承 stop/guard/policy |
-| 机器检查 | `npm run check`（含 `docs:check` 校验配置键、错误码、链接与计数）；离线基线 37 套 / 1240 项 |
+| 机器检查 | `npm run check`（含 `docs:check` 校验配置键、错误码、链接与计数）；离线基线 37 套 / 1266 项（2026-12-16 工作树） |
 | 真机基线 | `node verify-runtime.mjs` 18/18；`node tests/live-action.e2e.mjs 3` 33/33；安全探针 `node evals/probe-safety-runtime.mjs` 13/13（密码检测、拒绝、stop/resume） |
 | 历史/专项 | 安全与自治相关真机记录见 [EVIDENCE](EVIDENCE.md) §47；当前矩阵见 [VERIFICATION](../VERIFICATION.md) |

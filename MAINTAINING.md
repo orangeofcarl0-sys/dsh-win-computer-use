@@ -2,7 +2,7 @@
 
 > 目的：让维护者在干净工作区重新开始时，凭本文件 + 仓库内文档获得足够上下文；集中记录项目状态、环境、硬知识、工作约定、部署现实与文档维护规则。
 > 读者：本仓库维护者。
-> 状态：维护｜最后核对 2026-12-15（npm `dsh-win-computer-use@0.8.0` 已发布，tag `v0.8.0`；工作树干净；C28 残余延迟已排期）。
+> 状态：维护｜最后核对 2026-12-16（npm `dsh-win-computer-use@0.8.0` 已发布，tag `v0.8.0`；当前工作树含未发布 rc.3 兼容/审批超时/输入锁存改动（未 commit），已完成 dsh 0.3.0-rc.3 真机/全量 oracle/perf 验证；C28 残余延迟已排期）。
 > 相关：[docs/README](docs/README.md)（唯一文档索引与事实来源）· [CHANGELOG](CHANGELOG.md) · [docs/EVIDENCE](docs/EVIDENCE.md) · [docs/TESTING](docs/TESTING.md) · [VERIFICATION](VERIFICATION.md) · [PUBLISH](PUBLISH.md) · [ROADMAP](ROADMAP.md)。
 
 ## 1. 项目状态
@@ -19,7 +19,7 @@
   - 状态：`v0.8.0` 已 tag/push/npm publish 并部署到 web profile；`package.json` 版本为 `0.8.0`。
 - **工具面**：23 工具 = 22 桌面能力 + 1 dispatcher；默认 `dispatcher` 可见 2 / 隐藏 21；`hybrid` 可见 7 / 隐藏 16；`expand`（实验，仅 dsh 0.3）初始 2 / 隐藏 21，按组 per-Agent 追加；`ptcBridge:on` 时 PTC preset 额外有 `computer_cua`（默认 off）。
 - **安全姿态**：无感自治——零审批、零打断；凭据硬保护是唯一内容级硬拒绝；极危只注记。
-- **测试/验证基线（2026-12-15 当前工作树）**：`npm test` 37 套 / **1240** 项 / 0 失败；`npm run check` 通过（语法 **100/100** + `docs:check` 16 项 + tasks 校验 **907 项**）；`verify-runtime` **18/18**（MCP 与 `CUA_DRIVER_TRANSPORT=cli` 各一次）；`live-action.e2e.mjs 3` **33/33**；`probe-safety-runtime` **13/13**；`npm pack --dry-run --json` **108 文件**；oracle 全量 **40/41 PASS + t13 SKIP**（S4 **16/17 PASS + t13 SKIP**，0 FAIL/ENV/dirty）；p01-p03 **3/3**；t21/t22/a11y01 variants **9/9**；官方 CUA 对比前序基线：插件 **17/17**、官方 **16/17**（WPF `background_click` 已知限制）、L2 visual 两臂各 **3/3**（EVIDENCE §53）；2026-12-15 当前工作树二次复跑：插件 L1 17/17、L2 双臂 9/9，官方 L1 15/17（用户 Notepad 前台），oracle 默认/全量因用户 Notepad 阻塞（S4 dirty 兼容 13 PASS + t13 SKIP + 2 ENV + 1 FAIL），未达完整发布前门禁；见 [VERIFICATION](VERIFICATION.md) §1.1 与 EVIDENCE §59。
+- **测试/验证基线（2026-12-16 当前工作树）**：`npm test` 37 套 / **1266** 项 / 0 失败（离线；新增审批超时/输入锁存/清理字段 26 项）；`npm run check` 通过（语法 **100/100** + `docs:check` 16 项 + tasks 校验 **907 项**）；`npm pack --dry-run --json` **108 文件**；dsh 0.3.0-rc.3 真机与全量：`verify-runtime` 18/18（MCP+CLI）、`live-action` 33/33、`probe-safety-runtime` 13/13、host 探针 restart 12/12 / fork 10/10 / ptc 8/8 / rc3 13/13、全量 oracle 40/41 + t13 SKIP、S4 16/17 + t13 SKIP、perf 72/72（default/ablation ×3）；见 [VERIFICATION](VERIFICATION.md) §1.3 与 EVIDENCE §63。
 - **部署**：web profile 已安装 0.8.0（备份 `dsh-win-computer-use.0.7.0-kept`；更早 0.6.0 备份保留）并重启（3080 监听），会话内冒烟待用户侧执行。详见 [PUBLISH](PUBLISH.md) §10。
 
 ## 2. 环境
@@ -28,7 +28,7 @@
 |---|---|
 | 工作副本 | `<repo>`（Git 仓库，分支 `main`） |
 | cua-driver | `C:\Users\<user>\.cua-driver\packages\current\cua-driver.exe`（canary **0.52.13**；基线 0.23.2 在 `packages/releases/`；daemon 由 `autostart kick` 的 `serve` 持有；Windows 0.52+ 默认走 `mcp --socket` 持久 transport，旧驱动/初始化失败回退 CLI） |
-| dsh | 全局 `0.3.0-rc.2`（自带 `@deepseek-ai/dsh-tools 0.3.0-rc.2` / `schemastery 3.20.0`）；兼容范围 `>=0.2.2-rc.1 <0.4.0-0` |
+| dsh | 全局 `0.3.0-rc.3`（自带 `@deepseek-ai/dsh-tools 0.3.0-rc.3` / `schemastery 3.20.1`）；兼容范围 `>=0.2.2-rc.1 <0.4.0-0` |
 | 重启 harness | 本机脚本（不入库）；把当前 boot 的 tokened URL 落盘 |
 | URL/token | `~/.dsh/web-latest.log` 最后一条 |
 | 模型通道 | `~/.dsh/settings.yaml`：`agent-default-model` 可指向 `opencode-go / deepseek-v4.1-flash / high`；`llm-pi-ai.providers.opencode-go` 需 `baseURL=https://opencode.ai/zen/go/v1` + 请求头 `x-opencode-session` |
@@ -63,9 +63,10 @@ cua-driver autostart kick
 
 ### 2.2 dsh 升级 / 回退
 
-- 兼容基线以 `tests/docs.facts.json`、`docs/COMPATIBILITY.md` 与 `package.json` 的 `peerDependencies`/`engines` 为准；devDependency 固定实测版本（当前 `@deepseek-ai/dsh-tools 0.3.0-rc.2`、`schemastery 3.20.0`）。
+- 兼容基线以 `tests/docs.facts.json`、`docs/COMPATIBILITY.md` 与 `package.json` 的 `peerDependencies`/`engines` 为准；devDependency 固定实测版本（当前 `@deepseek-ai/dsh-tools 0.3.0-rc.3`、`schemastery 3.20.1`）。
 - 升级后至少跑：`npm test`、`npm run check`、`verify-runtime`、`live-action.e2e.mjs 3`、`node evals/probe-expand-host.mjs --mode restart|fork|ptc`（dsh 0.3）；0.2.2 降级路径需在隔离临时安装上跑 `--mode downgrade`。
 - 0.3 的 `AgentToolRegistry`/`ctx.tools.include`/`toolHistory` 与 0.2.2 的 `{ when }` 门控都要保留兼容；内置官方 CUA 的迁移（`ui-cua.enabled`/profile 迁移）与本插件无 API 交叉。
+- dsh 0.3.0-rc.3 已发布并升级：官方 `ui-cua`/`offerSkill` 默认开启、first-use/`approvalTimeoutMs`、Windows held-input 修复、Chat 预设仅 `web_search`/`web_fetch`；本插件兼容/吸收与真机/全量验证见 ROADMAP C29、EVIDENCE §63（含持久 MCP/sidecar 空闲 unref/在途 ref 修复 rc.3 headless 自然退出）；注意同时启用两套官方/本插件共享桌面，以及 Chat 模式会过滤本插件工具。
 
 ## 3. 硬知识（实验实证，勿凭直觉推翻）
 
@@ -223,7 +224,7 @@ cua-driver autostart kick
 | 改动 | 必须同步 |
 |---|---|
 | 工具名/参数/默认值/输出 schema/可见性 | `docs/TOOLS.md`、`docs/ARCHITECTURE.md` 组计数、`CHANGELOG.md`、`tests/docs.facts.json`（`toolCount`/`dispatcherHidden`/`hybridHidden`）；跑 `schema.conformance`/`dispatcher.test`/`tool-catalog.test`；`npm run docs:check` |
-| Config 键/默认值/环境变量 | `lib/config.js`、`docs/CONFIGURATION.md`、`tests/docs.facts.json` 的 `configKeys`、`tests/config.plumbing.mjs`（当前 36 项断言覆盖 34 键） |
+| Config 键/默认值/环境变量 | `lib/config.js`、`docs/CONFIGURATION.md`、`tests/docs.facts.json` 的 `configKeys`、`tests/config.plumbing.mjs`（当前 38 项断言覆盖 34 个顶层键，含嵌套 `autonomy.approvalTimeoutMs` 哨兵） |
 | 错误码/回执语义 | `docs/ERRORS.md`、`docs/TROUBLESHOOTING.md`、`docs/RUNTIME-PIPELINE.md` §8；`tests/docs.check.mjs` 会校验插件方括号码覆盖 |
 | 权限面（spawn/网络/env/文件/生命周期） | `PERMISSIONS.md`、`package.json dsh.permissions`、`docs/SECURITY.md`、`docs/store-evidence.md` |
 | 发布文件/版本/依赖/部署 | `package.json files`、`docs/store-evidence.md` §4 清单、`tests/docs.facts.json`（`packFiles`）、`tests/package-manifest.test.mjs`、`docs/COMPATIBILITY.md`、`PUBLISH.md`（含发布记录） |

@@ -107,7 +107,7 @@ evals/
 
 探针清单（按用途）：
 
-- **宿主/PTC/缓存/性能**：`probe-expand-host.mjs`（临时宿主 + mock provider：restart/fork/ptc/downgrade）、`probe-ptc-live.mjs`（自建 WPF fixture：paste/inputgap 无模型真机）、`probe-ptc-web.mjs`（临时 Web profile + WPF fixture 的 PTC 四阶段）、`probe-cache-ab.mjs`（真实模型 3×3 缓存/成本；key 运行时读本地 provider config，不落盘）、`probe-plugin-perf.mjs`（default/ablation/PTC 延迟 + 精确一次 + 驱动调用分解；报告写 `%TEMP%`）。
+- **宿主/PTC/缓存/性能**：`probe-expand-host.mjs`（临时宿主 + mock provider：restart/fork/ptc/rc3/downgrade）、`probe-ptc-live.mjs`（自建 WPF fixture：paste/inputgap 无模型真机）、`probe-ptc-web.mjs`（临时 Web profile + WPF fixture 的 PTC 四阶段）、`probe-cache-ab.mjs`（真实模型 3×3 缓存/成本；key 运行时读本地 provider config，不落盘）、`probe-plugin-perf.mjs`（default/ablation/PTC 延迟 + 精确一次 + 驱动调用分解；报告写 `%TEMP%`）。
 - **官方 CUA 对照**：`probe-cu-compare.mjs`（L1 无模型 17 用例 ×2 臂 ×3 轮矩阵）、`probe-cu-compare-model.mjs`（L2 同宿主同模型三任务端到端）、`lib/cu-compare-*.mjs` 公共底座。结果见 [docs/CU-COMPARE.md](../docs/CU-COMPARE.md)。
 - **输入/手势/菜单/窗口**：`probe-winui-keys`、`probe-from-zoom`、`probe-modifier`、`probe-private-drag`、`probe-modifier-drop`（含 `--excel`）、`probe-combo-foreground`、`probe-native-button`、`probe-ops`、`probe-launch`、`probe-scroll`。
 - **模态/观察/对话框**：`probe-modal-timeout`、`probe-modal-escapes`、`probe-native-dialog`、`probe-common-dialogs`、`probe-gesture-truth`、`probe-wpf-dialog`、`probe-chromium-dialogs`、`probe-uia-patterns`（配套 `.ps1`）、`probe-uia-text`、`probe-driver-shape`、`probe-native-freshness`。
@@ -138,7 +138,7 @@ evals/
 - opencode overlay `headless-patch.opencode.yml`：`llm-pi-ai` provider `opencode-go`、模型 `deepseek-v4.1-flash`、1M context / 128K output / text+image；必须带请求头 `x-opencode-session`（dsh 0.2.2 的 provider 要求；缺失会 400 `MissingSessionID`）。
 - key 只从 `~/.dsh/.credentials.yaml` 或本地 provider 配置读取；不要写进仓库、不要打印。2026-12-15 的真实模型缓存实验使用 `opencode-go/deepseek-v4.1-flash` 回退路由（3×3）；DeepSeek 官方 `deepseek-flash` addition-only 主路由未测，`expand` 保持 opt-in。
 - host mock 探针（`probe-expand-host.mjs`）使用临时 `DSH_HOME` + 临时 profile + 本地 127.0.0.1 mock provider，不读写 `~/.dsh`、不访问真实模型或外网；结果只作集成证据，不是真实模型样本。
-- dsh 0.2.2 不支持 seed/top_p；重复测试只能按统计分布解读，不能做严格 A/B 因果。dsh 0.3.0-rc.2 为当前兼容基线；PTC 在 0.3 使用 TypeScript REPL（`inspect(...)` 展示值，不支持顶层 `return`）。
+- dsh 0.2.2 不支持 seed/top_p；重复测试只能按统计分布解读，不能做严格 A/B 因果。dsh 0.3.0-rc.3 为当前兼容基线；PTC 在 0.3 使用 TypeScript REPL（`inspect(...)` 展示值，不支持顶层 `return`）。
 
 ## 6. 元数据
 

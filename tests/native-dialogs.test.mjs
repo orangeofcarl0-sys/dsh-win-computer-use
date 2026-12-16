@@ -187,6 +187,18 @@ try {
       c.ok === false && /未点击/.test(c.result || '') && snapMod.getSnapshot() === null, c.result)
   }
 
+  // 7b. 结果未知不清快照、不宣称未发送
+  {
+    r = await fresh({}, (n) => {
+      n.state.clickResult = { ok: false, method: '', dialogAlive: false, unknown: true, error: 'native_dialog_timeout' }
+    })
+    const no = noButton(r.obs)
+    const c = await r.call('computer_click', { element: no.index })
+    check('N10b: native click 超时/未知 → 不宣称未发送且保留快照',
+      c.ok === false && /结果未知/.test(c.result || '') && /可能已入队/.test(c.result || '')
+        && !/本次未发送/.test(c.result || '') && snapMod.getSnapshot() !== null, c.result)
+  }
+
   // 8. allowedApps 在 native click 前拦截
   {
     r = await fresh({ allowedApps: ['Notepad'] })
@@ -295,6 +307,22 @@ try {
     }
     const bad = await real.scanNativeDialog({ pid: 42, hwnd: 200 }, badSpawn)
     check('N18: 真实 nativeDialogs 非零退出 → null', bad === null, String(bad))
+
+    const timeoutClick = await real.clickNativeDialog(
+      { pid: 42, hwnd: 200, controlId: 7, className: 'Button', label: '否', timeoutMs: 550 },
+      timeoutSpawn,
+    )
+    check('N19: 真实 nativeDialogs click 超时 → unknown（不宣称未发送）',
+      timeoutClick.ok === false && timeoutClick.unknown === true && timeoutClick.error === 'native_dialog_timeout',
+      JSON.stringify(timeoutClick))
+
+    const exitClick = await real.clickNativeDialog(
+      { pid: 42, hwnd: 200, controlId: 7, className: 'Button', label: '否' },
+      badSpawn,
+    )
+    check('N20: 真实 nativeDialogs click 非零退出 → unknown',
+      exitClick.ok === false && exitClick.unknown === true && exitClick.error === 'native_dialog_exit_unknown',
+      JSON.stringify(exitClick))
   }
 } finally {
   cleanupWork(work)

@@ -65,8 +65,8 @@
     "@deepseek-ai/schemastery": ">=3.19.0 <4"
   },
   "devDependencies": {
-    "@deepseek-ai/dsh-tools": "0.3.0-rc.2",
-    "@deepseek-ai/schemastery": "3.20.0"
+    "@deepseek-ai/dsh-tools": "0.3.0-rc.3",
+    "@deepseek-ai/schemastery": "3.20.1"
   },
   "repository": {
     "type": "git",

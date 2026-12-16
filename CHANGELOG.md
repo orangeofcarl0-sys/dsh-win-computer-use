@@ -1,8 +1,32 @@
 # Changelog
 
-> **版本状态（2026-12-15）**：`v0.8.0` 已发布并推送 npm（`dsh-win-computer-use@0.8.0`，tag `v0.8.0`）；`main` = 0.8.0（已推送；默认路径持久化 MCP/PowerShell sidecar 优化、生命周期/状态隔离复审修复、A22 `selectText` 策略与密码硬化、文档体系重写与对比统计；默认工具面仍 `dispatcher`）。上一发布为 `v0.7.0`（`7ef6827`）。dsh 兼容基线为 **0.2.2-rc.1–0.3.0-rc.2**。web profile 已安装 0.8.0（备份 `dsh-win-computer-use.0.7.0-kept`）。
+> **版本状态（2026-12-16）**：`v0.8.0` 已发布并推送 npm（`dsh-win-computer-use@0.8.0`，tag `v0.8.0`）；`main` 的发布基线为 0.8.0，当前工作树另有**未发布** rc.3 官方 CU 兼容/审批超时/输入安全锁存改动（未 bump/tag/publish；见下方“未发布”节），已在 dsh 0.3.0-rc.3 上完成真机/全量 oracle/perf/host 探针验证。上一发布为 `v0.7.0`（`7ef6827`）。兼容范围 **0.2.2-rc.1–0.4.0-0**，当前实测基线为 **0.3.0-rc.3**（rc.2 为前序历史基线）。web profile 已安装 0.8.0（备份 `dsh-win-computer-use.0.7.0-kept`）。
 > 各版本条目内的测试/文件计数是**当时快照**；当前值以 `tests/docs.facts.json` 与 [VERIFICATION](VERIFICATION.md) 为准。
 > 逐轮步数、探针输出与失败样本见 [docs/EVIDENCE.md](docs/EVIDENCE.md)；当前契约见 [docs/TOOLS.md](docs/TOOLS.md)、[docs/CONFIGURATION.md](docs/CONFIGURATION.md)、[docs/ERRORS.md](docs/ERRORS.md)。
+
+## 未发布 (2026-12-16)
+
+**主题**：dsh 0.3.0-rc.3 官方 CU 更新兼容、guarded 审批超时、全局输入安全锁存与清理语义加固；不改公开工具名/参数 schema/顶层配置键/默认工具面；未 bump 版本，未 commit/push/tag/publish。
+
+### Added
+
+- 配置：`autonomy.approvalTimeoutMs`（正整数毫秒或 `false`，默认 `false`；嵌套键，顶层 34 键计数不变）。仅正整数时向 `userQuestions.ask` 传 `timeoutMs`（默认不传，兼容 rc.2/0.2.2 旧宿主）；`ASK_TIMED_OUT` 映射 `policy_approval_timeout`，fail-closed、不写 allow/deny 缓存、不发送操作。
+- 全局输入安全锁存：`lib/runtimeState.js` 进程级 `markInputCleanupSuspect`/`inputCleanupSuspect`/`clearInputCleanupSuspect`；`lib/pipeline.js` 与 PTC `authorizeNative` 对输入类工具体在 guard/policy/driver 前拒绝为 `INPUT_CLEANUP_SUSPECT`（跨 Agent）；`status` 显示锁存与恢复指引；成功 `computer_resume` 或 `apply` 清除，`computer_stop` 保持。
+- `computer_do({action:"status"})` 的 provider 冲突提示补充 dsh 0.3.0-rc.3+ 官方默认开启与 `ui-cua.enabled: false` 关闭指引。
+
+### Fixed / Changed
+
+- privateDrag：请求传 pid 并校验目标窗口 PID/归属；helper 成功/失败均返回 `foregroundRestored`/`stuckButton`/`stuckModifiers`/`cleanupOk` 并检查释放 `SendOne` 返回值；actions 对 stuck/清理未确认/超时/异常设置全局锁存，超时/异常不再宣称“本次未注入”，纯前置失败保留未发送语义。
+- background-input：B0 `PostClick` 在 PostMessage 前校验接收控件归属并追踪实际接收 HWND/PID，控件销毁按 `receiverDestroyed` 丢弃、未入队/变化返回 `unreleased`/`receiver_changed`；`PostKey` 在 `WM_KEYDOWN` 超时仍尝试向同一焦点控件 `WM_KEYUP` 并返回 `keyDownUncertain`/`unreleased`；B1 按 target→anchor 逆序释放并标记 `unreleased`；Node 映射新字段并登记全局锁存（`receiverDestroyed` 不锁存）。
+- nativeDialogs：click 超时/非零退出返回 `unknown:true`（`native_dialog_timeout`/`native_dialog_exit_unknown`），actions 不再宣称“本次未发送 BM_CLICK”且不清快照。
+- 持久进程自然退出兼容：`lib/driver/transport.js` 与 `lib/sidecar.js` 对子进程及 stdio 在空闲时 unref、启动握手/调用在途/队列非空时 ref，修复 dsh 0.3.0-rc.3 headless 回合结束后被空闲持久 MCP/sidecar 挂住不退出（restart 探针超时 → 修复后 headless 退出码 0、restart 12/12）。
+- 文档：补全官方 Computer Use 引用与 rc.3 上游更新说明（CU-COMPARE §1.1、COMPATIBILITY/FAQ/README/PTC/AUTONOMY/TOOLS/SECURITY/ERRORS/CONFIGURATION/BACKGROUND-INPUT/ARCHITECTURE/RUNTIME-PIPELINE/ROADMAP 等）。
+
+### Tests
+
+- 新增 26 项离线断言：policy +6（P32–P35、I4b、I9b 含在 I9/I9b）、config.plumbing +2（B18b/B18c）、action-bounds +7（SL1–SL7）、runtime-state +3（RS12/RS12b/RS13）、PTC +2（F2f2/F2f3）、native-dialogs +3（N10b/N19/N20）、background-input +3（J5b–J5d）。
+- 离线：`npm test` **37 套 / 1266 项 / 0 失败**；`npm run check` **907 项**（语法 100/100、docs:check 16、tasks 907）；`npm pack --dry-run --json` **108 文件**；`git diff --check` 通过。
+- 真机（dsh 0.3.0-rc.3 已发布并升级；临时隔离 DSH_HOME/mock provider，精确 HWND/PID 清理）：`verify-runtime` **18/18**（MCP 与 CLI 各一次，unref 修复前后复跑）、`live-action.e2e 3` **33/33**、`probe-safety-runtime` **13/13**、`probe-expand-host --mode restart|fork|ptc|rc3` **12/12 / 10/10 / 8/8 / 13/13**、S4 oracle **16/17 + t13 SKIP**、全量 oracle **40/41 + t13 SKIP**、perf **72/72 PASS**（default/ablation ×3，cleanupFailures=0）；未 commit/push/tag/publish。
 
 ## 0.8.0 (2026-12-15)
 

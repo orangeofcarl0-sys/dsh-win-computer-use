@@ -1506,3 +1506,27 @@ L1 `ax_diff` 插件（3 轮一致）：先 `getState(disableDiffing:true)` → `
 - web profile 部署：备份原 0.7.0 目录为 `dsh-win-computer-use.0.7.0-kept`，备份 profile `package.json` / `pnpm-lock.yaml` 为 `.bak-pre-0.8.0-*`；`dsh plugin --profile web add dsh-win-computer-use@0.8.0` exit 0（pnpm 安装完成）；`dsh --profile web --dump-config` 含 `dsh-win-computer-use`；`restart-dsh-capture.ps1` 重启 dsh web 成功，3080 监听（PID 32580），HEAD `/` 返回 401；部署目录 `package.json` 版本 0.8.0。
 - 重启日志：`web-latest.err.log` 无 dsh-win-computer-use 加载错误；存在两个既有无关告警（`dsh-rules-manager@1.7.0` 与 dsh 0.3.0-rc.2 不兼容被跳过；`dsh-background-agents` 的 continuable subagent provider 错误），不冒称由本插件引起或已修复。
 - 会话内 UI 冒烟待用户侧执行（`computer_do status` / `screen_observe`）。
+
+## 63. 2026-12-16 dsh 0.3.0-rc.3 官方 CU 更新兼容、审批超时与输入安全加固（未发布）
+
+- 上游依据与发布状态：先对 `deepseek-ai/deepseek-harness` master HEAD `d87fa15`（2026-12-16 15:47 +0800，包版本线 0.3.0-rc.3）与本地 npm `0.3.0-rc.2` 做源码/文档静态差异分析；随后 npm 发布 `0.3.0-rc.3`，本机全局 `dsh` 升级 `0.3.0-rc.3`（`dsh --version` 确认，嵌套官方包核对为 rc.3 版本线），`devDependencies` 升至 `@deepseek-ai/dsh-tools 0.3.0-rc.3` / `@deepseek-ai/schemastery 3.20.1`（peer 范围不变，lockfile 同步）。未改动用户 `~/.dsh`；全局 profile 保持用户状态。
+- 实现：
+  - `lib/tool-defs/meta.js`：provider 冲突提示补充 dsh 0.3.0-rc.3+ 官方自动电脑操作默认开启与 `ui-cua.enabled: false` 关闭指引；`computer_do status` 增加全局输入安全锁存行。
+  - `lib/config.js` / `lib/policy.js` / `lib/authorize.js`：新增嵌套 `autonomy.approvalTimeoutMs`（正整数或 false，默认 false）；仅正整数时向 `userQuestions.ask` 传 `timeoutMs`；`ASK_TIMED_OUT` → `policy_approval_timeout` fail-closed 且不缓存。
+  - `lib/runtimeState.js` / `lib/toolCatalog.js` / `lib/pipeline.js` / `lib/ptc/tool-core.js` / `lib/ops.js`：进程级全局输入安全锁存（跨 Agent），输入类 hidden/PTC direct native 工具返回 `INPUT_CLEANUP_SUSPECT`；`computer_resume` 成功或 apply 清除，`computer_stop` 保持。
+  - `lib/actions.js` / `tools/private-drag.ps1`：privateDrag 传 pid、校验目标 PID/窗口、返回 `foregroundRestored`/`stuckButton`/`stuckModifiers`/`cleanupOk`（成功/失败都有）并检查释放 SendOne；超时/异常/stuck/清理未确认登记锁存，超时不宣称未注入，前置失败不锁存。
+  - `tools/background-input.ps1` / `lib/backgroundInput.js`：B0 接收控件归属校验/按接收 HWND 清理/销毁丢弃（`receiverDestroyed`）与 `unreleased`/`receiver_changed`；PostKey WM_KEYDOWN 超时仍尝试 WM_KEYUP 并返回 `keyDownUncertain`；B1 target→anchor 逆序释放与 `unreleased`；Node 映射字段并登记全局锁存（receiverDestroyed 不锁存）。
+  - `lib/nativeDialogs.js` / `lib/actions.js`：click 超时/非零退出返回 `unknown:true`（`native_dialog_timeout`/`native_dialog_exit_unknown`），回执不宣称未发送且不清快照。
+  - `lib/driver/transport.js` / `lib/sidecar.js`：持久 MCP 子进程/stdio 与持久 PowerShell sidecar 在空闲时 unref、启动握手/调用在途/队列非空时 ref。rc.3 下 headless 回合结束后空闲持久进程曾挂住事件循环导致 `probe-expand-host --mode restart` 超时；修复后 headless 正常退出（exit 0），工具等待响应期间仍保持事件循环存活。
+  - `evals/probe-expand-host.mjs`：新增 `--mode rc3`，在临时隔离 Web profile + mock provider 上验证 Chat 预设 allowlist、官方 provider 默认开启/关闭的 status 行为及 dispatcher/hybrid 工具面。
+  - 文档：CU-COMPARE §1.1 补 rc.3 上游更新引用；COMPATIBILITY/FAQ/README/PTC/AUTONOMY/TOOLS/SECURITY/ERRORS/CONFIGURATION/BACKGROUND-INPUT/ARCHITECTURE/RUNTIME-PIPELINE/TESTING/VERIFICATION/store-evidence/MAINTAINING/PUBLISH/PERMISSIONS/ROADMAP/CHANGELOG 同步 rc.3 基线、未发布改动与真机结果；历史 EVIDENCE/CHANGELOG 0.8.0 记录不改写。
+- 离线门禁：`npm test` **37 套 / 1266 项 / 0 失败**（新增 26 项：policy +6、config +2、action-bounds +7、runtime-state +3、PTC +2、native-dialogs +3、background-input +3）；`npm run check` **907 项**（语法 100/100、docs:check 16、tasks 907）；`npm pack --dry-run --json` **108 文件**（无 tests/evals）；`git diff --check` 通过；PowerShell 5.1 解析与 helper Add-Type 编译/退出检查通过。
+- dsh 0.3.0-rc.3 真机/host 门禁（临时隔离 `DSH_HOME`/profile/helper 副本 + 本地 mock provider；不触碰用户 `~/.dsh`、不访问外网）：
+  - `node verify-runtime.mjs`：默认 MCP **18/18**、`CUA_DRIVER_TRANSPORT=cli` **18/18**（unref 修复前后均复跑通过）。
+  - `node tests/live-action.e2e.mjs 3`：**33/33**；测试留下的两个同 PID Notepad 测试窗口按精确 HWND/PID 用 UIA `WindowPattern.Close` 关闭，复核残留 `matches=0`（未按进程名杀应用）。
+  - `node evals/probe-safety-runtime.mjs`：**13/13**。
+  - `node evals/verify-oracles.mjs --stage S4`：**16/17 PASS + t13 SKIP**（0 FAIL/ENV/dirty；日志 `2026-12-16T12-10-35`）。
+  - `node evals/verify-oracles.mjs` 全量：**40/41 PASS + t13 SKIP**（41 任务，0 FAIL/ENV/dirty；日志 `2026-12-16T12-18-37`）。
+  - `node evals/probe-expand-host.mjs --mode restart|fork|ptc|rc3`：restart **12/12**、fork **10/10**、ptc **8/8**、rc3 **13/13**。rc3 模式观察：预设列表 `standard/chat/ptc/minimal/cordis`；Chat 会话请求/header 工具为 `["web_fetch"]`（allowlist `[web_search, web_fetch]` 的子集，mock 路由非 search-ready 时上游 readiness 隐藏 `web_search`），无 `computer_do`/`screen_observe`/`screen_zoom`/`computer_cua`/`run_code`；Standard dispatcher 请求含 `computer_do`/`screen_observe` 且无 `screen_zoom`，`status` 出现 `Provider：dsh-cua`、rc.3 默认开启与 `ui-cua.enabled: false` 指引；设置 `ui-cua.enabled: false` 的 host 中 `status` 无 `Provider：` 行，hybrid 面 7 个可见工具正常。
+  - 默认路径性能（`probe-plugin-perf.mjs --profiles default,ablation --rounds 3`）：72/72 PASS（default/ablation ×3；runs=72 failures=0 cleanupFailures=0 clipboardRestoreFailures=0；报告 `%TEMP%` 临时文件，不入库）
+- 未执行/边界：`autonomy.approvalTimeoutMs` 的宿主 `ASK_TIMED_OUT` 真机链路未用真实 Web/Desktop 倒计时交互专门验证（由 policy/PTC 离线测试覆盖）；输入锁存与 held-input 清理失败分支由离线测试覆盖，未故意在真机注入清理失败污染桌面；官方 first-use/skill/审批 UI 未在本插件实现（仅文档说明与可配置关闭官方开关）；官方 CUA 对比 L1/L2 数据仍是 rc.2，未在 rc.3 重跑；perf 报告仅写 `%TEMP%`，不入库；未 commit/push/tag/publish（改动留在本地工作树）。

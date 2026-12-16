@@ -32,6 +32,7 @@
 | `[private_drag_zoom_unsupported]` | `actions` | false | 不清空 | 用窗口截图坐标重发；不要 modifier+from_zoom | 私有路径不复刻 zoom 映射 |
 | `[private_drag_no_frame]` | `actions` | false | 不清空 | 先全量 `screen_observe`（不要 query） | 快照缺 `screenOrigin`/截图尺寸 |
 | `[input_unconfirmed]` | `guard` | false | 不清空 | 先回读/修正输入；保存意图被拦 | 回读一致、native/zoom 观察、TTL 10 分钟或 `apply`/stop 解除 |
+| `[input_cleanup_suspect]` | `pipeline` / `ptc` | false | 不消费 | 上次输入清理结果未确认（stuck/清理失败/超时/异常）；先检查桌面按键/鼠标/窗口状态，再 `computer_stop` → `computer_resume` 解锁 | 跨 Agent 全局输入安全锁存；只允许观察/验证/状态/stop/resume/apply |
 | `[repeat_suppressed]` | `loopGuard` | false | 不消费 | 先观察；确认要再点就换目标、改 modifier 或 `count=2` | 5s 同窗口/同目标/同投递模式等签名 |
 | `[stale_element_token]` | `receipt` | false（引擎拒绝） | 清空 | 重新观察，不要重试旧编号 | 驱动 session/token 失效 |
 | `[relative_coordinate_invalid]` | `actions`/`ops`/`snapshot` | false | 不消费 | relative 只接受 0–999 整数；与 element/`from_zoom`/`real=true` 互斥 | 坐标参数 |
@@ -55,6 +56,7 @@
 | `[policy_approval_unavailable]` | `policy` | false | 不消费 | guarded 需要主 Agent + `userQuestions`；缺失/子 Agent 一律拒绝 | 宿主能力 |
 | `[policy_approval_denied]` | `policy` | false | 不消费 | 用户本会话已拒绝；不要重复询问 | 用户决定 |
 | `[policy_approval_cancelled]` | `policy` | false | 不消费 | 询问被取消；本会话按拒绝处理 | 用户取消 |
+| `[policy_approval_timeout]` | `policy` | false | 不消费 | guarded 询问超时（`autonomy.approvalTimeoutMs` 且宿主支持 `timeoutMs`）；不缓存决定、未发送操作；先观察/换方式 | 检查桌面、缩短等待或调整/关闭超时 |
 
 ### 2.3 其他插件方括号提示
 
@@ -68,7 +70,7 @@
 | `[scroll_no_effect]` / `[scroll_partial]` | PTC `scroll` 的 `OPERATION_FAILED` 细分原因（无可见移动 / 部分轴或部分步进）；先观察，不要重复同一滚动 |
 | `[<tool-name>]` | `computer_do` 路由成功/失败时加的结果前缀（如 `[computer_click] ...`），不是错误码 |
 
-> 原生菜单/按钮的回执码（如 `no_hmenu`、`native_button_*`）与后台输入的 `background_input_*` 不是方括号码，见 §2.4/§2.5。
+> 原生菜单/按钮的回执码（如 `no_hmenu`、`native_button_*`）与后台输入的 `background_input_*` 不是方括号码，见 §2.4/§2.5。原生对话框按钮点击超时/非零退出为“结果未知”（`native_dialog_timeout`/`native_dialog_exit_unknown`），不宣称未发送、不清快照；不要重复点击。
 
 ### 2.4 实验性后台输入
 
@@ -91,7 +93,7 @@
 | `background_input_synthetic_unavailable` | 系统不支持合成触控（`CreateSyntheticPointerDevice` 不可用） | 不要重试 B1 |
 | `background_input_injection_failed` | 合成触控/注入失败，结果未知或未完整 | 不要重复；先 observe |
 | `background_input_window_not_available` | 目标窗口不可见/最小化或已消失；未发送 | 先 observe/activate |
-| `background_input_partial_delivery` | 只投递了部分输入（鼠标 up/按键 up/文本未发完） | 不要整段重复；先 observe/回读 |
+| `background_input_partial_delivery` | 只投递了部分输入（鼠标 up/按键 up/文本未发完；含 `key_down_uncertain`/`receiver_changed`） | 不要整段重复；先 observe/回读 |
 | `background_input_password_denied` | 焦点/目标是密码框 | 由用户本人输入 |
 | `background_input_timeout` | helper 超时，结果未知 | 不要重复；先 observe |
 | `background_input_helper_exited` | helper 异常退出，结果未知 | 不要重复；先 observe |
@@ -99,6 +101,8 @@
 | `background_input_failed` | 其他未发送/失败 | 先 observe；必要时改用 foreground=true |
 
 > B1 遮挡失败关闭；B2 `BlockInput` 失败时不移动光标；B2/B3 还原失败会返回 `ok:true` + `complete:false` + `warning_code`（`cursor_restore_failed`/`window_restore_failed`/`input_unblock_failed`/`clip_restore_failed`），避免重复点击。结构化回执同时带 `cursor_restored`/`window_restored`/`input_blocked_ms`/`clip_anchored`/`clip_restored`/`win32_error`/`diagnostics`。
+>
+> 清理失败/结果未知（`unreleased=true`、`key_down_uncertain=true`、warning 为 `mouse_up_failed`/`key_up_failed`/`inject_up_failed`/`receiver_changed`/`cursor_restore_failed`/`clip_restore_failed`/`input_unblock_failed`/`window_restore_failed`、`complete=false` 且非 `receiver_destroyed`，或 helper 超时/退出/坏响应）会登记**全局输入安全锁存**（`[input_cleanup_suspect]`），跨 Agent 阻断后续输入直到 `computer_stop` → `computer_resume` 或 apply；`receiver_destroyed=true` 的窗口按下记录按弃置处理，不锁存。
 
 ### 2.5 原生菜单与 Button 兜底码
 
@@ -138,7 +142,9 @@
 | `APP_ACCESS_REQUIRED` | `appHandle` 缺失/格式无效 | 先 `getApp(selector)` |
 | `APP_NOT_FOUND` / `APP_AMBIGUOUS` / `APP_LAUNCH_FAILED` | 应用解析/启动失败 | 用 pid/完整路径；先 `findApps` |
 | `WINDOW_NOT_FOUND` | 窗口不属于应用或已关闭 | 重新 `getWindows()` |
-| `POLICY_DENIED` | autonomy 策略拒绝（`selectText`/`show`/`scroll`/`paste` 等 direct native 重授权也走同一策略；guarded 审批失败可能带 `POLICY_APPROVAL_DENIED`/`POLICY_APPROVAL_UNAVAILABLE`） | 换应用/改配置；观察仍可用 |
+| `POLICY_DENIED` | autonomy 策略拒绝（`selectText`/`show`/`scroll`/`paste` 等 direct native 重授权也走同一策略；guarded 审批失败可能带 `POLICY_APPROVAL_DENIED`/`POLICY_APPROVAL_UNAVAILABLE`/`POLICY_APPROVAL_TIMEOUT`） | 换应用/改配置；观察仍可用 |
+| `POLICY_APPROVAL_TIMEOUT` | guarded 询问超时（`autonomy.approvalTimeoutMs`；不缓存、未发送） | 先观察/换方式，不要重复同一询问 |
+| `INPUT_CLEANUP_SUSPECT` | 全局输入安全锁存生效（上次 held/清理结果未确认，含 PTC direct native） | 检查桌面状态后 `computer_stop` → `computer_resume` 解锁；观察仍可用 |
 | `APPROVAL_DENIED` / `APPROVAL_UNAVAILABLE` | 兼容错误形状的审批拒绝/不可用 | 不要重复询问；交回主 Agent |
 | `OPERATION_LOCKED` | `computer_stop` 锁存 | 用户明示继续后 `computer_resume` |
 | `CAPABILITY_UNAVAILABLE` | 缺口方法/目标能力缺失：`sendKeyEvent`；`performAction` 未映射 action；`scroll` 无可用 UIA ScrollPattern；`selectText` 无 TextPattern/密码元素（`details.code=password_protected`）；`show` 不可用等 | 看 `details.alternatives`/`availableActions`/`details.code`；不要用坐标点击/输入猜 |

@@ -24,7 +24,7 @@ lib/lifecycle.js            apply/卸载/stop 时停止持久 MCP transport（co
 
 原则：
 
-1. **唯一物理入口**：只有 `lib/driver/transport.js` 与驱动通信（Windows 0.52+ 优先 `cua-driver mcp --socket` 持久 stdio；失败回退固定 argv `call`）。新增驱动工具必须走 `cuaCall`，不要绕过兼容层。
+1. **唯一物理入口**：只有 `lib/driver/transport.js` 与驱动通信（Windows 0.52+ 优先 `cua-driver mcp --socket` 持久 stdio；失败回退固定 argv `call`）。新增驱动工具必须走 `cuaCall`，不要绕过兼容层。持久 MCP 与 sidecar 子进程/stdio 在空闲时 unref、启动握手或有调用在途时 ref，确保持久化不阻止 dsh 0.3.0-rc.3+ 宿主自然退出，同时等待响应期间事件循环保持存活（§63）。
 2. **请求归一化**：只加版本相关字段（`tree_format`、`session`），不改调用方参数。
 3. **响应归一化**：同时接受新旧形态，输出沿用 0.23.2 的字段名，消费者零改动。
 4. **不伪造成功**：负向词汇只做分类；未知字段保留，未知回执不升级成 `confirmed`。
@@ -203,7 +203,7 @@ initialize → notifications/initialized → tools/call（可并发多个 id）
 
 真机验证顺序：`verify-runtime`（默认 MCP 与 `CUA_DRIVER_TRANSPORT=cli` 各跑一次）→ `probe-driver-shape` → `probe-modifier` → `probe-combo-foreground` → `probe-private-drag` → `probe-from-zoom` → `probe-native-freshness` → t11/t14/t15/t17。
 
-当前基线（2026-12-15）：`verify-runtime` 18/18（MCP 与 CLI）、`live-action.e2e` 33/33、安全探针 13/13、离线 37 套 / 1240 项、`npm run check` 907 项（语法 100/100、docs 16）、pack 108 文件；L1 对比前序基线插件 17/17、官方 16/17（WPF `background_click` 已知限制，EVIDENCE §53）；二次复跑插件 L1 17/17、L2 双臂 9/9，官方 15/17（用户 Notepad 前台），oracle 受用户 Notepad 环境阻塞（EVIDENCE §59）。完整矩阵见 [VERIFICATION](../VERIFICATION.md) §1.1 与 [EVIDENCE](EVIDENCE.md) §56/§57/§59。
+当前离线基线（2026-12-16 工作树）：离线 37 套 / 1266 项、`npm run check` 907 项（语法 100/100、docs 16）、pack 108 文件；dsh 0.3.0-rc.3 真机 `verify-runtime` 18/18（MCP 与 CLI）、`live-action.e2e` 33/33、安全探针 13/13、全量 oracle 40/41 + t13 SKIP、host 探针 restart 12/12 / fork 10/10 / ptc 8/8 / rc3 13/13、perf 72/72（EVIDENCE §63）；L1 对比数据仍为 rc.2 轮次（插件 17/17、官方 16/17 WPF 已知限制、二次复跑官方 15/17；EVIDENCE §53/§59）。完整矩阵见 [VERIFICATION](../VERIFICATION.md) §1.3 与 [EVIDENCE](EVIDENCE.md) §63。
 
 ## 8. 维护注意事项
 

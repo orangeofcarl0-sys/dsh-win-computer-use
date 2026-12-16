@@ -67,9 +67,11 @@ export async function cuaDeliver(tool, payload, deliveryMode, opts = {}) {
 
 writeFileSync(join(work, 'lib', 'privateDrag.js'), `
 export const calls = []
+export const state = { result: null, error: null }
 export async function privateDrag(req) {
   calls.push(req)
-  return { ok: true, sent: 42, foregroundRestored: true, stuckButton: false, stuckModifiers: '' }
+  if (state.error) throw state.error
+  return state.result || { ok: true, sent: 42, foregroundRestored: true, stuckButton: false, stuckModifiers: '', cleanupOk: true }
 }
 export function stopPrivateDrag() {}
 `)
@@ -335,6 +337,53 @@ r = await call('screen_observe', { window: 'does-not-exist' })
 check('P0-5 未匹配窗口 fail-closed', r.ok === false && /未找到指定窗口/.test(String(r.result)), String(r.result).slice(0, 70))
 check('P0-5 给出候选窗口', /Stub · Stub · pid=42/.test(String(r.result)), String(r.result).slice(0, 100))
 check('P0-5 未建立快照', getSnapshot() === null)
+
+// ── 输入安全锁存：privateDrag 失败/清理未确认 + stop/resume 解锁 ──────
+await call('screen_observe', { window: 'Stub' })
+const rt = await lib('runtimeState.js')
+rt.clearInputCleanupSuspect()
+priv.calls.length = 0
+priv.state.result = { ok: true, sent: 8, foregroundRestored: true, stuckButton: true, stuckModifiers: '17', cleanupOk: false }
+r = await call('computer_drag', { from_x: 10, from_y: 10, to_x: 20, to_y: 20, modifier: ['ctrl'] })
+check('SL1 privateDrag stuck/清理未确认 → 提示锁存并登记全局锁存',
+  r.ok === true && /锁存/.test(String(r.result)) && /computer_stop → computer_resume/.test(String(r.result))
+    && rt.inputCleanupSuspect()?.source === 'privateDrag' && /stuck/.test(String(rt.inputCleanupSuspect()?.code)),
+  JSON.stringify({ result: String(r.result).slice(0, 120), suspect: rt.inputCleanupSuspect() }))
+priv.calls.length = 0
+r = await call('computer_drag', { from_x: 10, from_y: 10, to_x: 20, to_y: 20, modifier: ['ctrl'] })
+const obsDuringLock = await call('screen_observe', { window: 'Stub' })
+check('SL2 锁存后输入被拒且 driver/helper 未调用；observe 仍可用',
+  r.ok === false && /input_cleanup_suspect/.test(String(r.result)) && priv.calls.length === 0
+    && !calls.some((c) => c.tool === 'drag') && obsDuringLock.ok === true,
+  String(r.result).slice(0, 140))
+const statusLocked = await call('computer_do', { action: 'status' })
+check('SL3 status 显示输入安全锁存与恢复指引',
+  statusLocked.ok === true && /输入安全锁存/.test(String(statusLocked.result))
+    && /computer_stop → computer_resume/.test(String(statusLocked.result)),
+  String(statusLocked.result).slice(-180))
+await call('computer_stop', {})
+check('SL4 computer_stop 后锁存仍在（等待显式 resume）', rt.inputCleanupSuspect() !== null)
+const resumed = await call('computer_resume', {})
+check('SL5 computer_resume 清除输入安全锁存',
+  resumed.ok === true && rt.inputCleanupSuspect() === null, String(resumed.result).slice(0, 80))
+await call('screen_observe', { window: 'Stub' })
+priv.state.result = null
+priv.state.error = Object.assign(new Error('private drag timeout'), { code: 'private_drag_timeout' })
+priv.calls.length = 0
+r = await call('computer_drag', { from_x: 10, from_y: 10, to_x: 20, to_y: 20, modifier: ['ctrl'] })
+check('SL6 privateDrag 超时/异常 → 结果未知（不宣称未注入）并锁存',
+  r.ok === false && /结果未知/.test(String(r.result)) && !/本次未注入/.test(String(r.result))
+    && /可能已部分注入/.test(String(r.result)) && rt.inputCleanupSuspect()?.code === 'private_drag_timeout',
+  String(r.result).slice(0, 140))
+rt.clearInputCleanupSuspect()
+priv.state.error = null
+priv.state.result = { ok: false, code: 'bad_window', detail: 'target missing' }
+priv.calls.length = 0
+r = await call('computer_drag', { from_x: 10, from_y: 10, to_x: 20, to_y: 20, modifier: ['ctrl'] })
+check('SL7 纯前置失败不锁存、保留未发送语义',
+  r.ok === false && /未发送/.test(String(r.result)) && rt.inputCleanupSuspect() === null,
+  String(r.result).slice(0, 120))
+priv.state.result = null
 
 if (!state.failures) cleanupWork(work)
 console.log(`\n结果：${state.failures ? '❌ ' + state.failures + ' 项失败' : '✅ 全部通过'}`)

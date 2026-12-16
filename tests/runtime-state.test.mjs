@@ -109,6 +109,20 @@ const pressKey = async (agent, snapshotId) => {
     clickA.ok === true && clickStateA?.pid === 42 && clickStateA?.windowId === 7
       && runtimeMod.runtimeFor({ agent: agentB }).lastClickTarget === null,
     JSON.stringify({ ok: clickA.ok, a: clickStateA, b: runtimeMod.runtimeFor({ agent: agentB }).lastClickTarget }))
+
+  runtimeMod.markInputCleanupSuspect({ source: 'unit', code: 'stuck', reason: 'test-latch' })
+  const blockedA = await callAs(agentA, 'computer_key', { key: 'return' })
+  const blockedB = await callAs(agentB, 'computer_key', { key: 'return' })
+  const observeDuringLock = await reg.get('screen_observe').execute({ window_id: 8 }, execOf(agentB))
+  check('RS12 全局输入锁存跨 Agent 生效、阻止输入但 observation 仍可用',
+    blockedA.ok === false && blockedB.ok === false
+      && /input_cleanup_suspect/.test(String(blockedA.result)) && /input_cleanup_suspect/.test(String(blockedB.result))
+      && observeDuringLock.ok === true,
+    JSON.stringify({ a: String(blockedA.result).slice(0, 80), obs: observeDuringLock.ok }))
+  runtimeMod.clearInputCleanupSuspect()
+  const afterClear = await callAs(agentA, 'computer_key', { key: 'return' })
+  check('RS12b clearInputCleanupSuspect 后恢复输入',
+    runtimeMod.inputCleanupSuspect() === null && afterClear.ok === true, String(afterClear.result).slice(0, 80))
 }
 
 {
@@ -121,7 +135,9 @@ const pressKey = async (agent, snapshotId) => {
 
 {
   const { reg: reg2, ctx: ctx2 } = makeCtx()
+  runtimeMod.markInputCleanupSuspect({ source: 'unit', code: 'stuck', reason: 'apply-clear' })
   plugin.apply(ctx2, cfg)
+  check('RS13 apply 重载清除全局输入安全锁存', runtimeMod.inputCleanupSuspect() === null)
   driver.state.calls.length = 0
   const r = await reg2.get('computer_do').execute(
     { action: 'call', tool: 'computer_key', args: { key: 'return' } },

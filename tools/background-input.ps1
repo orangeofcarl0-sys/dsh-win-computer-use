@@ -588,6 +588,16 @@ public static class DshInput
         return hit == hwnd || root == hwnd || IsChild(hwnd, hit);
     }
 
+    static bool ReceiverBelongs(IntPtr root, IntPtr receiver, int expectedPid)
+    {
+        if (receiver == IntPtr.Zero || !IsWindow(receiver)) return false;
+        uint rp;
+        GetWindowThreadProcessId(receiver, out rp);
+        if (expectedPid > 0 && (int)rp != expectedPid) return false;
+        if (receiver == root || IsChild(root, receiver)) return true;
+        return GetAncestor(receiver, GA_ROOT) == root;
+    }
+
     static bool PointInClip(RECT clip, POINT pt)
     {
         return pt.X >= clip.Left && pt.X < clip.Right && pt.Y >= clip.Top && pt.Y < clip.Bottom;
@@ -610,14 +620,23 @@ public static class DshInput
         return new IntPtr(v);
     }
 
-    static bool PostClick(IntPtr hwnd, POINT screen, string button, int count, out string method, out string childClass, out int childHwnd, out string warning)
+    static bool PostClick(IntPtr hwnd, int expectedPid, POINT screen, string button, int count,
+        out string method, out string childClass, out int childHwnd, out string warning,
+        out bool unreleased, out bool receiverDestroyed)
     {
         method = "posted";
         childClass = "";
         childHwnd = 0;
         warning = "";
+        unreleased = false;
+        receiverDestroyed = false;
         IntPtr target = ChildAt(screen);
         if (target == IntPtr.Zero) target = hwnd;
+        if (!ReceiverBelongs(hwnd, target, expectedPid))
+        {
+            warning = "receiver_changed";
+            return false;
+        }
         childClass = ClassOf(target);
         childHwnd = (int)target.ToInt64();
         Activate(hwnd);
@@ -638,15 +657,27 @@ public static class DshInput
             if (!PostMessage(target, WM_RBUTTONDOWN, new IntPtr(MK_RBUTTON), lp)) return false;
             Thread.Sleep(30);
             bool up = PostMessage(target, WM_RBUTTONUP, IntPtr.Zero, lp);
-            if (!up) up = PostMessage(target, WM_RBUTTONUP, IntPtr.Zero, lp);
-            if (!up) warning = "mouse_up_failed";
+            if (!up && ReceiverBelongs(hwnd, target, expectedPid)) up = PostMessage(target, WM_RBUTTONUP, IntPtr.Zero, lp);
+            if (!up)
+            {
+                if (!IsWindow(target)) { receiverDestroyed = true; }
+                else if (!ReceiverBelongs(hwnd, target, expectedPid)) { warning = "receiver_changed"; unreleased = true; }
+                else { warning = "mouse_up_failed"; unreleased = true; }
+            }
             return true;
         }
         if (!PostMessage(target, WM_LBUTTONDOWN, new IntPtr(MK_LBUTTON), lp)) return false;
         Thread.Sleep(30);
         bool upLeft = PostMessage(target, WM_LBUTTONUP, IntPtr.Zero, lp);
-        if (!upLeft) upLeft = PostMessage(target, WM_LBUTTONUP, IntPtr.Zero, lp);
-        if (!upLeft) warning = "mouse_up_failed";
+        if (!upLeft && ReceiverBelongs(hwnd, target, expectedPid)) upLeft = PostMessage(target, WM_LBUTTONUP, IntPtr.Zero, lp);
+        if (!upLeft)
+        {
+            if (!IsWindow(target)) { receiverDestroyed = true; }
+            else if (!ReceiverBelongs(hwnd, target, expectedPid)) { warning = "receiver_changed"; unreleased = true; }
+            else { warning = "mouse_up_failed"; unreleased = true; }
+            if (count >= 2) warning = "double_click_partial";
+            return true;
+        }
         if (count >= 2)
         {
             Thread.Sleep(30);
@@ -654,9 +685,19 @@ public static class DshInput
             uint downMsg = ((cls & CS_DBLCLKS) != 0) ? WM_LBUTTONDBLCLK : WM_LBUTTONDOWN;
             bool down2 = PostMessage(target, downMsg, new IntPtr(MK_LBUTTON), lp);
             Thread.Sleep(30);
-            bool up2 = down2 && PostMessage(target, WM_LBUTTONUP, IntPtr.Zero, lp);
-            if (!up2) up2 = PostMessage(target, WM_LBUTTONUP, IntPtr.Zero, lp);
-            if (!down2 || !up2) warning = "double_click_partial";
+            bool up2 = false;
+            if (down2)
+            {
+                up2 = PostMessage(target, WM_LBUTTONUP, IntPtr.Zero, lp);
+                if (!up2 && ReceiverBelongs(hwnd, target, expectedPid)) up2 = PostMessage(target, WM_LBUTTONUP, IntPtr.Zero, lp);
+            }
+            if (!up2 && down2)
+            {
+                if (!IsWindow(target)) { receiverDestroyed = true; }
+                else if (!ReceiverBelongs(hwnd, target, expectedPid)) { warning = "receiver_changed"; unreleased = true; }
+                else { warning = "mouse_up_failed"; unreleased = true; }
+            }
+            if (!down2 || !up2) { if (warning.Length == 0) warning = "double_click_partial"; }
         }
         return true;
     }
@@ -678,7 +719,8 @@ public static class DshInput
         if (count < 1) count = 1;
         string method, childClass, warning;
         int childHwnd;
-        bool delivered = PostClick(hwnd, pt, button, count, out method, out childClass, out childHwnd, out warning);
+        bool unreleased, receiverDestroyed;
+        bool delivered = PostClick(hwnd, expectedPid, pt, button, count, out method, out childClass, out childHwnd, out warning, out unreleased, out receiverDestroyed);
         if (!delivered) return Fail("post_failed", "PostMessage failed");
         Dictionary<string, object> d = Ok();
         d["delivered"] = true;
@@ -686,7 +728,9 @@ public static class DshInput
         d["childClass"] = childClass;
         d["childHwnd"] = childHwnd;
         d["effect"] = "unverifiable";
-        if (!String.IsNullOrEmpty(warning)) { d["partial"] = true; d["warning_code"] = warning; }
+        d["unreleased"] = unreleased;
+        d["receiverDestroyed"] = receiverDestroyed;
+        if (!String.IsNullOrEmpty(warning) || unreleased) { d["partial"] = true; d["warning_code"] = String.IsNullOrEmpty(warning) ? "mouse_up_failed" : warning; }
         AddSideEffects(d, false, false, false);
         return d;
     }
@@ -698,23 +742,59 @@ public static class DshInput
         string bad = CheckAction(hwnd, expectedPid);
         if (bad.Length > 0) return Fail(bad, bad);
         IntPtr target = FocusOrTarget(hwnd);
+        if (!ReceiverBelongs(hwnd, target, expectedPid)) target = hwnd;
         uint sc = MapVirtualKey((uint)vk, 0);
         long down = 1L | ((long)(sc & 0xff) << 16);
         if (extended) down |= 1L << 24;
         long up = down | (1L << 30) | (1L << 31);
         IntPtr keyResult;
         IntPtr keyDown = SendMessageTimeout(target, WM_KEYDOWN, new IntPtr(vk), new IntPtr(down), SMTO_BLOCK | SMTO_ABORTIFHUNG, 1000, out keyResult);
-        if (keyDown == IntPtr.Zero) return Fail("send_failed", "SendMessageTimeout WM_KEYDOWN failed");
-        Thread.Sleep(10);
-        IntPtr keyUp = SendMessageTimeout(target, WM_KEYUP, new IntPtr(vk), new IntPtr(up), SMTO_BLOCK | SMTO_ABORTIFHUNG, 1000, out keyResult);
-        if (keyUp == IntPtr.Zero) keyUp = SendMessageTimeout(target, WM_KEYUP, new IntPtr(vk), new IntPtr(up), SMTO_BLOCK | SMTO_ABORTIFHUNG, 1000, out keyResult);
+        bool keyDownUncertain = keyDown == IntPtr.Zero;
+        if (keyDownUncertain) Thread.Sleep(10);
+        bool targetAlive = IsWindow(target);
+        bool targetBelongs = targetAlive && ReceiverBelongs(hwnd, target, expectedPid);
+        IntPtr keyUp = IntPtr.Zero;
+        if (targetBelongs)
+        {
+            keyUp = SendMessageTimeout(target, WM_KEYUP, new IntPtr(vk), new IntPtr(up), SMTO_BLOCK | SMTO_ABORTIFHUNG, 1000, out keyResult);
+            if (keyUp == IntPtr.Zero) keyUp = SendMessageTimeout(target, WM_KEYUP, new IntPtr(vk), new IntPtr(up), SMTO_BLOCK | SMTO_ABORTIFHUNG, 1000, out keyResult);
+        }
+        bool receiverDestroyed = !targetAlive;
+        bool receiverChanged = targetAlive && !targetBelongs;
+        bool keyUpFailed = keyUp == IntPtr.Zero;
+        bool unreleased = keyUpFailed && !receiverDestroyed;
+        if (keyDownUncertain)
+        {
+            Dictionary<string, object> f = Fail(receiverChanged ? "receiver_changed" : "key_down_uncertain", "SendMessageTimeout WM_KEYDOWN uncertain");
+            f["delivered"] = true;
+            f["method"] = "wm_key";
+            f["focusedHwnd"] = (long)target.ToInt64();
+            f["effect"] = "unverifiable";
+            f["complete"] = false;
+            f["partial"] = true;
+            f["keyDownUncertain"] = true;
+            f["keyUpEnqueued"] = !keyUpFailed;
+            f["unreleased"] = unreleased;
+            f["receiverDestroyed"] = receiverDestroyed;
+            if (receiverChanged) f["receiverChanged"] = true;
+            if (keyUpFailed) f["warning_code"] = receiverDestroyed ? "receiver_destroyed" : "key_up_failed";
+            AddSideEffects(f, false, false, false);
+            return f;
+        }
         Dictionary<string, object> d = Ok();
         d["delivered"] = true;
         d["method"] = "wm_key";
         d["focusedHwnd"] = (long)target.ToInt64();
         d["effect"] = "unverifiable";
-        d["complete"] = keyUp != IntPtr.Zero;
-        if (keyUp == IntPtr.Zero) { d["partial"] = true; d["warning_code"] = "key_up_failed"; }
+        d["complete"] = !keyUpFailed;
+        d["unreleased"] = unreleased;
+        d["receiverDestroyed"] = receiverDestroyed;
+        if (receiverChanged) d["receiverChanged"] = true;
+        if (keyUpFailed)
+        {
+            d["partial"] = true;
+            d["warning_code"] = receiverDestroyed ? "receiver_destroyed" : (receiverChanged ? "receiver_changed" : "key_up_failed");
+        }
         AddSideEffects(d, false, false, false);
         return d;
     }
@@ -803,7 +883,7 @@ public static class DshInput
             return f;
         }
         if (String.Equals(anchor, "clip", StringComparison.OrdinalIgnoreCase))
-            return CursorClickClip(hwnd, pt, saved);
+            return CursorClickClip(hwnd, expectedPid, pt, saved);
         SetLastError(0);
         if (!BlockInput(true))
             return FailDiag("block_input_failed", "BlockInput(TRUE) failed", (uint)Marshal.GetLastWin32Error());
@@ -812,6 +892,8 @@ public static class DshInput
         bool unblocked = true;
         bool moved = false;
         bool delivered = false;
+        bool unreleased = false;
+        bool receiverDestroyed = false;
         string warning = "";
         string failCode = "";
         string failError = "";
@@ -836,10 +918,10 @@ public static class DshInput
                 {
                     string method, childClass;
                     int childHwnd;
-                    delivered = PostClick(hwnd, pt, "left", 1, out method, out childClass, out childHwnd, out warning);
+                    delivered = PostClick(hwnd, expectedPid, pt, "left", 1, out method, out childClass, out childHwnd, out warning, out unreleased, out receiverDestroyed);
                     if (!delivered)
                     {
-                        failCode = "post_failed";
+                        failCode = warning.Length > 0 ? warning : "post_failed";
                         failError = "PostMessage failed";
                     }
                     Thread.Sleep(30);
@@ -861,8 +943,11 @@ public static class DshInput
             f["inputBlocked"] = true;
             f["inputBlockedMs"] = elapsed;
             f["inputUnblocked"] = unblocked;
+            f["unreleased"] = unreleased;
+            f["receiverDestroyed"] = receiverDestroyed;
             AddSideEffects(f, moved, false, false);
-            if (!restored) f["warning_code"] = "cursor_restore_failed";
+            if (!String.IsNullOrEmpty(warning) && warning != "post_failed" && warning != failCode) f["warning_code"] = warning;
+            else if (!restored) f["warning_code"] = "cursor_restore_failed";
             else if (!unblocked) f["warning_code"] = "input_unblock_failed";
             return f;
         }
@@ -875,8 +960,10 @@ public static class DshInput
         d["inputBlocked"] = true;
         d["inputBlockedMs"] = elapsed;
         d["inputUnblocked"] = unblocked;
+        d["unreleased"] = unreleased;
+        d["receiverDestroyed"] = receiverDestroyed;
         d["complete"] = restored && unblocked && String.IsNullOrEmpty(warning);
-        if (!String.IsNullOrEmpty(warning)) { d["partial"] = true; d["warning_code"] = warning; }
+        if (!String.IsNullOrEmpty(warning) || unreleased) { d["partial"] = true; d["warning_code"] = String.IsNullOrEmpty(warning) ? "mouse_up_failed" : warning; }
         else if (!restored) d["warning_code"] = "cursor_restore_failed";
         else if (!unblocked) d["warning_code"] = "input_unblock_failed";
         AddSideEffects(d, true, false, false);
@@ -889,7 +976,7 @@ public static class DshInput
             && Math.Abs(a.Right - b.Right) <= 2 && Math.Abs(a.Bottom - b.Bottom) <= 2;
     }
 
-    static Dictionary<string, object> CursorClickClip(IntPtr hwnd, POINT pt, POINT saved)
+    static Dictionary<string, object> CursorClickClip(IntPtr hwnd, int expectedPid, POINT pt, POINT saved)
     {
         RECT savedClip;
         SetLastError(0);
@@ -920,6 +1007,8 @@ public static class DshInput
         bool restored = false;
         bool clipRestored = false;
         bool delivered = false;
+        bool unreleased = false;
+        bool receiverDestroyed = false;
         string warning = "";
         string failCode = "";
         string failError = "";
@@ -952,10 +1041,10 @@ public static class DshInput
                     {
                         string method, childClass;
                         int childHwnd;
-                        delivered = PostClick(hwnd, pt, "left", 1, out method, out childClass, out childHwnd, out warning);
+                        delivered = PostClick(hwnd, expectedPid, pt, "left", 1, out method, out childClass, out childHwnd, out warning, out unreleased, out receiverDestroyed);
                         if (!delivered)
                         {
-                            failCode = "post_failed";
+                            failCode = warning.Length > 0 ? warning : "post_failed";
                             failError = "PostMessage failed";
                         }
                         Thread.Sleep(30);
@@ -983,8 +1072,11 @@ public static class DshInput
             f["clipRestored"] = clipRestored;
             f["inputBlocked"] = false;
             f["inputBlockedMs"] = elapsed;
+            f["unreleased"] = unreleased;
+            f["receiverDestroyed"] = receiverDestroyed;
             AddSideEffects(f, moved, false, false);
-            if (!clipRestored) f["warning_code"] = "clip_restore_failed";
+            if (!String.IsNullOrEmpty(warning) && warning != "post_failed" && warning != failCode) f["warning_code"] = warning;
+            else if (!clipRestored) f["warning_code"] = "clip_restore_failed";
             else if (!restored) f["warning_code"] = "cursor_restore_failed";
             return f;
         }
@@ -998,8 +1090,10 @@ public static class DshInput
         d["clipRestored"] = clipRestored;
         d["inputBlocked"] = false;
         d["inputBlockedMs"] = elapsed;
+        d["unreleased"] = unreleased;
+        d["receiverDestroyed"] = receiverDestroyed;
         d["complete"] = restored && clipRestored && String.IsNullOrEmpty(warning);
-        if (!String.IsNullOrEmpty(warning)) { d["partial"] = true; d["warning_code"] = warning; }
+        if (!String.IsNullOrEmpty(warning) || unreleased) { d["partial"] = true; d["warning_code"] = String.IsNullOrEmpty(warning) ? "mouse_up_failed" : warning; }
         else if (!clipRestored) d["warning_code"] = "clip_restore_failed";
         else if (!restored) d["warning_code"] = "cursor_restore_failed";
         AddSideEffects(d, true, false, false);
@@ -1026,11 +1120,14 @@ public static class DshInput
         return false;
     }
 
-    static Dictionary<string, object> FailWindow(string code, string error, bool moved, bool restored, RECT original, RECT current)
+    static Dictionary<string, object> FailWindow(string code, string error, bool moved, bool restored, RECT original, RECT current,
+        bool unreleased = false, bool receiverDestroyed = false)
     {
         Dictionary<string, object> f = Fail(code, error);
         f["windowMoved"] = moved;
         f["windowRestored"] = restored;
+        f["unreleased"] = unreleased;
+        f["receiverDestroyed"] = receiverDestroyed;
         f["originalRect"] = RectDict(original);
         f["currentRect"] = RectDict(current);
         AddSideEffects(f, false, moved, false);
@@ -1118,7 +1215,8 @@ public static class DshInput
         }
         string method, childClass, warning;
         int childHwnd;
-        bool delivered = PostClick(hwnd, cursor, "left", 1, out method, out childClass, out childHwnd, out warning);
+        bool unreleased, receiverDestroyed;
+        bool delivered = PostClick(hwnd, expectedPid, cursor, "left", 1, out method, out childClass, out childHwnd, out warning, out unreleased, out receiverDestroyed);
         Thread.Sleep(50);
         RECT finalRect;
         GetWindowRect(hwnd, out finalRect);
@@ -1128,7 +1226,7 @@ public static class DshInput
         if (!RectNear(finalRect, original.Left, original.Top) && !RectNear(finalRect, newLeft, newTop))
         {
             if (!delivered)
-                return FailWindow("window_changed_externally", "window moved externally after click", true, false, original, finalRect);
+                return FailWindow("window_changed_externally", "window moved externally after click", true, false, original, finalRect, unreleased, receiverDestroyed);
             Dictionary<string, object> ext = Ok();
             ext["delivered"] = true;
             ext["method"] = "window_anchored";
@@ -1136,6 +1234,8 @@ public static class DshInput
             ext["windowMoved"] = true;
             ext["windowRestored"] = false;
             ext["cursorMoved"] = false;
+            ext["unreleased"] = unreleased;
+            ext["receiverDestroyed"] = receiverDestroyed;
             ext["complete"] = false;
             ext["warning_code"] = "window_changed_externally";
             ext["originalRect"] = RectDict(original);
@@ -1146,7 +1246,7 @@ public static class DshInput
         bool restoredFinal = RestoreWindow(hwnd, original);
         GetWindowRect(hwnd, out finalRect);
         if (!delivered)
-            return FailWindow("post_failed", "PostMessage failed", moved, restoredFinal, original, finalRect);
+            return FailWindow(warning.Length > 0 ? warning : "post_failed", "PostMessage failed", moved, restoredFinal, original, finalRect, unreleased, receiverDestroyed);
         Dictionary<string, object> d = Ok();
         d["delivered"] = true;
         d["method"] = "window_anchored";
@@ -1154,8 +1254,10 @@ public static class DshInput
         d["windowMoved"] = moved;
         d["windowRestored"] = restoredFinal;
         d["cursorMoved"] = false;
-        d["complete"] = restoredFinal && String.IsNullOrEmpty(warning);
-        if (!String.IsNullOrEmpty(warning)) { d["partial"] = true; d["warning_code"] = warning; }
+        d["unreleased"] = unreleased;
+        d["receiverDestroyed"] = receiverDestroyed;
+        d["complete"] = restoredFinal && String.IsNullOrEmpty(warning) && !unreleased;
+        if (!String.IsNullOrEmpty(warning) || unreleased) { d["partial"] = true; d["warning_code"] = String.IsNullOrEmpty(warning) ? "mouse_up_failed" : warning; }
         else if (!restoredFinal) d["warning_code"] = "window_restore_failed";
         AddSideEffects(d, false, moved, false);
         return d;
@@ -1388,7 +1490,7 @@ public static class DshInput
                         useAnchor = pendingAnchor;
                     }
                     try { result = ExecuteSynthetic(hwnd, pt, expectedPid, useAnchor); }
-                    catch (Exception ex) { result = Fail("synthetic_failed", ex.Message); }
+                    catch (Exception ex) { workerUnhealthy = true; result = Fail("synthetic_failed", ex.Message); }
                     lock (workerSync)
                     {
                         pendingResult = result;
@@ -1563,6 +1665,8 @@ public static class DshInput
         d["cursorAfter"] = PointDict(cursorAfter);
         d["cursorDrift"] = cursorDrift;
         d["complete"] = upOk && anchorUpOk && !cursorMoved;
+        d["unreleased"] = !upOk || !anchorUpOk;
+        d["receiverDestroyed"] = false;
         if (!upOk || !anchorUpOk) d["warning_code"] = "inject_up_failed";
         else if (cursorMoved) d["warning_code"] = "cursor_moved";
         AddSideEffects(d, cursorMoved, false, false, fgBefore != fgAfter);

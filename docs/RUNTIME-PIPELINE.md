@@ -2,7 +2,7 @@
 
 > 目的：把 dsh 宿主、插件工具面、观察/动作管线、cua-driver 传输、PowerShell sidecar、会话日志与 eval 串成一张可诊断的图。
 > 读者：排障者、集成者、维护者。
-> 状态：当前实现｜最后核对 2026-12-15（适用 dsh 0.2.2-rc.1 ~ 0.3.0-rc.2；Windows 优先；当前工作树含 0.7.0 后未发布优化）。
+> 状态：当前实现｜最后核对 2026-12-16（适用 dsh 0.2.2-rc.1 ~ 0.3.0-rc.3；Windows 优先；当前工作树含未发布 rc.3 兼容/审批超时/输入锁存改动）。
 > 相关文档：[ARCHITECTURE](ARCHITECTURE.md) · [WINDOWS](WINDOWS.md) · [DRIVER-SDK](DRIVER-SDK.md) · [TESTING](TESTING.md) · [ERRORS](ERRORS.md) · [VERIFICATION](../VERIFICATION.md) · [EVIDENCE](EVIDENCE.md)。
 
 ## 1. 总览
@@ -20,7 +20,7 @@ dsh CLI
   -> 模型 step
   -> tools.execute
        -> runWithRuntime(exec)（per-Agent RuntimeState）
-       -> wrap：stop 锁存 → 未知参数 → guard → autonomy 策略 → 重复抑制
+       -> wrap：stop 锁存 → 全局输入安全锁存（输入类工具）→ 未知参数 → guard → autonomy 策略（含可选审批超时）→ 重复抑制
        -> 工具实现
             -> screen_observe / actions / ops / task / PTC
             -> lib/cua.js -> lib/driver（请求映射 / 传输 / 响应归一化 / 能力学习）
@@ -74,7 +74,8 @@ wrap(toolName, impl)
   -> opsGate（stop 锁存；computer_do 例外）
   -> 未知参数拒发（按 apply 生成的参数白名单；`_` 前缀保留）
   -> guard（无快照 / allowedApps / 密码三态 / inputUnconfirmed 保存门禁 / extremePatterns 注记）
-  -> authorizeAction（evaluatePolicy → policy_decision 审计 → guarded resolvePolicyDecision）
+  -> 全局输入安全锁存检查（INPUT_CLEANUP_SUSPECT，输入类工具）
+  -> authorizeAction（evaluatePolicy → policy_decision 审计 → guarded resolvePolicyDecision，传入 autonomy.approvalTimeoutMs；ASK_TIMED_OUT → policy_approval_timeout 不缓存）
   -> checkRepeat（重复点击抑制）
   -> impl(args, cfg, exec)
   -> 合并 guard/policy note 到 result
@@ -267,6 +268,7 @@ ensureDriverInfo（--version/status，进程级缓存 + generation guard）
 - 0.52+ 的 element_token/zoom 按 session 归属；`get_window_state` 注入 `CUA_SESSION`，否则动作端 `current_snapshots:[]` / `stale_element_token`。
 - 0.52+ 的**像素** click/drag/scroll 与 `zoom` 需要截图上下文：快照无 capture 时先发 `get_window_state(include_accessibility_tree:false, include_screenshot:true)` 的 capture-only 读。它只截图、不 walk UIA，**保留 snapshot/token**；0.23.2 没有该参数，退回 `max_elements:1`（会替换 index map，`markTokensStale`）。native 观察的截图只用于模型展示，不算 click capture；`pointerCaptureReady` 只由显式 capture-only/旧预取/zoom 置 true。
 - 非零退出 + JSON（如 `background_unavailable`）解析成 `DriverCallError.value`；动作类当回执值继续升级，观察类仍抛错走降级。
+- 持久 MCP 与 sidecar 子进程/stdio 在空闲时 unref、启动握手或有请求在途时 ref：dsh 0.3.0-rc.3 起 headless 等宿主在回合结束后自然退出，不会被空闲持久进程挂住，同时等待驱动响应期间事件循环保持存活（EVIDENCE §63）。
 - `cuaCall` 的异常处理：`session_ended`（非 start_session）→ 重新 `start_session` 自愈一次并重发；`get_window_state` 的 `tree_format` 不识别 → 学习后去掉字段重试一次；结构化值工具 → 把 `err.value` 归一化返回；其余学习错误后抛出。
 - 完整能力矩阵与错误分类见 [DRIVER-SDK](DRIVER-SDK.md)。
 
@@ -377,7 +379,7 @@ cleanup -> setup -> dsh headless -> oracle -> cleanup
 
 | 检查 | 当前结果（2026-12-15） | 命令/证据 |
 |---|---|---|
-| 离线测试 | 37 套 / 1240 项 | `npm test; echo $?`；[EVIDENCE §57](EVIDENCE.md) |
+| 离线测试 | 37 套 / 1266 项（2026-12-16 工作树） | `npm test; echo $?`；[EVIDENCE §63](EVIDENCE.md) |
 | 语法/文档/任务一致性 | `npm run check` 907 项（语法 100/100、docs 16） | `npm run check` |
 | 打包面 | 108 文件（无 `tests/`/`evals/`） | `npm pack --dry-run --json`；[store-evidence](store-evidence.md) |
 | 真驱动运行时 | 18/18（MCP 与 `CUA_DRIVER_TRANSPORT=cli` 各 18/18） | `node verify-runtime.mjs`；[EVIDENCE §56/§57](EVIDENCE.md) |

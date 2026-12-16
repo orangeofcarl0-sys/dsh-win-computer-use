@@ -23,7 +23,7 @@
 - `verboseReceipts` 只有严格布尔 `true` 才生效；
 - `surfaceMode=expand` 在缺少 dsh 0.3 能力（`AgentToolRegistry` / `ctx.tools.include` / `ctx.on`）时由 `apply()` 降级为 `dispatcher`，并记录 warning 与 `status` 提示。
 
-当前为 0.7.0 之后的工作树（含未发布的持久 MCP transport、密码扫描持久 sidecar、生命周期收敛与 per-Agent 状态修复）；版本历史见 [CHANGELOG](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/CHANGELOG.md)。以下 34 个键均为当前实现。
+当前为 0.8.0 已发布 + 未发布工作树改动（rc.3 官方 CU 兼容、嵌套 `autonomy.approvalTimeoutMs`、全局输入安全锁存与清理语义；默认路径持久 MCP transport、密码扫描持久 sidecar、生命周期收敛与 per-Agent 状态修复已随 0.8.0 发布）；版本历史见 [CHANGELOG](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/CHANGELOG.md)。以下 34 个顶层键均为当前实现。
 
 ## 2. 配置键总表
 
@@ -101,8 +101,9 @@
 | `autonomy.realPointer` | string | `auto` | `auto`/`deny` | 主 Agent 真实指针；`deny` 时虚拟悬停仍可用 |
 | `autonomy.subagents.realPointer` | string | `deny` | `deny`/`inherit` | 子 Agent 真实指针；默认 deny（有意的安全收紧） |
 | `autonomy.subagents.delegation` | string | `allow` | `allow`/`deny` | 是否允许 `computer_task`；locked 强制 deny |
+| `autonomy.approvalTimeoutMs` | number / false | `false` | `false` 或 1–2147483647 | guarded 询问超时毫秒；仅正整数时向宿主 `userQuestions.ask` 传 `timeoutMs`（需 dsh 0.3.0-rc.3+ 支持）；超时 fail-closed 不缓存；默认 `false` 不改变旧宿主行为 |
 
-策略在 `guard` 之后、动作之前判定；拒绝不消费快照、不进入重复抑制、不调用驱动。应用身份按快照 `appName`/稳定身份（`aumid:` 匹配 bundleId，`path:` 匹配 launchPath）匹配；`app_launch` 同时读取 `name`/`bundle_id`/`launch_path`（旧调用方把路径放进 `bundle_id` 时兼容映射到 launchPath）；无快照的 menu/hover/activate 无法套用应用级规则。`locked` 且 `allowedApps` 为空时 fail-closed（观察仍可用）。guarded 需要宿主 `userQuestions` 服务；缺失/取消/子 Agent 一律拒绝。完整语义见 [AUTONOMY](AUTONOMY.md)。
+策略在 `guard` 之后、动作之前判定；拒绝不消费快照、不进入重复抑制、不调用驱动。应用身份按快照 `appName`/稳定身份（`aumid:` 匹配 bundleId，`path:` 匹配 launchPath）匹配；`app_launch` 同时读取 `name`/`bundle_id`/`launch_path`（旧调用方把路径放进 `bundle_id` 时兼容映射到 launchPath）；无快照的 menu/hover/activate 无法套用应用级规则。`locked` 且 `allowedApps` 为空时 fail-closed（观察仍可用）。guarded 需要宿主 `userQuestions` 服务；缺失/取消/超时/子 Agent 一律拒绝；`autonomy.approvalTimeoutMs` 默认 `false`（不向旧宿主传 `timeoutMs`）。完整语义见 [AUTONOMY](AUTONOMY.md)。
 
 ### 2.8 PTC 对象桥接
 

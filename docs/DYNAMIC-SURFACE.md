@@ -17,7 +17,7 @@
 
 ## 2. 官方机制事实
 
-核对对象：`@deepseek-ai/dsh-tools` / `dsh-llm` / `dsh-agent-loop` / `dsh-llm-deepseek` / `dsh-llm-pi-ai`（当前基线 `0.3.0-rc.2`；曾对比 `0.3.0-rc.1`、`0.2.2-rc.1`、`0.2.2-rc.5` 的 npm tarball）。
+核对对象：`@deepseek-ai/dsh-tools` / `dsh-llm` / `dsh-agent-loop` / `dsh-llm-deepseek` / `dsh-llm-pi-ai`（当前基线 `0.3.0-rc.3`；曾对比 `0.3.0-rc.2`、`0.3.0-rc.1`、`0.2.2-rc.1`、`0.2.2-rc.5` 的 npm tarball）。
 
 ### 2.1 Per-Agent 工具集与步骤边界
 
@@ -60,7 +60,8 @@
 |---|---|
 | `0.2.2-rc.1` / `0.2.2-rc.5` | `dsh-llm` / `dsh-agent-loop` / `dsh-llm-deepseek` 已有 `toolUpdate`、`deferLoading`、`tool-addition`/`tool-removal` 代码与 `deepseek-flash` 的 `addition-only` 声明；旧 `dynamic` 删除时并非因为宿主没有协议 |
 | `0.3.0-rc.1` | 新增 `AgentToolRegistry` / `ToolStep` / `ctx.tools.include/restrict` 等 per-Agent 接口；曾作为 host 探针与真实模型实验环境 |
-| `0.3.0-rc.2` | 当前 devDependency 与兼容基线；工具更新协议相关包 diff 仅注释/文档链接与 `agent-loop.agents` 废弃配置处理，另含内置 CUA 设置化/profile 迁移（与本插件工具面无关）；**没有新增动态工具 API**；host 探针复跑通过（[EVIDENCE](EVIDENCE.md) §51） |
+| `0.3.0-rc.2` | 历史基线；工具更新协议相关包 diff 仅注释/文档链接与 `agent-loop.agents` 废弃配置处理，另含内置 CUA 设置化/profile 迁移（与本插件工具面无关）；**没有新增动态工具 API**；host 探针复跑通过（[EVIDENCE](EVIDENCE.md) §51） |
+| `0.3.0-rc.3` | 当前 devDependency 与兼容基线；工具更新协议保持（`AgentToolRegistry`/`ToolStep`/`tool-addition` 未变）；host 探针 restart 12/12、fork 10/10、ptc 8/8、rc3 13/13 通过（[EVIDENCE](EVIDENCE.md) §63）；官方 CU 默认开启与 Chat 预设仅 `web_search`/`web_fetch` 见 §63 |
 
 ## 3. 旧动态工具面复盘
 
@@ -153,7 +154,7 @@
   - 工具面隔离：展开前后 `AgentToolRegistry` 名字集合与 `ToolStep` 步骤捕获边界（旧 step 看不到新增工具）；隐藏工具直接调用不可解析；展开工具仍是 `toolDefinitions()` 同一对象，仍走未知参数/guard/stop 管线；`computer_do.call` 对可见工具提示直接调用。
   - 生命周期：`agent/created`、preset 切换、已有 agent 初始化、apply 重置、多 Agent 隔离、非预设事件无副作用；PTC 两套注册表共存；0.2.2 缺 `include` 的 warning + dispatcher 降级路径。
 - `tests/dispatcher.test.mjs` 覆盖 surfaceMode 枚举断言（`dispatcher/hybrid/expand`，无 `dynamic`）。
-- 当前基线：37 套 / 1240 项 / 0 失败；`npm run check` 907 项（语法 100/100，文档 16）；`npm pack --dry-run --json` 108 文件（无测试/探针入包）；`node verify-runtime.mjs` 18/18；安全探针 13/13；`live-action.e2e` 33/33。
+- 当前离线基线（2026-12-16 工作树）：37 套 / 1266 项 / 0 失败；`npm run check` 907 项（语法 100/100，文档 16）；`npm pack --dry-run --json` 108 文件（无测试/探针入包）；dsh 0.3.0-rc.3 真机 `node verify-runtime.mjs` 18/18；安全探针 13/13；`live-action.e2e` 33/33；host 探针 restart 12/12 / fork 10/10 / ptc 8/8（EVIDENCE §63）。
 
 ### 5.2 宿主集成探针（dsh 0.3 mock provider）
 
@@ -161,13 +162,14 @@
 
 | 探针 | 宿主 | 结果与观察 |
 |---|---|---|
-| tool-addition / restart | dsh 0.3.0-rc.1；0.3.0-rc.2 复跑 | 初始请求 25 工具（`computer_do`/`screen_observe` 在、无 `screen_zoom`）；expand 后下一步请求 26 工具含 `screen_zoom`；同一 assistant step 调用新增工具被宿主以 `UNKNOWN_TOOL` 拒绝；下一步直接调用进入插件实现返回 `[model_image_unsupported]`（非宿主未知工具） |
-| `Session.toolHistory()` 重启 | rc.1（12/12）；rc.2 复跑（12/12） | 首轮后历史记录基线 25 + addition `screen_zoom`（同一 messageId）；进程退出后 `--session-id` 重启，`agent/created(source=resume)` 重建 `tools=25` + addition，无 state 错误；恢复请求回到折叠态 25 工具并记录 tool-removal，`additions:[]` 保留 |
-| `Session.toolHistory()` fork | rc.1 Web（10/10）；rc.2 复跑（10/10） | Web standard 基线 34 → 父 expand 后 35 工具含 `screen_zoom`；子会话继承 `tools=34` + 父 addition，子会话独立折叠为 34 工具；父日志末 seq 不变 |
-| PTC `run_code` 下一步 SDK | rc.1（8/8）；rc.2 复跑（8/8） | 根 `request/header` 仅 `run_code`；step 1 `computer_do expand observe` 成功（`addedTools:["screen_zoom"]`、`effective:"next-step"`、本步 `typeof tools.screen_zoom === "undefined"`）；step 2 `typeof tools.screen_zoom === "function"`，调用进入插件实现返回 `[model_image_unsupported]`；`tool/ptc-dispatch` 记录 `computer_do`/`screen_zoom` |
+| tool-addition / restart | dsh 0.3.0-rc.1；0.3.0-rc.2/rc.3 复跑 | 初始请求 25 工具（`computer_do`/`screen_observe` 在、无 `screen_zoom`）；expand 后下一步请求 26 工具含 `screen_zoom`；同一 assistant step 调用新增工具被宿主以 `UNKNOWN_TOOL` 拒绝；下一步直接调用进入插件实现返回 `[model_image_unsupported]`（非宿主未知工具） |
+| `Session.toolHistory()` 重启 | rc.1（12/12）；rc.2/rc.3 复跑（12/12） | 首轮后历史记录基线 25 + addition `screen_zoom`（同一 messageId）；进程退出后 `--session-id` 重启，`agent/created(source=resume)` 重建 `tools=25` + addition，无 state 错误；恢复请求回到折叠态 25 工具并记录 tool-removal，`additions:[]` 保留 |
+| `Session.toolHistory()` fork | rc.1 Web（10/10）；rc.2/rc.3 复跑（10/10） | Web standard 基线 34 → 父 expand 后 35 工具含 `screen_zoom`；子会话继承 `tools=34` + 父 addition，子会话独立折叠为 34 工具；父日志末 seq 不变 |
+| PTC `run_code` 下一步 SDK | rc.1（8/8）；rc.2/rc.3 复跑（8/8） | 根 `request/header` 仅 `run_code`；step 1 `computer_do expand observe` 成功（`addedTools:["screen_zoom"]`、`effective:"next-step"`、本步 `typeof tools.screen_zoom === "undefined"`）；step 2 `typeof tools.screen_zoom === "function"`，调用进入插件实现返回 `[model_image_unsupported]`；`tool/ptc-dispatch` 记录 `computer_do`/`screen_zoom` |
+| rc.3 Chat 预设 / 官方 provider | dsh 0.3.0-rc.3（13/13） | Chat 预设模型工具仅 `web_fetch`（allowlist 子集；mock 路由非 search-ready 故 `web_search` 被上游 readiness 隐藏），无插件/官方 CUA 工具；默认 `Provider：dsh-cua` 冲突提示；`ui-cua.enabled:false` 后无提示且 hybrid 面 7 个可见工具正常（EVIDENCE §63） |
 | 0.2.2 真实宿主降级 | dsh 0.2.2-rc.5 隔离安装（8/8） | 插件正常加载；`computer_do status` 返回 `dispatcher`（2 可见/21 隐藏）+“需要 dsh 0.3 ... 已降级为 dispatcher 稳定面”提示；`computer_do` schema 的 `action` 枚举仅 `call/catalog/status`、无 `groups`/`expand`；首请求工具数 25 |
 
-记录见 [EVIDENCE](EVIDENCE.md) §47（rc.1 与 0.2.2-rc.5）与 §51（0.3.0-rc.2 复跑）。探针脚本位于 `evals/`（不进入 npm 包）：`evals/probe-expand-host.mjs`、`evals/lib/host-probe.mjs`。
+记录见 [EVIDENCE](EVIDENCE.md) §47（rc.1 与 0.2.2-rc.5）、§51（0.3.0-rc.2 复跑）与 §63（0.3.0-rc.3 复跑）。探针脚本位于 `evals/`（不进入 npm 包）：`evals/probe-expand-host.mjs`、`evals/lib/host-probe.mjs`。
 
 ### 5.3 真实模型缓存/成本实验
 
@@ -176,7 +178,7 @@
 - **结果**：9/9 pass，oracle 全部通过，所有运行只调用桌面工具；expand 每轮只展开 `actions` 一次，之后直接调用 `computer_set_value`/`computer_click` 成功。
 - **关键观察（中位数，n=3）**：dispatcher 步数 7、总 token 66346、cache hit 94.91%；hybrid 步数 6、总 token 69362、cache hit 96.13%；expand 步数 7、总 token 87647、cache hit 97.34%。expand 没有可重复的步数/输入收益，总 token 更高；九轮合计估算约 $0.012103（本地模型目录快照价格估算，非账单）。
 - **路由限制**：`opencode-go` 自定义 overlay 未声明 `supportsMidConvoToolAdditions`/`toolUpdate`，按完整工具列表回退路由记录；按实验判定规则，自定义/回退路由**不能作为“expanded works”的正面证据**。
-- **未测**：DeepSeek 官方 `deepseek-flash`（`addition-only`）主路由与 `deepseek-v4-pro` 对照未跑；真实模型实验在 dsh 0.3.0-rc.1 上完成，未在 0.3.0-rc.2 重跑。
+- **未测**：DeepSeek 官方 `deepseek-flash`（`addition-only`）主路由与 `deepseek-v4-pro` 对照未跑；真实模型实验在 dsh 0.3.0-rc.1 上完成，未在 0.3.0-rc.2/rc.3 重跑。
 - **判定**：`expand` 保持 **opt-in 实验面**，默认仍 `dispatcher`；不默认启用、不宣称缓存收益。
 
 ### 5.4 判定与回滚
@@ -205,7 +207,7 @@
 2. `deferLoading` 是否用于静态定义或仅由 `projectToolUpdates` 自动附加；需结合路由实测而非假设。
 3. PTC preset 下 `expand` 的缓存语义未测；已用 mock host 验证下一步 SDK 绑定与 `UNKNOWN_TOOL` 边界。
 4. `in-history` 路由上的 `collapse`/回收未实现；当前只增不减，长会话最终暴露全部 21 个隐藏工具。
-5. 真实模型实验未在 dsh 0.3.0-rc.2 重跑（rc.2 已跑 host mock 探针）。
+5. 真实模型实验未在 dsh 0.3.0-rc.2/rc.3 重跑（rc.2/rc.3 已跑 host mock 探针，见 EVIDENCE §51/§63）。
 
 ## 7. 实现文件与当前状态
 
@@ -221,9 +223,9 @@
 
 ## 8. 参考来源
 
-- 当前 `@deepseek-ai/dsh-tools@0.3.0-rc.2`：`AgentToolRegistry`、`ToolStep`、`ctx.tools.include/getAll`、`deferLoading` 保留；历史对比 `0.3.0-rc.1`、`0.2.2-rc.1`、`0.2.2-rc.5` 的对应包。
-- 当前 `@deepseek-ai/dsh-llm@0.3.0-rc.2`：`ToolUpdate`、`ToolSchema.deferLoading`、`ToolHistory`、`projectToolUpdates`、`rebaseAdditionOnlyHistory`。
-- 当前 `@deepseek-ai/dsh-agent-loop@0.3.0-rc.2`：`ToolStep.capture`、`request/header`、`developer/message` 的 `tool-addition`/`tool-removal`；rc.1 → rc.2 差异见 [EVIDENCE](EVIDENCE.md) §51。
+- 当前 `@deepseek-ai/dsh-tools@0.3.0-rc.3`：`AgentToolRegistry`、`ToolStep`、`ctx.tools.include/getAll`、`deferLoading` 保留；历史对比 `0.3.0-rc.2`、`0.3.0-rc.1`、`0.2.2-rc.1`、`0.2.2-rc.5` 的对应包。
+- 当前 `@deepseek-ai/dsh-llm@0.3.0-rc.3`：`ToolUpdate`、`ToolSchema.deferLoading`、`ToolHistory`、`projectToolUpdates`、`rebaseAdditionOnlyHistory`。
+- 当前 `@deepseek-ai/dsh-agent-loop@0.3.0-rc.3`：`ToolStep.capture`、`request/header`、`developer/message` 的 `tool-addition`/`tool-removal`；rc.2 差异见 [EVIDENCE](EVIDENCE.md) §51，rc.3 host 探针复跑见 §63。
 - `@deepseek-ai/dsh-llm-deepseek`：`deepseek-flash` 的 `toolUpdate: 'addition-only'`、`defer_loading`、`tool_addition` 与 README 的 KV Cache 警告；`deepseek-v4-pro` 未声明 `toolUpdate`。
 - `@deepseek-ai/dsh-llm-pi-ai`：`conversationUpdates`、`toolsAdded`/`toolsRemoved` 与 Anthropic compat/beta 说明。
 - 仓库记录：[EVIDENCE](EVIDENCE.md) §27（旧工具面测量）、§43（离线实现）、§47/§51（host 探针）、§49（真实模型实验）；[ROADMAP](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/ROADMAP.md) 的 0.5.5/0.5.7 决策与 C23 状态；[CHANGELOG](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/CHANGELOG.md) 版本历史。

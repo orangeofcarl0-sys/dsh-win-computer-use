@@ -52,7 +52,7 @@
 { "action": "status" }
 ```
 
-返回当前模式、直接可见工具、隐藏数量与驱动状态行；`tools` 为隐藏工具名数组。`expand` 模式还返回 `groups`（已展开分组），文本以 `surface=expand` 开头。0.2.2 宿主上配置 `expand` 时降级为 `dispatcher`，`status` 文本会附降级提示。还会显示自治策略摘要与检测到的官方 CU provider 冲突提示（官方 `computerUse` provider = dsh 内置 Computer Use，来源见 [CU-COMPARE](CU-COMPARE.md#11-官方-computer-use定义与引用)）。
+返回当前模式、直接可见工具、隐藏数量与驱动状态行；`tools` 为隐藏工具名数组。`expand` 模式还返回 `groups`（已展开分组），文本以 `surface=expand` 开头。0.2.2 宿主上配置 `expand` 时降级为 `dispatcher`，`status` 文本会附降级提示。还会显示自治策略摘要、全局输入安全锁存（若有）、检测到的官方 CU provider 冲突提示（官方 `computerUse` provider = dsh 内置 Computer Use，来源见 [CU-COMPARE](CU-COMPARE.md#11-官方-computer-use定义与引用)；dsh 0.3.0-rc.3+ 默认开启时提示在 profile 设置 `ui-cua.enabled: false`）。
 
 ### 2.4 `expand`（仅 `surfaceMode=expand`）
 
@@ -343,11 +343,11 @@
 
 ### 5.6 `computer_stop`
 
-无参数。结束驱动会话并锁存全部桌面操作（含观察/动作/应用）；停止插件侧持久 helper（后台输入、UIA/password/privateDrag sidecar）并停止持久 MCP transport；清空快照与输入未确认状态。dispatcher 自身仍可进入，以便 `computer_resume` 解锁；隐藏工具自己的闸门仍拒绝。
+无参数。结束驱动会话并锁存全部桌面操作（含观察/动作/应用）；停止插件侧持久 helper（后台输入、UIA/password/privateDrag sidecar）并停止持久 MCP transport；清空快照与输入未确认状态。dispatcher 自身仍可进入，以便 `computer_resume` 解锁；隐藏工具自己的闸门仍拒绝。全局输入安全锁存保留到 resume（stop 本身不清除）。
 
 ### 5.7 `computer_resume`
 
-无参数。唯一解锁路径；预热会话并重建 MCP transport（下一次驱动调用会重新 `start_session` 握手）。解锁后快照为空，必须先 `screen_observe` 再操作。驱动失败时保持锁存并返回 `ok:false`。
+无参数。唯一解锁路径；预热会话并重建 MCP transport（下一次驱动调用会重新 `start_session` 握手）。成功解锁时同时清除全局输入安全锁存；解锁后快照为空，必须先 `screen_observe` 再操作。驱动失败时保持锁存并返回 `ok:false`。
 
 ## 6. 委派与入口
 
@@ -379,7 +379,7 @@
 | `query` | string | 否 | — | `catalog` 关键词 |
 | `groups` | string[] | 否 | — | 仅 `expand` 模式：`observe`/`actions`/`apps`/`verify`/`ops`/`task` 子集，省略=全部 |
 
-见 §2。输出 `tool`/`surface`/`tools`/`scope`/`data`，`screen_zoom`/native 还可能带 `image`。`action="status"` 还显示自治策略（mode/名单数量/真实指针/委派）与检测到的官方 CU provider 冲突提示（官方 `computerUse` provider 来源见 [CU-COMPARE](CU-COMPARE.md#11-官方-computer-use定义与引用)）；策略语义见 [AUTONOMY](AUTONOMY.md)。
+见 §2。输出 `tool`/`surface`/`tools`/`scope`/`data`，`screen_zoom`/native 还可能带 `image`。`action="status"` 还显示自治策略（mode/名单数量/真实指针/委派）、全局输入安全锁存（若有）与检测到的官方 CU provider 冲突提示（官方 `computerUse` provider 来源见 [CU-COMPARE](CU-COMPARE.md#11-官方-computer-use定义与引用)）；策略语义见 [AUTONOMY](AUTONOMY.md)。
 
 ## 7. 选择指南
 

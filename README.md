@@ -21,7 +21,7 @@
 
 ## 这是什么
 
-给 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（dsh）增加一层**可观察、可验证、Windows 深度实测**的桌面操作能力。dsh 自带的[官方 Computer Use](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/user/guide/computer-use.zh.md)（`@deepseek-ai/dsh-computer-use` + `@deepseek-ai/dsh-cua-windows`）是独立的 provider；本插件不注册官方 `computerUse` 槽位，两者同机实测对比见 [docs/CU-COMPARE.md](docs/CU-COMPARE.md)。底层通过 [cua-driver](https://github.com/trycua/cua) 驱动本地桌面；插件本身不内置截图循环，也不替模型做决策——它把“看、点、输、验”拆成细粒度工具，由模型组合。
+给 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（dsh）增加一层**可观察、可验证、Windows 深度实测**的桌面操作能力。dsh 自带的[官方 Computer Use](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/user/guide/computer-use.zh.md)（`@deepseek-ai/dsh-computer-use` + `@deepseek-ai/dsh-cua-windows`）是独立的 provider；本插件不注册官方 `computerUse` 槽位，两者同机实测对比见 [docs/CU-COMPARE.md](docs/CU-COMPARE.md)。**dsh 0.3.0-rc.3+ 官方自动电脑操作默认开启**（`ui-cua.enabled` 默认 true），同时使用两套会共享桌面，建议只启用一套：用本插件时在 profile 的 `cordis.patch.yml` 设置 `ui-cua.enabled: false`。该版本 Chat 预设只暴露 `web_search`/`web_fetch`，会过滤本插件工具，桌面任务请用 Standard/PTC 模式；当前实测基线为 dsh 0.3.0-rc.3（2026-12-16 已升级并完成基础/真机/host 探针验证，见 [VERIFICATION](VERIFICATION.md)）。底层通过 [cua-driver](https://github.com/trycua/cua) 驱动本地桌面；插件本身不内置截图循环，也不替模型做决策——它把“看、点、输、验”拆成细粒度工具，由模型组合。
 
 - 点击默认走虚拟光标（可见滑行，不移动真实指针）；`computer_hover(real=true)` 是真实指针例外。
 - 默认后台投递，不抢焦点；需要前台时短暂切换并恢复原前台。
@@ -152,7 +152,7 @@ screen_observe ──► 快照（默认 TTL 60s）──► 动作（element �
 | macOS | — | ◻ 未验证 |
 | Linux | — | ◻ 未验证 |
 | Node.js | `>=22.18.0` | ✅ |
-| dsh | `>=0.2.2-rc.1 <0.4.0-0` | ✅ 基线 `0.3.0-rc.2`（0.2.2 路径保留） |
+| dsh | `>=0.2.2-rc.1 <0.4.0-0` | ✅ 基线 `0.3.0-rc.3`（0.2.2 路径保留） |
 | cua-driver | `0.23.2` 基线 / `0.52.13` canary | ✅ 两者均实测；`0.53` 预期未验证 |
 | 模型 | 工具调用；native/zoom 需 image | ✅ |
 

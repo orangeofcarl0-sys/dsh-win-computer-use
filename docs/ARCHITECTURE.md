@@ -72,8 +72,8 @@ flowchart LR
 |---|---|---|
 | `index.js` | `Config`、`apply`、`toolDefinitions`：组合根；apply 生命周期、工具编译/注册、expand 与 PTC 桥接、日志 | 全部 lib |
 | `lib/config.js` | `Config`、`normalizeConfig`：34 个配置键 schema 与内部 cfg 归一化（默认值/正则/autonomy） | dispatcher / policy |
-| `lib/pipeline.js` | `createPipeline`：stop 锁存 → 未知参数 → guard → 策略（authorizeAction）→ 重复抑制 → 实现 → 注记；超时/异常回执与 PTC rejection；`runWithRuntime` 包裹 | runtimeState / guard / authorize / loopGuard / receipt / ptc.protocol / cua / ops |
-| `lib/authorize.js` | `authorizeAction`：`evaluatePolicy` → 审计日志 → `resolvePolicyDecision` 的共享授权入口（普通工具与 PTC native 共用） | policy / trajectory |
+| `lib/pipeline.js` | `createPipeline`：stop 锁存 → 全局输入安全锁存检查（输入类工具）→ 未知参数 → guard → 策略（authorizeAction）→ 重复抑制 → 实现 → 注记；超时/异常回执与 PTC rejection；`runWithRuntime` 包裹 | runtimeState / toolCatalog / guard / authorize / loopGuard / receipt / ptc.protocol / cua / ops |
+| `lib/authorize.js` | `authorizeAction`：`evaluatePolicy` → 审计日志 → `resolvePolicyDecision`（传入 `autonomy.approvalTimeoutMs`）的共享授权入口（普通工具与 PTC native 共用） | policy / trajectory |
 | `lib/tool-defs/*.js` | 五组工具定义（`observe`/`actions`/`task`/`ops`/`meta`）与共享 schema 常量 | observe / actions / task / ops / cua / policy / dispatcher |
 | `lib/observe.js` | `screenObserve`、`screenZoom`、`refreshSnapshotState`、`dedupEvaluate`、`dedupReset`、`driverAccess`、`captureWindowBytes`、`noteZoom`/`clearZoom`/`getLastZoom` | cua / snapshot / attach / vision / passwordScan / roles / capture / runtimeState / request-scope / observe.* |
 | `lib/observe/format.js` | 角色缩写、安全字符串、坐标/几何与格式化纯函数 | roles |
@@ -89,9 +89,9 @@ flowchart LR
 | `lib/backgroundInput.js` | `tryBackgroundClick`、`tryBackgroundType`、`tryBackgroundKey`、`stopBackgroundInput`、`resetBackgroundInput`、`createBackgroundInputClient`、`createShowWindowNative`、`screenPointOfTarget` | sidecar / `tools/background-input.ps1` |
 | `lib/inputGap.js` | `needsInputGap`、`inputGapGate`：可选 `inputGapMs` 前台/系统输入前等待用户停止键鼠 | backgroundInput |
 | `lib/passwordScan.js` | `scanPasswords`、`createPasswordScanner`、`stopPasswordScan`、`markElementsFromScan`：持久 UIA sidecar 的结构密码扫描与坐标标记；失败/超时→null | sidecar / `tools/uia-password-scan.ps1` |
-| `lib/sidecar.js` | `runSidecarJson`、`createPersistentSidecar`、`powershellArgv`、`powershellExecutable`、`helperTempDir`、`IS_WINDOWS`：唯一 PowerShell 进程边界 | node:child_process |
+| `lib/sidecar.js` | `runSidecarJson`、`createPersistentSidecar`、`powershellArgv`、`powershellExecutable`、`helperTempDir`、`IS_WINDOWS`：唯一 PowerShell 进程边界；持久子进程/stdio 空闲时 unref、有请求时 ref（不阻止 rc.3+ 宿主自然退出） | node:child_process |
 | `lib/lifecycle.js` | `stopSidecarHelpers`、`stopDriverTransport`、`stopPersistentHelpers`、`resetSessionForApply`、`disposePluginResources` | runtimeState / windowMap / human / backgroundInput / ptc.native / passwordScan / privateDrag / driver.transport / nativeButtonTrigger / policy |
-| `lib/runtimeState.js` | `runtimeFor`、`currentRuntime`、`runWithRuntime`、`resetRuntimeState`：per-Agent `WeakMap<Agent, RuntimeState>` + `AsyncLocalStorage`；无上下文只用 `defaultRuntime`（无 `lastActive` 回退） | node:async_hooks |
+| `lib/runtimeState.js` | `runtimeFor`、`currentRuntime`、`runWithRuntime`、`resetRuntimeState`：per-Agent `WeakMap<Agent, RuntimeState>` + `AsyncLocalStorage`；无上下文只用 `defaultRuntime`（无 `lastActive` 回退）；另含进程级全局输入安全锁存 `markInputCleanupSuspect`/`inputCleanupSuspect`/`clearInputCleanupSuspect`（清理失败跨 Agent 阻断输入，apply 清除） | node:async_hooks |
 | `lib/request-scope.js` | `runWithRequestScope`、`scopeLookup`、`invalidateRequestScope`、`withPrefetchedWindows`、`currentPrefetchedWindows`：单次请求 apps/windows 缓存与预取窗口上下文；observe 与 PTC 共用；无跨调用缓存 | node:async_hooks |
 | `lib/snapshot.js` | `setSnapshot`、`resolveToken`、`resolveWindow`、`validateSnapshotId`、`markConsumed`、`markSuspect`、`freshnessGate`、`markInputUnconfirmed`/`getInputUnconfirmed`/`clearInputUnconfirmed`、`noteScreenshotSize`、`relativeFrame`/`relativeToPixels` | runtimeState |
 | `lib/loopGuard.js` | `checkRepeat`、`noteObserveChange`、`resetLoopGuard`：同窗口/目标/投递模式 5s 重复点击抑制；状态在 RuntimeState | human / runtimeState |
@@ -100,9 +100,9 @@ flowchart LR
 | `lib/surface-expand.js` | `createExpandSurface`：expand per-Agent WeakMap 状态机、分组累加/幂等、AgentToolRegistry 同步、非 Agent 拒绝 | dispatcher |
 | `lib/task.js` | `runComputerTask`、`resetTaskCalls`、`DELEGATION_RECIPE`：子 agent 委派、能力降级、超时/预算（RuntimeState per-Agent）、结构化结果 | 宿主 subagents / runtimeState |
 | `lib/guard.js` | `guard`、`extremeNote`：无快照拒绝、白名单、密码三态、极危注记、`inputUnconfirmed` 保存意图门禁 | snapshot / roles / keyFallback / human / menuPath / toolCatalog |
-| `lib/policy.js` | `normalizeAutonomy`、`evaluatePolicy`、`resolvePolicyDecision`、`resetPolicySession`、`describePolicy`：auto/locked/guarded；blocked/sensitive/allowlist、真实指针、子 Agent、委派；guarded 批准按 Agent 隔离 | snapshot / roles / toolCatalog |
+| `lib/policy.js` | `normalizeAutonomy`、`evaluatePolicy`、`resolvePolicyDecision`、`resetPolicySession`、`describePolicy`：auto/locked/guarded；blocked/sensitive/allowlist、真实指针、子 Agent、委派；`autonomy.approvalTimeoutMs` 条件传 `timeoutMs`，`ASK_TIMED_OUT` fail-closed 不缓存；guarded 批准按 Agent 隔离 | snapshot / roles / toolCatalog |
 | `lib/cua.js` | `CUA_BIN`、`CUA_SESSION`、`cuaCall`、`cuaDeliver`、`isUnverified`、`normalizeMcp`、`cuaDriverCapabilities`、`configureDriverProfile`、`cuaWarmup` | driver/* / classify / foreground |
-| `lib/driver/transport.js` | `resolveBin`、`createTransport`、`createMcpTransport`、`DriverCallError`、`defaultTransport`、`stopDefaultTransport`：唯一驱动 I/O；Windows 0.52+ 持久 MCP stdio，初始化失败/旧驱动回退 CLI；超时/退出码/JSON/contract/session 分类 | node:child_process |
+| `lib/driver/transport.js` | `resolveBin`、`createTransport`、`createMcpTransport`、`DriverCallError`、`defaultTransport`、`stopDefaultTransport`：唯一驱动 I/O；Windows 0.52+ 持久 MCP stdio，初始化失败/旧驱动回退 CLI；超时/退出码/JSON/contract/session 分类；MCP 子进程/stdio 空闲 unref、在途调用（含启动握手）ref | node:child_process |
 | `lib/driver/capabilities.js` | `parseVersionText`、`capabilitiesFor`、`mapRequest`、`learnFromResponse`、`learnFromError`、`capabilitySummary`、`detectCapabilities` | — |
 | `lib/driver/normalize.js` | `normalizeWindowState`、`normalizeWindowList`、`normalizeZoom`、`normalizeReceipt`、`unwrapDriverPayload` | — |
 | `lib/driver/info.js` | `configureDriver`、`ensureDriverInfo`、`driverStatusLine`、`resetDriverInfo`：进程级驱动信息缓存、generation guard | transport / capabilities |
@@ -113,7 +113,7 @@ flowchart LR
 | `lib/receipt.js` | `receipt`、`refusalReceipt`、`timeoutReceipt`、`settleAction`、`UNVERIFIED_NOTE`、`SUSPECTED_NOOP_NOTE`、`INPUT_UNVERIFIED_NOTE`、`SET_VALUE_NOTE`、`ACTION_META` | cua / engine / snapshot |
 | `lib/menu.js` / `lib/menuPath.js` | 菜单角色/顶层菜单判定；路径解析（`/`、`›`、`>`、`->`、`→`） | — |
 | `lib/keyFallback.js` | `canonicalKey`、`isFallbackKey`、`tryXamlKeyFallback`、`xamlKeyGuidance` | cua / snapshot / windowMap |
-| `lib/ops.js` | `createOpsState`、`gate`、`stop`、`resume`、`verifyOnce`、`waitFor`、`clipboard`、`menu`、`hover` | cua / snapshot / attach / engine / receipt / menuPath / nativeMenus / lifecycle / backgroundInput / inputGap |
+| `lib/ops.js` | `createOpsState`、`gate`、`stop`、`resume`、`verifyOnce`、`waitFor`、`clipboard`、`menu`、`hover`；成功 `resume` 清除全局输入安全锁存 | cua / snapshot / attach / engine / receipt / menuPath / nativeMenus / lifecycle / backgroundInput / inputGap / runtimeState |
 | `lib/windowMap.js` | `rememberWindows`、`pidOfWindow`、`resetWindowMap`：list_windows 的 window_id→pid 缓存（进程级） | — |
 | `lib/attach.js` / `lib/vision.js` | 宿主 attachments 保存截图；route image 能力探测、DeepSeek 观察者、GLM 兜底 | 宿主 llm；GLM fetch |
 | `lib/trajectory.js` | `trajectoryStart`、`runTool`、`logDriverCall`、`logPolicyDecision`、`logPtcCall`、`trajectorySummary`、`sanitizeArgs`：JSONL、脱敏、驱动归属、loop/耗时/未验证/移动数 | node:fs / node:async_hooks |
@@ -361,7 +361,7 @@ flowchart TD
 
 ### 6.5 快照是 per-Agent 单例
 
-`lib/runtimeState.js` 用 `WeakMap<Agent, RuntimeState>` + `AsyncLocalStorage` 为每个 Agent 维护独立 `snapshot`（无 Agent 的嵌入/测试调用使用 `defaultRuntime`；模块顶层不再有全局可变 snapshot，也没有 `lastActive` 回退）。同一 Agent 内任意成功全量观察（ax/vision/native，含其它窗口）都会替换该 Agent 的 `snapshot_id`；不同 Agent/子 Agent 的快照、降噪/差分、loopGuard、委派预算、`lastClickTarget` 互不影响。插件重载 `resetRuntimeState()` 后旧快照/焦点状态立即失效。native/vision 文本会回显当前 id，`snapshot_mismatch` 拒绝文本带当前快照的 app/title/pid/window_id。动作回执不携带 snapshot id；观察回执是唯一 id 来源。
+`lib/runtimeState.js` 用 `WeakMap<Agent, RuntimeState>` + `AsyncLocalStorage` 为每个 Agent 维护独立 `snapshot`（无 Agent 的嵌入/测试调用使用 `defaultRuntime`；模块顶层不再有全局可变 snapshot，也没有 `lastActive` 回退）。同一 Agent 内任意成功全量观察（ax/vision/native，含其它窗口）都会替换该 Agent 的 `snapshot_id`；不同 Agent/子 Agent 的快照、降噪/差分、loopGuard、委派预算、`lastClickTarget` 互不影响。另有一个**进程级全局输入安全锁存**（非 per-Agent）：privateDrag/background-input 清理失败或结果未知时登记，`runGuarded` 与 PTC direct native 对输入类工具体返回 `INPUT_CLEANUP_SUSPECT`，只允许观察/验证/状态/stop/resume；成功 `computer_resume` 或 `apply` 清除。插件重载 `resetRuntimeState()` 后旧快照/焦点状态与全局锁存立即失效。native/vision 文本会回显当前 id，`snapshot_mismatch` 拒绝文本带当前快照的 app/title/pid/window_id。动作回执不携带 snapshot id；观察回执是唯一 id 来源。
 
 ### 6.6 失败观察与密码/原生对话框
 
@@ -562,7 +562,7 @@ PTC 与 observe 共用同一模块：`lib/ptc/tool-core.js` 用 `scopeLookup` �
 
 ### 12.3 驱动传输
 
-`lib/driver/transport.js` 是唯一物理 I/O，详细规范见 [DRIVER-SDK](DRIVER-SDK.md)。架构要点：`lib/cua.js` 的 `cuaCall` 依次 `ensureDriverInfo` → `mapRequest` → `transport.rawCall` → `learnFromResponse`/`normalizeResponse`，异常按 `session_ended` 自愈一次/`tree_format` 兼容重试/结构化值返回/错误分类；`cuaDeliver` 只负责投递链与升级，不直接 spawn；`lib/lifecycle.js` 在 apply/stop/dispose 调 `stopDefaultTransport`。MCP 持久子进程的生命周期/代际/回退语义与 CLI 回退路径的区分是硬约束。
+`lib/driver/transport.js` 是唯一物理 I/O，详细规范见 [DRIVER-SDK](DRIVER-SDK.md)。架构要点：`lib/cua.js` 的 `cuaCall` 依次 `ensureDriverInfo` → `mapRequest` → `transport.rawCall` → `learnFromResponse`/`normalizeResponse`，异常按 `session_ended` 自愈一次/`tree_format` 兼容重试/结构化值返回/错误分类；`cuaDeliver` 只负责投递链与升级，不直接 spawn；`lib/lifecycle.js` 在 apply/stop/dispose 调 `stopDefaultTransport`。MCP 持久子进程的生命周期/代际/回退语义与 CLI 回退路径的区分是硬约束。持久 MCP 与 PowerShell sidecar 子进程/stdio 在空闲时 unref、有请求在途时 ref：dsh 0.3.0-rc.3 起 headless 等宿主在回合结束后自然退出，不会被空闲持久子进程挂住，同时工具调用等待响应期间仍保持事件循环存活（EVIDENCE §63）。
 
 ## 13. 不变量
 
@@ -627,9 +627,9 @@ PTC 与 observe 共用同一模块：`lib/ptc/tool-core.js` 用 `scopeLookup` �
 
 ## 16. 测试与证据
 
-- 离线：37 套、1240 项检查（2026-12-15；schema 52 场景；PTC 209 项；dynamic-surface 71 项；sidecar 20、runtime-state 11、driver.transport 21、posture 43、tools 29；结构收敛与复审修复见 [STRUCTURE-REVIEW](STRUCTURE-REVIEW.md)）。分层、失败模式与新增测试方法见 [TESTING](TESTING.md)；驱动版本兼容层见 [DRIVER-SDK](DRIVER-SDK.md)；完整运行时链路见 [RUNTIME-PIPELINE](RUNTIME-PIPELINE.md)。
+- 离线：37 套、1266 项检查（2026-12-16 工作树；schema 52 场景；PTC 211 项；dynamic-surface 71 项；sidecar 20、runtime-state 14、driver.transport 21、posture 43、tools 29、policy 57、action-bounds 45、config.plumbing 38、background-input 72、native-dialogs 21；结构收敛与复审修复见 [STRUCTURE-REVIEW](STRUCTURE-REVIEW.md)）。分层、失败模式与新增测试方法见 [TESTING](TESTING.md)；驱动版本兼容层见 [DRIVER-SDK](DRIVER-SDK.md)；完整运行时链路见 [RUNTIME-PIPELINE](RUNTIME-PIPELINE.md)。
 - 语法/文档/打包：`npm run check` 907 项（语法 100/100、docs 16、tasks）；`npm pack --dry-run --json` 108 文件（无 `tests/`、`evals/`）；`git diff --check` 通过。
-- 真机：`node verify-runtime.mjs` 18/18（默认 MCP 与 `CUA_DRIVER_TRANSPORT=cli` 各 18/18）；`node tests/live-action.e2e.mjs 3` 33/33；`node evals/probe-safety-runtime.mjs` 13/13；2026-12-15 dsh 0.3.0-rc.2 升级后复跑 + host 探针 restart 12/12 / fork 10/10 / ptc 8/8（EVIDENCE §51/§56/§57）。
+- 真机：2026-12-16 在 dsh 0.3.0-rc.3 上 `node verify-runtime.mjs` 18/18（默认 MCP 与 `CUA_DRIVER_TRANSPORT=cli` 各 18/18）；`node tests/live-action.e2e.mjs 3` 33/33；`node evals/probe-safety-runtime.mjs` 13/13；全量 oracle 40/41 + t13 SKIP；host 探针 restart 12/12 / fork 10/10 / ptc 8/8 / rc3 13/13；perf 72/72（default/ablation ×3）（EVIDENCE §63；前序 rc.2 记录见 §51/§56/§57）。
 - 对比基准（官方 CUA 来源与引用见 [CU-COMPARE](CU-COMPARE.md#11-官方-computer-use定义与引用)）：官方 CUA L1 前序干净环境插件 17/17、官方 16/17（WPF `background_click` 已知限制），L2 visual 两臂各 3/3（EVIDENCE §53）；2026-12-15 二次复跑插件 L1 17/17、L2 双臂 9/9，官方 15/17（用户 Notepad 前台导致 `show_activate` 0/3），EVIDENCE §59；历史 0.2.2-rc.1 headless 5 步（2 可见 / 21 隐藏，2026-11-12 当时为 20）。
 - 评测：`evals/` 41 条任务，S1 10 / S2 5 / S3 26 / S4 17（成员 58，可重叠）；oracle 双向验证；未覆盖项见 [evals/BLOCKED](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/evals/BLOCKED.md)。
 - 当前矩阵：[VERIFICATION](../VERIFICATION.md)；按日期证据：[EVIDENCE](EVIDENCE.md)；模型行为：[TRAJECTORY-ANALYSIS](TRAJECTORY-ANALYSIS.md)。

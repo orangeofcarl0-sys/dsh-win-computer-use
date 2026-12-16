@@ -46,7 +46,7 @@ git diff --check
 # 1. 语法 + 安装脚本 + 文档/任务一致性（语法 100/100、docs:check 16 项、tasks 校验 907 项）
 npm run check; echo "check=$?"
 
-# 2. 离线测试（37 套 / 1240 项；&& 串联，必须看 $?）
+# 2. 离线测试（37 套 / 1266 项；&& 串联，必须看 $?）
 npm test; echo "test=$?"
 
 # 3. 真驱动运行时（只读观察；默认 MCP 18/18，CLI 回退也 18/18）
@@ -79,7 +79,7 @@ npm run check; echo "check=$?"
 node -e "const f=require('./tests/docs.facts.json'); console.log(f)"
 ```
 
-当前受检基线（2026-12-15）：工具 23（dispatcher 2/21、hybrid 7/16）、配置 34、离线 37 套/1240 项、`npm run check` 通过（语法 100/100、`docs:check` 16 项、tasks 校验 907 项）、pack 108 文件、`verify-runtime` 18/18（MCP 与 CLI 各一次）、`probe-safety-runtime` 13/13、`live-action` 33/33、oracle 40/41（S4 16/17，t13 SKIP）。任何计数变化先改 `tests/docs.facts.json` 与源头，再同步文档。
+当前受检基线（2026-12-16 工作树，dsh 0.3.0-rc.3 已升级并验证）：工具 23（dispatcher 2/21、hybrid 7/16）、配置 34、离线 37 套/**1266** 项、`npm run check` 通过（语法 100/100、`docs:check` 16 项、tasks 校验 907 项）、pack 108 文件；真机门禁：`verify-runtime` 18/18 MCP+CLI、`probe-safety-runtime` 13/13、`live-action` 33/33、全量 oracle 40/41 + t13 SKIP、S4 16/17 + t13 SKIP、host restart 12/12 / fork 10/10 / ptc 8/8 / rc3 13/13、perf 72/72（default/ablation ×3）；当前改动未 commit/push/tag/publish，发布前按 §3 复跑。任何计数变化先改 `tests/docs.facts.json` 与源头，再同步文档。
 
 ### 3.1 最近一次工作树门禁重跑（2026-12-15，EVIDENCE §59）
 

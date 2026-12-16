@@ -87,6 +87,7 @@ const bg = await import(pathToFileURL(join(work, 'lib', 'backgroundInput.js')).h
 const snapMod = await import(pathToFileURL(join(work, 'lib', 'snapshot.js')).href)
 const driver = await import(pathToFileURL(join(work, 'lib', 'cua.js')).href)
 const real = await import(pathToFileURL(join(process.cwd(), 'lib', 'backgroundInput.js')).href)
+const realRuntime = await import(pathToFileURL(join(process.cwd(), 'lib', 'runtimeState.js')).href)
 const realCua = await import(pathToFileURL(join(process.cwd(), 'lib', 'cua.js')).href)
 
 const { check, state: checkState } = makeChecks()
@@ -499,6 +500,58 @@ try {
     })
     check('J5: B1 incomplete 字段/文案', b1.value.complete === false
       && /未完整完成/.test(b1.note || '') && /inject_up_failed/.test(b1.note || ''), JSON.stringify(b1.value))
+
+    realRuntime.clearInputCleanupSuspect()
+    real.clearProfileCache()
+    const clickCleanup = await real.tryBackgroundClick({
+      tool: 'click', target, snap, args: {}, cfg: baseCfg,
+      client: {
+        ...client,
+        postMouse: async () => ({
+          ok: true, delivered: true, method: 'posted', effect: 'unverifiable',
+          complete: false, warning_code: 'mouse_up_failed', unreleased: true, receiverDestroyed: false,
+        }),
+      },
+    })
+    check('J5b: B0 unreleased/鼠标 up 失败 → 字段透传并登记全局锁存',
+      clickCleanup.value.unreleased === true && clickCleanup.value.warning_code === 'mouse_up_failed'
+        && realRuntime.inputCleanupSuspect()?.source === 'backgroundInput:B0',
+      JSON.stringify({ value: clickCleanup.value, suspect: realRuntime.inputCleanupSuspect() }))
+
+    realRuntime.clearInputCleanupSuspect()
+    real.clearProfileCache()
+    const clickDiscard = await real.tryBackgroundClick({
+      tool: 'click', target, snap, args: {}, cfg: baseCfg,
+      client: {
+        ...client,
+        postMouse: async () => ({
+          ok: true, delivered: true, method: 'posted', effect: 'unverifiable',
+          complete: false, receiverDestroyed: true, unreleased: false,
+        }),
+      },
+    })
+    check('J5c: 接收控件销毁记录可丢弃、不锁存',
+      clickDiscard.value.receiver_destroyed === true && realRuntime.inputCleanupSuspect() === null,
+      JSON.stringify(clickDiscard.value))
+
+    realRuntime.clearInputCleanupSuspect()
+    real.clearProfileCache()
+    const keyUncertain = await real.tryBackgroundKey({
+      args: { key: 'return' }, snap, cfg: baseCfg,
+      client: {
+        ...client,
+        postKey: async () => ({
+          ok: false, code: 'key_down_uncertain', delivered: true, partial: true,
+          keyDownUncertain: true, keyUpEnqueued: true, unreleased: false, receiverDestroyed: false,
+        }),
+      },
+    })
+    check('J5d: key_down_uncertain → partial_delivery 且锁存',
+      keyUncertain.value.code === 'background_input_partial_delivery'
+        && keyUncertain.value.key_down_uncertain === true
+        && realRuntime.inputCleanupSuspect()?.source === 'backgroundInput:B0',
+      JSON.stringify({ value: keyUncertain.value, suspect: realRuntime.inputCleanupSuspect() }))
+    realRuntime.clearInputCleanupSuspect()
 
     const partial = await real.tryBackgroundType({
       args: { text: 'abc' }, snap, cfg: baseCfg,

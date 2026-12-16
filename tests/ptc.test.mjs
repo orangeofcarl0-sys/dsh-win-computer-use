@@ -203,6 +203,7 @@ export async function cuaDeliver(tool, payload) {
 const plugin = await loadPlugin(work)
 const pluginMod = await import(pathToFileURL(join(work, 'index.js')).href)
 const snapshotMod = await import(pathToFileURL(join(work, 'lib', 'snapshot.js')).href)
+const runtimeMod = await import(pathToFileURL(join(work, 'lib', 'runtimeState.js')).href)
 const { check, state } = makeChecks()
 const t = await import('@deepseek-ai/dsh-tools')
 
@@ -1034,6 +1035,37 @@ function errorCode(result) {
   check('F2f sensitiveApps(guarded 无 userQuestions)：selectText fail-closed',
     errorCode(guardedR) === 'POLICY_APPROVAL_UNAVAILABLE' && globalThis.__ptcTextCall === undefined,
     `${errorCode(guardedR)} ${JSON.stringify(globalThis.__ptcTextCall)}`)
+
+  const timeoutSvc = {
+    calls: 0,
+    async ask() {
+      timeoutSvc.calls++
+      const e = new Error('timed out')
+      e.code = 'ASK_TIMED_OUT'
+      throw e
+    },
+  }
+  const guardedTimeout = session(
+    { ptcBridge: 'on', autonomy: { mode: 'guarded', sensitiveApps: ['Notepad'], approvalTimeoutMs: 1234 } },
+    { services: makeServices({ userQuestions: timeoutSvc }) },
+  )
+  await cuaCall(guardedTimeout, 'getState', { appHandle: 'pid:4242', windowId: 77 })
+  delete globalThis.__ptcTextCall
+  const guardedTimeoutR = await cuaCall(guardedTimeout, 'selectText', selectArgs)
+  check('F2f2 guarded 审批超时：selectText POLICY_APPROVAL_TIMEOUT 且不调用 helper',
+    errorCode(guardedTimeoutR) === 'POLICY_APPROVAL_TIMEOUT'
+      && timeoutSvc.calls === 1 && globalThis.__ptcTextCall === undefined,
+    `${errorCode(guardedTimeoutR)} ${JSON.stringify(globalThis.__ptcTextCall)}`)
+
+  const inputLocked = session({ ptcBridge: 'on', autonomy: { mode: 'auto' } })
+  await cuaCall(inputLocked, 'getState', { appHandle: 'pid:4242', windowId: 77 })
+  runtimeMod.markInputCleanupSuspect({ source: 'unit', code: 'stuck', reason: 'ptc-direct' })
+  delete globalThis.__ptcTextCall
+  const inputLockedR = await cuaCall(inputLocked, 'selectText', selectArgs)
+  runtimeMod.clearInputCleanupSuspect()
+  check('F2f3 输入安全锁存：selectText INPUT_CLEANUP_SUSPECT 且不调用 helper',
+    errorCode(inputLockedR) === 'INPUT_CLEANUP_SUSPECT' && globalThis.__ptcTextCall === undefined,
+    `${errorCode(inputLockedR)} ${JSON.stringify(globalThis.__ptcTextCall)}`)
 
   const lockedSession = session({
     ptcBridge: 'on', autonomy: { mode: 'locked' }, allowedApps: ['Calculator'],
