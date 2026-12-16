@@ -1,7 +1,7 @@
 # EVIDENCE — 按日期归档的运行证据
 
 > 目的：保存逐轮步数、探针结果、一次性结论与失败样本；**不描述当前实现**。当前行为见 [README](../README.md) 与各参考文档。
-> 状态：历史证据（append-only；最后追加 2026-12-15；最新编号见文末 §57/§58）。
+> 状态：历史证据（append-only；最后追加 2026-12-16；最新编号见文末 §64/§65）。
 > 相关：[VERIFICATION](../VERIFICATION.md)（当前矩阵）· [TESTING](TESTING.md)（测试方法）· [TRAJECTORY-ANALYSIS](TRAJECTORY-ANALYSIS.md)（模型行为分析）· [CU-COMPARE](CU-COMPARE.md)（对比实测汇总）。
 > 读法：按倒序日期时间线阅读；每条记录保留运行时的环境、版本与原始数字。文档漂移修复或后续版本推翻旧结论时，在本文件追加新日期节并在当前参考文档更新，不回溯改写旧结果。
 
@@ -1530,3 +1530,38 @@ L1 `ax_diff` 插件（3 轮一致）：先 `getState(disableDiffing:true)` → `
   - `node evals/probe-expand-host.mjs --mode restart|fork|ptc|rc3`：restart **12/12**、fork **10/10**、ptc **8/8**、rc3 **13/13**。rc3 模式观察：预设列表 `standard/chat/ptc/minimal/cordis`；Chat 会话请求/header 工具为 `["web_fetch"]`（allowlist `[web_search, web_fetch]` 的子集，mock 路由非 search-ready 时上游 readiness 隐藏 `web_search`），无 `computer_do`/`screen_observe`/`screen_zoom`/`computer_cua`/`run_code`；Standard dispatcher 请求含 `computer_do`/`screen_observe` 且无 `screen_zoom`，`status` 出现 `Provider：dsh-cua`、rc.3 默认开启与 `ui-cua.enabled: false` 指引；设置 `ui-cua.enabled: false` 的 host 中 `status` 无 `Provider：` 行，hybrid 面 7 个可见工具正常。
   - 默认路径性能（`probe-plugin-perf.mjs --profiles default,ablation --rounds 3`）：72/72 PASS（default/ablation ×3；runs=72 failures=0 cleanupFailures=0 clipboardRestoreFailures=0；报告 `%TEMP%` 临时文件，不入库）
 - 未执行/边界：`autonomy.approvalTimeoutMs` 的宿主 `ASK_TIMED_OUT` 真机链路未用真实 Web/Desktop 倒计时交互专门验证（由 policy/PTC 离线测试覆盖）；输入锁存与 held-input 清理失败分支由离线测试覆盖，未故意在真机注入清理失败污染桌面；官方 first-use/skill/审批 UI 未在本插件实现（仅文档说明与可配置关闭官方开关）；官方 CUA 对比 L1/L2 数据仍是 rc.2，未在 rc.3 重跑；perf 报告仅写 `%TEMP%`，不入库；未 commit/push/tag/publish（改动留在本地工作树）。
+
+## 64. 2026-12-16 C28 残余延迟优化（P0+P1+P2）
+
+- 触发与范围：用户批准计划 P0+P1+P2；不改变公开工具名/参数 schema/配置键/默认工具面；不改版本；不 commit/push/tag/publish。目标是削减观察/PTC/动作链残余延迟，同时保持快照/策略/密码/stop/锁存语义。
+- 实现：
+  - `lib/runtimeState.js` / `lib/observe.js`：`driverAccess` 改为进程级 30s TTL 缓存（`readDriverAccessCache`/`writeDriverAccessCache`/pending 合并/`resetDriverAccessCache`），失败不写缓存；`resetRuntimeState` 与 `dedupReset` 清除换代；`screenObserve` 入口提前发起 `driverAccess()` 并与 `pickObserveTarget`/身份补全/取树并行，`desktopFallback` 前 await；`lib/ptc/tool-app.js` `capabilities()` 并行 `driverAccess()` 与 `cuaDriverCapabilities()`。
+  - `lib/sidecar.js` / `lib/passwordScan.js` / `lib/observe.js`：新增 `createPersistentSidecar.ensureReady()` 与 `createPasswordScanner.ensureReady()`/`ensurePasswordScanReady()`（仅启动并等待 ready，不发送 `{hwnd}` 扫描）；`screenObserve` 在目标确定后、取树期间预热，实际结构密码扫描仍在取树后按原顺序执行；`passwordScan:off`/非 Windows 零 spawn；生命周期 stop 语义不变。
+  - 冷启动/预热链审计：保留 `detectCapabilities` 的 `--version`→`status` 串行（保持版本超时跳过 status 语义与 C21 断言）；`index.js` `cuaWarmup`/`start_session` 共用 `ensureDriverInfo` pending，未发现重复 MCP 启动；不在 apply 默认额外 spawn sidecar 或额外探测，避免把成本转嫁宿主启动。
+  - PTC 快照直通：`lib/ptc/tool-core.js` 新增 `snapshotAppFor`/`snapshotIdentitySufficient`/`resolveWindowTarget`/`resolveAppWindowTarget`/`resolveWindowIdOnly`/`resolveShowTarget`；`lib/ptc/tool-interact.js`（`typeText`/`pressKey`/`mouseMove`/`click`/`drag`/`show`/`scroll`/`paste`）与 `lib/ptc/tool-app.js`（`activate`）在显式 `windowId` + 新鲜 per-Agent 快照匹配 pid/window 时复用快照身份/窗口信息，跳过重复 `list_apps`/`list_windows`；无快照/不匹配/策略身份（`aumid:`/`path:`/路径）不足时回退原解析路径，保留 `WINDOW_NOT_FOUND`/`STALE_SNAPSHOT`/`POLICY_DENIED` 与 C22“无跨调用缓存”不变量。instrumented 审计：`ptc_typeText` 7→5、`ptc_selectText` 11→9、`ptc_paste` 14→10、`ptc_click` 5→4 次驱动调用（P2 后）。
+  - P2 动作链：`lib/actions.js` `humanAction` 的装饰性 `move_cursor` 改为仅在确定前台投递（`foreground=true`、modifier 强制前台或 `deliveryMode=foreground`）滑行；`auto`/`background` 的后台优先路径不滑行（与配置/文档一致），显式 foreground/human/off 语义保持；默认 `background_click`/`element_actions`/`background_text` 减少 1 次 `move_cursor`。`background_text` 双 `type_text` 确认为 `cuaDeliver` 后台失败→前台升级重试；`postInputVerify` 额外 `get_window_state` 为输入安全回读；重复 `bring_to_front` 为显式 activate/preflight 安全成本——均保留并在审计中记录，不牺牲安全/前台语义。
+- 离线门禁：`npm test` **37 套 / 1273 项 / 0 失败**（C28 新增 7 项：`runtime-state` RS14/RS14b/RS15、`ptc` C20b、`human.click` H2b、`posture` H4g/H4h；`action-bounds` D11b 改为 auto 非前台不滑行）；`npm run check` **907 项**（语法 100/100、docs:check 16、tasks 907）；`npm pack --dry-run --json` **108 文件**；`git diff --check` 通过。
+- 真机/回归尝试（2026-12-16，live dirty desktop）：
+  - `CUA_DRIVER_TRANSPORT=cli node verify-runtime.mjs`：**18/18**；默认 MCP 运行因桌面可见窗口为 `DOSBox.exe`（用户窗口）在 `screen_zoom`/坐标元数据相关项失败（12/18，窗口能力差异/ENV，不是本次代码路径改动；如实记录，不冒充通过）。
+  - `node evals/probe-safety-runtime.mjs`：**13/13**。
+  - `node tests/live-action.e2e.mjs 3`：**33/33**；测试 Notepad 窗口（`LIVE-E2E-350837.txt`）按精确 HWND/UIA `WindowPattern.Close` 关闭，复核无 Notepad 残留（未按进程名杀）。
+  - `node evals/verify-oracles.mjs --stage S4`：**16/17 PASS + t13 SKIP**（0 FAIL/ENV/dirty；日志 `2026-12-16T15-04-26`）。
+  - 全量 oracle：**40/41 PASS + t13 SKIP**（41 任务，0 FAIL/ENV/dirty；日志 `2026-12-16T15-13-09`）
+  - 性能复跑（C28 后）：首轮在 live dirty desktop 高负载下 **71/72**（`default background_text r1` 因 WPF `text_delivery_stalled` 失败，`cleanupFailures=0`；未把该轮当 pass；单测 `background_text` 定向复跑 3/3 通过）；最终复跑 **72/72 PASS**（default/ablation ×3；runs=72 failures=0 cleanupFailures=0 clipboardRestoreFailures=0；报告 `%TEMP%/c28-perf-final2.json`，不入库）。n=3 数值仍受 live desktop 负载波动影响（如 default `ax_full` 1021.5ms、`ptc_paste` 2691.5ms；ablation `ptc_paste` 2082.1ms/`ptc_typeText` 1941.6ms/`ptc_selectText` 5549.2ms），不宣称所有用例全面降速；结构性收益由驱动调用减少确认：PTC 快照直通 `ptc_typeText` 7→5、`ptc_selectText` 11→9、`ptc_paste` 14→10、`ptc_click` 5→4，默认后台点击/文本路径去掉装饰 `move_cursor`（`background_click`/`element_actions`/`background_text` 各 -1），且 `driverAccess` 权限探测与密码 sidecar ready 预热已并行化。
+- 边界：性能为单机 live dirty desktop、n=3 方向性数据；高负载/后台进程会显著拉高观察与 WPF 输入时延；未 commit/push/tag/publish。
+
+## 65. 2026-12-16 C23 官方主路由探针改造与 1 轮 smoke（QUOTA ENV）
+
+- 触发与范围：按用户批准的 C23 计划“探针改造 + 1 轮 smoke 先行”；不自动运行正式 5–6 轮矩阵，不改默认 `surfaceMode`（仍 `dispatcher`，`expand` opt-in）。
+- 探针改造（`evals/probe-cache-ab.mjs`，不进入 npm 包）：
+  - 支持 `--provider deepseek-official|opencode-go`、`--models` 多模型、`--tasks light,heavy`、`--capture-wire` 本地 Anthropic Messages 捕获转发（仅内存摘要，不记录 key/headers 敏感值）。
+  - 官方路由不自建重复 `llm-pi-ai` provider，仅覆盖 `agent-default-model` 与（wire 捕获时）`llm-deepseek.baseURL`；`deepseek-flash`/`deepseek-v4-pro` 模型由增强版隔离临时 `DSH_HOME`/profile 承载。
+  - 凭据解析严格区分路由：official 只用 `DEEPSEEK_API_KEY` 环境或 ZCode `deepseek api` 规则（不回退 opencode 规则）；key 只通过子进程 env 注入，不打印、不写 overlay/report/stderr（报告脱敏）；缺失凭据生成 ENV 报告并退出 2。
+  - 任务：保留 light 固定 `CUA-CACHE-AB-FIXTURE`/`CUA-TARGET-7K2`/原 prompt 以兼容历史；新增 heavy（`CUA-CACHE-AB-HEAVY`/`CUA-HEAVY-7K2`，复用 `cu-compare-fixture.mjs` WPF fixture：设置 Input、Submit、ClickMe、依次选择 CUA-ITEM-05/12/27，固定 oracle 校验终态/副作用）。
+  - 宿主/清理：启用 `probe-tool-history` 记录宿主侧 `Session.toolHistory()` 摘要；fixture 清理统一 UIA `WindowPattern.Close`/精确子进程回收并记录 residue；`evals/lib/host-probe.mjs` 清理先非递归移除 Windows junction 再删除临时目录并返回 whether cleaned。
+- 前置核对（不打印/存储 key）：本机 ZCode `deepseek api` 凭据只读 `GET https://api.deepseek.com/models` 返回 **200**，列出 `deepseek-flash`、`deepseek-v4-pro`；dsh 0.3.0-rc.3 的 `dsh-llm-deepseek` 目录确认 `deepseek-flash` `toolUpdate: addition-only`、`deepseek-v4-pro` 未声明 `toolUpdate`。
+- smoke 执行：`node evals/probe-cache-ab.mjs --provider deepseek-official --models deepseek-flash --surfaces dispatcher,expand --tasks light,heavy --rounds 1 --timeout-min 6 --capture-wire --out %TEMP%/c23-smoke-flash.json`（报告仅在 `%TEMP%`，不入库）。
+  - 结果：**ENV** —— `deepseek-flash/dispatcher/light r1` 在首个模型请求处返回 `dsh: QUOTA: Insufficient Balance`（wall 22.86s，steps=1，tool calls=0，usage 全 0，oracle=false，cleanup=true）。按 smoke 停止规则立即停止，未运行后续 `expand`/heavy/v4-pro 组合，未执行正式矩阵。
+  - wire 捕获（初始请求，发生 expand 之前）：`POST /v1/messages`、model=`deepseek-flash`、stream=true、**26 个工具**、deferred=0、`anthropic-beta` 为空、`toolUpdate` 块 0；宿主 `toolHistory` 摘要 `maxToolCount=26`、additions=[]、updateCount=0。
+  - 清理：light fixture `closed=true`、`forcedExactPid=false`、exitCode=0；两 profile hostCleanup 均 `cleaned=true`；无残留测试窗口/进程。
+- 边界：官方账户余额不足导致本轮没有有效模型输出，不能作为 `expand`/`addition-only` 的正面或负面模型结论；`deepseek-v4-pro` 对照与 heavy 任务真实执行、expand 后的 wire 证据均未取得；`expand` 继续 opt-in、默认 `dispatcher`。待账户可用后重跑 smoke，再按 pre-registered 判定规则决定是否执行正式矩阵；用户 2026-12-16 决定官方 API 相关实验暂时延期（暂无可用余额），不阻塞本轮。

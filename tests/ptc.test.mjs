@@ -433,14 +433,27 @@ function errorCode(result) {
       && tools.filter((t) => t === 'list_apps').length === 1,
     JSON.stringify(tools))
   snapshotMod.clearSnapshot()
+  const sEmpty = session({ ptcBridge: 'on' })
   globalThis.__ptcCalls = []
-  const typed = await cuaCall(s, 'typeText', { appHandle: 'pid:4242', windowId: 77, text: 'hi' })
+  const typed = await cuaCall(sEmpty, 'typeText', { appHandle: 'pid:4242', windowId: 77, text: 'hi' })
   const tools2 = globalThis.__ptcCalls.map((c) => c.tool)
   check('C20 无快照 typeText 预取不重复 list_windows',
     typed.dispatched === true
       && tools2.filter((t) => t === 'list_windows').length === 1
       && tools2.filter((t) => t === 'list_apps').length === 1,
     JSON.stringify(tools2))
+
+  // 快照直通：显式 windowId + 新鲜快照时不再重复 list_apps/list_windows
+  const sFast = session({ ptcBridge: 'on' })
+  await cuaCall(sFast, 'getState', { appHandle: 'pid:4242', windowId: 77 })
+  globalThis.__ptcCalls = []
+  const typedFast = await cuaCall(sFast, 'typeText', { appHandle: 'pid:4242', windowId: 77, text: 'hi' })
+  const toolsFast = globalThis.__ptcCalls.map((c) => c.tool)
+  check('C20b 快照直通跳过重复 app/window 解析',
+    typedFast.dispatched === true
+      && !toolsFast.includes('list_apps') && !toolsFast.includes('list_windows')
+      && !toolsFast.includes('get_window_state'),
+    JSON.stringify(toolsFast))
 }
 
 // ── C1d. 请求作用域：去重、并行、无跨调用缓存 ────────────────────────

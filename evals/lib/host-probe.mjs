@@ -12,7 +12,7 @@
 import { spawn } from 'node:child_process'
 import { createServer } from 'node:http'
 import {
-  existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync,
+  existsSync, mkdirSync, mkdtempSync, readFileSync, rmdirSync, rmSync, symlinkSync, writeFileSync,
 } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -315,7 +315,12 @@ export function apply(ctx) {
     },
     setToolHistoryOut(p) { historyOut = p },
     cleanup() {
+      // Windows junction 先非递归 rmdir，避免递归删除跟随链接误伤仓库。
+      if (withPlugin) {
+        try { if (existsSync(pluginJunction)) rmdirSync(pluginJunction) } catch { /* ignore */ }
+      }
       try { rmSync(work, { recursive: true, force: true }) } catch {}
+      return !existsSync(work)
     },
   }
 }

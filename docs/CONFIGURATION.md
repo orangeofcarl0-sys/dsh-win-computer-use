@@ -50,7 +50,7 @@
 | `verifyAfterAction` | string | `off` | `off`/`auto` | 实验性：click 家族/key 的 unverifiable/suspected_noop 后抓一次无截图状态，把差分写进回执；每次约 +2s，会刷新快照 token/TTL |
 | `supersession` | string | `note` | `off`/`note`/`enforce` | 同快照连击：`note` 附一致性注记，`enforce` 第二次动作拒绝 `[snapshot_consumed]`，`off` 全关 |
 | `cursorTheme` | string | `cua.default` | 主题 id | 虚拟光标主题；设置失败回退 `cua.default` |
-| `cursorMotion` | string | `auto` | `off`/`auto`/`human` | `auto` 前台最多 1 次移动；`human` 保留 5 段弧线；`off` 不滑行。后台投递始终不滑行 |
+| `cursorMotion` | string | `auto` | `off`/`auto`/`human` | `auto` 仅确定前台投递最多 1 次移动（auto/background 的后台优先路径不滑行）；`human` 保留 5 段弧线；`off` 不滑行 |
 
 ### 2.3 委派与安全
 

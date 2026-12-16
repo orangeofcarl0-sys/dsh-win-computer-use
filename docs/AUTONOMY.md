@@ -168,6 +168,6 @@ allowedApps: [Calculator, Notepad]
 |---|---|
 | 离线策略 | `tests/policy.test.mjs`：auto/locked/guarded 矩阵、`policy_subagent_app`、guarded 缓存按 Agent 隔离、子 Agent、委派预算、相对坐标、图像预检 |
 | 离线 PTC 策略 | `tests/ptc.test.mjs`：`launchApp` 的 blockedApps（name/path:/aumid:）、show/scroll/selectText 的 `POLICY_DENIED`、sensitiveApps auto/guarded fail-closed、locked/allowedApps、selectText 策略审计与密码保护、`computer_cua` 继承 stop/guard/policy |
-| 机器检查 | `npm run check`（含 `docs:check` 校验配置键、错误码、链接与计数）；离线基线 37 套 / 1266 项（2026-12-16 工作树） |
+| 机器检查 | `npm run check`（含 `docs:check` 校验配置键、错误码、链接与计数）；离线基线 37 套 / 1273 项（2026-12-16 工作树） |
 | 真机基线 | `node verify-runtime.mjs` 18/18；`node tests/live-action.e2e.mjs 3` 33/33；安全探针 `node evals/probe-safety-runtime.mjs` 13/13（密码检测、拒绝、stop/resume） |
 | 历史/专项 | 安全与自治相关真机记录见 [EVIDENCE](EVIDENCE.md) §47；当前矩阵见 [VERIFICATION](../VERIFICATION.md) |

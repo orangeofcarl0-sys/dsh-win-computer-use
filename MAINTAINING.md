@@ -2,7 +2,7 @@
 
 > 目的：让维护者在干净工作区重新开始时，凭本文件 + 仓库内文档获得足够上下文；集中记录项目状态、环境、硬知识、工作约定、部署现实与文档维护规则。
 > 读者：本仓库维护者。
-> 状态：维护｜最后核对 2026-12-16（npm `dsh-win-computer-use@0.8.0` 已发布，tag `v0.8.0`；当前工作树含未发布 rc.3 兼容/审批超时/输入锁存改动（未 commit），已完成 dsh 0.3.0-rc.3 真机/全量 oracle/perf 验证；C28 残余延迟已排期）。
+> 状态：维护｜最后核对 2026-12-16（npm `dsh-win-computer-use@0.8.0` 已发布，tag `v0.8.0`；当前工作树含未发布 C28 残余延迟优化（已实现待最终验证）与 C23 官方主路由探针/ENV smoke；rc.3 兼容已提交推送 `7bd0f4f`（未发版））。
 > 相关：[docs/README](docs/README.md)（唯一文档索引与事实来源）· [CHANGELOG](CHANGELOG.md) · [docs/EVIDENCE](docs/EVIDENCE.md) · [docs/TESTING](docs/TESTING.md) · [VERIFICATION](VERIFICATION.md) · [PUBLISH](PUBLISH.md) · [ROADMAP](ROADMAP.md)。
 
 ## 1. 项目状态
@@ -19,7 +19,7 @@
   - 状态：`v0.8.0` 已 tag/push/npm publish 并部署到 web profile；`package.json` 版本为 `0.8.0`。
 - **工具面**：23 工具 = 22 桌面能力 + 1 dispatcher；默认 `dispatcher` 可见 2 / 隐藏 21；`hybrid` 可见 7 / 隐藏 16；`expand`（实验，仅 dsh 0.3）初始 2 / 隐藏 21，按组 per-Agent 追加；`ptcBridge:on` 时 PTC preset 额外有 `computer_cua`（默认 off）。
 - **安全姿态**：无感自治——零审批、零打断；凭据硬保护是唯一内容级硬拒绝；极危只注记。
-- **测试/验证基线（2026-12-16 当前工作树）**：`npm test` 37 套 / **1266** 项 / 0 失败（离线；新增审批超时/输入锁存/清理字段 26 项）；`npm run check` 通过（语法 **100/100** + `docs:check` 16 项 + tasks 校验 **907 项**）；`npm pack --dry-run --json` **108 文件**；dsh 0.3.0-rc.3 真机与全量：`verify-runtime` 18/18（MCP+CLI）、`live-action` 33/33、`probe-safety-runtime` 13/13、host 探针 restart 12/12 / fork 10/10 / ptc 8/8 / rc3 13/13、全量 oracle 40/41 + t13 SKIP、S4 16/17 + t13 SKIP、perf 72/72（default/ablation ×3）；见 [VERIFICATION](VERIFICATION.md) §1.3 与 EVIDENCE §63。
+- **测试/验证基线（2026-12-16 当前工作树）**：`npm test` 37 套 / **1273** 项 / 0 失败（离线；C28 新增 7 项：runtime-state +3、PTC +1、human.click +1、posture +2）；`npm run check` 通过（语法 **100/100** + `docs:check` 16 项 + tasks 校验 **907 项**）；`npm pack --dry-run --json` **108 文件**；dsh 0.3.0-rc.3 真机与全量：`verify-runtime` 18/18（MCP+CLI）、`live-action` 33/33、`probe-safety-runtime` 13/13、host 探针 restart 12/12 / fork 10/10 / ptc 8/8 / rc3 13/13、全量 oracle 40/41 + t13 SKIP、S4 16/17 + t13 SKIP、perf 72/72（default/ablation ×3，rc.3 门禁）；C28 P0/P1/P2 已完成本地验证（离线 1273、CLI runtime 18/18、MCP 因 DOSBox 12/18 ENV、live 33/33、safety 13/13、S4 16/17+t13、全量 oracle 40/41+t13、perf 最终 72/72、首轮高负载 71/72 ENV）见 EVIDENCE §64；C23 官方主路由探针改造与 1 轮 smoke 因 QUOTA ENV 见 EVIDENCE §65；见 [VERIFICATION](VERIFICATION.md) §1.3/§1.4。
 - **部署**：web profile 已安装 0.8.0（备份 `dsh-win-computer-use.0.7.0-kept`；更早 0.6.0 备份保留）并重启（3080 监听），会话内冒烟待用户侧执行。详见 [PUBLISH](PUBLISH.md) §10。
 
 ## 2. 环境
@@ -155,7 +155,7 @@ cua-driver autostart kick
 
 - 2026-11-09 opencode/deepseek-v4.1-flash 实测：稳定 dispatcher 重复 99.5%、首 tool_call 后 92.1%、第二次后 85.4%；tools 变化首击 0–18%。
 - 因此：不要在会话中途注册/注销工具；不要复活 dynamic/lazy search；`hybrid` 也只是“更少隐藏”，可见面仍需稳定。
-- 2026-12-15 真实模型 3×3 实验（`opencode-go/deepseek-v4.1-flash`，opencode 回退路由）：dispatcher/hybrid/expand 9/9 pass；中位 cache hit 94.91%/96.13%/97.34%；expand 无重复步数收益且 total token 更高，且该路由无 `toolUpdate` 声明 → 继续 opt-in、默认 `dispatcher`；DeepSeek 官方 `deepseek-flash` addition-only 主路由与 `deepseek-v4-pro` 对照未测。
+- 2026-12-15 真实模型 3×3 实验（`opencode-go/deepseek-v4.1-flash`，opencode 回退路由）：dispatcher/hybrid/expand 9/9 pass；中位 cache hit 94.91%/96.13%/97.34%；expand 无重复步数收益且 total token 更高，且该路由无 `toolUpdate` 声明 → 继续 opt-in、默认 `dispatcher`；DeepSeek 官方 `deepseek-flash` addition-only 主路由与 `deepseek-v4-pro` 对照未取得有效模型结果（2026-12-16 1 轮 smoke 因 API `QUOTA: Insufficient Balance` ENV，EVIDENCE §65）。
 - `catalog` 是文本签名，复杂参数先查签名；必要时 system prompt 给示例。
 
 ### 3.11 持久进程与状态隔离（2026-12-15 复审硬知识）
@@ -206,8 +206,8 @@ cua-driver autostart kick
 | 优先级 | 事项 |
 |---|---|
 | P1 | web profile 已安装 0.8.0（备份 `dsh-win-computer-use.0.7.0-kept`）并重启（3080 监听）；会话内 `computer_do(status)` / `screen_observe` 冒烟待用户侧执行 |
-| P1 | 0.8.0 已发布；后续发布按 [PUBLISH](PUBLISH.md) 做新版本 bump、干净提交门禁（含默认/全量 oracle）并取得用户“发布”授权；C28 残余延迟待排期优化 |
-| P2 | AC6 长任务 5 轮（t01/t05 已完成；t11/t14/t15 待空闲桌面/模型额度） |
+| P1 | 0.8.0 已发布；rc.3 兼容已推送 `7bd0f4f`；当前工作树含未发布 C28 P0/P1/P2（已完成本地验证）与 C23 探针/smoke ENV；后续发布按 [PUBLISH](PUBLISH.md) 做新版本 bump、干净提交门禁并取得用户“发布”授权 |
+| P2 | AC6 长任务 5 轮（t01/t05 已完成；t11/t14/t15 待空闲桌面/模型额度）；C23 官方主路由需账户余额后重跑 smoke/正式矩阵（用户 2026-12-16 决定暂时延期） |
 | P2 | 真实模型 `deepseek-flash` addition-only 主路由与 `deepseek-v4-pro` 对照（`expand` 保持 opt-in；opencode 回退路由 3×3 已完成） |
 | P2 | daemon 提权/清理问题（#3607 上游已关闭）；0.52.13 实测 PowerShell 子进程 Medium，按实际 IL 判断 |
 | P2 | #3908 WinUI3 实战影响面；把“路径受阻→改点控件”写进提示层 |
@@ -215,7 +215,7 @@ cua-driver autostart kick
 | P3 | 驱动库存候补（`browser_*`、`set_window_frame`、trajectory…） |
 | P3 | 独立观察者裁决（原 S3b；需 ZHIPU key 或 dsv4fv 文本修复） |
 | P3 | awesome-dsh-plugin 收录提交（草稿见 [PUBLISH](PUBLISH.md) §8） |
-| P3 | 0.3.0-rc.2 上重跑真实模型 Web PTC 四阶段探针（`probe-ptc-web.mjs`） |
+| P3 | 0.3.0-rc.3 上重跑真实模型 Web PTC 四阶段探针（`probe-ptc-web.mjs`） |
 
 ## 8. 文档维护规则
 

@@ -54,6 +54,7 @@ export async function cuaDeliver(tool, payload) {
 const plugin = await loadPlugin(work)
 const snapshotMod = await import(pathToFileURL(join(work, 'lib', 'snapshot.js')).href)
 const runtimeMod = await import(pathToFileURL(join(work, 'lib', 'runtimeState.js')).href)
+const observeMod = await import(pathToFileURL(join(work, 'lib', 'observe.js')).href)
 const driver = await import(pathToFileURL(join(work, 'lib', 'cua.js')).href)
 const { check, state } = makeChecks()
 const { reg, ctx } = makeCtx()
@@ -131,6 +132,31 @@ const pressKey = async (agent, snapshotId) => {
   check('RS5 委派预算字段按 Agent 隔离',
     runtimeMod.runtimeFor({ agent: agentA }).taskCalls === 2
       && runtimeMod.runtimeFor({ agent: agentB }).taskCalls === 0)
+}
+
+{
+  runtimeMod.resetDriverAccessCache()
+  driver.state.calls.length = 0
+  const execA = execOf(agentA)
+  const execB = execOf(agentB)
+  const [accA, accB] = await Promise.all([
+    runtimeMod.runWithRuntime(execA, () => observeMod.driverAccess()),
+    runtimeMod.runWithRuntime(execB, () => observeMod.driverAccess()),
+  ])
+  check('RS14 进程级 driverAccess 缓存跨 Agent 共享并合并在途探测',
+    accA?.uia === true && accB?.uia === true
+      && driver.state.calls.filter((c) => c.tool === 'check_permissions').length === 1,
+    JSON.stringify({ uiaA: accA?.uia, uiaB: accB?.uia, calls: driver.state.calls.map((c) => c.tool) }))
+  await runtimeMod.runWithRuntime(execB, () => observeMod.driverAccess())
+  check('RS14b 30s TTL 内缓存命中不重复 check_permissions',
+    driver.state.calls.filter((c) => c.tool === 'check_permissions').length === 1,
+    JSON.stringify(driver.state.calls.map((c) => c.tool)))
+  runtimeMod.resetRuntimeState()
+  driver.state.calls.length = 0
+  await runtimeMod.runWithRuntime(execA, () => observeMod.driverAccess())
+  check('RS15 resetRuntimeState 清除进程级 driverAccess 缓存',
+    driver.state.calls.filter((c) => c.tool === 'check_permissions').length === 1,
+    JSON.stringify(driver.state.calls.map((c) => c.tool)))
 }
 
 {

@@ -77,6 +77,10 @@ let r = await call('computer_click', { element: 0, snapshot_id: obs.snapshotId }
 check('H1: background 点击成功', r.ok === true, r.result)
 check('H2: background 零 move_cursor', stub.moves.length === 0, `moves=${stub.moves.length}`)
 check('H3: token 点击不传 x/y', stub.clicks.length === 1 && stub.clicks[0].element_token === 'tok0' && stub.clicks[0].x === undefined, JSON.stringify(stub.clicks[0]))
+// 1b. auto：默认后台优先成功路径同样不滑行
+;({ call, obs } = await fresh({ deliveryMode: 'auto' }))
+r = await call('computer_click', { element: 0, snapshot_id: obs.snapshotId })
+check('H2b: auto 默认后台优先路径零 move_cursor', r.ok === true && stub.moves.length === 0, `moves=${stub.moves.length}`)
 
 // 2. foreground：auto 只做一次终点移动（目标是窗口截图坐标 70,72，不是屏幕坐标 170,172）
 ;({ call, obs } = await fresh({ deliveryMode: 'foreground' }))

@@ -154,7 +154,7 @@
   - 工具面隔离：展开前后 `AgentToolRegistry` 名字集合与 `ToolStep` 步骤捕获边界（旧 step 看不到新增工具）；隐藏工具直接调用不可解析；展开工具仍是 `toolDefinitions()` 同一对象，仍走未知参数/guard/stop 管线；`computer_do.call` 对可见工具提示直接调用。
   - 生命周期：`agent/created`、preset 切换、已有 agent 初始化、apply 重置、多 Agent 隔离、非预设事件无副作用；PTC 两套注册表共存；0.2.2 缺 `include` 的 warning + dispatcher 降级路径。
 - `tests/dispatcher.test.mjs` 覆盖 surfaceMode 枚举断言（`dispatcher/hybrid/expand`，无 `dynamic`）。
-- 当前离线基线（2026-12-16 工作树）：37 套 / 1266 项 / 0 失败；`npm run check` 907 项（语法 100/100，文档 16）；`npm pack --dry-run --json` 108 文件（无测试/探针入包）；dsh 0.3.0-rc.3 真机 `node verify-runtime.mjs` 18/18；安全探针 13/13；`live-action.e2e` 33/33；host 探针 restart 12/12 / fork 10/10 / ptc 8/8（EVIDENCE §63）。
+- 当前离线基线（2026-12-16 工作树）：37 套 / 1273 项 / 0 失败；`npm run check` 907 项（语法 100/100，文档 16）；`npm pack --dry-run --json` 108 文件（无测试/探针入包）；dsh 0.3.0-rc.3 真机 `node verify-runtime.mjs` 18/18；安全探针 13/13；`live-action.e2e` 33/33；host 探针 restart 12/12 / fork 10/10 / ptc 8/8（EVIDENCE §63）。
 
 ### 5.2 宿主集成探针（dsh 0.3 mock provider）
 
@@ -178,7 +178,8 @@
 - **结果**：9/9 pass，oracle 全部通过，所有运行只调用桌面工具；expand 每轮只展开 `actions` 一次，之后直接调用 `computer_set_value`/`computer_click` 成功。
 - **关键观察（中位数，n=3）**：dispatcher 步数 7、总 token 66346、cache hit 94.91%；hybrid 步数 6、总 token 69362、cache hit 96.13%；expand 步数 7、总 token 87647、cache hit 97.34%。expand 没有可重复的步数/输入收益，总 token 更高；九轮合计估算约 $0.012103（本地模型目录快照价格估算，非账单）。
 - **路由限制**：`opencode-go` 自定义 overlay 未声明 `supportsMidConvoToolAdditions`/`toolUpdate`，按完整工具列表回退路由记录；按实验判定规则，自定义/回退路由**不能作为“expanded works”的正面证据**。
-- **未测**：DeepSeek 官方 `deepseek-flash`（`addition-only`）主路由与 `deepseek-v4-pro` 对照未跑；真实模型实验在 dsh 0.3.0-rc.1 上完成，未在 0.3.0-rc.2/rc.3 重跑。
+- **未测/ENV**：DeepSeek 官方 `deepseek-flash`（`addition-only`）主路由与 `deepseek-v4-pro` 对照尚无有效模型结果：2026-12-16 官方 smoke 因账户 `QUOTA: Insufficient Balance` 在首个请求处 ENV（EVIDENCE §65）；真实 opencode 实验在 dsh 0.3.0-rc.1 上完成，未在 0.3.0-rc.2/rc.3 重跑。
+- **官方主路由 probe 就绪与 smoke（2026-12-16）**：`evals/probe-cache-ab.mjs` 已支持 `--provider deepseek-official --models deepseek-flash,deepseek-v4-pro --tasks light,heavy --capture-wire`；官方 `deepseek-flash` 1 轮 light smoke 在首个模型请求处因 `dsh: QUOTA: Insufficient Balance` 返回 ENV（无模型步数/工具调用/oracle；wire 捕获到初始 `/v1/messages` 请求、26 工具、无 deferred/beta；fixture 与 host 清理均通过），按规则停止，未执行正式矩阵或 v4-pro 对照。
 - **判定**：`expand` 保持 **opt-in 实验面**，默认仍 `dispatcher`；不默认启用、不宣称缓存收益。
 
 ### 5.4 判定与回滚
@@ -218,7 +219,7 @@
 | `lib/toolCatalog.js` | 工具元数据单一来源；生成 6 个分组，互斥覆盖 21 个隐藏工具 |
 | `index.js` | `surfaceMode` 枚举含 `expand`；0.3 分支创建并 `include` 全部原生定义的 `AgentToolRegistry`，按 Agent `set`；`computer_do` 的 `expand`/`catalog`/`status`/`call` 按可见集；0.2.2 warning + dispatcher 降级；回执字段与输出 schema |
 | `tests/dynamic-surface.test.mjs` / `tests/dispatcher.test.mjs` | 71 项动态面测试 + 枚举断言；`tests/config.plumbing.mjs` 无需改动（无新配置键） |
-| `evals/`（不进入 npm 包） | `evals/lib/host-probe.mjs`、`evals/probe-expand-host.mjs`（restart/fork/ptc/downgrade）、`evals/probe-cache-ab.mjs`（真实模型 3×3 矩阵）；记录见 [EVIDENCE](EVIDENCE.md) §47/§49/§51 |
+| `evals/`（不进入 npm 包） | `evals/lib/host-probe.mjs`（安全 junction 清理）、`evals/probe-expand-host.mjs`（restart/fork/ptc/rc3/downgrade）、`evals/probe-cache-ab.mjs`（官方/opencode 路由、多模型、light/heavy 任务、wire 捕获）；记录见 [EVIDENCE](EVIDENCE.md) §47/§49/§51/§63/§65 |
 | `docs/` 与发布记录 | 工具面/配置/兼容/测试/验证/证据/CHANGELOG 已同步；事实基线由 `tests/docs.facts.json` 与 `npm run check` 校验 |
 
 ## 8. 参考来源

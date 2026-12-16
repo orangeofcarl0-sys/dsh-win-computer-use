@@ -124,7 +124,7 @@ screenObserve(ctx, args, cfg, exec)
   -> pickObserveTarget：复用 request-scope 预取窗口，否则 list_windows(on_screen_only)
   -> 目标选择/排序/别名/过滤 overlay/shell；未匹配 fail-closed
   -> identityPatch（名单含 aumid:/path:/路径项时，scopeLookup('apps') + per-Agent appIdentityCache 3s）
-  -> driverAccess（check_permissions，per-Agent 30s 缓存）
+  -> driverAccess（check_permissions，进程级 30s TTL + 在途合并；入口提前发起，与窗口列表/取树并行）
   -> fetchWindowTree：
        get_window_state(include_screenshot?, max_elements, query?)（总带 tree_format:"elements" + session）
        失败/空树且 nativeDialogs:auto：同 pid 标准 #32770 模态对话框 -> scanNativeDialog
@@ -132,7 +132,7 @@ screenObserve(ctx, args, cfg, exec)
   -> rawElements.filter(isActionable)
   -> query 非空？清除旧快照、只读分支（不缓存/不 diff/不 dedup，snapshotId=null）
   -> resolveObserveMode（ax / native / vision；树空/降级自动降级）
-  -> markStructuralPasswords（Windows 持久 sidecar，max 5s；失败→启发式）
+  -> markStructuralPasswords（Windows 持久 sidecar，max 5s；前端仅与取树并行做 sidecar ready 预热，实际 {hwnd} 扫描仍在取树后；失败→启发式）
   -> diffObserve（密码标记之后；默认 commitHistory=true）
   -> consumedBefore / suspectBefore（在 cacheSnapshot 之前捕获）
   -> cacheSnapshot（entries x/y 减 screenOrigin，替换当前 Agent 快照）
@@ -189,7 +189,7 @@ humanAction / type / key / scroll / drag / set_value
        nativeButtonTrigger:auto：Button 单次左键 → tryNativeButtonClick（唯一匹配 BM_CLICK）
        backgroundInput 实验通道：tryBackgroundClick / tryBackgroundType / tryBackgroundKey（命中不进 cuaDeliver）
        inputGapMs>0：needsInputGap → inputGapGate（USER_ACTIVE 拒绝未发送）
-  -> humanClick: glideCursor（auto 单次 / human 5 段 / off 不动；background 不滑行）
+  -> humanClick: glideCursor（auto 单次 / human 5 段 / off 不动；仅确定前台投递滑行，auto/background 的后台优先路径不滑行）
   -> cuaDeliver
        L1 background
        L2 foreground（background_unavailable）
@@ -269,6 +269,7 @@ ensureDriverInfo（--version/status，进程级缓存 + generation guard）
 - 0.52+ 的**像素** click/drag/scroll 与 `zoom` 需要截图上下文：快照无 capture 时先发 `get_window_state(include_accessibility_tree:false, include_screenshot:true)` 的 capture-only 读。它只截图、不 walk UIA，**保留 snapshot/token**；0.23.2 没有该参数，退回 `max_elements:1`（会替换 index map，`markTokensStale`）。native 观察的截图只用于模型展示，不算 click capture；`pointerCaptureReady` 只由显式 capture-only/旧预取/zoom 置 true。
 - 非零退出 + JSON（如 `background_unavailable`）解析成 `DriverCallError.value`；动作类当回执值继续升级，观察类仍抛错走降级。
 - 持久 MCP 与 sidecar 子进程/stdio 在空闲时 unref、启动握手或有请求在途时 ref：dsh 0.3.0-rc.3 起 headless 等宿主在回合结束后自然退出，不会被空闲持久进程挂住，同时等待驱动响应期间事件循环保持存活（EVIDENCE §63）。
+- 观察侧进程级 `driverAccess` 缓存（30s TTL/在途合并，apply/reset 清除）与密码 sidecar ready 预热（`ensurePasswordScanReady`，不提前扫描 hwnd；`passwordScan:off` 零 spawn）用于隐藏首次权限探测/Add-Type 冷启动；PTC 显式 windowId+新鲜快照时直接复用快照应用/窗口身份，不引入跨调用缓存（EVIDENCE §64）。
 - `cuaCall` 的异常处理：`session_ended`（非 start_session）→ 重新 `start_session` 自愈一次并重发；`get_window_state` 的 `tree_format` 不识别 → 学习后去掉字段重试一次；结构化值工具 → 把 `err.value` 归一化返回；其余学习错误后抛出。
 - 完整能力矩阵与错误分类见 [DRIVER-SDK](DRIVER-SDK.md)。
 
@@ -379,7 +380,7 @@ cleanup -> setup -> dsh headless -> oracle -> cleanup
 
 | 检查 | 当前结果（2026-12-15） | 命令/证据 |
 |---|---|---|
-| 离线测试 | 37 套 / 1266 项（2026-12-16 工作树） | `npm test; echo $?`；[EVIDENCE §63](EVIDENCE.md) |
+| 离线测试 | 37 套 / 1273 项（2026-12-16 工作树） | `npm test; echo $?`；[EVIDENCE §63](EVIDENCE.md) |
 | 语法/文档/任务一致性 | `npm run check` 907 项（语法 100/100、docs 16） | `npm run check` |
 | 打包面 | 108 文件（无 `tests/`/`evals/`） | `npm pack --dry-run --json`；[store-evidence](store-evidence.md) |
 | 真驱动运行时 | 18/18（MCP 与 `CUA_DRIVER_TRANSPORT=cli` 各 18/18） | `node verify-runtime.mjs`；[EVIDENCE §56/§57](EVIDENCE.md) |

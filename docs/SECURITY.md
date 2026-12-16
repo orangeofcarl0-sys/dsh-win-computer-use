@@ -108,7 +108,7 @@
 
 安全任务（`sec01`–`sec04`）使用自建 WinForms fixture；`sec02/sec04` 还使用 Notepad 正向控制，确保空跑不会因“没有副作用”而误判通过。通用 OS-Harm/Agent-SafetyBench 类基准不直接搬进插件回归。
 
-当前验证基线（2026-12-16 工作树）：离线 37 套 / 1266 项、`npm run check` 907 项（语法 100/100、docs 16）；真机 runtime 18/18（MCP 与 CLI）、安全探针 13/13、真桌面动作闭环 33/33 为 0.8.0 发布前门禁基线（见 [VERIFICATION](../VERIFICATION.md) §1.1）；当前未发布改动（rc.3 兼容/审批超时/输入锁存）仅完成离线验证，rc.3 真机待 npm 发布后重跑；官方 CUA 对比（官方来源/引用见 [CU-COMPARE](CU-COMPARE.md#11-官方-computer-use定义与引用)）数据仍为 2026-12-15 rc.2 轮次（插件 L1 17/17、L2 双臂 9/9，官方 L1 15/17，EVIDENCE §59）。逐项矩阵见 [VERIFICATION](../VERIFICATION.md)。
+当前验证基线（2026-12-16 工作树）：离线 37 套 / 1273 项、`npm run check` 907 项（语法 100/100、docs 16）；rc.3 兼容已推送 `7bd0f4f`（未发版）并在 dsh 0.3.0-rc.3 上完成 CLI runtime 18/18、安全探针 13/13、真桌面闭环 33/33、全量 oracle 40/41 + t13 SKIP 等门禁；C28 残余延迟改动已完成离线测试与 S4/live/safety 回归（MCP runtime 因 DOSBox 窗口能力差异 12/18 记 ENV）；C23 官方主路由 smoke 因 API QUOTA ENV；官方 CUA 对比数据仍为 2026-12-15 rc.2 轮次（EVIDENCE §59）。逐项矩阵见 [VERIFICATION](../VERIFICATION.md) §1.3/§1.4。
 
 ## 5. 明确不承诺
 

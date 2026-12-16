@@ -6,7 +6,7 @@
 
 ## 未发布 (2026-12-16)
 
-**主题**：dsh 0.3.0-rc.3 官方 CU 更新兼容、guarded 审批超时、全局输入安全锁存与清理语义加固；不改公开工具名/参数 schema/顶层配置键/默认工具面；未 bump 版本，未 commit/push/tag/publish。
+**主题**：dsh 0.3.0-rc.3 官方 CU 更新兼容、guarded 审批超时、全局输入安全锁存与清理语义加固，以及 C28 残余延迟优化/C23 主路由探针；不改公开工具名/参数 schema/顶层配置键/默认工具面；未 bump 版本；rc.3 部分已提交推送 `7bd0f4f`（未发版），C28/C23 新改动未 commit/push/tag/publish。
 
 ### Added
 
@@ -20,13 +20,16 @@
 - background-input：B0 `PostClick` 在 PostMessage 前校验接收控件归属并追踪实际接收 HWND/PID，控件销毁按 `receiverDestroyed` 丢弃、未入队/变化返回 `unreleased`/`receiver_changed`；`PostKey` 在 `WM_KEYDOWN` 超时仍尝试向同一焦点控件 `WM_KEYUP` 并返回 `keyDownUncertain`/`unreleased`；B1 按 target→anchor 逆序释放并标记 `unreleased`；Node 映射新字段并登记全局锁存（`receiverDestroyed` 不锁存）。
 - nativeDialogs：click 超时/非零退出返回 `unknown:true`（`native_dialog_timeout`/`native_dialog_exit_unknown`），actions 不再宣称“本次未发送 BM_CLICK”且不清快照。
 - 持久进程自然退出兼容：`lib/driver/transport.js` 与 `lib/sidecar.js` 对子进程及 stdio 在空闲时 unref、启动握手/调用在途/队列非空时 ref，修复 dsh 0.3.0-rc.3 headless 回合结束后被空闲持久 MCP/sidecar 挂住不退出（restart 探针超时 → 修复后 headless 退出码 0、restart 12/12）。
+- C28 残余延迟：`lib/runtimeState.js`/`lib/observe.js` 将驱动权限面缓存改为进程级 30s TTL 合并请求，并在 `screen_observe` 与取树并行；`lib/sidecar.js`/`lib/passwordScan.js` 增加 `ensureReady`/`ensurePasswordScanReady` 预热（不扫描 hwnd，`passwordScan:off` 零 spawn）；PTC `typeText`/`pressKey`/`drag`/`mouseMove`/`click`/`scroll`/`paste`/`activate`/`show` 在显式 windowId+新鲜快照时走快照直通，消除重复 `list_apps`/`list_windows`（保持 C22 无跨调用缓存）；元素/坐标点击的装饰性 `move_cursor` 仅跟随确定前台投递（auto/background 后台路径不滑行，foreground/human 保留）。offline 1273；验证记录见 EVIDENCE §64。
+- C23 主路由实验探针：`evals/probe-cache-ab.mjs` 支持 `--provider deepseek-official`、多模型、`--tasks light,heavy` 与 `--capture-wire` 本地捕获转发；凭据仅运行环境注入且脱敏；合法 host 清理先非递归移除 Windows junction；1 轮官方 smoke 因 API QUOTA (Insufficient Balance) 在首个模型请求处 ENV，未执行正式矩阵，`expand` 仍 opt-in/default dispatcher。
+
 - 文档：补全官方 Computer Use 引用与 rc.3 上游更新说明（CU-COMPARE §1.1、COMPATIBILITY/FAQ/README/PTC/AUTONOMY/TOOLS/SECURITY/ERRORS/CONFIGURATION/BACKGROUND-INPUT/ARCHITECTURE/RUNTIME-PIPELINE/ROADMAP 等）。
 
 ### Tests
 
 - 新增 26 项离线断言：policy +6（P32–P35、I4b、I9b 含在 I9/I9b）、config.plumbing +2（B18b/B18c）、action-bounds +7（SL1–SL7）、runtime-state +3（RS12/RS12b/RS13）、PTC +2（F2f2/F2f3）、native-dialogs +3（N10b/N19/N20）、background-input +3（J5b–J5d）。
-- 离线：`npm test` **37 套 / 1266 项 / 0 失败**；`npm run check` **907 项**（语法 100/100、docs:check 16、tasks 907）；`npm pack --dry-run --json` **108 文件**；`git diff --check` 通过。
-- 真机（dsh 0.3.0-rc.3 已发布并升级；临时隔离 DSH_HOME/mock provider，精确 HWND/PID 清理）：`verify-runtime` **18/18**（MCP 与 CLI 各一次，unref 修复前后复跑）、`live-action.e2e 3` **33/33**、`probe-safety-runtime` **13/13**、`probe-expand-host --mode restart|fork|ptc|rc3` **12/12 / 10/10 / 8/8 / 13/13**、S4 oracle **16/17 + t13 SKIP**、全量 oracle **40/41 + t13 SKIP**、perf **72/72 PASS**（default/ablation ×3，cleanupFailures=0）；未 commit/push/tag/publish。
+- 离线：`npm test` **37 套 / 1273 项 / 0 失败**；`npm run check` **907 项**（语法 100/100、docs:check 16、tasks 907）；`npm pack --dry-run --json` **108 文件**；`git diff --check` 通过。
+- 真机（dsh 0.3.0-rc.3 已发布并升级；临时隔离 DSH_HOME/mock provider，精确 HWND/PID 清理）：`verify-runtime` **18/18**（MCP 与 CLI 各一次，unref 修复前后复跑）、`live-action.e2e 3` **33/33**、`probe-safety-runtime` **13/13**、`probe-expand-host --mode restart|fork|ptc|rc3` **12/12 / 10/10 / 8/8 / 13/13**、S4 oracle **16/17 + t13 SKIP**、全量 oracle **40/41 + t13 SKIP**、perf **72/72 PASS**（default/ablation ×3，cleanupFailures=0）；rc.3 以上改动后已提交推送 `7bd0f4f`（未发版）；C28/C23 新改动未 commit/push/tag/publish。
 
 ## 0.8.0 (2026-12-15)
 

@@ -4,7 +4,7 @@
 > 对 dsh 内置官方 Computer Use（DeepSeek Harness 官方实现，引用来源见 §1.1）与本插件（`dsh-win-computer-use`）做可复现的实际对比。
 > 读者：维护者、评测者、关注官方 CU 对齐的人。
 > 状态：研究/实测记录（最后核对 2026-12-15；**本文只保留最新一轮二次复跑数据**；首轮、P1–P5 修复复验与优化前后性能等历史记录迁至 [EVIDENCE](EVIDENCE.md) 附录 A，不在本文重复）。
-> 数据时点：2026-12-15 二次复跑（[EVIDENCE §59](EVIDENCE.md)）；报告在 `%TEMP%`：`cu-compare-l1-rerun.json`、`cu-compare-l2-rerun.json`、`cu-plugin-perf-rerun.json`。数据采集早于 A22 安全修复（`00971d5`）；A22 只影响显式策略/密码目标，默认配置下本对比路径未变，但 A22 后未重跑。
+> 数据时点：L1/L2 为 2026-12-15 二次复跑（[EVIDENCE §59](EVIDENCE.md)）；§5 默认路径性能已更新为 2026-12-16 C28 后复跑（[EVIDENCE §64](EVIDENCE.md)，报告 `%TEMP%/c28-perf-final2.json`）。数据采集早于 A22 安全修复（`00971d5`）；A22 只影响显式策略/密码目标，默认配置下本对比路径未变，但 A22 后未重跑。
 > 环境：Windows 11 x64（10.0.26200），Node v24.22.3，dsh 0.3.0-rc.2，cua-driver 0.52.13（modern），
 > 未提权、脏桌面（仅自建 fixture 窗口；桌面存在用户 `无标题 - Notepad`，全程未关闭/未操作）。探针：
 > [probe-cu-compare.mjs](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/evals/probe-cu-compare.mjs)、
@@ -197,27 +197,27 @@ L1 汇总：**本插件 17/17 PASS；官方 15/17 PASS**。官方两处失败分
 - **事件次数**：插件 steps −45.4%、工具调用 −49.5%、工具错误 2→0、auto-consent 117→0；L1+L2 共 126 个 fixture 全部精确关闭，无重复提交副作用。
 - 以上为单机、脏桌面、n=3 的方向性结果；不构成对其他机器/驱动版本的承诺，完整边界见 §6。
 
-## 5. 插件默认路径性能（最新复跑）
+## 5. 插件默认路径性能（C28 后最新复跑）
 
-`node evals/probe-plugin-perf.mjs --profiles default,ablation --rounds 3`（2026-12-15 发布前门禁复跑，[EVIDENCE §61](EVIDENCE.md)）：**72/72 PASS**，`cleanupFailures=0`、剪贴板恢复失败 0、72 个 fixture 全部精确关闭、`forcedExactPid=0`。默认配置指 `lib/config.js` 默认值（`passwordScan:auto`、`actionGuard:on`、`observeDedup:summary`、`maxElements:120`、`ptcBridge:off`）；`default-ptc` 仅额外打开 `ptcBridge`；`ablation` 为原对比探针的消融配置（`passwordScan/actionGuard/observeDedup:off`、`maxElements:300`、`ptcBridge:on`）。
+`node evals/probe-plugin-perf.mjs --profiles default,ablation --rounds 3`（2026-12-16 C28 P0/P1/P2 后复跑，[EVIDENCE §64](EVIDENCE.md)）：**72/72 PASS**（cleanupFailures=0、clipboardRestoreFailures=0；0 FAIL；报告 `%TEMP%/c28-perf-final2.json`，不入库）。默认配置指 `lib/config.js` 默认值（`passwordScan:auto`、`actionGuard:on`、`observeDedup:summary`、`maxElements:120`、`ptcBridge:off`）；`default-ptc` 仅额外打开 `ptcBridge`；`ablation` 为原对比探针的消融配置（`passwordScan/actionGuard/observeDedup:off`、`maxElements:300`、`ptcBridge:on`）。live dirty desktop 存在其他用户进程负载波动，n=3 方向性数据；结构性调用变化（PTC 显式 windowId+快照直通跳过重复 list_apps/list_windows；auto/background 后台点击不再发装饰 move_cursor；driverAccess 进程级缓存/观察并行/密码 sidecar ready 预热）见 EVIDENCE §64。
 
 | 配置/用例 | 3 轮中位（ms） |
 |---|---:|
-| default `ax_full` | 959.3 |
-| default `ax_repeat`（同窗口两次） | 1719 |
-| default `native_screenshot` | 856.9 |
-| default `element_actions` | 3573.2 |
-| default `background_click` | 1710.9 |
-| default `background_text` | 1731.5 |
-| default `coordinate_click` | 1858.7 |
-| default-ptc `ptc_getState` | 2309.6 |
-| default-ptc `ptc_click` | 2711.8 |
-| default-ptc `ptc_typeText` | 3898.9 |
-| default-ptc `ptc_selectText` | 8379.7 |
-| default-ptc `ptc_paste` | 4882.3 |
+| default `ax_full` | 1021.5 |
+| default `ax_repeat` | 1889.3 |
+| default `native_screenshot` | 1192.6 |
+| default `element_actions` | 3162 |
+| default `background_click` | 1154.2 |
+| default `background_text` | 2998.6 |
+| default `coordinate_click` | 1038.9 |
+| default-ptc `ptc_getState` | 2552.2 |
+| default-ptc `ptc_click` | 2668.8 |
+| default-ptc `ptc_typeText` | 3654.3 |
+| default-ptc `ptc_selectText` | 7139.7 |
+| default-ptc `ptc_paste` | 2691.5 |
 
-- ablation 同轮 72/72 PASS：`ax_full` 554.2ms、`element_actions` 2725.4ms、`coordinate_click` 1385.8ms、`ptc_getState` 1806.8ms、`ptc_click` 2136.5ms、`ptc_typeText` 3322.1ms、`ptc_selectText` 7617.1ms、`ptc_paste` 4999.4ms。
-- 以上为单机、脏桌面、n=3 的方向性数据，不构成对其他机器/驱动版本的承诺；本轮发布前门禁报告在 `%TEMP%/rel08-perf.json`，不入库。
+- ablation 同轮 72/72 PASS：`ax_full` 645.2ms、`ax_repeat` 1297.8ms、`native_screenshot` 738.1ms、`element_actions` 2208.4ms、`background_click` 605.5ms、`background_text` 2417.7ms、`coordinate_click` 1375.6ms、`ptc_getState` 4634.3ms、`ptc_click` 1858.4ms、`ptc_typeText` 1941.6ms、`ptc_selectText` 5549.2ms、`ptc_paste` 2082.1ms。
+- 以上为单机、脏桌面、n=3 的方向性数据，不构成对其他机器/驱动版本的承诺；全部 fixture 仅按精确 HWND/PID/UIA 关闭，cleanupFailures=0。
 
 ## 6. 边界与未计入 pass 项
 

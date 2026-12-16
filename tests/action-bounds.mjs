@@ -203,8 +203,8 @@ const clickAt = calls.findIndex((c) => c.tool === 'click')
 const moveAt = calls.findIndex((c) => c.tool === 'move_cursor')
 check('D11 0.52+ 像素点击先预取 capture-only', r.ok === true && preflight >= 0 && clickAt > preflight,
   JSON.stringify(calls.map((c) => c.tool)))
-check('D11b 坐标点击滑行只 1 次且 click 前完成', moveAt >= 0 && clickAt > moveAt
-  && calls.filter((c) => c.tool === 'move_cursor').length === 1,
+check('D11b auto 默认后台优先路径不滑行（move_cursor=0）', moveAt < 0
+  && calls.filter((c) => c.tool === 'move_cursor').length === 0,
   JSON.stringify(calls.map((c) => c.tool)))
 delete process.env.CUA_STUB_POINTER_CAPTURE
 

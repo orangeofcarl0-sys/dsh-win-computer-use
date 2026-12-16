@@ -187,6 +187,7 @@ node evals/probe-uia-patterns.mjs --pid 4242 --window-id 77 --max 300 --json
 - 截图经 attachments 限额检查；render 不输出 base64。
 - 没有新增可执行文件；`show` 复用 `tools/background-input.ps1`；`scroll`/`selectText` 使用持久 sidecar `tools/uia-scroll.ps1` / `tools/uia-text.ps1`（固定 argv、`shell:false`、按行 JSON 请求/响应、same-pid 校验、单请求超时重置、空闲退出）。`apply` / `computer_stop` / 卸载通过 `lib/lifecycle.js` 停止 UIA/密码/privateDrag sidecar 与 MCP transport。
 - 请求作用域：`lib/request-scope.js` 是中性 `AsyncLocalStorage` 模块，PTC 与 observe 共用；同一次请求内惰性复用 `apps`/`windows` Promise，`getState`/自动观察可预取窗口列表；不跨调用保留，不新增工具参数/schema。
+- 快照直通：`typeText`/`pressKey`/`mouseMove`/`click`（坐标）/`drag`/`scroll`/`paste`/`activate`/`show` 在显式 `windowId` 与当前 per-Agent 新鲜快照匹配 pid/window 时直接复用快照窗口与应用身份，跳过重复 `list_apps`/`list_windows`；无快照/不匹配/策略身份不足时回退原解析路径，保留 `WINDOW_NOT_FOUND`/`STALE_SNAPSHOT`/`POLICY_DENIED` 语义，不引入跨调用缓存（C20b）。
 - 不是官方 provider：不注册 `computerUse`，不提供 `cuaAccess`/权限页/持久授权；官方 provider 与本插件可同时检测到桌面时 `status` 会提示只启用一套。
 - 已知限制：单快照（per-Agent）、无应用级 AX、缺口方法不冒充、`sendKeyEvent` 不可用、`paste` 覆盖剪贴板、`performAction` 窄子集。
 
@@ -194,8 +195,8 @@ node evals/probe-uia-patterns.mjs --pid 4242 --window-id 77 --max 300 --json
 
 | 范围 | 当前状态 |
 |---|---|
-| 离线 PTC | `tests/ptc.test.mjs` 211 项：门控/preset、协议校验、快照生命周期、动作映射、show/scroll/performAction/selectText/paste、selectText 策略重授权/sensitive/guarded/locked 与密码保护（F2d–F2i）、guarded 超时与全局输入锁存（F2f2/F2f3）、缺口与选项错误矩阵、facade、策略/stop 继承、请求作用域与持久 UIA sidecar 生命周期 |
-| 离线基线 | 37 套 / 1266 项（2026-12-16 工作树）；`npm run check` 907 项（语法 100/100，文档 16）；`npm pack --dry-run --json` 108 文件 |
+| 离线 PTC | `tests/ptc.test.mjs` 212 项：门控/preset、协议校验、快照生命周期、动作映射、show/scroll/performAction/selectText/paste、selectText 策略重授权/sensitive/guarded/locked 与密码保护（F2d–F2i）、guarded 超时与全局输入锁存（F2f2/F2f3）、缺口与选项错误矩阵、facade、策略/stop 继承、请求作用域与持久 UIA sidecar 生命周期 |
+| 离线基线 | 37 套 / 1273 项（2026-12-16 工作树）；`npm run check` 907 项（语法 100/100，文档 16）；`npm pack --dry-run --json` 108 文件 |
 | 真机基线 | `node verify-runtime.mjs` 18/18；`node evals/probe-safety-runtime.mjs` 13/13；`node tests/live-action.e2e.mjs 3` 33/33 |
 | 真机 PTC | 自建 WPF fixture + 真实驱动：selectText（[EVIDENCE](EVIDENCE.md) §42）；paste 8/8、inputGap 8/8（§47）；WPF scroll 7/7 与 0.2.2 headless `run_code` 38/38、Web 四阶段 25/25（§38） |
 | 宿主集成 | dsh 0.3.0-rc.1/rc.2 mock host 的 PTC `run_code` 下一步 SDK 绑定 8/8（[EVIDENCE](EVIDENCE.md) §47/§51）；0.2.2 门控与降级见 §47 |

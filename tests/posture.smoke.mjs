@@ -63,7 +63,7 @@ const { guard } = await import(libUrl('guard.js'))
 const { setSnapshot } = await import(libUrl('snapshot.js'))
 const { screenObserve } = await import(libUrl('observe.js'))
 const { isActionableRole, isMaskedValue } = await import(libUrl('roles.js'))
-const { scanPasswords, createPasswordScanner, stopPasswordScan, markElementsFromScan } = await import(libUrl('passwordScan.js'))
+const { scanPasswords, createPasswordScanner, ensurePasswordScanReady, stopPasswordScan, markElementsFromScan } = await import(libUrl('passwordScan.js'))
 const { history } = await import(libUrl('cua.js'))
 
 const cfg = { ttlMs: 60000, maxElements: 500, allowedApps: [], extremeRes: [], passwordScan: 'off', deliveryMode: 'auto' }
@@ -217,8 +217,25 @@ check('H4f: 并发扫描排队超时 → null 且不执行过期请求/不影响
     && qChild.requests.length === 1 && qChild.requests[0].hwnd === 1 && qChild.killed === false,
   JSON.stringify({ qElapsed, requests: qChild.requests.map((r) => r.hwnd), killed: qChild.killed }))
 qScanner.stop()
+
+let readySpawns = 0
+let readyChild = null
+const readyScanner = createPasswordScanner({
+  spawnFn: () => { readySpawns++; readyChild = persistentFakeChild(); return readyChild },
+  platform: 'win32', exists: () => true, readyTimeoutMs: 500, idleMs: 1000,
+})
+const readyOk = await readyScanner.ensureReady()
+check('H4g: ensureReady 仅启动 sidecar 不发送扫描请求',
+  readyOk === true && readySpawns === 1 && readyChild.requests.length === 0,
+  `ready=${readyOk} spawns=${readySpawns} reqs=${readyChild?.requests.length}`)
+const readyScan = await readyScanner({ hwnd: 123, timeoutMs: 1000 })
+check('H4h: ensureReady 后首次扫描复用同一进程',
+  readyScan !== null && readySpawns === 1 && readyChild.requests.length === 1,
+  `spawns=${readySpawns} reqs=${readyChild?.requests.length}`)
+readyScanner.stop()
+
 check('H5: 离线冒烟 cfg passwordScan=off（零 spawn）', cfg.passwordScan === 'off'
-  && typeof stopPasswordScan === 'function')
+  && typeof stopPasswordScan === 'function' && typeof ensurePasswordScanReady === 'function')
 
 // C. 极危注记（不阻断）
 setSnapshot({ at: Date.now(), ttlMs: cfg.ttlMs, pid: 1, windowId: 2, appName: 'A', snapshotId: 's1',
