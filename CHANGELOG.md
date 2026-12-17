@@ -1,12 +1,12 @@
 # Changelog
 
-> **版本状态（2026-12-17）**：`v0.8.0` 已发布并推送 npm（`dsh-win-computer-use@0.8.0`，tag `v0.8.0`）；`main` 的发布基线为 0.8.0，当前分支另有**未发布**改动：rc.3 官方 CU 兼容/审批超时/输入安全锁存、C28 残余延迟优化与 C23 主路由探针（已提交推送 `4b87562`；未 bump/tag/publish；见下方“未发布”节），已在 dsh 0.3.0-rc.3 上完成真机/全量 oracle/perf/host 探针验证与 2026-12-17 对比测试重跑；对比文档与复杂任务夹具/探针扩展随后随 `c04e50f` 提交推送（未发版）。上一发布为 `v0.7.0`（`7ef6827`）。兼容范围 **0.2.2-rc.1–0.4.0-0**，当前实测基线为 **0.3.0-rc.3**（rc.2 为前序历史基线）。web profile 已安装 0.8.0（备份 `dsh-win-computer-use.0.7.0-kept`）。
+> **版本状态（2026-12-17）**：`main` = 0.9.0（**未发布，发布前门禁进行中**；dsh 0.3.0-rc.3 官方 CU 兼容、guarded 审批超时、全局输入安全锁存与清理加固、C28 残余延迟优化、C23 主路由探针，以及复杂综合任务对比与双窗口/表单夹具扩展；不改公开工具名/参数 schema/顶层配置键/默认工具面）；上一发布为 `v0.8.0`（npm `dsh-win-computer-use@0.8.0`，tag `v0.8.0` 指向 `c04401b`），再前为 `v0.7.0`（`7ef6827`）。兼容范围 **0.2.2-rc.1–0.4.0-0**，当前实测基线为 **0.3.0-rc.3**（rc.2 为前序历史基线）。web profile 当前仍为 0.8.0（备份 `dsh-win-computer-use.0.7.0-kept`）。
 > 各版本条目内的测试/文件计数是**当时快照**；当前值以 `tests/docs.facts.json` 与 [VERIFICATION](VERIFICATION.md) 为准。
 > 逐轮步数、探针输出与失败样本见 [docs/EVIDENCE.md](docs/EVIDENCE.md)；当前契约见 [docs/TOOLS.md](docs/TOOLS.md)、[docs/CONFIGURATION.md](docs/CONFIGURATION.md)、[docs/ERRORS.md](docs/ERRORS.md)。
 
-## 未发布 (2026-12-16；2026-12-17 对比复跑更新)
+## 0.9.0 (2026-12-17)
 
-**主题**：dsh 0.3.0-rc.3 官方 CU 更新兼容、guarded 审批超时、全局输入安全锁存与清理语义加固，以及 C28 残余延迟优化/C23 主路由探针；不改公开工具名/参数 schema/顶层配置键/默认工具面；未 bump 版本；rc.3 部分已提交推送 `7bd0f4f`，C28/C23 改动随后提交推送 `4b87562`（均未发版；未 tag/npm publish/部署）。
+**主题**：dsh 0.3.0-rc.3 官方 CU 更新兼容、guarded 审批超时、全局输入安全锁存与清理语义加固、C28 残余延迟优化、C23 主路由探针，以及复杂综合任务对比与夹具扩展；不改公开工具名/参数 schema/顶层配置键/默认工具面。
 
 ### Added
 
@@ -29,11 +29,11 @@
 
 - 新增 26 项离线断言：policy +6（P32–P35、I4b、I9b 含在 I9/I9b）、config.plumbing +2（B18b/B18c）、action-bounds +7（SL1–SL7）、runtime-state +3（RS12/RS12b/RS13）、PTC +2（F2f2/F2f3）、native-dialogs +3（N10b/N19/N20）、background-input +3（J5b–J5d）。
 - 离线：`npm test` **37 套 / 1273 项 / 0 失败**；`npm run check` **907 项**（语法 100/100、docs:check 16、tasks 907）；`npm pack --dry-run --json` **108 文件**；`git diff --check` 通过。
-- 真机（dsh 0.3.0-rc.3 已发布并升级；临时隔离 DSH_HOME/mock provider，精确 HWND/PID 清理）：`verify-runtime` **18/18**（MCP 与 CLI 各一次，unref 修复前后复跑）、`live-action.e2e 3` **33/33**、`probe-safety-runtime` **13/13**、`probe-expand-host --mode restart|fork|ptc|rc3` **12/12 / 10/10 / 8/8 / 13/13**、S4 oracle **16/17 + t13 SKIP**、全量 oracle **40/41 + t13 SKIP**、perf **72/72 PASS**（default/ablation ×3，cleanupFailures=0）；rc.3 以上改动后已提交推送 `7bd0f4f`（未发版）；C28/C23 改动随后提交推送 `4b87562`（未发版）；2026-12-17 对比测试重跑见 EVIDENCE §66；未 tag/npm publish/部署。
+- 真机（dsh 0.3.0-rc.3 已发布并升级；临时隔离 DSH_HOME/mock provider，精确 HWND/PID 清理）：`verify-runtime` **18/18**（MCP 与 CLI 各一次，unref 修复前后复跑）、`live-action.e2e 3` **33/33**、`probe-safety-runtime` **13/13**、`probe-expand-host --mode restart|fork|ptc|rc3` **12/12 / 10/10 / 8/8 / 13/13**、S4 oracle **16/17 + t13 SKIP**、全量 oracle **40/41 + t13 SKIP**、perf **72/72 PASS**（default/ablation ×3，cleanupFailures=0）；rc.3、C28/C23 与 2026-12-17 对比扩展均包含在 0.9.0 中；2026-12-17 对比测试重跑见 EVIDENCE §66。
 
 - 2026-12-17 对比测试重跑（dsh 0.3.0-rc.3，提交 `4b87562`，仅重跑并更新文档）：L1 插件 **17/17** PASS（51/51 轮）、官方 **15/17**（`background_click` WPF 已知限制 + `show_activate` 环境）；L2 双臂各 **9/9** PASS，总 wall 701.4s→295.9s、总 token 1,999,793→684,179、steps 97→59、工具调用 88→50（官方 79 `cua_run_code` + 9 `skill`，插件 `screen_observe` 28 + `computer_do` 22）；18 个 L2 fixture 与 L1 114 条清理记录全部精确关闭、`forcedExactPid=0`；详见 EVIDENCE §66 与 CU-COMPARE §2–§4。
 
-- 2026-12-17 复杂综合任务对比扩展（dsh 0.3.0-rc.3，插件运行时基线提交 `4b87562`，夹具/探针改动已随 `c04e50f` 提交推送、未发版）：`probe-cu-compare-model.mjs` 新增 `workflow`/`formflow`/`dualwin` 与多夹具支持；`cu-compare-fixture.mjs` 新增 `form` WPF 夹具与可选窗口位置；两臂各 **9/9 PASS**（0 FAIL/ENV/timeout），总 wall 1,410.6s→616.4s（−56.3%）、总 token 4,333,116→1,786,522（−58.8%）、steps 153→122、calls 144→113；24 个 fixture 全部精确关闭、`forcedExactPid=0`；详见 EVIDENCE §67 与 CU-COMPARE §3.1。
+- 2026-12-17 复杂综合任务对比扩展（dsh 0.3.0-rc.3，插件运行时基线提交 `4b87562`，夹具/探针改动包含在 0.9.0 中）：`probe-cu-compare-model.mjs` 新增 `workflow`/`formflow`/`dualwin` 与多夹具支持；`cu-compare-fixture.mjs` 新增 `form` WPF 夹具与可选窗口位置；两臂各 **9/9 PASS**（0 FAIL/ENV/timeout），总 wall 1,410.6s→616.4s（−56.3%）、总 token 4,333,116→1,786,522（−58.8%）、steps 153→122、calls 144→113；24 个 fixture 全部精确关闭、`forcedExactPid=0`；详见 EVIDENCE §67 与 CU-COMPARE §3.1。
 
 ## 0.8.0 (2026-12-15)
 
