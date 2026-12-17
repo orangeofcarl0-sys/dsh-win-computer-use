@@ -380,11 +380,11 @@ cleanup -> setup -> dsh headless -> oracle -> cleanup
 
 ## 11. 当前验证基线与复现
 
-| 检查 | 当前结果（2026-12-15） | 命令/证据 |
+| 检查 | 当前结果（2026-12-17 工作树） | 命令/证据 |
 |---|---|---|
 | 离线测试 | 40 套 / 1374 项（2026-12-17 工作树） | `npm test; echo $?`；[EVIDENCE §63](EVIDENCE.md) |
-| 语法/文档/任务一致性 | `npm run check` 通过（语法 110/110、docs:check 16、tasks 907） | `npm run check` |
-| 打包面 | 124 文件（无 `tests/`/`evals/`） | `npm pack --dry-run --json`；[store-evidence](store-evidence.md) |
+| 语法/文档/任务一致性 | `npm run check` 通过（语法 112/112、docs:check 16、tasks 907） | `npm run check` |
+| 打包面 | 125 文件（无 `tests/`/`evals/`） | `npm pack --dry-run --json`；[store-evidence](store-evidence.md) |
 | 真驱动运行时 | 18/18（MCP 与 `CUA_DRIVER_TRANSPORT=cli` 各 18/18） | `node verify-runtime.mjs`；[EVIDENCE §56/§57](EVIDENCE.md) |
 | 安全运行时探针 | 13/13 | `node evals/probe-safety-runtime.mjs`；[EVIDENCE §57](EVIDENCE.md) |
 | 真桌面动作闭环 | 33/33（3 轮） | `node tests/live-action.e2e.mjs 3`；[EVIDENCE §57](EVIDENCE.md) |

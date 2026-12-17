@@ -2,7 +2,7 @@
 
 > 目的：把“声称支持”变成可复现的当前证据；区分最近一次重跑、完整通过基线、条件/历史验证与未验证项，逐轮原始记录见 [docs/EVIDENCE.md](docs/EVIDENCE.md)。
 > 读者：使用者、集成者、维护者、安全审查者、评测者。
-> 状态：当前参考｜最后核对 2026-12-17（`v0.9.0` 已发布；**2026-12-17 工作树（未发布、未提交）** 离线 **40 套 / 1374 项 / 0 失败**、语法 **112/112**、docs:check 16、tasks 907、pack **124 文件**；本轮真机复跑：`verify-runtime` MCP/CLI 各 18/18、`live-action` 33/33、`probe-safety-runtime` 13/13、S4 oracle 16/17 + t13 SKIP、全量 oracle 40/41 + t13 SKIP、新特性真机探针 17/17、perf 72/72、host 探针 restart 12/12 / fork 10/10 / ptc 8/8 / rc3 13/13；详见 §1.8 与 [EVIDENCE §71](docs/EVIDENCE.md)；0.9.0 发布历史见 §1.7 与 EVIDENCE §69）。
+> 状态：当前参考｜最后核对 2026-12-17（`v0.9.0` 已发布；**2026-12-17 工作树（未发布、未提交）** 离线 **40 套 / 1374 项 / 0 失败**、语法 **112/112**、docs:check 16、tasks 907、pack **125 文件**；本轮真机复跑：`verify-runtime` MCP/CLI 各 18/18、`live-action` 33/33、`probe-safety-runtime` 13/13、S4 oracle 16/17 + t13 SKIP、全量 oracle 40/41 + t13 SKIP、新特性真机探针 17/17、perf 72/72、host 探针 restart 12/12 / fork 10/10 / ptc 8/8 / rc3 13/13；详见 §1.8 与 [EVIDENCE §71](docs/EVIDENCE.md)；0.9.0 发布历史见 §1.7 与 EVIDENCE §69）。
 > 相关：[docs/TESTING.md](docs/TESTING.md) · [docs/EVIDENCE.md](docs/EVIDENCE.md) · [docs/CU-COMPARE.md](docs/CU-COMPARE.md) · [docs/WINDOWS.md](docs/WINDOWS.md) · [docs/DRIVER-SDK.md](docs/DRIVER-SDK.md) · [MAINTAINING](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/MAINTAINING.md) · [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md) · [evals/README](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/evals/README.md)。
 
 ## 1. 当前基线、最近重跑与环境
@@ -132,7 +132,8 @@
 |---|---|---|
 | 离线测试 | ✅ `npm test` **40 套 / 1374 项 / 0 失败**（2026-12-17 工作树） | 新增 `contracts.test.mjs` 35、`batch.test.mjs` 26、`visual-enhance.test.mjs` 39；现有 37 套全部回归通过（含 K5 更新为 `window_changed` 清快照语义、计数同步 25 工具/23 隐藏/38 配置键） |
 | 检查/语法 | ✅ `npm run check` 通过：语法 **112/112** JS + `bash -n` 2 脚本 + `docs:check` 16 项 + tasks 校验 **907 项** | 新增 10 个 lib JS（batch/hostWindow/readback/pixelEffect/windowsFrame/observe frames/visual 4 个） |
-| 打包 | ✅ `npm pack --dry-run --json` **124 文件**（无 tests/evals/node_modules） | 新增 5 个只读/可选 `tools/*.ps1` 与 10 个 lib 模块；`package.json` 权限 commands 同步 |
+| 打包 | ✅ `npm pack --dry-run --json` **125 文件**（无 tests/evals/node_modules） | 新增 5 个只读/可选 `tools/*.ps1`、10 个 lib 模块与 docs/DESIGN-PRINCIPLES.md；`package.json` 权限 commands 同步 |
+| 设计原则 | ✅ 新增 [docs/DESIGN-PRINCIPLES.md](docs/DESIGN-PRINCIPLES.md)，同步 docs/README、README、ARCHITECTURE、ROADMAP §8/§9 与 ENHANCEMENTS-AB | 规范性文档；不改变默认行为、工具/配置/错误码 |
 | 真机运行时 | ✅ `verify-runtime` **18/18**（默认 MCP）与 `CUA_DRIVER_TRANSPORT=cli` **18/18** | exit 0；测试窗口 `T3 Code (Beta).exe` pid=58004 window_id=199872；cua-driver 0.52.13 |
 | 真桌面/安全 | ✅ `live-action.e2e.mjs 3` **33/33**；`probe-safety-runtime` **13/13** | exit 0；live 目标窗口按精确 HWND（2559784/2363098，pid 35264）UIA `WindowPattern.Close` 清理并复核无 Notepad 残留；运行前无用户 Notepad |
 | eval oracle | ✅ S4 **16/17 PASS + t13 SKIP**；全量 **40/41 PASS + t13 SKIP** | exit 0；0 FAIL/ENV/dirty；日志 `evals/verify-runs/2026-12-17T10-27-22` 与 `2026-12-17T10-57-50`（gitignored） |

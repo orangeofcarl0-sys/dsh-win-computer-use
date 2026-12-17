@@ -3,7 +3,7 @@
 > 目的：把 2026-12-17 对新增增强能力的耗时与真实模型 A/B 测量整理成一份可读、可复现的评测报告，明确哪些收益已被量化、哪些没有。
 > 读者：维护者、评测者、集成者、需要决定是否开启可选能力的部署者。
 > 状态：评测报告（2026-12-17 工作树，`0.9.0` 后未发布改动；每臂 n=3；单模型/单 fixture 方向性结果，不是默认行为承诺）。逐轮原始记录见 [EVIDENCE §72](EVIDENCE.md)，当前验证矩阵见 [VERIFICATION](../VERIFICATION.md)，测试方法见 [TESTING](TESTING.md)。
-> 相关：[TOOLS](TOOLS.md)（参数契约）· [CONFIGURATION](CONFIGURATION.md)（开关与默认值）· [CU-COMPARE](CU-COMPARE.md)（与官方 Computer Use 的对比方法）· [evals/README](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/evals/README.md)（探针入口，不进入 npm 包）。
+> 相关：[TOOLS](TOOLS.md)（参数契约）· [CONFIGURATION](CONFIGURATION.md)（开关与默认值）· [DESIGN-PRINCIPLES](DESIGN-PRINCIPLES.md)（功能准入与默认姿态）· [CU-COMPARE](CU-COMPARE.md)（与官方 Computer Use 的对比方法）· [evals/README](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/evals/README.md)（探针入口，不进入 npm 包）。
 
 ## 1. 结论摘要
 
@@ -157,6 +157,8 @@ node evals/probe-enhancements-ab.mjs --modes batch --rounds 3 --timeout-min 4 --
 3. **OCR/像素验证**：保留默认 `visualEnhance:off`；在 Canvas/自绘/稀疏 UIA 需要读字或区域效果确认时按需开启 `auto`，并考虑首次 sidecar 冷启动（>1 s）及持久 helper 生命周期。
 4. **SoM 标注**：当前不默认启用；先优化标注可读性（更大编号/少而清晰框）并在更难视觉任务上重测后再决定是否推荐。
 5. 本次测量**不改变任何默认配置**：`visualEnhance:off`、`batchMode:off`、`imageDedup:off`、`hostWindowGuard:auto`。
+
+本节的采用建议对应 [DESIGN-PRINCIPLES](DESIGN-PRINCIPLES.md) §5–§6 的准入与默认姿态原则：影响模型成本/决策的能力保持 opt-in，不因单次测量改变默认配置。
 
 ## 5. 异常、修复与限制
 

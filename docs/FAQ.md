@@ -83,7 +83,7 @@ Win11 记事本单进程多窗口/多标签，进程可能同时持有用户未�
 
 ## 20. 验证/测试数字应该看哪里？历史数字为什么和当前不同？
 
-当前事实只以 [tests/docs.facts.json](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/tests/docs.facts.json)、[VERIFICATION](../VERIFICATION.md) 与 [TESTING](TESTING.md) 为准；每类事实的单一权威来源见 [docs/README](README.md) §4。当前离线基线（2026-12-17 工作树，0.9.0 后未发布改动）是：40 套 / 1374 项离线检查，`npm run check` 通过（语法 112/112、`docs:check` 16 项、tasks 校验 907 项），pack 124 文件；dsh 0.3.0-rc.3 基础真机已验证：`verify-runtime` 18/18（MCP 与 CLI 各一次）、`live-action` 33/33、`probe-safety-runtime` 13/13、host 探针 restart 12/12 / fork 10/10 / ptc 8/8、S4 oracle 16/17 + t13 SKIP；全量 oracle 40/41 + t13 SKIP、host rc3 13/13、perf 72/72；详见 [EVIDENCE §63/§69](EVIDENCE.md)。带日期的旧数字（例如当时任务集 23 条的 22/23、或 0.7.0 发布前的旧计数）只在 [EVIDENCE](EVIDENCE.md) 与明确标注“当时/历史”的上下文中有效，不应当作当前基线。逐轮探针输出与失败样本统一追加在 [EVIDENCE](EVIDENCE.md)。
+当前事实只以 [tests/docs.facts.json](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/tests/docs.facts.json)、[VERIFICATION](../VERIFICATION.md) 与 [TESTING](TESTING.md) 为准；每类事实的单一权威来源见 [docs/README](README.md) §4。当前离线基线（2026-12-17 工作树，0.9.0 后未发布改动）是：40 套 / 1374 项离线检查，`npm run check` 通过（语法 112/112、`docs:check` 16 项、tasks 校验 907 项），pack 125 文件；dsh 0.3.0-rc.3 基础真机已验证：`verify-runtime` 18/18（MCP 与 CLI 各一次）、`live-action` 33/33、`probe-safety-runtime` 13/13、host 探针 restart 12/12 / fork 10/10 / ptc 8/8、S4 oracle 16/17 + t13 SKIP；全量 oracle 40/41 + t13 SKIP、host rc3 13/13、perf 72/72；详见 [EVIDENCE §63/§69](EVIDENCE.md)。带日期的旧数字（例如当时任务集 23 条的 22/23、或 0.7.0 发布前的旧计数）只在 [EVIDENCE](EVIDENCE.md) 与明确标注“当时/历史”的上下文中有效，不应当作当前基线。逐轮探针输出与失败样本统一追加在 [EVIDENCE](EVIDENCE.md)。
 
 ## 21. 官方 Computer Use 是什么？本插件和它是什么关系？
 

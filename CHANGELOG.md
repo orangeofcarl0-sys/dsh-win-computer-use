@@ -6,7 +6,7 @@
 
 ## 未发布（2026-12-17 工作树）
 
-> 状态：**未发布**（版本号仍 0.9.0，未 commit/push/tag/npm publish/部署）；在 0.9.0 之后分阶段吸收 8 个 CU 竞品中与零审批/单快照/cua-driver-only 语义兼容的能力。以下计数为 2026-12-17 工作树实际：离线 40 套 / 1374 项 / 0 失败、语法 112/112、docs:check 16、tasks 907、pack 124 文件；详见 [VERIFICATION](VERIFICATION.md) §1.8 与 [EVIDENCE](docs/EVIDENCE.md) §71。
+> 状态：**未发布**（版本号仍 0.9.0，未 commit/push/tag/npm publish/部署）；在 0.9.0 之后分阶段吸收 8 个 CU 竞品中与零审批/单快照/cua-driver-only 语义兼容的能力。以下计数为 2026-12-17 工作树实际：离线 40 套 / 1374 项 / 0 失败、语法 112/112、docs:check 16、tasks 907、pack 125 文件；详见 [VERIFICATION](VERIFICATION.md) §1.8 与 [EVIDENCE](docs/EVIDENCE.md) §71。
 
 ### Added
 
@@ -16,7 +16,8 @@
 - 安全/诊断：`hostWindowGuard:auto|off`（默认 auto）对可确定宿主窗口/进程拒绝动作 `[host_window_protected]`（不消费快照/零驱动），观察/验证仍可用；`computer_do status` 增加结构化 `diagnostics`（generation/平台/PowerShell/驱动版本目录能力/warnings/learned/featureFlags/hostWindow/sidecars）与动态隐藏计数；新配置键 `imageDedup`/`batchMode`/`visualEnhance`/`hostWindowGuard`（配置键 34→38）。
 - `computer_batch`：opt-in 隐藏工具（`batchMode:off` 默认，off 直接 `[batch_disabled]` 零执行）；`snapshot_id` + 1–24 步白名单（click 家族/type/set_value/key/scroll/drag/wait）；每步完整包装管线；默认严格 fail-fast，`allow_unverified` 仅放宽 `unverifiable`；`dry_run` 零驱动/零消费。
 - 可选视觉增强（`visualEnhance:off` 默认；`auto` 懒启动并按需清理 helper）：WinRT OCR sidecar（`tools/ocr-scan.ps1`）、`screen_observe ocr`（稀疏 UIA 自动补，密码/Document 区域行隐藏）；`annotate` SoM 标注图+图例；`verify_region` + 三态像素判定（`changed/unchanged/undecidable/unavailable`，`tools/image-probe.ps1`）；`computer_verify`/`wait_for` 的 `visual_expect`（`text_contains`/`text_absent`/`region_changed`）；隐藏只读 `computer_popup`（`tools/popup-scan.ps1`，`list/capture`，不点击/不输入，`actionable` 仅提示走 `screen_observe(window_id=...)`）；默认 off 显式请求返回 `[visual_enhance_disabled]` 且零 spawn。
-- 文档/权限：`package.json` 权限 commands 登记 5 个新 helper，发布包 108→124 文件；新增 `contracts.test.mjs`(35)/`batch.test.mjs`(26)/`visual-enhance.test.mjs`(39) 与 10 个 lib JS；ROADMAP §8 批量动作决策修订为 opt-in 隐藏工具。
+- 文档/权限：`package.json` 权限 commands 登记 5 个新 helper，发布包 108→125 文件；新增 `contracts.test.mjs`(35)/`batch.test.mjs`(26)/`visual-enhance.test.mjs`(39) 与 10 个 lib JS；ROADMAP §8 批量动作决策修订为 opt-in 隐藏工具。
+- 设计原则：新增 [docs/DESIGN-PRINCIPLES.md](docs/DESIGN-PRINCIPLES.md)（好 CU 定义、LLM 闭环活动、信息/动作/反馈与状态/安全契约、四道功能准入闸门、默认姿态/证据等级/红线、本轮能力回看与九条活动规范）；同步 docs/README、README、ARCHITECTURE、ROADMAP §8/§9 与 ENHANCEMENTS-AB；发布包 125 文件。
 
 ### Changed
 - 评测报告：新增 [docs/ENHANCEMENTS-AB.md](docs/ENHANCEMENTS-AB.md)（OCR/像素/SoM 冷热耗时、SoM 准确率/成本、detail+max_nodes token 降幅、computer_batch 轮次/wall time 的真实模型 A/B，n=3/臂；详见 EVIDENCE §72）；`evals/probe-enhancements-ab.mjs` 已登记语法检查（112/112）；不改变默认配置。

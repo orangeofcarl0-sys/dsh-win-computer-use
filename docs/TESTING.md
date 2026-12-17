@@ -420,7 +420,7 @@ node evals/headless-run.mjs --tasks t15 --repeats 5 --timeout-min 20 --patch eva
 | 检查/语法 | `npm run check` 通过：语法 **112/112** JS + `bash -n` 两脚本 + `docs:check` 16 项 + tasks 校验 **907 项** |
 | 运行时 | dsh 0.3.0-rc.3：`verify-runtime` **18/18**（默认 MCP）；`CUA_DRIVER_TRANSPORT=cli` **18/18** |
 | 真桌面/安全 | `live-action.e2e.mjs 3` **33/33**；`probe-safety-runtime` **13/13** |
-| 打包 | `npm pack --dry-run --json` **124 文件**（无 tests/evals/node_modules） |
+| 打包 | `npm pack --dry-run --json` **125 文件**（无 tests/evals/node_modules） |
 | oracle | 全量 **40/41 PASS + t13 SKIP**；S4 **16/17 PASS + t13 SKIP**；0 FAIL/ENV/dirty（2026-12-16 rc.3，EVIDENCE §63） |
 | 评测参数化/像素 | p01-p03 AC2 **3/3**；t21/t22/a11y01 variants **9/9** |
 | 对比复验（2026-12-17 dsh 0.3.0-rc.3 复跑，EVIDENCE §66） | 插件 L1 **17/17** PASS（51/51 轮）；官方 **15/17**（WPF `background_click` 已知限制 + `show_activate` 环境；45/51 轮）；L2 两臂各 **9/9** PASS（总 wall 701.4s→295.9s、总 token 1,999,793→684,179、steps 97→59、calls 88→50）；历史 rc.2 数据见 EVIDENCE §53/§59 与附录 B |

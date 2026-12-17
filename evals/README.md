@@ -2,7 +2,7 @@
 
 > 目的：定义 S1-S4 测试阶段、41 条任务、oracle 与 AC2 契约、runner、verdict 语义、variant/dirty 规则、目录结构与探针入口；逐轮运行结果只追加到 [docs/EVIDENCE.md](../docs/EVIDENCE.md)。
 > 读者：维护者、评测者。`evals/` **不进入 npm 发布包**。
-> 状态：内部开发手册｜最后核对 2026-12-17（当前任务集：S1 10 / S2 5 / S3 26 / S4 17，成员合计 **58**，唯一任务 **41**；离线 `npm test` 40 套 / 1374 项，`npm run check` 通过（语法 112/112、`docs:check` 16 项、tasks 校验 907 项），pack 124 文件；oracle 全量 40/41 PASS + t13 SKIP、S4 16/17 PASS + t13 SKIP；2026-12-17 对比重跑插件 L1 17/17、官方 15/17、L2 双臂 9/9；复杂综合任务 workflow/formflow/dualwin 双臂各 9/9 PASS（总 wall 1,410.6s→616.4s、总 token 4,333,116→1,786,522），EVIDENCE §66/§67）。
+> 状态：内部开发手册｜最后核对 2026-12-17（当前任务集：S1 10 / S2 5 / S3 26 / S4 17，成员合计 **58**，唯一任务 **41**；离线 `npm test` 40 套 / 1374 项，`npm run check` 通过（语法 112/112、`docs:check` 16 项、tasks 校验 907 项），pack 125 文件；oracle 全量 40/41 PASS + t13 SKIP、S4 16/17 PASS + t13 SKIP；2026-12-17 对比重跑插件 L1 17/17、官方 15/17、L2 双臂 9/9；复杂综合任务 workflow/formflow/dualwin 双臂各 9/9 PASS（总 wall 1,410.6s→616.4s、总 token 4,333,116→1,786,522），EVIDENCE §66/§67）。
 > 相关：[docs/TESTING.md](../docs/TESTING.md) · [docs/EVIDENCE.md](../docs/EVIDENCE.md) · [docs/CU-COMPARE.md](../docs/CU-COMPARE.md) · [docs/DYNAMIC-SURFACE.md](../docs/DYNAMIC-SURFACE.md) · [docs/TRAJECTORY-ANALYSIS.md](../docs/TRAJECTORY-ANALYSIS.md) · [docs/WINDOWS.md](../docs/WINDOWS.md) · [COVERAGE.md](COVERAGE.md) · [RETIRED.md](RETIRED.md) · [BLOCKED.md](BLOCKED.md)。
 
 > **命名说明（2026-11-19）**：本文的 S1-S4 是**测试阶段**：S1 基础功能、S2 像素定位、S3 覆盖面任务集、S4 Dirty 能力任务集。旧文档里的 `S4` 指 0.5.4 的整套评测系统，已全局改称 `eval`；旧 `S2` 是像素定位修订，`S3a`/`S3b` 是视觉断言/观察者工作流，均改为描述性名称。`S4_*` 环境变量、`~/.dsh/s4-evals/` 与 `S4 Bar` 等 fixture 字符串是冻结兼容名，不代表新阶段。

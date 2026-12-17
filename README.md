@@ -58,6 +58,8 @@
 
 安全边界与威胁模型见 [SECURITY](docs/SECURITY.md)；权限声明见 [PERMISSIONS](PERMISSIONS.md)。
 
+好 CU 的总体设计原则、LLM 活动闭环、功能准入与默认姿态见 [docs/DESIGN-PRINCIPLES.md](docs/DESIGN-PRINCIPLES.md)。
+
 ## 快速开始
 
 ### 1. 安装 cua-driver
@@ -161,7 +163,7 @@ macOS 与 Linux 均按未验证处理：macOS 只有 0.1–0.2 时期的基础�
 
 ## 文档
 
-**唯一文档索引是 [docs/README.md](docs/README.md)**（按读者/任务/状态组织，含术语表与阅读路径）。快速入口：[INSTALL](docs/INSTALL.md)（安装/升级/卸载）· [TOOLS](docs/TOOLS.md)（25 个工具）· [CONFIGURATION](docs/CONFIGURATION.md)（38 个配置键）· [PTC](docs/PTC.md)（对象层/协议/能力诊断）· [ERRORS](docs/ERRORS.md) / [TROUBLESHOOTING](docs/TROUBLESHOOTING.md)（错误码/排障）· [SECURITY](docs/SECURITY.md) / [PERMISSIONS](PERMISSIONS.md)（安全/权限）· [ARCHITECTURE](docs/ARCHITECTURE.md) / [RUNTIME-PIPELINE](docs/RUNTIME-PIPELINE.md)（内部结构）· [TESTING](docs/TESTING.md) / [VERIFICATION](VERIFICATION.md)（测试/当前验证矩阵） · [ENHANCEMENTS-AB](docs/ENHANCEMENTS-AB.md)（增强能力真实模型 A/B 报告）· [CU-COMPARE](docs/CU-COMPARE.md)（官方 Computer Use 来源、引用与实测对比）· [EVIDENCE](docs/EVIDENCE.md)（按日期的运行证据与失败样本）。
+**唯一文档索引是 [docs/README.md](docs/README.md)**（按读者/任务/状态组织，含术语表与阅读路径）。快速入口：[DESIGN-PRINCIPLES](docs/DESIGN-PRINCIPLES.md)（好 CU 定义、LLM 活动闭环与功能准入）· [INSTALL](docs/INSTALL.md)（安装/升级/卸载）· [TOOLS](docs/TOOLS.md)（25 个工具）· [CONFIGURATION](docs/CONFIGURATION.md)（38 个配置键）· [PTC](docs/PTC.md)（对象层/协议/能力诊断）· [ERRORS](docs/ERRORS.md) / [TROUBLESHOOTING](docs/TROUBLESHOOTING.md)（错误码/排障）· [SECURITY](docs/SECURITY.md) / [PERMISSIONS](PERMISSIONS.md)（安全/权限）· [ARCHITECTURE](docs/ARCHITECTURE.md) / [RUNTIME-PIPELINE](docs/RUNTIME-PIPELINE.md)（内部结构）· [TESTING](docs/TESTING.md) / [VERIFICATION](VERIFICATION.md)（测试/当前验证矩阵） · [ENHANCEMENTS-AB](docs/ENHANCEMENTS-AB.md)（增强能力真实模型 A/B 报告）· [CU-COMPARE](docs/CU-COMPARE.md)（官方 Computer Use 来源、引用与实测对比）· [EVIDENCE](docs/EVIDENCE.md)（按日期的运行证据与失败样本）。
 
 开发与验证命令见 [TESTING](docs/TESTING.md)；维护者环境、硬知识与发布检查见 [MAINTAINING](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/MAINTAINING.md) 与 [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md)。
 
