@@ -214,7 +214,7 @@ export function apply(ctx, config) {
   // P1-7 重构时把这个投影丢了，离线测试的假注册表没有校验所以没发现）。
   const allDefs = [
     ...observeToolDefs(ctx, cfg, wrap),
-    ...actionToolDefs(ctx, cfg, wrap),
+    ...actionToolDefs(ctx, cfg, wrap, () => defsByName, () => allowedParamNames),
     ...opsToolDefs(ctx, cfg, wrap, opsState),
     ...taskToolDefs(ctx, cfg, wrap),
     ...metaToolDefs(ctx, cfg, wrap, () => defsByName, surfaceRuntime),

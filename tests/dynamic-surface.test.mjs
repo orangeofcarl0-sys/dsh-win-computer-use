@@ -1,6 +1,6 @@
 /**
  * expand 工具面测试（dsh 0.3 opt-in 展开面，2026-12-14）：
- *   - 初始仍只可见 computer_do + screen_observe；21 个隐藏工具按 6 组展开；
+ *   - 初始仍只可见 computer_do + screen_observe；23 个隐藏工具按 6 组展开；
  *   - dsh 0.3 用真实 AgentToolRegistry + ToolStep：per-Agent 隔离、下一步生效；
  *   - computer_do({action:"expand"}) 只增不减、幂等；status/catalog/call 随可见集变化；
  *   - 展开工具仍是同一批 defineTool 包装对象（走 wrap/guard/stop/schema）；
@@ -163,22 +163,22 @@ const agentOf = (id, preset = 'standard') => ({
   const flat = groupNames.flatMap((g) => [...groups[g]])
   const unique = new Set(flat)
   const counts = Object.fromEntries(groupNames.map((g) => [g, groups[g].length]))
-  check('A4 分组覆盖 21 个隐藏工具且互不重复',
-    flat.length === 21 && unique.size === 21
-      && counts.observe === 1 && counts.actions === 9 && counts.apps === 3
+  check('A4 分组覆盖 23 个隐藏工具且互不重复',
+    flat.length === 23 && unique.size === 23
+      && counts.observe === 2 && counts.actions === 10 && counts.apps === 3
       && counts.verify === 2 && counts.ops === 5 && counts.task === 1, JSON.stringify(counts))
 
   const all = dispatcher.resolveExpandGroups(undefined)
-  check('A5 省略 groups = 全部 21 个工具',
-    all.ok === true && all.groups.length === 6 && all.tools.length === 21, JSON.stringify(all.groups))
+  check('A5 省略 groups = 全部 23 个工具',
+    all.ok === true && all.groups.length === 6 && all.tools.length === 23, JSON.stringify(all.groups))
   const actions = dispatcher.resolveExpandGroups(['actions'])
-  check('A6 子集 actions = 9 个工具且保留分组顺序',
+  check('A6 子集 actions = 10 个工具且保留分组顺序',
     actions.ok === true && actions.groups.join(',') === 'actions'
-      && actions.tools.length === 9 && actions.tools[0] === 'computer_click'
-      && actions.tools.includes('computer_wait'), actions.tools.join(','))
+      && actions.tools.length === 10 && actions.tools[0] === 'computer_click'
+      && actions.tools.includes('computer_batch') && actions.tools.includes('computer_wait'), actions.tools.join(','))
   const dup = dispatcher.resolveExpandGroups(['task', 'observe', 'task'])
   check('A7 重复/乱序分组规范化且去重',
-    dup.ok === true && dup.groups.join(',') === 'observe,task' && dup.tools.join(',') === 'screen_zoom,computer_task',
+    dup.ok === true && dup.groups.join(',') === 'observe,task' && dup.tools.join(',') === 'screen_zoom,computer_popup,computer_task',
     JSON.stringify(dup))
 
   const unknown = dispatcher.resolveExpandGroups(['actions', 'bogus'])
@@ -209,9 +209,9 @@ plugin.apply(host.ctx, baseCfg())
   check('B4 未展开工具对 Agent 不可解析（host getAll 不含、无定义对象）',
     !host.toolNames(a1).includes('computer_click') && host.findDef(a1, 'computer_click') === undefined)
   const allNative = host.included[0].getAll()
-  check('B5 expand 注册表含全部 23 个原生工具（不含 PTC-only）',
-    allNative.length === 23 && !allNative.some((d) => d.name === 'computer_cua')
-      && pluginMod.toolDefinitions().length === 23,
+  check('B5 expand 注册表含全部 25 个原生工具（不含 PTC-only）',
+    allNative.length === 25 && !allNative.some((d) => d.name === 'computer_cua')
+      && pluginMod.toolDefinitions().length === 25,
     `native=${allNative.length} defs=${pluginMod.toolDefinitions().length}`)
 
   const doDef = host.findDef(a1, 'computer_do')
@@ -228,7 +228,7 @@ plugin.apply(host.ctx, baseCfg())
   for (const def of allNative) {
     try { t.assertSupportedJsonSchema(def.output.schema) } catch (e) { badSchemas.push(`${def.name}: ${String(e.message).slice(0, 60)}`) }
   }
-  check('B8 23 个输出 schema 通过宿主断言', badSchemas.length === 0, badSchemas.join(' | '))
+  check('B8 25 个输出 schema 通过宿主断言', badSchemas.length === 0, badSchemas.join(' | '))
   const outProps = Object.keys(doDef.output.schema.properties)
   check('B9 computer_do 输出声明 groups/addedTools/effective',
     outProps.includes('groups') && outProps.includes('addedTools') && outProps.includes('effective'), outProps.join(','))
@@ -266,16 +266,16 @@ plugin.apply(host.ctx, baseCfg())
   r = await host.call(a1, 'computer_do', { action: 'expand', groups: ['actions'] })
   check('B16 expand actions 回执字段完整',
     r.ok === true && r.surface === 'expand' && r.effective === 'next-step'
-      && r.groups?.join(',') === 'actions' && r.addedTools?.length === 9
-      && r.addedTools.includes('computer_click') && r.addedTools.includes('computer_wait'),
+      && r.groups?.join(',') === 'actions' && r.addedTools?.length === 10
+      && r.addedTools.includes('computer_click') && r.addedTools.includes('computer_batch') && r.addedTools.includes('computer_wait'),
     JSON.stringify({ ok: r.ok, surface: r.surface, effective: r.effective, groups: r.groups, added: r.addedTools?.length }))
   check('B17 回执明确下一步生效与 UNKNOWN_TOOL',
     /下一条模型请求/.test(r.result) && /UNKNOWN_TOOL/.test(r.result) && /当前步骤/.test(r.result),
     String(r.result).slice(0, 120))
   const schemaIssues = validateSchema(doDef.output.schema, r)
   check('B18 expand 回执通过输出 schema', schemaIssues.length === 0, schemaIssues.join(' | '))
-  check('B19 a1 可见集=2+9；a2 仍=2（per-Agent 隔离）',
-    host.toolNames(a1).length === 11 && sorted(host.toolNames(a1)).includes('computer_click')
+  check('B19 a1 可见集=2+10；a2 仍=2（per-Agent 隔离）',
+    host.toolNames(a1).length === 12 && sorted(host.toolNames(a1)).includes('computer_click')
       && host.toolNames(a2).length === 2 && !host.toolNames(a2).includes('computer_click'),
     `a1=${host.toolNames(a1).length} a2=${host.toolNames(a2).length}`)
   const stepOld = stepBefore
@@ -292,13 +292,13 @@ plugin.apply(host.ctx, baseCfg())
   r = await host.call(a1, 'computer_do', { action: 'expand', groups: ['actions'] })
   check('B22 重复 expand 幂等：already-expanded / addedTools 为空',
     r.ok === true && r.effective === 'already-expanded' && r.addedTools?.length === 0
-      && /无新增/.test(r.result) && host.toolNames(a1).length === 11,
+      && /无新增/.test(r.result) && host.toolNames(a1).length === 12,
     JSON.stringify({ effective: r.effective, added: r.addedTools }))
 
   // 分组累加 + 规范顺序
   r = await host.call(a1, 'computer_do', { action: 'expand', groups: ['observe'] })
-  check('B23 追加 observe：只新增 screen_zoom，groups 累计按规范顺序',
-    r.ok === true && r.effective === 'next-step' && r.addedTools?.join(',') === 'screen_zoom'
+  check('B23 追加 observe：新增 screen_zoom/computer_popup，groups 累计按规范顺序',
+    r.ok === true && r.effective === 'next-step' && r.addedTools?.join(',') === 'screen_zoom,computer_popup'
       && r.groups?.join(',') === 'observe,actions', JSON.stringify({ groups: r.groups, added: r.addedTools }))
 
   // status / catalog / call 随可见集变化
@@ -311,7 +311,7 @@ plugin.apply(host.ctx, baseCfg())
   const statusIssues = validateSchema(doDef.output.schema, status)
   check('B25 status 回执通过输出 schema', statusIssues.length === 0, statusIssues.join(' | '))
   const statusA2 = await host.call(a2, 'computer_do', { action: 'status' })
-  check('B26 a2 的 status 保持折叠态', statusA2.groups?.length === 0 && statusA2.tools?.length === 21,
+  check('B26 a2 的 status 保持折叠态', statusA2.groups?.length === 0 && statusA2.tools?.length === 23,
     JSON.stringify({ groups: statusA2.groups, tools: statusA2.tools?.length }))
 
   const cat = await host.call(a1, 'computer_do', { action: 'catalog' })
@@ -351,10 +351,10 @@ plugin.apply(host.ctx, baseCfg())
   check('B37 展开的 computer_resume 可解锁', r.ok === true, String(r.result).slice(0, 60))
 
   r = await host.call(a1, 'computer_do', { action: 'expand' })
-  check('B38 省略 groups 展开剩余 6 个工具（总共 21 个隐藏全部可见）',
+  check('B38 省略 groups 展开剩余 6 个工具（总共 23 个隐藏全部可见）',
     r.ok === true && r.groups?.length === 6 && r.addedTools?.length === 6
       && r.groups.join(',') === 'observe,actions,apps,verify,ops,task'
-      && host.toolNames(a1).length === 23,
+      && host.toolNames(a1).length === 25,
     JSON.stringify({ added: r.addedTools?.length, total: host.toolNames(a1).length }))
   const catAll = await host.call(a1, 'computer_do', { action: 'catalog' })
   check('B39 全部展开后 catalog 为空',
@@ -373,13 +373,13 @@ plugin.apply(host.ctx, baseCfg())
     r.ok === true && r.addedTools?.join(',') === 'computer_task'
       && host.toolNames(a3).length === 3 && host.toolNames(a3).includes('computer_task'),
     JSON.stringify({ added: r.addedTools, total: host.toolNames(a3).length }))
-  check('B43 新 Agent 展开不影响 a1 的可见集', host.toolNames(a1).length === 23 && host.toolNames(a2).length === 2)
+  check('B43 新 Agent 展开不影响 a1 的可见集', host.toolNames(a1).length === 25 && host.toolNames(a2).length === 2)
 
   // preset 切换事件：保留已有展开状态，不丢工具
   a1.ctx.preset = 'ptc'
   host.fire('session/event', { id: 'a1' }, { type: 'agent-preset/selected' })
   check('B44 preset 切换事件后 a1 展开状态保留',
-    host.toolNames(a1).length === 23 && host.toolNames(a1).includes('computer_click'))
+    host.toolNames(a1).length === 25 && host.toolNames(a1).includes('computer_click'))
   // 空白会话切 preset 产生的新 Agent（先走 session/event，没有 agent/created）：初始化折叠
   const a4 = agentOf('a4', 'ptc')
   host.agents.push(a4)
@@ -442,13 +442,13 @@ plugin.apply(host.ctx, baseCfg())
   check('D3 初始两边都只有 2 个桌面入口 + PTC 额外 computer_cua',
     ph.toolNames(std).length === 2 && ph.toolNames(ptc).length === 3, `std=${ph.toolNames(std).length} ptc=${ph.toolNames(ptc).length}`)
   let r = await ph.call(std, 'computer_do', { action: 'expand', groups: ['actions'] })
-  check('D4 Standard 展开 actions 成功', r.ok === true && r.addedTools?.length === 9)
+  check('D4 Standard 展开 actions 成功', r.ok === true && r.addedTools?.length === 10)
   check('D5 Standard 展开不影响 PTC 的可见集',
     ph.toolNames(ptc).length === 3 && !ph.toolNames(ptc).includes('computer_click'))
   r = await ph.call(ptc, 'computer_do', { action: 'expand', groups: ['task'] })
   check('D6 PTC 独立展开 task；computer_cua 仍只对 PTC 可见',
     r.ok === true && ph.toolNames(ptc).length === 4 && ph.toolNames(ptc).includes('computer_task')
-      && ph.toolNames(std).length === 11 && !ph.toolNames(std).includes('computer_task')
+      && ph.toolNames(std).length === 12 && !ph.toolNames(std).includes('computer_task')
       && !ph.toolNames(std).includes('computer_cua'),
     JSON.stringify({ std: ph.toolNames(std).length, ptc: ph.toolNames(ptc) }))
 }

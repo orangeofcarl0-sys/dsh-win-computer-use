@@ -1760,3 +1760,100 @@ L1 汇总：**本插件 17/17 PASS；官方 15/17 PASS**。官方两处失败分
 - 重启：`D:/dsh/restart-dsh-capture.ps1` 在 40s 等待窗口内返回 `NOT-READY`（启动/日志写入慢于脚本窗口），随后确认新 `dsh web` 进程 PID 20032 监听 `127.0.0.1:3080`、`web-latest.log` 输出 tokened URL、HTTP HEAD `/` 返回 401（旧进程 59776 已退出）。
 - 重启日志：`web-latest.err.log` 无 `dsh-win-computer-use` 加载错误；存在既有无关告警：`dsh-rules-manager@1.7.0` 与 dsh 0.3.0-rc.3 不兼容被跳过、`dsh-background-agents` continuable subagent provider 错误（与 0.8.0 发布时记录一致，不冒称由本插件引起或已修复）。
 - 会话内 UI 冒烟（`computer_do(action="status")` / `screen_observe`）待用户侧执行；发布门禁后无 Notepad/探针残留；发布提交处工作树干净。
+
+## 71. 2026-12-17 工作树：竞品兼容能力分阶段吸收（回执验证 / generation fence / 观察帧 / opt-in batch / 可选视觉增强；未发布）
+
+- 状态：版本仍 `0.9.0`，**未 commit/push/tag/npm publish/部署**；工作树含未提交改动。环境：Windows 11 x64、Node v24.22.3、cua-driver 0.52.13、dsh 0.3.0-rc.3；桌面为 live dirty desktop（无用户 Notepad 运行；自建 WinForms/Kestrel 夹具均按精确 HWND/PID 清理）。
+- 实现范围（按用户确认：分阶段全吸收 / 批量动作解冻为 opt-in 隐藏工具 / 视觉增强为可选模块默认 off）：
+  - 阶段 1：`sessionGeneration` 与跨代拒绝 `[generation_stale]`（apply/stop/resume；`ACTION_META.actionSent=false|null`、`dispatchStatus=not_sent|possibly_sent`、清快照）；动作后复核 bounds 漂移 `[window_changed]` 清快照；动作可选 `settle_ms`/`observe_after`/`expect_effect` 与结构化 `readback`/`post_observe`/`verification`（仅状态/长度/摘要，不回显密码或 Document 正文）；`imageDedup` + 帧 SHA-256/尺寸元数据 + `force_image`；`detail/depth/max_nodes` 有界观察（保留驱动原始编号）；DWM `frame_info` 只读诊断；`hostWindowGuard` 宿主窗口保护（`[host_window_protected]`，观察/验证仍允许）；`status` 结构化 `diagnostics`；新配置 `imageDedup/batchMode/visualEnhance/hostWindowGuard`（键 34→38）。
+  - 阶段 2：opt-in 隐藏 `computer_batch`（`batchMode:off` 默认直接 `[batch_disabled]` 零步骤；`snapshot_id` + 1–24 步白名单 click 家族/type/set_value/key/scroll/drag/wait；每步完整包装 guard/策略/stop/输入锁存/回执；默认严格 fail-fast，`allow_unverified` 仅放宽 unverifiable；`dry_run` 零驱动/零消费）；工具面 25 工具（dispatcher 2 可见/23 隐藏；hybrid 7/18；expand 分组 observe 2、actions 10、apps 3、verify 2、ops 5、task 1）。
+  - 阶段 3：`visualEnhance:off` 默认（显式请求 `[visual_enhance_disabled]` 且零 helper spawn）；`auto` 时懒启动 WinRT OCR（`tools/ocr-scan.ps1`，`screen_observe(ocr)`，稀疏 UIA 自动补，密码/Document 区域行隐藏）、SoM `annotate`、像素 `verify_region` 三态（`changed/unchanged/undecidable/unavailable`）与 `visual_expect`（`text_contains/text_absent/region_changed`）、只读 `computer_popup`（list/capture/OCR，不点击/不输入，`actionable` 仅提示经 `screen_observe`）。
+  - 阶段 4：文档/错误码/权限/事实同步；新增 `tests/contracts.test.mjs`(35)、`tests/batch.test.mjs`(25)、`tests/visual-enhance.test.mjs`(39)；新增 `evals/probe-features-live.mjs`；ROADMAP §8 批量动作决策修订。
+- 离线/检查/打包（2026-12-17 工作树）：`npm test` **40 套 / 1373 项 / 0 失败**（exit 0；实计 `✅` 断言行 1373）；`npm run check` 通过（语法 **111/111** JS + `bash -n install.sh uninstall.sh` + `docs:check` **16** + tasks 校验 **907**；exit 0）；`npm pack --dry-run --json` **123 文件**（`version=0.9.0`；无 tests/evals/node_modules）；`git diff --check` exit 0（仅 autocrlf 提示）。
+- 真机驱动运行时：`node verify-runtime.mjs` 默认 MCP **18/18 通过**（exit 0；测试窗口 `T3 Code (Beta).exe` pid=58004 window_id=199872）；`CUA_DRIVER_TRANSPORT=cli node verify-runtime.mjs` **18/18 通过**（exit 0）。
+- 真桌面闭环：`node tests/live-action.e2e.mjs 3` **33/33 步通过，0 失败**（exit 0）。脚本按设计未自动关闭目标标签；结束后按精确 HWND 关闭本次测试窗口 2559784（无标题 - Notepad）与 2363098（LIVE-E2E-100613.txt - Notepad，pid=35264），复核 `Get-Process -Name Notepad` 无残留、可见测试窗口为空；未触碰用户窗口（运行前无 Notepad 进程）。
+- 安全运行时：`node evals/probe-safety-runtime.mjs` **13/13 通过**（exit 0；自建 WinForms fixture 精确 HWND/PID 关闭）。
+- eval oracle：`node evals/verify-oracles.mjs --stage S4` **16/17 PASS + t13 SKIP**（exit 0；0 FAIL/ENV/dirty；日志 `evals/verify-runs/2026-12-17T10-27-22`，gitignored）；`node evals/verify-oracles.mjs` 全量 **40/41 PASS + t13 SKIP**（exit 0；0 FAIL/ENV/dirty；日志 `evals/verify-runs/2026-12-17T10-57-50`，gitignored）。
+- 默认路径性能：`node evals/probe-plugin-perf.mjs --profiles default,ablation --rounds 3 --out %TEMP%/cu-plugin-perf-features-2026-12-17.json`：**72/72 PASS**，`runs=72 failures=0 cleanupFailures=0 clipboardRestoreFailures=0`（exit 0；报告在 `%TEMP%`，不入库）。
+- 新特性真机探针：`node evals/probe-features-live.mjs` **17/17 PASS**（exit 0；自建 WinForms 主窗 + owned popup，精确 HWND/PID 清理并复核无残留）。覆盖：`observe_after`/`expect_effect`/`settle_ms` 真机；WinRT OCR 读出 `WORLD-BETA`；SoM 标注 11 框+图片；`verify_region` 标签区 `changed`（14200/35200，40.34%）；`region_changed` 基线 unknown→动作后 satisfied；`computer_wait_for(visual_expect)` 收敛；`computer_popup list/capture+OCR` 发现 owned 弹窗（actionable=true，截图 480×270）；`computer_batch` dry_run + 实际两步通过（真机 click 为 unverifiable，需 `allow_unverified:true`；严格默认停在该语义）；默认 off 下 visual/popup/batch 全部拒绝且零副作用。
+  - 真机探针期间发现并修复的实现问题：`tools/ocr-scan.ps1` 在引用 `System.WindowsRuntimeSystemExtensions` 前未 `Add-Type -AssemblyName System.Runtime.WindowsRuntime` 且 `DetachStream/Seek` 返回值污染 stdout JSON 行；`tools/image-probe.ps1` 未在 PowerShell 会话加载 `System.Drawing` 导致 annotate 找不到 `System.Drawing.Bitmap`；`tools/popup-scan.ps1` 参数 `$Pid` 与 PowerShell 只读自动变量 `$PID` 冲突（改为 `-TargetPid`）；`computer_do status` 的 provider 冲突提示被新增诊断行推到长回执后部，调整到 driver 行之后、诊断行之前。
+- host 探针（dsh 0.3.0-rc.3 + mock provider，临时 DSH_HOME/profile）：更新 expand observe 现新增 2 工具（`screen_zoom`+`computer_popup`）与 25 工具面后的期望（初始 agent 工具数 25，展开后 27；fork 基线 +2）：`--mode restart` **12/12**、`--mode fork` **10/10**、`--mode ptc` **8/8**、`--mode rc3` **13/13** 全 PASS（exit 0）。
+- 边界：未新增 npm 依赖；未改变默认 `autonomy=auto` 零审批与默认 2 可见入口；浏览器通道按用户决定暂不纳入；未 commit/push/tag/npm publish/部署（等待用户明确授权）。
+
+## 72. 2026-12-17 增强能力真实模型 A/B 与耗时测量（OCR/像素/标注 / SoM / detail+max_nodes / computer_batch）
+
+> 状态：版本仍 `0.9.0`，**未 commit/push/tag/npm publish/部署**。环境：Windows 11 x64、Node v24.22.3、dsh 0.3.0-rc.3、cua-driver 0.52.13、live dirty desktop（fixture 均为自建 WinForms 窗口，**精确 HWND/PID 关闭**，运行前后无 AB-* 测试窗口残留）。真实模型路由：`opencode-go` / `deepseek-v4.1-flash`（凭据仅从本地 `~/.zcode/v2/provider_config.json` 的 `opencode go 6649` 在运行时注入子进程 env；不打印、不写入报告或临时文件；报告在 `%TEMP%`，不入库）：`cu-enhancements-ab-2026-12-17.json`、`cu-enhancements-ab-2026-12-17b.json`、`cu-enhancements-ab-som-2026-12-17.json`、`enh-ab-perf-2026-12-17.json`。
+
+### 72.1 方法
+
+- 新增探针 `evals/probe-enhancements-ab.mjs`（不进 npm 包；已登记 `tests/syntax.check.mjs`，语法 111→112）。`perf` 模式在真实驱动 + 自建 fixture 上测工具/helper 冷启动与 5 次热中位；模型模式用临时 `DSH_HOME`/profile + `dsh --profile ... --patch ... --json` 真实模型任务，3 轮/臂、交替臂序、每次新 fixture；oracle 读 fixture 状态文件；同一模型与配置，仅 prompt/参数策略按臂变化（**指导式 A/B**）。
+- 模型 A/B 每个 fixture 结束核对状态并清理：3 份报告共 33 条 run/cleanup 全部 `closed=true`、`forcedExactPid=0`、`cleanupFailures=0`（另有 2 份早期部分报告同样先清理后才重试）；收尾读取 `list_windows` 无 `AB-SOM/TREE/BATCH/PERF` 窗口。
+- Provider 环境：测量期间 `opencode-go` 出现间歇网络错误（`ECONNRESET`、`UND_ERR_CONNECT_TIMEOUT` 10s）及一次 `content_filter`；`b` 报告记录 8 次 ENV 尝试，自动重试（最多 5 次、1.5s×attempt 退避）并**剔除 ENV**；最终每臂有效 n=3。另：早期被中止的探索运行中一条 SoM `plain` 有效轮曾 `wrongClicks=1`（未计入下方正式 n=3），说明小样本准确率结论有限，见 §72.5。
+- 修复：真实模型 batch 首次运行暴露宿主对 `steps` 对象冻结，`lib/batch.js` 写入内部 `__supportsSnapshotId` 抛 `Cannot add property __supportsSnapshotId, object is not extensible` 导致 batch 失败；改为函数返回该标志、不修改入参，新增冻结对象回归 `tests/batch.test.mjs` B2b（离线检查 1373→1374）。
+
+### 72.2 OCR / 像素 / SoM 标注的真实耗时（`--modes perf`，无模型）
+
+| 测量 | 冷启动首次 | 热中位（n=5） | 相对基线 | 复测范围（两次报告） |
+|---|---:|---:|---|---|
+| `screen_observe(mode:native)` 基线 | — | **145.6 ms**（139.9–156.1） | — | 145.6–151.7 ms |
+| `screen_observe(mode:native, ocr:true)` | **1229.4 ms** | **195.1 ms**（193.4–206.0） | 暖态 **+49.5 ms（+34.0%）** | 暖 195.1–198.1 ms；冷 1229–1237 ms |
+| `screen_observe(mode:ax)` 基线 | — | **130.0 ms**（123.0–141.4） | — | 129.0–130.0 ms |
+| `screen_observe(mode:ax, annotate:true)` | **1396.0 ms** | **274.1 ms**（230.4–279.0） | 暖态 **+144.1 ms（+110.8%）** | 暖 220.1–274.1 ms；冷 1344–1396 ms |
+| 像素 helper（`capture_before`+`compare_after`，≈`verify_region` 附加工作） | **1245.0 ms** | **29.6 ms**（26.7–33.0） | — | 暖 29.6–33.0 ms；冷 1078–1245 ms |
+
+- 说明：OCR/像素 helper 是持久 sidecar；冷启动包含 PowerShell/`Add-Type`/WinRT 初始化与首次请求。热态 OCR 增量约 +50 ms，SoM 标注增量约 +90–144 ms；像素基线+比较热态约 30 ms（不含 click 本身）。OCR 实际识别到 fixture 文本；annotate 返回 11+ 框与图例（见 EVIDENCE §71）。
+
+### 72.3 SoM 标注对模型准确率/成本的影响（`--modes som`，3 轮，4×4 无标签色块按钮找绿色）
+
+| 指标（中位/合计，n=3/臂） | plain（native 截图） | annotate（native+annotate:true） | 变化 |
+|---|---:|---:|---:|
+| oracle 通过 | **3/3** | **3/3** | 0（本任务无准确率增益） |
+| 模型请求 steps | 3 | 7 | +133.3% |
+| 工具调用次数 | 2 | 6 | +200% |
+| wall 时间（含 dsh 启动） | **18.89 s**（18.55–22.14） | **136.39 s**（55.01–193.56） | **+622.0%**（+117.5 s） |
+| 首次 observe 结果字符 | 1054 | 1727 | +63.9% |
+| `usage.inputTokens`（未缓存输入）中位 | 3968 | 6856 | +72.8% |
+| `promptTokensTotal`（各步 prompt 合计）中位 | 27,889 | 55,523 | +99.1% |
+| `billableTokens`（input+output+cacheWrite）中位 | 4,178 | 20,018 | **+379.1%** |
+| `outputTokens` 中位 | 233 | 13,162 | **+5548.9%**（~56×） |
+| 最大单步 prompt tokens 中位 | 9,881 | 25,450 | +157.6% |
+
+- 观察：本 fixture 下未观察到 SoM 带来准确率提升；annotate 臂在 r2/r3 额外调用 `screen_zoom`/`catalog`/多次 observe，并产生大量 reasoning/output tokens，显著抬高成本与 wall。结论仅适用于该简单均匀网格/该模型/该提示；不能外推为所有视觉任务无收益；默认 `visualEnhance:off` 合理。
+
+### 72.4 `detail`+`max_nodes` 的 token 降幅（`--modes tree`，3 轮，100 按钮大 AX 树；检索目标编号不点击）
+
+| 指标（中位，n=3/臂） | full（默认 detail/数量） | bounded（`detail:"compact", max_nodes:32`） | 变化 |
+|---|---:|---:|---:|
+| 检索正确率（目标位置 0/7/15/23） | **3/3** | **3/3** | 0（无损失） |
+| 工具结果字符（首次 observe） | 3696 | 1050 | **-71.6%** |
+| `usage.inputTokens`（未缓存输入）中位 | 4465 | 3020 | **-32.4%** |
+| `billableTokens` 中位 | 4536 | 3125 | **-31.1%** |
+| 最大单步 prompt tokens 中位 | 10,519 | 9,073 | -13.7% |
+| `promptTokensTotal` 各步合计中位 | 18,930 | 17,485 | -7.6%（系统/工具定义缓存前缀占主导） |
+| `outputTokens` 中位 | 71 | 105 | +47.9%（绝对 +34） |
+| wall 中位 | 14.58 s | 15.55 s | +6.7%（<1s，噪声） |
+
+- 输出结果字符与未缓存/计费输入 token 均明显下降；目标在 32 节点上限内，正确率不变。全 prompt 合计降幅较小是因为固定 system/tools 前缀占大头且 provider 缓存命中；`detail` 与 `max_nodes` 为联合臂，未单独拆分两者贡献。
+
+### 72.5 `computer_batch` 对真实模型轮次与 wall time 的影响（`--modes batch`，3 轮，改值+Submit+ClickMe）
+
+| 指标（中位，n=3/臂） | sequential（逐步） | computer_batch（单次） | 变化 |
+|---|---:|---:|---:|
+| oracle 通过（文本/Submit=1/ClickMe=1/状态 DONE） | **3/3** | **3/3** | 0（无损失） |
+| 模型请求 steps | 6 | 3 | **-50%** |
+| 工具调用次数 | 5 | 2 | **-60%** |
+| wall 时间（含 dsh 启动） | **25.84 s**（25.42–45.46） | **16.30 s**（16.10–18.50） | **-36.9%**（-9.54 s） |
+| `promptTokensTotal` 中位 | 57,462 | 26,619 | **-53.7%** |
+| `billableTokens` 中位 | 4,155 | 3,415 | **-17.8%** |
+| `outputTokens` 中位 | 656 | 213 | **-67.5%** |
+| `usage.inputTokens` 中位 | 3,556 | 3,202 | -10.0% |
+| 最大单步 prompt tokens 中位 | 10,702 | 9,179 | -14.2% |
+| observe 结果总字符中位 | 1808 | 778 | -57.0%（少一次中间观察） |
+
+- 3/3 次 batch 调用回执均为 `批量完成：3/3 步`（`set_value` 与两次 `click` 在真实驱动下均 `effect:unverifiable`，任务需 `allow_unverified:true`；这是 `computer_batch` 的既定 opt-in 语义）。batch 臂 prompt 明确给出 dispatcher 路由与模板（隐藏工具需引导）；sequential 臂无该提示。一次 sequential 探索轮遇 provider `content_filter` 被剔除并用 pass 轮补足 n=3。
+
+### 72.6 限制与结论
+
+- 每臂 n=3、单一模型/路由（opencode-go/deepseek-v4.1-flash）、自建 WinForms fixture；wall 包含 dsh 启动与 fixture 设置之外的模型/工具时间，provider 网络间歇抖动已重试剔除 ENV；不能作为大规模统计结论。
+- 总结合论（本工作树/本测试条件）：**detail+max_nodes 有明确且可量化的 token/字符收益（字符 -71.6%、inputTokens -32.4%、billable -31.1%），准确率不变；computer_batch 显著降低模型轮次/工具调用/wall/总 prompt tokens（steps -50%、wall -36.9%、prompt -53.7%）且准确率不变；SoM 在本简单任务上无准确率增益反而大幅增加成本/耗时（billable +379%、wall +622%），维持默认 off，后续需优化标注可读性/适用场景再评估；OCR/annotate 热态增量约 +50ms / +90–144ms，像素 helper 热态约 30ms、冷启动约 1.1–1.4s。**
+- 未改变默认配置（`visualEnhance:off`/`batchMode:off`/`imageDedup:off`/`hostWindowGuard:auto`）；未 commit/push/tag/npm publish/部署。

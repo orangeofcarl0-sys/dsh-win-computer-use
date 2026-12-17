@@ -129,7 +129,7 @@
 |---|---|---|
 | 旧动态工具面（enter/exit 自动回落） | 0.5.7 已删除；不恢复旧语义 | tools 变化使 cache 首击 0–18%；稳定 dispatcher 85–99%；新的 append-only 展开方案 `surfaceMode=expand` 已随 0.7.0 作为 opt-in 实验面发布（默认仍 dispatcher；host 集成与 opencode 真实模型 3×3 已测，无重复收益、主 DeepSeek 路由未测 → 保持 opt-in），见 [DYNAMIC-SURFACE](docs/DYNAMIC-SURFACE.md) |
 | 审批网关 / 危险词确认 | 已删除（0.4.0） | 与“无感自治”冲突；归因靠注记 + 日志 |
-| observe delta / 批量动作 | 暂缓 | 动作消费快照后必全量；驱动索引是位置编号，结构变化时复用旧索引不安全 |
+| observe delta / 批量动作 | 批量动作已解冻为 **opt-in 隐藏工具 `computer_batch`**（默认 `batchMode:off`；`on` 时才可经 dispatcher 调用，显式 `snapshot_id`，每步走完整守卫/策略/快照/回执，默认严格 fail-fast、不重试非幂等动作；`dry_run` 零副作用；不接受 observe/verify/task/stop/resume） | 2026-12-17 竞品调研后按本插件零审批/单快照语义收敛：批量不绕过管线；默认仍 dispatcher 2 入口；参数/边界/schema 见 [TOOLS](docs/TOOLS.md) 与 [CONFIGURATION](docs/CONFIGURATION.md) |
 | 兼容层 / 双实现 | 禁止重复语义；版本差异单点收口 | 不允许为同一动作写两套业务实现；驱动版本差异集中在 `lib/driver/` |
 | 按进程名清理测试窗口 | 禁止 | Win11 记事本单进程多标签，会误杀用户文档 |
 | 跨平台行为对齐 | 不作为目标 | Windows 是深度实测目标；macOS 与 Linux 未验证 |
@@ -153,6 +153,7 @@
 | 2026-12-14 | 动态工具面仅重启为 opt-in 规划，默认仍 dispatcher | dsh 0.3 有 tool-addition/deferLoading 但缓存依路由而异、addition-only 不支持无代价删除；先实测，见 [DYNAMIC-SURFACE](docs/DYNAMIC-SURFACE.md) |
 | 2026-12-14 | 实现 opt-in `surfaceMode=expand`（append-only、per-Agent、无自动回落），默认不变 | 离线 `dynamic-surface` 71 项（真实 `AgentToolRegistry`/`ToolStep`）通过；0.2.2 明确降级 dispatcher；真实 host 集成与缓存测量后补验证（见 2026-12-15 各行） |
 | 2026-12-14 | 记录结构审查与分阶段收敛规划（P0→P1→P2），随后实施 | 审查发现全局会话状态、PTC 启动策略绕过、guarded 子 Agent 继承批准、sidecar/工具清单/错误契约重复；见 [STRUCTURE-REVIEW](docs/STRUCTURE-REVIEW.md) |
+| 2026-12-17 | 8 竞品调研后分阶段吸收：回执验证/generation fence/观察帧与有界/DWM 诊断/宿主窗口保护/诊断 + opt-in `computer_batch` + 可选视觉增强（默认 off） | 保持零审批默认、2 个稳定入口、单快照/TTL 与 cua-driver-only；不吸收审批/多模式/工作流配方/隐藏桌面/浏览器通道；离线 40/1374、真机复跑见 EVIDENCE §71；未发版 |
 | 2026-12-14 | 执行结构收敛阶段 0–4 | 修复 PTC 启动策略/guarded 批准/inputGap 覆盖与文档漂移；sidecar/foreground/capture 去重；toolCatalog/surface-expand/结构化错误；per-Agent RuntimeState；observe/PTC/index 拆分（zoom 仍与 observe 编排同文件）；当时门禁 37 套/1182 项、语法 88/88、pack 105 |
 | 2026-12-15 | 补齐 0.7.0 剩余真机验证（mock host/fixture） | `probe-expand-host.mjs`：toolHistory 重启 12/12、fork 10/10、PTC `run_code` 下一步 SDK 8/8、dsh 0.2.2-rc.5 降级 8/8；`probe-ptc-live.mjs`：paste 8/8、inputGap 8/8；当时 0.3.0-rc.2 暂缓（当日升级后补测，见下行）；当时语法 92/92 |
 | 2026-12-15 | 真实模型缓存/成本实验（按用户指定改 opencode/deepseek-v4.1-flash） | `probe-cache-ab.mjs` 3×3：9/9 pass；dispatcher/hybrid/expand 中位 hit 94.91%/96.13%/97.34%、估算 $0.000940/$0.001155/$0.000853（总约 $0.0121）；expand 无重复步数收益、total token 更高且 fallback 路由无 `toolUpdate` → 保持 opt-in、默认 dispatcher（EVIDENCE §49） |

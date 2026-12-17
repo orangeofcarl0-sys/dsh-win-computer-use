@@ -2,7 +2,7 @@
 
 > 目的：把回执里的插件方括号码、驱动码、投递/传输错误、原生 helper 码与 PTC 桥接码统一成一张可查表：`ok`、快照影响、模型下一步、人工处理。
 > 读者：使用者、排障者、维护者、PTC/宿主集成者。
-> 状态：当前实现（最后核对 2026-12-15；由 `npm run docs:check` 校验方括号码覆盖）。
+> 状态：当前实现（最后核对 2026-12-17；由 `npm run docs:check` 校验方括号码覆盖）。
 > 相关：[TROUBLESHOOTING](TROUBLESHOOTING.md) · [TOOLS](TOOLS.md) · [AUTONOMY](AUTONOMY.md) · [PTC](PTC.md) · [BACKGROUND-INPUT](BACKGROUND-INPUT.md) · [WINDOWS](WINDOWS.md) · [RUNTIME-PIPELINE](RUNTIME-PIPELINE.md)。
 
 ## 1. 怎么读回执
@@ -39,6 +39,15 @@
 | `[relative_coordinate_unavailable]` | `snapshot`/`ops` | false | 不消费 | 先全量 `screen_observe` 获取截图尺寸且目标窗口一致，或改用像素坐标 | 快照缺尺寸/跨窗口 |
 | `[relative_from_zoom_conflict]` | `actions` | false | 不消费 | `relative` 与 `from_zoom` 二选一 | 坐标空间 |
 | `[model_image_unsupported]` | `observe`/`ptc` | false | 不消费 | 当前模型未声明 image；改用 `mode="ax"` 或视觉模型 | route 能力 |
+| `[generation_stale]` | `snapshot`/`pipeline`/`cua` | false | 清空 | 会话代次在观察/动作期间变化（stop/resume/apply/重载）；重新 `screen_observe`，不要复用旧快照/迟到回执 | `ACTION_META.actionSent` 可为 `false`（预发未发送）或 `null`（可能已发送）；`staleKind=generation_stale` |
+| `[window_changed]` | `refreshSnapshotState`/`readback` | false（复核回执） | 清空 | 动作后复核发现窗口位置/尺寸变化（或窗口身份/标题漂移）；重新观察取新坐标 | `post_observe.status=stale`、`staleKind=window_changed`；动作本身可能已生效，不要重复旧坐标 |
+| `[host_window_protected]` | `authorize`/`hostWindow` | false | 不消费 | 目标是可确定的 DSH 宿主自身窗口/进程；换目标窗口；观察/验证/wait/status 仍可用 | 默认 `hostWindowGuard:auto`，`off` 可关闭；不按标题猜测 |
+| `[batch_disabled]` | `batch` | false | 不清空 | `computer_batch` 默认关闭；设置 `batchMode:"on"` 重载后再调用 | 零步骤执行/零驱动调用 |
+| `[batch_invalid_step]` | `batch` | false | 不清空 | 步骤工具不在白名单/参数未知/snapshot_id 不一致/元素编号或坐标越界/wait 缺 ms；修正步骤或先用 `dry_run:true` 预检 | 内层仍走完整管线；递归/observe/verify/task/stop/resume 被拒 |
+| `[visual_enhance_disabled]` | `observe`/`actions`/`ops`/`visual` | false | 不消费 | 显式请求 `ocr`/`annotate`/`verify_region`/`visual_expect`/`computer_popup` 时 `visualEnhance` 为 `off`；设为 `"auto"` 或改用普通观察/验证 | 默认 off 零 PowerShell spawn/零 helper |
+| `[pixel_probe_unavailable]` | `visual/pixel` | false（action 基线失败）/字段 `unavailable`（比较阶段） | 不消费 | 区域像素 helper 无法抓取/比较；动作前失败则本次未发送；动作后不可用不改动作回执成功，仅 `pixel_verification.status=unavailable` | 需要 `visualEnhance:"auto"` 与 `verify_region`；`undecidable` 是阈值中间带，也不是成功 |
+| `[popup_scan_unavailable]` | `visual/popup` | false | 不清空 | `computer_popup` 弹窗枚举不可用（非 Windows/脚本失败/helper 异常）；先确认 `visualEnhance:"auto"` 与目标 pid | 只读；可用现有 `screen_observe` 观察目标窗口 |
+| `[popup_capture_unavailable]` | `visual/popup` | false | 不清空 | 弹窗截图不可用（句柄失效/helper 失败）；重新 `list` 确认 hwnd 后重试一次 | 只读；不点击/不输入 |
 
 ### 2.2 策略与审批
 

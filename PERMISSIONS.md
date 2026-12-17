@@ -2,7 +2,7 @@
 
 > 目的：声明插件在运行时**实际**使用的权限面（spawn、命令、网络、环境变量、文件、凭据与持久进程生命周期），作为 DSH STORE 与人工审查依据。
 > 读者：安全审查者、部署者、集成者、维护者。
-> 状态：当前实现｜最后核对 2026-12-17（npm `0.9.0` 已发布；权限面与 0.8.0 相同）。
+> 状态：当前实现｜最后核对 2026-12-17（npm `0.9.0` 已发布；0.9.0 后未发布工作树新增 5 个只读/可选 helper：DWM 外框诊断、宿主窗口扫描、OCR、像素 probe、弹窗扫描；均默认零 spawn 或 opt-in）。
 > 相关文档：[docs/SECURITY.md](docs/SECURITY.md)（威胁模型）· [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)（模块与生命周期）· [docs/DRIVER-SDK.md](docs/DRIVER-SDK.md)（驱动传输）· [docs/WINDOWS.md](docs/WINDOWS.md)（Windows helper）· [docs/store-evidence.md](docs/store-evidence.md)（STORE 安装/启动/卸载证据）。
 
 变更任何 spawn、网络、环境变量、文件访问或安全承诺时，必须同步更新本文件与 `package.json` 的 `dsh.permissions`，并补测试与 `npm run check`。
@@ -29,6 +29,11 @@
 | 实验后台输入 | `powershell.exe` + `tools/background-input.ps1`（持久 sidecar） | Windows 实验性 B0/B1/B2/B3；同 pid；三键默认 off；B1/B2/B3 需 `allowedApps`；无文件/网络；PTC `show` 复用 `SW_SHOWNOACTIVATE` |
 | PTC 点滚动 | `powershell.exe` + `tools/uia-scroll.ps1`（持久 sidecar） | UIA `ScrollPattern`；同 pid + 点命中校验；固定 argv、stdin 按行 JSON；空闲退出/超时重置；无文件/网络；仅 `computer_cua.scroll` 调用 |
 | PTC 文本选择 | `powershell.exe` + `tools/uia-text.ps1`（持久 sidecar） | UIA `TextPattern`；同 pid + 点命中校验；固定 argv、stdin 按行 JSON + base64 文本；空闲退出/超时重置；无文件/网络；仅 `computer_cua.selectText` 调用 |
+| DWM 外框诊断（可选） | `powershell.exe` + `tools/dwm-frame.ps1`（一次性，按需） | 仅 `screen_observe(frame_info:true)` 时读取 `GetWindowRect` 与 `DwmGetWindowAttribute(DWMWA_EXTENDED_FRAME_BOUNDS)`；只读、无文件/网络；默认路径零 spawn |
+| 宿主窗口扫描（默认零 spawn） | `powershell.exe` + `tools/host-window-scan.ps1`（一次性） | 仅 Electron 宿主或显式 `DSH_HOST_WINDOW_SCAN=1` 且 `hostWindowGuard:auto` 时枚举同族进程窗口（同 exe/Electron/DeepSeek/harness/dsh，排除 explorer/终端）；只读；测试/Node 默认仅 process-only |
+| OCR（可选视觉） | `powershell.exe` + `tools/ocr-scan.ps1`（持久 sidecar） | 仅 `visualEnhance:auto` 时 WinRT OCR；stdin 只传 base64 PNG/JSON 行；无文件/网络；空闲 120s 退出；`apply`/`computer_stop`/卸载清理 |
+| 像素/标注（可选视觉） | `powershell.exe` + `tools/image-probe.ps1`（持久 sidecar） | 仅 `visualEnhance:auto` 时 System.Drawing/PrintWindow 区域基线/比较/红框标注；无文件/网络；空闲退出 |
+| 弹窗扫描/截图（可选视觉） | `powershell.exe` + `tools/popup-scan.ps1`（一次性） | 仅 `visualEnhance:auto` 且调用 `computer_popup` 时；同 pid 可见顶层自有弹窗列表/PrintWindow PNG；只读不点击/不输入；无文件/网络 |
 | PTC 对象桥接（可选） | 同一批工具/驱动/attachments + `tools/uia-scroll.ps1`、`tools/uia-text.ps1`、`tools/background-input.ps1` | `ptcBridge:on` 时仅 PTC preset 的 `computer_cua`；默认 off；输入类经内层工具的 guard/policy，`show`/`scroll`/`paste` 用同一 `evaluatePolicy` 重新授权；`selectText` 只校验当前快照、当前未独立走 app 级策略重授权（已知缺口，见 [docs/AUTONOMY.md](docs/AUTONOMY.md) §10.1）并受 stop 锁存；无新可执行文件/网络；不是 provider、不注册 `computerUse`/`cuaAccess` |
 | 轨迹日志（可选） | `node:fs` 写 `trajectoryFile` / `DSH_CU_TRAJECTORY_FILE` | 默认关闭；开启后写本地 JSONL |
 
@@ -113,6 +118,11 @@ spawn(powershellExecutable(), [
 | `tools/background-input.ps1` | 持久 sidecar（ready + 行 JSON） | `backgroundInput`/`syntheticPointer`/`anchoredInput` 任一非 off 且无 UIA 目标；PTC `show` 也会按需调用 | 同 pid/session/完整性校验；B0 `WM_*`/`BM_CLICK`；B1 `InjectSyntheticPointerInput`；B2 `SetCursorPos`+`BlockInput` 或 `ClipCursor`；B3 `SetWindowPos`；`Add-Type` 使用用户 TEMP；不联网/不写用户文件；`computer_stop` 先 `restore`+`shutdown`，`apply` 重置，dispose await 停止 |
 | `tools/uia-scroll.ps1` | 持久 sidecar（ready + 行 JSON） | PTC `computer_cua.scroll`（`ptcBridge:on` 且仅 PTC preset Agent）；Windows | UIA `ScrollPattern` 点滚动；同 pid + 点命中校验；`SetProcessDpiAwarenessContext`；不截图/不写文件/不联网；空闲 120s 退出，超时/失败重置；stop/apply/dispose 清理 |
 | `tools/uia-text.ps1` | 持久 sidecar（ready + 行 JSON） | PTC `computer_cua.selectText`（`ptcBridge:on` 且仅 PTC preset Agent）；Windows | UIA `TextPattern` 查找并 Select；文本/前后缀 base64 过线；同 pid + 点命中校验；不截图/不写文件/不联网；空闲 120s 退出，超时/失败重置；stop/apply/dispose 清理 |
+| `tools/dwm-frame.ps1` | 一次性（按需、30s 缓存） | `screen_observe(frame_info:true)`；Windows | 只读 DWM 扩展外框 vs GetWindowRect；不写文件/不联网；默认路径零 spawn |
+| `tools/host-window-scan.ps1` | 一次性 | Electron 或 `DSH_HOST_WINDOW_SCAN=1` 且 `hostWindowGuard:auto`；Windows | 只读同族进程窗口枚举（同 exe/Electron/DeepSeek/harness/dsh；排除 explorer/终端）；不按标题；测试/Node 默认零 spawn |
+| `tools/ocr-scan.ps1` | 持久 sidecar（ready + 行 JSON） | `visualEnhance:auto` 且 OCR 请求；Windows | WinRT OCR；stdin base64 PNG；不写文件/不联网；空闲 120s 退出；apply/stop/dispose 清理 |
+| `tools/image-probe.ps1` | 持久 sidecar（ready + 行 JSON） | `visualEnhance:auto` 且 `verify_region`/annotate/region_changed；Windows | System.Drawing/PrintWindow 区域基线/三态像素比较/红框标注；内存帧表最多 16；不写文件/不联网；空闲退出 |
+| `tools/popup-scan.ps1` | 一次性 | `visualEnhance:auto` 且 `computer_popup`；Windows | 同 pid 自有弹窗枚举/PrintWindow PNG；只读不点击/不输入；不写文件/不联网 |
 | `tools/password-probe.ps1` | 手动探针 | 不被插件运行时 spawn；供人工 A6/密码扫描诊断 | 只读诊断脚本；手动运行；测试/维护用途 |
 | `tools/make_theme.py` | 开发辅助脚本 | 不被插件运行时 spawn | 生成光标主题资产；不参与运行时权限面 |
 
@@ -142,9 +152,9 @@ spawn(powershellExecutable(), [
 | 会话与请求作用域 | `lib/runtimeState.js`、`lib/request-scope.js`、`lib/snapshot.js`、`lib/observe.js`、`lib/observe/*.js`、`lib/actions.js`、`lib/ops.js`、`lib/pipeline.js`、`lib/guard.js`、`lib/policy.js`、`lib/authorize.js`、`lib/task.js` |
 | PTC 对象桥接 | `lib/ptc/*`（`tool.js`、`tool-core.js`、`tool-app.js`、`tool-interact.js`、`tool-support.js`、`protocol.js`、`native.js`、`facade.js`、`facade.d.ts`） |
 | Windows native/实验 helper | `lib/passwordScan.js`、`lib/privateDrag.js`、`lib/nativeDialogs.js`、`lib/nativeMenus.js`、`lib/nativeButtonTrigger.js`、`lib/backgroundInput.js`、`lib/inputGap.js`、`lib/human.js`、`lib/foreground.js`、`lib/windowMap.js`、`lib/capture.js`、`lib/menu.js`、`lib/menuPath.js`、`lib/keyFallback.js`、`lib/toolCatalog.js`、`lib/dispatcher.js`、`lib/surface-expand.js`、`lib/trajectory.js`、`lib/roles.js`、`lib/receipt.js`、`lib/engine.js`、`lib/classify.js`、`lib/vision.js`、`lib/attach.js`、`lib/config.js`、`lib/actionMeta.js`、`lib/tool-defs/*.js` |
-| 随包脚本 | `tools/uia-password-scan.ps1`、`tools/private-drag.ps1`、`tools/native-dialog.ps1`、`tools/native-menu.ps1`、`tools/native-button.ps1`、`tools/background-input.ps1`、`tools/uia-scroll.ps1`、`tools/uia-text.ps1`、`tools/password-probe.ps1`、`tools/make_theme.py` |
+| 随包脚本 | `tools/uia-password-scan.ps1`、`tools/private-drag.ps1`、`tools/native-dialog.ps1`、`tools/native-menu.ps1`、`tools/native-button.ps1`、`tools/background-input.ps1`、`tools/uia-scroll.ps1`、`tools/uia-text.ps1`、`tools/dwm-frame.ps1`、`tools/host-window-scan.ps1`、`tools/ocr-scan.ps1`、`tools/image-probe.ps1`、`tools/popup-scan.ps1`、`tools/dwm-frame.ps1`、`tools/host-window-scan.ps1`、`tools/ocr-scan.ps1`、`tools/image-probe.ps1`、`tools/popup-scan.ps1`、`tools/uia-scroll.ps1`、`tools/uia-text.ps1`、`tools/password-probe.ps1`、`tools/make_theme.py` |
 
-完整发布包文件清单（`npm pack` 共 108 文件，不含 `tests/`、`evals/`、`node_modules/`）见 [docs/store-evidence.md](docs/store-evidence.md) 与 `npm pack --dry-run --json`。
+完整发布包文件清单（`npm pack` 共 123 文件，不含 `tests/`、`evals/`、`node_modules/`）见 [docs/store-evidence.md](docs/store-evidence.md) 与 `npm pack --dry-run --json`。
 
 ### 3.2 环境变量与优先级
 

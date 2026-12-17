@@ -5,6 +5,8 @@
 > 状态：当前实现｜最后核对 2026-12-15（实测 0.23.2 → 0.52.13；0.53.0 按发布说明预留，未真机验证；Windows 0.52+ 默认持久 MCP stdio，初始化失败/旧驱动回退 CLI）。
 > 相关文档：[COMPATIBILITY](COMPATIBILITY.md) · [WINDOWS](WINDOWS.md) · [ERRORS](ERRORS.md) · [RUNTIME-PIPELINE](RUNTIME-PIPELINE.md) · [ARCHITECTURE](ARCHITECTURE.md) · [EVIDENCE](EVIDENCE.md)。
 
+> **2026-12-17 未发布工作树增量**：`lib/cua.js` 的 `cuaCall`/`cuaDeliver` 在派发前后校验 `sessionGeneration`，跨代返回 `[generation_stale]` 且不提交状态；驱动接口/能力探测/错误分类未变；新增的 DWM/宿主扫描/OCR/像素/弹窗脚本属于插件 helper（非驱动工具），不改变默认驱动请求/坐标空间；`screen_observe` 帧 hash/尺寸元数据与 `imageDedup` 只作用于插件侧附件/截图 flow。
+
 ## 1. 分层与原则
 
 ```text

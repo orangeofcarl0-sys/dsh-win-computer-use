@@ -76,12 +76,12 @@ if (hiddenDispatcher === facts.dispatcherHidden && hiddenHybrid === facts.hybrid
 } else {
   fail('可见/隐藏计数', `dispatcher 2/${hiddenDispatcher}，hybrid ${stable.length + hot.length}/${hiddenHybrid}`)
 }
-for (const [label, re] of [
-  ['TOOLS.md dispatcher 21', /21/],
-  ['TOOLS.md hybrid 16', /16/],
+for (const [label, val] of [
+  ['TOOLS.md dispatcher 隐藏数', facts.dispatcherHidden],
+  ['TOOLS.md hybrid 隐藏数', facts.hybridHidden],
 ]) {
-  if (re.test(toolsDoc)) ok(label)
-  else fail(label)
+  if (toolsDoc.includes(String(val))) ok(label, String(val))
+  else fail(label, `期望包含 ${val}`)
 }
 
 // ── 2. Config 键与数量 ─────────────────────────────────────────────
@@ -104,7 +104,7 @@ else fail('CONFIGURATION.md 缺少键', missingCfg.join(', '))
 const runtimeFiles = ['index.js', ...readdirSync(join(root, 'lib'), { recursive: true })
   .filter((f) => String(f).endsWith('.js'))
   .map((f) => join('lib', String(f)))]
-const codeRe = /\[((?:snapshot|index|zoom|pointer|private_drag|input|repeat|stale|policy|relative|model)_[a-z0-9_]+)\]/g
+const codeRe = /\[((?:snapshot|index|zoom|pointer|private_drag|input|repeat|stale|policy|relative|model|generation|window|host_window|batch|visual_enhance|pixel_probe|popup_scan|popup_capture)_[a-z0-9_]+)\]/g
 const codes = new Set()
 for (const rel of runtimeFiles) {
   const text = readFileSync(join(root, rel), 'utf8')

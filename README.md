@@ -1,7 +1,7 @@
 # dsh-win-computer-use
 
 > **Windows-first Computer Use for DeepSeek Harness。**
-> 深度 Win32 / WinUI / UIA 工程 · 零审批三级投递 · 23 个工具，默认 2 个稳定入口。
+> 深度 Win32 / WinUI / UIA 工程 · 零审批三级投递 · 25 个工具，默认 2 个稳定入口。
 
 [![Release](https://img.shields.io/badge/release-0.9.0-blue)](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/releases)
 [![npm](https://img.shields.io/badge/npm-dsh--win--computer--use-CB3837)](https://www.npmjs.com/package/dsh-win-computer-use)
@@ -26,7 +26,8 @@
 - 点击默认走虚拟光标（可见滑行，不移动真实指针）；`computer_hover(real=true)` 是真实指针例外。
 - 默认后台投递，不抢焦点；需要前台时短暂切换并恢复原前台。
 - 动作前必须有新鲜观察快照；所有拒绝、未送达、未确认与成功都由结构化回执表达。
-- 默认只暴露 **2 个稳定入口**（`computer_do` + `screen_observe`），其余 **21 个工具**经 dispatcher 路由；切到 `hybrid` 可直接暴露 5 个高频动作。稳定模式在会话内工具列表不变，保护 prompt cache。
+- 默认只暴露 **2 个稳定入口**（`computer_do` + `screen_observe`），其余 **23 个工具**经 dispatcher 路由；切到 `hybrid` 可直接暴露 5 个高频动作。稳定模式在会话内工具列表不变，保护 prompt cache。
+- 2026-12-17 未发布工作树新增（均不改变默认 2 入口/零审批）：动作后可选 `settle_ms`/`observe_after`/`expect_effect` 与结构化 `readback`/`post_observe`/`verification`（不泄露密码/文档正文）；帧 hash/尺寸与可选 `imageDedup`、`detail/depth/max_nodes`、只读 DWM `frame_info`、`hostWindowGuard`、`[generation_stale]`/`[window_changed]`；opt-in 隐藏 `computer_batch`（`batchMode:on`）；可选视觉增强 `visualEnhance:auto`（OCR/像素 `verify_region`/SoM/只读 `computer_popup`/`visual_expect`，默认 off 零 helper）。详见 [TOOLS](docs/TOOLS.md) 与 [CONFIGURATION](docs/CONFIGURATION.md)。
 
 它不是“跨平台 CUA 的薄封装”。Windows 上真正难的不是“能不能点”，而是下面这些墙——本仓库逐项踩过并写进了实现：
 
@@ -107,13 +108,13 @@ screen_observe ──► 快照（默认 TTL 60s）──► 动作（element �
 
 ## 工具面：默认 2 个入口
 
-23 个工具的 schema 常驻会持续占用模型注意力，也会让工具层变化打断 prompt cache。默认只注册 2 个稳定入口：
+25 个工具的 schema 常驻会持续占用模型注意力，也会让工具层变化打断 prompt cache。默认只注册 2 个稳定入口：
 
 | 模式 | 直接可见 | 隐藏 | 路由方式 |
 |---|---|---|---|
-| `dispatcher`（默认） | `computer_do` + `screen_observe` | 21 | `computer_do({action:'call', tool, args})` |
-| `hybrid` | 2 + `computer_click` / `computer_type` / `computer_key` / `computer_scroll` / `computer_verify` | 16 | 热工具直接调用；长尾经 dispatcher |
-| `expand`（实验性，仅 dsh 0.3） | 初始同 `dispatcher` | 21 | `computer_do({action:'expand', groups?})` 按组追加为直接可见（per-Agent、只增不减、幂等、下一条模型请求生效） |
+| `dispatcher`（默认） | `computer_do` + `screen_observe` | 23 | `computer_do({action:'call', tool, args})` |
+| `hybrid` | 2 + `computer_click` / `computer_type` / `computer_key` / `computer_scroll` / `computer_verify` | 18 | 热工具直接调用；长尾经 dispatcher |
+| `expand`（实验性，仅 dsh 0.3） | 初始同 `dispatcher` | 23 | `computer_do({action:'expand', groups?})` 按组追加为直接可见（per-Agent、只增不减、幂等、下一条模型请求生效） |
 
 `computer_do` 的动作：
 
@@ -121,7 +122,7 @@ screen_observe ──► 快照（默认 TTL 60s）──► 动作（element �
 - `action:"call"`：路由到隐藏工具；隐藏工具**不注册、不能直接调用**，但仍走自己的锁存/守卫/参数校验/快照/回执。
 - `action:"status"`：查看当前模式与可见/隐藏清单（`expand` 下含已展开分组）。
 - `action:"expand"`（仅 `expand` 模式）：按 `groups`（`observe`/`actions`/`apps`/`verify`/`ops`/`task`，省略=全部）展开隐藏工具；默认模式的 schema 不暴露该动作。`expand` 仅支持 dsh 0.3，0.2.2 会降级为 `dispatcher`；详细语义与实测状态见 [docs/DYNAMIC-SURFACE.md](docs/DYNAMIC-SURFACE.md)。
-- `ptcBridge:on` 时 PTC preset 的 Agent 额外获得 `computer_cua` 对象桥接（23 → 24 个工具）；默认 off，普通工具面不变。见 [docs/PTC.md](docs/PTC.md)。
+- `ptcBridge:on` 时 PTC preset 的 Agent 额外获得 `computer_cua` 对象桥接（25 → 26 个工具）；默认 off，普通工具面不变。见 [docs/PTC.md](docs/PTC.md)。
 
 > PTC / `run_code` 模式下，SDK 只绑定**直接可见**的工具；隐藏工具不会出现在 SDK 里，仍需 `tools.computer_do({action:'call', tool, args})` 路由（例如 `tools.computer_task` 为 undefined 是预期行为）。
 
@@ -160,17 +161,17 @@ macOS 与 Linux 均按未验证处理：macOS 只有 0.1–0.2 时期的基础�
 
 ## 文档
 
-**唯一文档索引是 [docs/README.md](docs/README.md)**（按读者/任务/状态组织，含术语表与阅读路径）。快速入口：[INSTALL](docs/INSTALL.md)（安装/升级/卸载）· [TOOLS](docs/TOOLS.md)（23 个工具）· [CONFIGURATION](docs/CONFIGURATION.md)（34 个配置键）· [PTC](docs/PTC.md)（对象层/协议/能力诊断）· [ERRORS](docs/ERRORS.md) / [TROUBLESHOOTING](docs/TROUBLESHOOTING.md)（错误码/排障）· [SECURITY](docs/SECURITY.md) / [PERMISSIONS](PERMISSIONS.md)（安全/权限）· [ARCHITECTURE](docs/ARCHITECTURE.md) / [RUNTIME-PIPELINE](docs/RUNTIME-PIPELINE.md)（内部结构）· [TESTING](docs/TESTING.md) / [VERIFICATION](VERIFICATION.md)（测试/当前验证矩阵）· [CU-COMPARE](docs/CU-COMPARE.md)（官方 Computer Use 来源、引用与实测对比）· [EVIDENCE](docs/EVIDENCE.md)（按日期的运行证据与失败样本）。
+**唯一文档索引是 [docs/README.md](docs/README.md)**（按读者/任务/状态组织，含术语表与阅读路径）。快速入口：[INSTALL](docs/INSTALL.md)（安装/升级/卸载）· [TOOLS](docs/TOOLS.md)（25 个工具）· [CONFIGURATION](docs/CONFIGURATION.md)（38 个配置键）· [PTC](docs/PTC.md)（对象层/协议/能力诊断）· [ERRORS](docs/ERRORS.md) / [TROUBLESHOOTING](docs/TROUBLESHOOTING.md)（错误码/排障）· [SECURITY](docs/SECURITY.md) / [PERMISSIONS](PERMISSIONS.md)（安全/权限）· [ARCHITECTURE](docs/ARCHITECTURE.md) / [RUNTIME-PIPELINE](docs/RUNTIME-PIPELINE.md)（内部结构）· [TESTING](docs/TESTING.md) / [VERIFICATION](VERIFICATION.md)（测试/当前验证矩阵）· [CU-COMPARE](docs/CU-COMPARE.md)（官方 Computer Use 来源、引用与实测对比）· [EVIDENCE](docs/EVIDENCE.md)（按日期的运行证据与失败样本）。
 
 开发与验证命令见 [TESTING](docs/TESTING.md)；维护者环境、硬知识与发布检查见 [MAINTAINING](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/MAINTAINING.md) 与 [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md)。
 
 ## English (brief)
 
-Windows-first Computer Use plugin for the DeepSeek Harness: 23 tools (22 desktop capabilities + one dispatcher), with **2 stable tools visible by default** and the other 21 routed through `computer_do`. It drives local desktops through [cua-driver](https://github.com/trycua/cua) with an isolated virtual cursor. It is independent of dsh's built-in [official Computer Use](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/user/guide/computer-use.zh.md) (`@deepseek-ai/dsh-computer-use`) and does not register the official `computerUse` provider slot; measured comparison in [docs/CU-COMPARE.md](docs/CU-COMPARE.md).
+Windows-first Computer Use plugin for the DeepSeek Harness: 25 tools (24 desktop capabilities + one dispatcher), with **2 stable tools visible by default** and the other 23 routed through `computer_do`; opt-in `computer_batch` and visual enhancements (OCR/pixel/popup/SoM) are off by default. It drives local desktops through [cua-driver](https://github.com/trycua/cua) with an isolated virtual cursor. It is independent of dsh's built-in [official Computer Use](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/user/guide/computer-use.zh.md) (`@deepseek-ai/dsh-computer-use`) and does not register the official `computerUse` provider slot; measured comparison in [docs/CU-COMPARE.md](docs/CU-COMPARE.md).
 
 - **Loop**: `screen_observe` (AX/UIA index tree, native screenshot, or vision observer) → act by `element` index or window-screenshot pixels → verify.
 - **Stance — zero-friction autonomy**: no approval prompts; background-first delivery escalates to foreground/`bring_to_front` and restores the previous foreground. The only content-level hard refusal is automated password entry (`typing` / `set_value`); `extremePatterns` adds non-blocking warning notes.
-- **Cache-friendly surface**: `surfaceMode` is `dispatcher` (default, 2 visible / 21 hidden), `hybrid` (7 visible / 16 hidden), or opt-in experimental `expand` (dsh 0.3 only; starts at 2 visible and appends hidden tools per Agent via `computer_do({action:'expand', groups?})`, next-step effect, no auto-collapse). The old dynamic enter/exit surface was removed.
+- **Cache-friendly surface**: `surfaceMode` is `dispatcher` (default, 2 visible / 23 hidden), `hybrid` (7 visible / 18 hidden), or opt-in experimental `expand` (dsh 0.3 only; starts at 2 visible and appends hidden tools per Agent via `computer_do({action:'expand', groups?})`, next-step effect, no auto-collapse). The old dynamic enter/exit surface was removed.
 - **Snapshots are per-Agent singletons** (`RuntimeState` + `AsyncLocalStorage`): a full observe inside one Agent replaces that Agent's `snapshot_id`; other Agents/sub-agents are isolated; `query` is read-only and clears the old action snapshot.
 - **Honest boundaries**: Windows is the deep-tested target; macOS and Linux are unverified (macOS has only 0.1–0.2-era basic-path records). Delegation tool restriction is not available on dsh 0.2.2 (`startActivation` has no `toolFilter`), so the sub-agent may have parent-level capabilities; the receipt says so.
 

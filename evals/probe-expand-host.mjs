@@ -125,8 +125,8 @@ async function restartMode() {
   check('restart process1 exit 0', run1.code === 0, `code=${run1.code} stderr=${run1.stderr.slice(0, 200)}`)
   check('restart sessionId captured', Boolean(sessionId), sessionId || run1.stdout.slice(0, 300))
   check('restart initial agent tool count 25', agentCalls[0]?.toolCount === 25, agentCalls[0])
-  check('restart second agent tool request has 26 incl screen_zoom',
-    agentCalls[1]?.toolCount === 26 && agentCalls[1]?.names?.includes('screen_zoom'), agentCalls[1])
+  check('restart second agent tool request has 27 incl screen_zoom/computer_popup',
+    agentCalls[1]?.toolCount === 27 && agentCalls[1]?.names?.includes('screen_zoom') && agentCalls[1]?.names?.includes('computer_popup'), agentCalls[1])
   check('restart expand tool result received', /已展开分组|observe|screen_zoom/.test(run1Text), run1Text.slice(0, 300))
 
   const hist1 = readJsonl(toolHistoryPath)
@@ -234,12 +234,12 @@ async function forkMode() {
     const parentEvents = await sessionEvents(web, parentId)
     const parentTools = toolNamesFromEvents(parentEvents)
     const webBaseline = agentCalls[0]?.toolCount || 0
-    check('fork parent tool surface grew by 1 incl screen_zoom',
-      webBaseline > 0 && parentTools.length === webBaseline + 1 && parentTools.includes('screen_zoom'),
+    check('fork parent tool surface grew by 2 incl screen_zoom/computer_popup',
+      webBaseline > 0 && parentTools.length === webBaseline + 2 && parentTools.includes('screen_zoom') && parentTools.includes('computer_popup'),
       { baseline: webBaseline, count: parentTools.length, hasZoom: parentTools.includes('screen_zoom') })
     check('fork parent mock requests include baseline→baseline+1',
-      webBaseline > 0 && agentCalls[1]?.toolCount === webBaseline + 1
-        && agentCalls[1]?.names?.includes('screen_zoom'), agentCalls.slice(0, 3))
+      webBaseline > 0 && agentCalls[1]?.toolCount === webBaseline + 2
+        && agentCalls[1]?.names?.includes('screen_zoom') && agentCalls[1]?.names?.includes('computer_popup'), agentCalls.slice(0, 3))
 
     const histBefore = readJsonl(historyPath)
     const parentCreated = histBefore.find((r) => r.kind === 'created' && r.sessionId === parentId)

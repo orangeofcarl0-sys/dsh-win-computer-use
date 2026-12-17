@@ -265,7 +265,7 @@ function errorCode(result) {
 {
   const s = session()
   check('A1 off：仍只注册 computer_do + screen_observe', [...s.reg.keys()].sort().join(',') === 'computer_do,screen_observe', [...s.reg.keys()].join(','))
-  check('A2 off：toolDefinitions 仍是 23', pluginMod.toolDefinitions().length === 23, String(pluginMod.toolDefinitions().length))
+  check('A2 off：toolDefinitions 仍是 25', pluginMod.toolDefinitions().length === 25, String(pluginMod.toolDefinitions().length))
   check('A3 off：computer_cua 不存在', !s.reg.has('computer_cua'))
 }
 
@@ -275,12 +275,12 @@ function errorCode(result) {
   const cua = s.reg.get('computer_cua')
   check('B1 on：注册 computer_cua', Boolean(cua))
   check('B2 on：直接可见 3 个', s.reg.size === 3, [...s.reg.keys()].join(','))
-  check('B3 on：toolDefinitions = 24', pluginMod.toolDefinitions().length === 24, String(pluginMod.toolDefinitions().length))
+  check('B3 on：toolDefinitions = 26', pluginMod.toolDefinitions().length === 26, String(pluginMod.toolDefinitions().length))
   let schemaOk = true
   try { t.assertSupportedJsonSchema(cua.output.schema) } catch { schemaOk = false }
   check('B4 on：computer_cua 输出 schema 通过宿主断言', schemaOk)
   const cat = await call(s, 'computer_do', { action: 'catalog' })
-  check('B5 on：catalog 仍 21，且不含 computer_cua', (cat.tools || []).length === 21 && !(cat.tools || []).includes('computer_cua'), String((cat.tools || []).length))
+  check('B5 on：catalog 仍 23，且不含 computer_cua', (cat.tools || []).length === 23 && !(cat.tools || []).includes('computer_cua'), String((cat.tools || []).length))
   const routed = await call(s, 'computer_do', { action: 'call', tool: 'computer_cua', args: { method: 'getCapabilities', params: {} } })
   check('B6 on：computer_do 不能路由 computer_cua', routed.ok === false && /未知工具/.test(routed.result), String(routed.result).slice(0, 80))
   const caps = await cuaCall(s, 'getCapabilities')

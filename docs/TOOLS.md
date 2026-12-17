@@ -1,21 +1,21 @@
 # TOOLS — 工具参考
 
-> 目的：23 个工具的完整契约：参数、默认值、前置条件、行为、回执与错误、最小示例。
+> 目的：25 个工具的完整契约：参数、默认值、前置条件、行为、回执与错误、最小示例。
 > 读者：使用者、集成者、维护者。
 > 状态：当前实现（最后核对 2026-12-15；由 `npm run docs:check` 校验工具名与数量）。
 > 相关：[README](../README.md) · [CONFIGURATION](CONFIGURATION.md) · [ERRORS](ERRORS.md) · [ARCHITECTURE](ARCHITECTURE.md) · [PTC](PTC.md)。
 
 ## 1. 工具面
 
-23 个工具 = 22 个桌面能力 + 1 个 dispatcher。
+25 个工具 = 24 个桌面能力 + 1 个 dispatcher。
 
-> `ptcBridge:on` 时额外声明 PTC 专用 `computer_cua`（23 + 1，仅 PTC preset Agent）；默认 off，不计入上面的 23 与 dispatcher 21/16 隐藏数，也不进入 dispatcher catalog。见 §11。
+> `ptcBridge:on` 时额外声明 PTC 专用 `computer_cua`（25 + 1，仅 PTC preset Agent）；默认 off，不计入上面的 25 与 dispatcher 23/18 隐藏数，也不进入 dispatcher catalog。见 §11。
 
 | 模式 | 初始直接可见 | 隐藏 | 路由 |
 |---|---|---:|---|
-| `dispatcher`（默认） | `computer_do`、`screen_observe` | 21 | `computer_do({action:"call", tool, args})` |
-| `hybrid` | 上面 2 个 + `computer_click`、`computer_type`、`computer_key`、`computer_scroll`、`computer_verify` | 16 | 热工具直接调用；长尾经 dispatcher |
-| `expand`（实验性，仅 dsh 0.3） | `computer_do`、`screen_observe` | 21 | 初始经 dispatcher；`computer_do({action:"expand", groups?})` 按组追加为直接可见（只增不减、幂等、下一步生效） |
+| `dispatcher`（默认） | `computer_do`、`screen_observe` | 23 | `computer_do({action:"call", tool, args})` |
+| `hybrid` | 上面 2 个 + `computer_click`、`computer_type`、`computer_key`、`computer_scroll`、`computer_verify` | 18 | 热工具直接调用；长尾经 dispatcher |
+| `expand`（实验性，仅 dsh 0.3） | `computer_do`、`screen_observe` | 23 | 初始经 dispatcher；`computer_do({action:"expand", groups?})` 按组追加为直接可见（只增不减、幂等、下一步生效） |
 
 - `screen_zoom` 与 `computer_activate` 在**三种模式下初始都隐藏**；`dispatcher` 下连 `computer_click` 也隐藏。
 - `dispatcher`/`hybrid` 的工具列表在 `apply()` 时一次性注册，会话内不变（prompt cache 设计约束）；`expand` 是 opt-in 的实验面：按 Agent 展开后工具面变化从下一条模型请求起生效，默认不启用。设计、分组、限制与实测状态见 [DYNAMIC-SURFACE](DYNAMIC-SURFACE.md)。
@@ -30,7 +30,7 @@
 ```
 
 - 列出**隐藏工具**的紧凑签名 `name(required,optional?)`；`query` 按名称/描述子串过滤（空白分词，任一命中）。
-- 最多 24 条（当前隐藏 21 个，24 是余量，不是 UI 限制）。
+- 最多 24 条（当前隐藏 23 个，24 是余量，不是 UI 限制）。
 - 返回 `tools` 为工具名数组；`result` 文本带签名与“直接可见”列表。
 
 ### 2.2 `call`
@@ -93,6 +93,13 @@
 | `maxElements` | integer | 否 | 配置 `120` | 最多返回的编号元素数 |
 | `diff` | string/boolean | 否 | `summary` | `summary` 一行摘要 / `full` 附加变化元素行与 `changes.lines` / `false` 关闭差分但仍更新基线 |
 | `force` | boolean | 否 | `false` | 跳过降噪，强制全量；**不取消 query** |
+| `force_image` | boolean | 否 | `false` | `imageDedup=auto` 时强制重新附当前截图；默认同帧跳过重复附件并返回 `imageSkipped:true` |
+| `detail` | string | 否 | `default` | `default`/`compact`/`outline`/`summary`；后三者用简短文本行，`summary` 仅保留有标签/可见值的元素（编号仍为驱动原始 `element_index`） |
+| `depth` | integer | 否 | — | 0–16：插件侧过滤 `depth ≤ depth`（保留原始编号） |
+| `max_nodes` | integer | 否 | — | 1–500：插件侧保留前 N 个展示元素（保留原始编号） |
+| `frame_info` | boolean | 否 | `false` | 附加只读 DWM 扩展外框诊断（`windowRect/extendedFrameBounds/inset/source`）；默认零 spawn |
+| `ocr` | boolean | 否 | auto | 需 `visualEnhance:"auto"`；`true` 强制 WinRT OCR，`false` 关闭自动补 OCR（UIA 树稀疏 <5 可操作元素/降级时自动补）。OCR 仅观察补充，不建编号、不用于自动输入；密码框/文档区域内的 OCR 行隐藏 |
+| `annotate` | boolean | 否 | `false` | 需 `visualEnhance:"auto"` 且当前模型声明 image 输入：绘制当前元素红框+编号，返回标注图与 `annotations` 图例；快照 `entries` 与坐标空间不变 |
 
 行为：
 
@@ -105,6 +112,10 @@
 - **状态差分**：回执带 `自上次观察：...`（标题/输入值/状态栏/元素增删）；时间/行列噪声归一。这是 `unverifiable` 动作的主要状态证据。`diff:full` 额外给 `changes.lines`（最多 20 条变化元素行，`truncated` 标记截断）；`diff:false` 返回 `changes:null` 但基线仍更新。
 - **身份字段**：当 `autonomy`/`allowedApps` 含 `aumid:`/`path:` 或可执行路径项时，观察会按 pid 查一次 `list_apps`（请求内缓存），在 `window` 上补充可选 `bundleId`/`launchPath`；普通 name 名单不做额外查询。
 - **密码**：Windows 结构位扫描（`passwordScan: auto`，持久 sidecar）标记 `is_password`；文本不显示密码值，Document/AXTextArea 不展示正文。
+- **帧元数据**：`native` 截图/zoom/整窗回退输出 `imageHash`（SHA-256）；附件 `image` 可带 `sha256/capturedWidth/capturedHeight/deliveredWidth/deliveredHeight`。`imageDedup:auto`（默认 off）时同 Agent/窗口/模式/裁剪的相同帧跳过重复附件并返回 `imageSkipped:true`（`force_image:true` 可强制重发）；与 AX 降噪正交。
+- **详情/有界**：`depth`/`max_nodes`/`detail` 只过滤展示与快照 `entries`，保留驱动原始编号；输出 `totalElementCount/shownElementCount/truncated/observeDetail`。降级判定基于未过滤原始树，截断不会被误判为空树。
+- **DWM 外框诊断（只读）**：`frame_info:true` 经 `tools/dwm-frame.ps1` 比较 `GetWindowRect` 与 `DwmGetWindowAttribute(DWMWA_EXTENDED_FRAME_BOUNDS)`，返回 `frameInfo`；按窗口缓存 30s，默认零 spawn；不改变驱动截图/点击默认坐标空间。
+- **可选视觉增强（默认 off）**：`visualEnhance:"auto"` 才允许 OCR/SoM/像素验证/视觉谓词/弹窗；失败或不可用返回结构化 `unavailable`，不伪装识别成功；默认 off 时显式请求返回 `[visual_enhance_disabled]` 且零 helper spawn。**宿主窗口保护**：`hostWindowGuard:"auto"`（默认）对可确定的宿主自身窗口/进程拒绝动作工具（`[host_window_protected]`，不消费快照、不调用驱动）；观察/验证/状态仍允许。
 
 输出：`ok`、`result`、`snapshotId`、`changedSinceLast`、`changes`、`window`/`elementCount`/`mode`/`elements` 等；`native` 还带 `image`。完整字段见 [ARCHITECTURE](ARCHITECTURE.md) §6。
 
@@ -119,6 +130,7 @@
 | `x1` / `y1` | integer | 否 | `0` | 区域左上角（窗口截图像素） |
 | `x2` / `y2` | integer | 否 | 窗口截图宽/高 | 区域右下角；`x2-x1` 必须 ≤ 500 |
 
+- `force_image` 可选：`imageDedup=auto` 时强制重新附当前截图。
 - 驱动会对裁剪加约 20% padding 并可能缩放；**不要手算 `crop.scale`**。
 - 返回 `crop`（请求区域）、`fromZoom`、`coordinateSpace=zoom-image-px`、`image`。
 - 图内坐标必须用 `computer_click/drag(..., from_zoom=true)`；插件要求 zoom 晚于当前观察、同 pid/window，否则 `[zoom_missing]`/`[zoom_stale]`。
@@ -236,6 +248,17 @@
 - 拖拽非幂等：不自动重试；只有前台校验失败（未发送输入）才可 activate 后重试一次。
 - **从标题栏拖动会移动窗口**（改变 `window origin`），不是点击/落点证明；回执会提示，且快照会被清空要求重新观察。需要点击效果时不要用 drag 代替 click。
 
+### 4.7.1 动作后可选参数（点击家族 / type / set_value / key / scroll / drag）
+
+| 参数 | 类型 | 默认 | 说明 |
+|---|---|---|---|
+| `settle_ms` | integer | `0` | 0–2000：动作派发后等待再执行回读/复核/验证；不产生驱动调用，拒绝/未送达不等待 |
+| `observe_after` | boolean | `false` | 动作后抓一次无截图窗口状态并返回 `post_observe`（`changed/unchanged/structural/stale/unavailable/skipped`）；结构变化清快照；`[window_changed]` 表示窗口位置/尺寸变化并清快照 |
+| `expect_effect` | string/array | — | 动作后只读验证谓词（同 `computer_verify` 的 `expect`，1–8 条）；复用 `verify_state`，返回 `verification`；unknown/unsatisfied 不算动作成功，不重试动作 |
+| `verify_region` | string/object | — | 需 `visualEnhance:"auto"`；`"x,y,w,h"` 或 `{x,y,w,h}`（窗口截图像素）。派发前抓基线、动作后（settle 之后）重抓比较，返回 `pixel_verification`（`changed/unchanged/undecidable/unavailable`）；基线捕获失败/越界在派发前拒绝，比较不可用不改动作成功语义 |
+
+`type`/`set_value` 在未验证或投递不确定时仍会执行输入回读并返回结构化 `readback`（`status: verified/mismatch/unavailable/unchecked`，只含长度/原因，不返回正文/密码值）。默认路径仅在适用时增加结构化字段，不改变既有中文注记原文。
+
 ### 4.8 `computer_wait`
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
@@ -269,6 +292,21 @@
 
 把已存在窗口前置（driver `bring_to_front`）；不启动/关闭应用，也不恢复原前台。不要求快照；激活后操作内容仍需 `screen_observe`。脏桌面多窗口切换优先用它，而不是任务栏/Alt+Tab。
 
+### 4.12 `computer_batch`（opt-in 隐藏工具，默认 off）
+
+> 需配置 `batchMode:"on"`；off 时返回 `[batch_disabled]`，零步骤执行。仍在 dispatcher 隐藏面，经 `computer_do({action:"call",tool:"computer_batch",args})` 调用（或 `expand` 展开 `actions` 后直接调用）。
+
+| 参数 | 类型 | 必填 | 说明 |
+|---|---|---|---|
+| `snapshot_id` | string | **是** | 当前 Agent 快照 id；每步必须仍指向同一未消费/未失效快照 |
+| `steps` | array | **是** | 1–24 条 `{tool,args}`；仅允许 click 家族、type、set_value、key、scroll、drag、`computer_wait`；不接受 observe/verify/task/stop/resume/computer_do/computer_batch |
+| `dry_run` | boolean | 否 | 只做白名单/参数/快照/元素编号/坐标范围校验并返回计划；零驱动调用、零快照消费、零状态改变 |
+| `allow_unverified` | boolean | 否 | 仅额外允许 `ok:true + effect:"unverifiable" + actionSent:true` 且快照仍有效；拒绝/未知/快照变化仍停 |
+
+- 每步调用完整包装后的隐藏工具，逐项经过 stop/输入锁存、未知参数、guard、策略、重复抑制、快照与回执；自动给支持 `snapshot_id` 的步骤注入同一 id。
+- 默认严格 fail-fast：任一步 `ok!==true`、`effect!==confirmed`、`actionSent!==true`、快照被清/替换/标记过期、generation 变化或宿主 abort 即停止，不重试非幂等动作。
+- 输出 `batch:{steps,completed,failed,stoppedAt,dryRun,allDone,...}`；`ok:true` 仅当所有步骤完成。
+
 ## 5. 运营
 
 ### 5.1 `computer_verify`
@@ -279,6 +317,7 @@
 | `expect` | string | **是** | — | 1–8 条谓词 JSON（AND） |
 | `pid` | integer | 否 | 解析 | 目标 pid |
 | `include_screenshot` | boolean | 否 | `false` | 附最终截图作为证据，不参与判定 |
+| `visual_expect` | string/array | 否 | — | 可选视觉谓词（需 `visualEnhance:"auto"`；与 `expect` 至少提供一个）：`text_contains`/`text_absent`（WinRT OCR 当前窗口截图，默认忽略大小写）、`region_changed`（首次抓基线返回 unknown，之后比较 `changed/unchanged/undecidable/unavailable`）。结果在 `visual` 字段；unknown/unavailable 不算成功 |
 
 `expect` 示例：
 
@@ -290,7 +329,8 @@
 ```
 
 - `unknown` 永不算成功（fail-closed）；`exists` 仅接受 true，缺失返回 unknown。
-- 输出 `status`、`stable`、`results`、`satisfied` 等；用于代替截图猜状态。
+- 输出 `status`、`stable`、`results`、`visual`（可选）；`unknown/unavailable` 永不算成功；用于代替截图猜状态。
+- 仅传 `visual_expect` 时不调用驱动 `verify_state`；只做本地 OCR/像素比较。
 
 ### 5.2 `computer_wait_for`
 
@@ -301,6 +341,7 @@
 | `pid` | integer | 否 | 解析 | 目标 pid |
 | `timeoutMs` | integer | 否 | `10000` | 总超时，1–60s |
 | `pollMs` | integer | 否 | `1000` | 轮询下限，最小 250ms |
+| `visual_expect` | string/array | 否 | — | 同 `computer_verify`；每次轮询重新求值，`region_changed` 首次轮询抓基线返回 unknown，下一次比较收敛 |
 
 全部谓词满足即返回（含 `attempts`/`waitedMs`）；超时返回最后一次状态，`ok:false`，不伪装成功。每次验证本身是秒级 UIA 走查。
 
@@ -348,6 +389,21 @@
 ### 5.7 `computer_resume`
 
 无参数。唯一解锁路径；预热会话并重建 MCP transport（下一次驱动调用会重新 `start_session` 握手）。成功解锁时同时清除全局输入安全锁存；解锁后快照为空，必须先 `screen_observe` 再操作。驱动失败时保持锁存并返回 `ok:false`。
+
+### 5.8 `computer_popup`（可选只读弹窗，隐藏工具）
+
+> 需 `visualEnhance:"auto"`；默认 off 返回 `[visual_enhance_disabled]` 且零 helper。只读：不点击、不输入、不建立/替换快照。
+
+| 参数 | 类型 | 必填 | 说明 |
+|---|---|---|---|
+| `action` | string | 否 | `list`（默认）枚举目标 pid 的可见顶层自有弹窗（排除指定主窗；返回 hwnd/title/className/owner/rect/actionable）；`capture` 截取指定 hwnd 的 PNG |
+| `pid` | integer | 否 | `list` 目标 pid（缺省当前快照 pid） |
+| `exclude_window_id` / `window_id` | integer | 否 | `list` 排除窗口 id（默认当前快照窗口） |
+| `hwnd` | integer | capture 是 | `capture` 目标弹窗句柄 |
+| `ocr` | boolean | 否 | `capture` 时可对弹窗截图做 WinRT OCR |
+
+- `actionable=true`（驱动 `list_windows` 可寻址）时返回其 `window_id` 并提示先 `screen_observe(window_id=...)` 取正常快照后再动作；`actionable=false` 仅只读报告，不提供直接点击/输入。
+- 失败返回 `[popup_scan_unavailable]`/`[popup_capture_unavailable]`；输出图片块需宿主 attachments。
 
 ## 6. 委派与入口
 
@@ -420,6 +476,9 @@
 | `structured` | `computer_task` |
 | `text` | `computer_clipboard` |
 | `pid`/`window_id` | `app_launch` / `computer_activate` |
+| `readback`/`post_observe`/`verification`/`pixel_verification` | 动作后可选参数 |
+| `batch` | `computer_batch` |
+| `popup`/`ocr`/`annotations`/`visual`/`imageHash`/`imageSkipped`/`frameInfo` | 观察/验证/弹窗/视觉增强 |
 
 `screen_observe` 的 `elements[].x/y` 与文本 `@(x,y)` 必须同空间（window-screenshot-px）；不一致属于 bug。
 
@@ -432,7 +491,7 @@
 
 ## 11. `computer_cua`（PTC 专用，可选）
 
-> 仅在 `ptcBridge:on` 且当前 Agent 使用 `ptc` preset 时声明；默认 23 工具面不变。
+> 仅在 `ptcBridge:on` 且当前 Agent 使用 `ptc` preset 时声明；默认 25 工具面不变。
 > 完整对象层/协议/能力矩阵见 [PTC](PTC.md)。
 
 ### 11.1 参数

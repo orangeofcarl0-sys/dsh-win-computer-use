@@ -80,7 +80,7 @@
 | 事实 | 权威文档/数据 |
 |---|---|
 | 工具名、参数、默认值、工具数（23/21/16） | [TOOLS](TOOLS.md) + `tests/docs.facts.json` |
-| 配置键、默认值、环境变量（34 键） | [CONFIGURATION](CONFIGURATION.md) + `lib/config.js` |
+| 配置键、默认值、环境变量（38 键） | [CONFIGURATION](CONFIGURATION.md) + `lib/config.js` |
 | 插件方括号码/驱动码/失败语义 | [ERRORS](ERRORS.md) + `lib/*` 源码 |
 | 当前验证矩阵与未验证项 | [VERIFICATION](../VERIFICATION.md) |
 | 当前历史证据 | [EVIDENCE](EVIDENCE.md)（按日期追加，不改写旧结果） |

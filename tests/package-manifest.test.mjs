@@ -73,11 +73,23 @@ check('权限声明包含 PTC scroll/selectText helper', () => {
     'permissions.commands 缺少 tools/uia-text.ps1')
 })
 
-check('测试脚本包含 P0 边界、dispatcher 与清单测试', () => {
+check('权限声明包含新增只读/可选 helper（DWM/宿主扫描/OCR/像素/弹窗）', () => {
+  const p = pkg.dsh?.permissions
+  assert.ok(Array.isArray(p?.commands), 'permissions.commands 缺失')
+  for (const script of ['dwm-frame.ps1', 'host-window-scan.ps1', 'ocr-scan.ps1', 'image-probe.ps1', 'popup-scan.ps1']) {
+    assert.ok(p.commands.some((c) => String(c).includes(script)), `permissions.commands 缺少 ${script}`)
+  }
+  assert.match(p.summary || '', /25 个工具|visualEnhance|batchMode/, 'summary 未同步新能力/工具数')
+})
+
+check('测试脚本包含 P0 边界、dispatcher、新契约/批处理/视觉与清单测试', () => {
   const test = pkg.scripts?.test || ''
   assert.match(test, /action-bounds\.mjs/)
   assert.match(test, /dispatcher\.test\.mjs/)
   assert.match(test, /package-manifest\.test\.mjs/)
+  assert.match(test, /contracts\.test\.mjs/)
+  assert.match(test, /batch\.test\.mjs/)
+  assert.match(test, /visual-enhance\.test\.mjs/)
 })
 
 console.log(`\n结果：${failures ? '❌ ' + failures + ' 项失败' : '✅ 全部通过'}`)

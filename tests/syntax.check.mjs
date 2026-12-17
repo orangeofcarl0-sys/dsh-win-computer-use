@@ -32,6 +32,8 @@ const extraFiles = [
   'evals/probe-ptc-live.mjs',
   'evals/probe-cache-ab.mjs',
   'evals/probe-safety-runtime.mjs',
+  'evals/probe-features-live.mjs',
+  'evals/probe-enhancements-ab.mjs',
   'evals/probe-scroll.mjs',
   'evals/probe-ops.mjs',
   'evals/probe-launch.mjs',

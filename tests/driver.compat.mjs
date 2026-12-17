@@ -122,7 +122,7 @@ await check('K4 v053 复核：window_title 变化可见（旧代码会丢）', a
   assert.equal(res.title, 'S4 Shape *')
 })
 
-await check('K5 v053 复核：window_bounds 进入新快照', async () => {
+await check('K5 v053 复核：window_bounds 变化 → window_changed 清快照', async () => {
   const calls = []
   cua.__setTransportForTests(fakeTransport({ state: v053Window, version: '0.53.0', calls }))
   observe.dedupReset()
@@ -136,9 +136,11 @@ await check('K5 v053 复核：window_bounds 进入新快照', async () => {
   cua.__setTransportForTests(fakeTransport({ state: moved, version: '0.53.0', calls }))
   const res = await observe.refreshSnapshotState(cfg, 42, 7)
   const snap = snapshot.getSnapshot()
-  assert.equal(res.ok, true)
-  assert.equal(snap.screenOrigin.x, 500)
-  assert.equal(snap.screenOrigin.y, 400)
+  assert.equal(res.ok, false)
+  assert.equal(res.windowChanged, true)
+  assert.equal(res.staleKind, 'window_changed')
+  assert.match(res.reason, /\[window_changed\]/)
+  assert.equal(snap, null)
 })
 
 await check('K6 tree_format 被拒时自动去掉并重试', async () => {

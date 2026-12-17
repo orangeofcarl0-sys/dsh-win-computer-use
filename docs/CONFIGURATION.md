@@ -1,6 +1,6 @@
 # CONFIGURATION — 配置与环境变量
 
-> 目的：完整说明 34 个配置键、环境变量覆盖、加载优先级、配置间交互与已知陷阱。
+> 目的：完整说明 38 个配置键、环境变量覆盖、加载优先级、配置间交互与已知陷阱。
 > 读者：部署者、集成者、排障者、需要改配置或宿主 profile 的维护者。
 > 状态：当前实现（最后核对 2026-12-15；由 `npm run docs:check` 校验配置键数量与 `docs/ERRORS.md` 错误码覆盖）。
 > 相关：[INSTALL](INSTALL.md) · [TOOLS](TOOLS.md) · [AUTONOMY](AUTONOMY.md) · [PTC](PTC.md) · [DYNAMIC-SURFACE](DYNAMIC-SURFACE.md) · [ERRORS](ERRORS.md) · [DRIVER-SDK](DRIVER-SDK.md) · [WINDOWS](WINDOWS.md)。
@@ -23,11 +23,11 @@
 - `verboseReceipts` 只有严格布尔 `true` 才生效；
 - `surfaceMode=expand` 在缺少 dsh 0.3 能力（`AgentToolRegistry` / `ctx.tools.include` / `ctx.on`）时由 `apply()` 降级为 `dispatcher`，并记录 warning 与 `status` 提示。
 
-当前为 0.9.0 已发布（dsh 0.3.0-rc.3 兼容、嵌套 `autonomy.approvalTimeoutMs`、全局输入安全锁存与清理语义、C28 残余延迟优化、C23 主路由探针与复杂任务对比；默认路径持久 MCP/PowerShell sidecar 优化、生命周期收敛与 per-Agent 状态修复自 0.8.0 起）；版本历史见 [CHANGELOG](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/CHANGELOG.md)。以下 34 个顶层键均为当前实现。
+当前版本为 0.9.0 已发布 + 2026-12-17 未发布工作树（dsh 0.3.0-rc.3 兼容、嵌套 `autonomy.approvalTimeoutMs`、全局输入安全锁存与清理语义、C28 残余延迟优化、C23 主路由探针与复杂任务对比、回执/验证/generation fence/观察帧与有界/宿主窗口保护/opt-in `computer_batch`/可选视觉增强；默认路径持久 MCP/PowerShell sidecar 优化、生命周期收敛与 per-Agent 状态修复自 0.8.0 起）；版本历史见 [CHANGELOG](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/CHANGELOG.md)。以下 38 个顶层键均为当前实现。
 
 ## 2. 配置键总表
 
-34 个顶层键按域分组列出。`autonomy` 的嵌套子键在 §2.7 单独列出，不改变顶层键计数。
+38 个顶层键按域分组列出。`autonomy` 的嵌套子键在 §2.7 单独列出，不改变顶层键计数。
 
 ### 2.1 观察与工具面
 
@@ -36,7 +36,8 @@
 | `ttlMs` | number | `60000` | 任意毫秒 | 每个 Agent 当前观察快照的有效期；过期动作 `[snapshot_expired]`。过大增加陈旧风险；`0` 会立即使快照过期 |
 | `maxElements` | number | `120` | 任意正整数 | 单次观察最多编号元素数；调用级 `maxElements` 可覆盖。过大增加上下文成本 |
 | `observeDedup` | string | `summary` | `brief`/`summary`/`off` | 同窗口未变时的降噪：`summary` 带关键控件与编号摘要，`brief` 只回一行，`off` 每次全量 |
-| `surfaceMode` | string | `dispatcher` | `dispatcher`/`hybrid`/`expand` | 工具面：`dispatcher` 2 可见/21 隐藏；`hybrid` 2+5 热工具/16 隐藏；`expand`（实验性，仅 dsh 0.3）初始 2 可见/21 隐藏，经 `computer_do({action:"expand", groups?})` 按 Agent 追加隐藏工具（只增不减、幂等、下一条模型请求生效；0.2.2 降级为 `dispatcher`） |
+| `imageDedup` | string | `off` | `off`/`auto` | 截图去重（默认 off）：`auto` 时同 Agent/窗口/模式/裁剪/尺寸且上一帧字节相同跳过重复附件并返回 `imageSkipped:true`；`force_image:true` 强制重发；不替代 AX 降噪/快照语义 |
+| `surfaceMode` | string | `dispatcher` | `dispatcher`/`hybrid`/`expand` | 工具面：`dispatcher` 2 可见/23 隐藏；`hybrid` 2+5 热工具/18 隐藏；`expand`（实验性，仅 dsh 0.3）初始 2 可见/23 隐藏，经 `computer_do({action:"expand", groups?})` 按 Agent 追加隐藏工具（只增不减、幂等、下一条模型请求生效；0.2.2 降级为 `dispatcher`） |
 | `verboseReceipts` | boolean | `false` | 只有 `true` 生效 | 动作回执附原始 JSON，排障用；字符串 `"true"` 不生效 |
 
 ### 2.2 动作与投递
@@ -47,6 +48,7 @@
 | `maxClickHoldMs` | number | `5000` | `0`–`5000` | `computer_click.hold_ms` 的插件侧上限；超过直接拒绝，不静默退化为普通点击。驱动是否接受 `hold_ms` 由能力标志 `clickHold` 决定（0.52.13 为 `false`） |
 | `inputGapMs` | number | `0` | `0`–`10000` | `>0` 时，在可能发送前台/系统输入的入口（click/type/key/scroll/drag、activate、hover real、app_launch bring_to_front）前等待最近键鼠输入空闲至少该毫秒数；默认 `0`＝关闭且零 probe 调用。`GetLastInputInfo` 不是安全边界；实测记录见 [EVIDENCE](EVIDENCE.md) §47 |
 | `actionGuard` | string | `on` | `on`/`off` | 同窗口、同目标、同投递模式等签名在 5s 内重复且期间观察未报告界面变化 → `[repeat_suppressed]`；只作用于 `computer_click`/`computer_right_click` |
+| `batchMode` | string | `off` | `off`/`on` | 可选隐藏 `computer_batch`（默认 off，off 时直接 `[batch_disabled]` 且零步骤执行）；`on` 时仍需显式 `snapshot_id`，逐项走完整守卫/策略/回执，默认 fail-fast，`allow_unverified` 仅放行 `ok:true+unverifiable+actionSent:true` |
 | `verifyAfterAction` | string | `off` | `off`/`auto` | 实验性：click 家族/key 的 unverifiable/suspected_noop 后抓一次无截图状态，把差分写进回执；每次约 +2s，会刷新快照 token/TTL |
 | `supersession` | string | `note` | `off`/`note`/`enforce` | 同快照连击：`note` 附一致性注记，`enforce` 第二次动作拒绝 `[snapshot_consumed]`，`off` 全关 |
 | `cursorTheme` | string | `cua.default` | 主题 id | 虚拟光标主题；设置失败回退 `cua.default` |
@@ -78,6 +80,8 @@
 | `nativeImage` | string | `auto` | `auto`/`full`/`compact` | `auto` 超附件限额回退 ax/vision；`full` 始终原图；`compact` 当前驱动必然报错（不能整窗缩放） |
 | `visionProvider` | string | `deepseek-official` | provider id | `vision` 观察者 provider |
 | `visionModel` | string | `deepseek-flash` | 模型 id | `vision` 观察者模型；必须声明 image 输入 |
+| `visualEnhance` | string | `off` | `off`/`auto` | 可选视觉增强模块（默认 off）：`auto` 才允许 `screen_observe` 的 `ocr`/`annotate`（稀疏 UIA 自动补 OCR）、动作 `verify_region`、`computer_verify`/`wait_for` 的 `visual_expect`、隐藏只读 `computer_popup`；按需懒启动 WinRT OCR/像素/弹窗 helper，失败返回 `unavailable` 不改动作成功；off 时显式请求 `[visual_enhance_disabled]` 且零 spawn |
+| `hostWindowGuard` | string | `auto` | `auto`/`off` | 宿主自身窗口保护：`auto` 对可确定识别的宿主窗口/进程拒绝动作工具（`[host_window_protected]`，不消费快照、零驱动调用）；观察/验证/等待/状态仍允许；身份只用显式宿主信息/测试注入/同族进程扫描，不按标题猜测；默认测试/Node 环境零侧车 spawn |
 | `trajectoryFile` | string | `''` | 文件路径 | 非空时写 CU 轨迹 JSONL；`DSH_CU_TRAJECTORY_FILE` 可覆盖。开启后插件会写本地文件 |
 
 ### 2.6 实验性后台输入
@@ -109,7 +113,7 @@
 
 | 键 | 类型 | 默认 | 枚举/范围 | 作用 |
 |---|---|---|---|---|
-| `ptcBridge` | string | `off` | `off`/`on` | `on` 时对 PTC preset 的 Agent 额外声明 `computer_cua`（工具面 23 → 24），并提供 `lib/ptc/facade.js` 对象层；默认 23 工具面不变 |
+| `ptcBridge` | string | `off` | `off`/`on` | `on` 时对 PTC preset 的 Agent 额外声明 `computer_cua`（工具面 25 → 26），并提供 `lib/ptc/facade.js` 对象层；默认 25 工具面不变 |
 
 - `on` 只影响 PTC preset；没有 `agentPresets` 服务的 standalone 组合会全局注册（便于嵌入式/测试）。
 - `computer_cua` 不进入 dispatcher catalog；不能经 `computer_do({action:"call"})` 路由。
@@ -154,6 +158,11 @@
 | `nativeButtonTrigger: auto` × 标准 Button | 只对唯一匹配的 Win32/WinForms Button 发 `BM_CLICK`；1.2s 级返回；10s latch 防重复；`effect:unverifiable` |
 | `nativeButtonTrigger: auto` × WPF/WinUI/ToolStrip | 没有独立标准 BUTTON 子 HWND → `no_match`，回退 driver；不会误点相邻同名控件 |
 | `nativeButtonTrigger: auto` × 模态已打开 | 主窗口 owner 被禁用 → `owner_disabled`，不回退 driver；先 observe 同 pid 对话框 |
+| `supersession: enforce` × `computer_batch` | 每步仍消费快照；`enforce` 下后续步骤可能 `[snapshot_consumed]` 而 fail-fast 停止；需要批量时用默认 `note` 或重新观察 |
+| `imageDedup: auto` × `screen_observe`/`screen_zoom` | 同帧跳过附件但 `imageHash` 照常返回；`force_image:true` 强制重发；与 AX `observeDedup` 独立 |
+| `batchMode: on` × `supersession/actionGuard/autonomy` | 每步仍经完整管线：重复抑制/策略/stop 锁存/宿主保护照常生效，任一步失败/未确认即停（`allow_unverified` 仅放宽 `unverifiable`） |
+| `visualEnhance: off` × OCR/像素/弹窗/visual_expect/verify_region | 直接 `[visual_enhance_disabled]`，零 helper spawn、零快照/动作副作用；`auto` 才懒启动 sidecar，`apply`/`computer_stop`/卸载清理 |
+| `hostWindowGuard: auto` × 宿主窗口动作 | 动作拒绝 `[host_window_protected]` 且不调用驱动；观察/验证/状态仍可用；身份未知时放行（仅 `process` pid 不按标题误拦） |
 | `backgroundInput: auto` × 有可交互 UIA | 不接管；继续 driver/UIA。只有快照没有 Button/Edit/MenuItem 等可交互角色时才走插件消息通道 |
 | `syntheticPointer: auto` × `allowedApps: []` | 不接管（B1/B2/B3 的强制安全闸）；B0 不受此限制 |
 | `syntheticPointer: promote` × 普通 message 窗口 | 无 anchor 单点合成触控被系统提升为鼠标消息；探针 `MOUSEDOWN/MOUSEUP`；不移动光标/前台；应用语义未验证 |
@@ -262,6 +271,11 @@
 23. **`passwordScan: auto` 的 sidecar 是持久子进程**：首次观察可能付启动/`Add-Type` 成本；失败/超时降级启发式；`apply`/`computer_stop`/卸载会停止，但异常退出宿主前可能留下空闲进程（120s 空闲退出）。
 24. **`CUA_DRIVER_TRANSPORT=mcp` 不是强制不回退**：初始化失败会回退 CLI 并记忆到进程结束；`CUA_DRIVER_TRANSPORT=cli` 才是排障用的纯 CLI 路径。显式 `stop`/`computer_stop` 停止 transport 时不会回退 CLI，待处理请求被 reject。
 25. **`ptcBridge: on` 的可见范围依赖 preset**：只对 PTC preset Agent 声明 `computer_cua`；standalone 无 `agentPresets` 时全局注册（测试/嵌入便利）。
+26. **`computer_batch` 默认关闭且不是“批量审批豁免”**：必须显式 `batchMode:"on"`；每步仍走完整 stop/输入锁存/guard/策略/重复抑制/快照校验；默认严格确认（unverified/拒绝/快照变化即停），`allow_unverified` 只放宽 unverifiable；`dry_run:true` 零驱动调用/零快照消费。
+27. **`visualEnhance:"auto"` 才会启动视觉 helper**：OCR/像素/弹窗 helper 持久 sidecar 首次请求有启动/`Add-Type` 成本，空闲 120s 退出；失败/无 OCR 引擎/超时返回结构化 `unavailable`，不会伪装成功；默认 off 时零 spawn。
+28. **`verify_region` 的坐标是窗口截图像素**：动作派发前抓基线；基线失败/越界在派发前拒绝（零发送）；动作后比较不可用只标记 `pixel_verification.status=unavailable`，不改动作成功语义；不要把它当作动作成功的唯一证据。
+29. **`hostWindowGuard` 只做确定性身份**：无法确定宿主窗口时放行；`auto` 不按标题“DSH”猜测，默认 Node/测试进程仅 process-only；Electron 或 `DSH_HOST_WINDOW_SCAN=1` 才扫描同族进程窗口；宿主可通过 `hostWindowInfo` 服务提供显式身份。
+30. **`imageDedup:auto` 只比较上一帧同 key 的字节**：不改变快照 TTL/编号/token，不替代 AX 差分；需要当前画面/标注/OCR 时传 `force_image:true` 或 `force:true`。
 
 ## 7. 配置变更检查
 

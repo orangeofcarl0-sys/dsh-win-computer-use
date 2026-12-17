@@ -5,6 +5,8 @@
 > 状态：当前实现｜最后核对 2026-12-15。
 > 相关文档：[PERMISSIONS](../PERMISSIONS.md)（权限声明）· [AUTONOMY](AUTONOMY.md)（自治策略）· [ERRORS](ERRORS.md)（拒绝行为）· [WINDOWS](WINDOWS.md)（OS 边界）· [BACKGROUND-INPUT](BACKGROUND-INPUT.md)（实验性后台输入）· [PTC](PTC.md)（对象桥接）· [VERIFICATION](../VERIFICATION.md)（当前验证矩阵）。
 
+> **2026-12-17 未发布工作树增量（安全相关）**：`hostWindowGuard:auto`（默认）对确定性识别为宿主自身的窗口/进程拒绝动作并返回 `[host_window_protected]`（不消费快照/零驱动；观察/验证/状态仍允许；不按标题猜测，默认 Node/测试环境仅 process-only 零 spawn）；`[generation_stale]` 在 apply/重载/stop/resume 换代后拒绝旧快照/迟到结果并清快照；`[window_changed]` 在动作后复核发现窗口几何变化时清快照；结构化 `readback`/`post_observe`/`verification` 只含状态/长度/摘要，不回显密码或 Document 正文；可选视觉增强（`visualEnhance:auto`，默认 off）OCR 自动隐藏与密码框/文档区域重叠的行、弹窗工具只读且不点击/不输入、所有 helper 经统一 sidecar 边界且 `apply`/`computer_stop`/卸载清理。
+
 ## 1. 安全姿态
 
 本插件的方向是**可观察、可回滚底座上的无感自治**，不是“极致安全沙箱”：

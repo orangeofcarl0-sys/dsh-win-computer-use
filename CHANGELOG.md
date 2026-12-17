@@ -1,8 +1,28 @@
 # Changelog
 
-> **版本状态（2026-12-17）**：`v0.9.0` 已发布并推送 npm（`dsh-win-computer-use@0.9.0`，tag `v0.9.0`）；`main` = 0.9.0，包含 dsh 0.3.0-rc.3 官方 CU 兼容、guarded 审批超时、全局输入安全锁存与清理加固、C28 残余延迟优化、C23 主路由探针与复杂综合任务对比扩展。上一发布为 `v0.8.0`（`c04401b`），再前为 `v0.7.0`（`7ef6827`）。兼容范围 **0.2.2-rc.1–0.4.0-0**，当前实测基线为 **0.3.0-rc.3**（rc.2 为前序历史基线）。web profile 已安装 0.9.0（备份 `dsh-win-computer-use.0.8.0-kept`）。
+> **版本状态（2026-12-17）**：`v0.9.0` 已发布并推送 npm（`dsh-win-computer-use@0.9.0`，tag `v0.9.0`）；其上有**未发布工作树**（见下方“未发布”节，版本号仍 0.9.0，未提交/未发布）。`main` 0.9.0 包含 dsh 0.3.0-rc.3 官方 CU 兼容、guarded 审批超时、全局输入安全锁存与清理加固、C28 残余延迟优化、C23 主路由探针与复杂综合任务对比扩展。上一发布为 `v0.8.0`（`c04401b`），再前为 `v0.7.0`（`7ef6827`）。兼容范围 **0.2.2-rc.1–0.4.0-0**，当前实测基线为 **0.3.0-rc.3**（rc.2 为前序历史基线）。web profile 已安装 0.9.0（备份 `dsh-win-computer-use.0.8.0-kept`）。
 > 各版本条目内的测试/文件计数是**当时快照**；当前值以 `tests/docs.facts.json` 与 [VERIFICATION](VERIFICATION.md) 为准。
 > 逐轮步数、探针输出与失败样本见 [docs/EVIDENCE.md](docs/EVIDENCE.md)；当前契约见 [docs/TOOLS.md](docs/TOOLS.md)、[docs/CONFIGURATION.md](docs/CONFIGURATION.md)、[docs/ERRORS.md](docs/ERRORS.md)。
+
+## 未发布（2026-12-17 工作树）
+
+> 状态：**未发布**（版本号仍 0.9.0，未 commit/push/tag/npm publish/部署）；在 0.9.0 之后分阶段吸收 8 个 CU 竞品中与零审批/单快照/cua-driver-only 语义兼容的能力。以下计数为 2026-12-17 工作树实际：离线 40 套 / 1374 项 / 0 失败、语法 112/112、docs:check 16、tasks 907、pack 123 文件；详见 [VERIFICATION](VERIFICATION.md) §1.8 与 [EVIDENCE](docs/EVIDENCE.md) §71。
+
+### Added
+
+- 回执与验证：动作可选 `settle_ms`（0–2000）、`observe_after`、`expect_effect`（复用 `verify_state` 谓词）与结构化字段 `readback`/`post_observe`/`verification`（只含状态/长度/摘要，不回显密码或 Document 正文）；`computer_do` 路由 `data` 透传。
+- Stale/generation：进程级 `sessionGeneration`（apply/重载/stop/resume 递增）；快照/动作/驱动调用跨代拒绝 `[generation_stale]` 并清快照（`ACTION_META.actionSent=false|null, dispatchStatus=not_sent|possibly_sent`）；动作后复核发现窗口 bounds 漂移返回 `[window_changed]`、`staleKind=window_changed` 并清快照。
+- 观察：截图 SHA-256 `imageHash`、附件 `sha256/capturedWidth/capturedHeight/deliveredWidth/deliveredHeight`、可选 `imageDedup:auto`（默认 off）+ `force_image`；`screen_observe` 可选 `detail/depth/max_nodes`（插件侧过滤，保留驱动原始编号，输出 `totalElementCount/shownElementCount/truncated/observeDetail`）；`frame_info` 只读 DWM 扩展外框诊断（`tools/dwm-frame.ps1`，缓存/默认零 spawn）。
+- 安全/诊断：`hostWindowGuard:auto|off`（默认 auto）对可确定宿主窗口/进程拒绝动作 `[host_window_protected]`（不消费快照/零驱动），观察/验证仍可用；`computer_do status` 增加结构化 `diagnostics`（generation/平台/PowerShell/驱动版本目录能力/warnings/learned/featureFlags/hostWindow/sidecars）与动态隐藏计数；新配置键 `imageDedup`/`batchMode`/`visualEnhance`/`hostWindowGuard`（配置键 34→38）。
+- `computer_batch`：opt-in 隐藏工具（`batchMode:off` 默认，off 直接 `[batch_disabled]` 零执行）；`snapshot_id` + 1–24 步白名单（click 家族/type/set_value/key/scroll/drag/wait）；每步完整包装管线；默认严格 fail-fast，`allow_unverified` 仅放宽 `unverifiable`；`dry_run` 零驱动/零消费。
+- 可选视觉增强（`visualEnhance:off` 默认；`auto` 懒启动并按需清理 helper）：WinRT OCR sidecar（`tools/ocr-scan.ps1`）、`screen_observe ocr`（稀疏 UIA 自动补，密码/Document 区域行隐藏）；`annotate` SoM 标注图+图例；`verify_region` + 三态像素判定（`changed/unchanged/undecidable/unavailable`，`tools/image-probe.ps1`）；`computer_verify`/`wait_for` 的 `visual_expect`（`text_contains`/`text_absent`/`region_changed`）；隐藏只读 `computer_popup`（`tools/popup-scan.ps1`，`list/capture`，不点击/不输入，`actionable` 仅提示走 `screen_observe(window_id=...)`）；默认 off 显式请求返回 `[visual_enhance_disabled]` 且零 spawn。
+- 文档/权限：`package.json` 权限 commands 登记 5 个新 helper，发布包 108→123 文件；新增 `contracts.test.mjs`(35)/`batch.test.mjs`(26)/`visual-enhance.test.mjs`(39) 与 10 个 lib JS；ROADMAP §8 批量动作决策修订为 opt-in 隐藏工具。
+
+### Changed
+
+- 工具面：25 工具（dispatcher 2 可见/23 隐藏；hybrid 7 可见/18 隐藏；expand 分组 observe 2 / actions 10 / apps 3 / verify 2 / ops 5 / task 1）；`computer_do` catalog 动态显示隐藏数。
+- `refreshSnapshotState` 复核发现窗口位置/尺寸变化时改为清空快照并返回 `window_changed`（不再用变化后的 bounds 复用旧快照）；K5 兼容测试同步新契约。
+- 默认行为保持：`visualEnhance:off`、`batchMode:off`、`imageDedup:off`、`hostWindowGuard:auto` 下无新增 sidecar spawn（host guard 在测试/Node 非 Electron 环境仅 process-only），既有注记/错误码语义保留。
 
 ## 0.9.0 (2026-12-17)
 

@@ -5,6 +5,8 @@
 > 状态：当前实现（最后核对 2026-12-15；PTC 方法状态相关措辞由 `npm run docs:check` 校验）。
 > 相关：[CONFIGURATION](CONFIGURATION.md) · [TOOLS](TOOLS.md) · [PTC](PTC.md) · [ERRORS](ERRORS.md) · [SECURITY](SECURITY.md) · [ARCHITECTURE](ARCHITECTURE.md) · [PERMISSIONS](../PERMISSIONS.md)。
 
+> **2026-12-17 未发布工作树增量**：新增 `hostWindowGuard:auto|off`（默认 auto；`authorizeAction` 前置检查，覆盖 PTC 原生动作的同一策略入口），对宿主自身窗口/进程的动作拒绝为 `[host_window_protected]`，观察/验证/等待/状态不受限；`computer_batch` 默认 off（`batchMode:on` 才可调用），每步仍完整走 stop/输入锁存、guard、autonomy 策略、重复抑制、快照与回执，策略拒绝即停止；可选视觉增强 `visualEnhance:auto` 默认 off，零 helper spawn，显式 off 请求 `[visual_enhance_disabled]`。
+
 ## 1. 立场
 
 官方 Computer Use（dsh 内置，来源见 [CU-COMPARE](CU-COMPARE.md#11-官方-computer-use定义与引用)）的授权模型以应用为单位：首次访问应用由用户允许，可选“记住对此应用的选择”持久保存；“允许请求使用系统鼠标和键盘”默认关闭，需要时按会话申请（[官方用户指南](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/user/guide/computer-use.zh.md)、[子系统文档](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/subsystems/computer-use.zh.md)）。本插件保留它的**语义契约**（应用身份、作用域、撤销、审计），但把判定权交给确定性策略引擎：
@@ -168,6 +170,6 @@ allowedApps: [Calculator, Notepad]
 |---|---|
 | 离线策略 | `tests/policy.test.mjs`：auto/locked/guarded 矩阵、`policy_subagent_app`、guarded 缓存按 Agent 隔离、子 Agent、委派预算、相对坐标、图像预检 |
 | 离线 PTC 策略 | `tests/ptc.test.mjs`：`launchApp` 的 blockedApps（name/path:/aumid:）、show/scroll/selectText 的 `POLICY_DENIED`、sensitiveApps auto/guarded fail-closed、locked/allowedApps、selectText 策略审计与密码保护、`computer_cua` 继承 stop/guard/policy |
-| 机器检查 | `npm run check`（含 `docs:check` 校验配置键、错误码、链接与计数）；离线基线 37 套 / 1273 项（2026-12-16 工作树） |
+| 机器检查 | `npm run check`（含 `docs:check` 校验配置键、错误码、链接与计数）；离线基线 40 套 / 1374 项（2026-12-17 工作树） |
 | 真机基线 | `node verify-runtime.mjs` 18/18；`node tests/live-action.e2e.mjs 3` 33/33；安全探针 `node evals/probe-safety-runtime.mjs` 13/13（密码检测、拒绝、stop/resume） |
 | 历史/专项 | 安全与自治相关真机记录见 [EVIDENCE](EVIDENCE.md) §47；当前矩阵见 [VERIFICATION](../VERIFICATION.md) |

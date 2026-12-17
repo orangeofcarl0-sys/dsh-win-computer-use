@@ -1,5 +1,5 @@
 /**
- * toolCatalog 单一来源测试：覆盖全部 23 工具，派生集合与 dispatcher/guard/policy 一致。
+ * toolCatalog 单一来源测试：覆盖全部 25 工具，派生集合与 dispatcher/guard/policy 一致。
  */
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
@@ -17,7 +17,7 @@ const defSrc = readdirSync(join(repoRoot, 'lib', 'tool-defs'))
 const toolDefNames = [...new Set([...defSrc.matchAll(/name:\s*'((?:screen|computer|app)_[a-z0-9_]+)'/g)]
   .map((m) => m[1]))].sort()
 
-check('TC1 目录覆盖 index.js 全部 23 工具', TOOL_NAMES.length === 23
+check('TC1 目录覆盖 index.js 全部 25 工具', TOOL_NAMES.length === 25
   && [...TOOL_NAMES].sort().join(',') === toolDefNames.join(','),
 `${TOOL_NAMES.length} vs ${toolDefNames.length}`)
 check('TC2 工具名唯一且都有 domain', new Set(TOOL_NAMES).size === TOOL_NAMES.length
@@ -26,9 +26,11 @@ check('TC2 工具名唯一且都有 domain', new Set(TOOL_NAMES).size === TOOL_N
 const groupNames = Object.keys(EXPAND_GROUPS)
 const flat = groupNames.flatMap((g) => [...EXPAND_GROUPS[g]])
 const hidden = TOOL_NAMES.filter((n) => n !== 'computer_do' && n !== 'screen_observe')
-check('TC3 分组互斥覆盖 21 个隐藏工具',
+check('TC3 分组互斥覆盖 23 个隐藏工具',
   groupNames.join(',') === 'observe,actions,apps,verify,ops,task'
-    && flat.length === 21 && new Set(flat).size === 21
+    && flat.length === 23 && new Set(flat).size === 23
+    && EXPAND_GROUPS.observe.length === 2 && EXPAND_GROUPS.actions.length === 10
+    && EXPAND_GROUPS.observe.includes('computer_popup') && EXPAND_GROUPS.actions.includes('computer_batch')
     && [...flat].sort().join(',') === [...hidden].sort().join(','),
   JSON.stringify({ counts: groupNames.map((g) => `${g}:${EXPAND_GROUPS[g].length}`) }))
 

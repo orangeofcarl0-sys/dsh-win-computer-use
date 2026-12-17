@@ -77,7 +77,7 @@
 - 稳定工具面（`dispatcher` 2 个可见）仍是最稳默认，不依赖路由能力。
 - 旧 `enter/exit` 的**移除**在 `addition-only` 路由上会触发 baseline 重建；自动回落反复触发工具变化，缓存不可能稳定。
 - 新工具只能从下一步调用；“先 enter、下一步再用”多一次模型步骤；按需展开增加状态机、Agent 隔离与测试成本。
-- 若展开后不收回工具，长会话最终仍会把 21 个隐藏工具都暴露出来（只是渐进暴露）。
+- 若展开后不收回工具，长会话最终仍会把 23 个隐藏工具都暴露出来（只是渐进暴露）。
 
 ## 4. 当前实现：`surfaceMode=expand`
 
@@ -100,13 +100,13 @@
 ### 4.2 模式、配置与分组
 
 - `surfaceMode` 取值：`dispatcher`（默认）/`hybrid`（稳定面）/`expand`（opt-in 实验面）。
-- `expand` 初始可见面仍是 `computer_do` + `screen_observe`；不新增工具、不改变 `toolDefinitions()` 的 23 个工具总数；不新增配置键（仍 34 键）。
+- `expand` 初始可见面仍是 `computer_do` + `screen_observe`；不新增工具、不改变 `toolDefinitions()` 的 25 个工具总数；新增 4 个配置键（共 38 键，均为 opt-in/诊断/保护）。
 - `computer_do` 在 `expand` 模式下额外接受 `action: "expand"`（默认模式 schema 不变）；可带可选 `groups`（参数 schema 枚举校验；空数组由 `resolveExpandGroups` 拒绝）：
 
-| 分组 | 工具（互斥覆盖 21 个隐藏工具） |
+| 分组 | 工具（互斥覆盖 23 个隐藏工具） |
 |---|---|
-| `observe` | `screen_zoom` |
-| `actions` | `computer_click`、`computer_double_click`、`computer_right_click`、`computer_type`、`computer_set_value`、`computer_key`、`computer_scroll`、`computer_drag`、`computer_wait` |
+| `observe` | `screen_zoom`、`computer_popup` |
+| `actions` | `computer_click`、`computer_double_click`、`computer_right_click`、`computer_type`、`computer_set_value`、`computer_key`、`computer_scroll`、`computer_drag`、`computer_batch`、`computer_wait` |
 | `apps` | `app_list`、`app_launch`、`computer_activate` |
 | `verify` | `computer_verify`、`computer_wait_for` |
 | `ops` | `computer_clipboard`、`computer_menu`、`computer_hover`、`computer_stop`、`computer_resume` |
@@ -149,12 +149,12 @@
 ### 5.1 离线测试
 
 - `tests/dynamic-surface.test.mjs`（**71 项**，`npm test` 已接入；使用真实 `@deepseek-ai/dsh-tools/pipeline` 的 `AgentToolRegistry`/`ToolStep` + 假 events/agents）覆盖：
-  - `surfaceMode` 枚举/默认值：`dispatcher`/`hybrid` 计数不变；`expand` 初始可见 2/隐藏 21、总工具 23；分组互斥覆盖 21 个隐藏工具；`resolveExpandGroups` 缺省/子集/去重/未知/空数组/非数组。
+  - `surfaceMode` 枚举/默认值：`dispatcher`/`hybrid` 计数不变；`expand` 初始可见 2/隐藏 23、总工具 25；分组互斥覆盖 23 个隐藏工具；`resolveExpandGroups` 缺省/子集/去重/未知/空数组/非数组。
   - `expand` 行为：全部分组/子集/幂等/未知 group/非 agent 调用；`computer_do` schema 在默认模式不暴露 `expand`/`groups`，在 `expand` 模式暴露 `groups` 枚举；`status`/`catalog`/`call` 随可见集变化；回执字段通过输出 schema。
   - 工具面隔离：展开前后 `AgentToolRegistry` 名字集合与 `ToolStep` 步骤捕获边界（旧 step 看不到新增工具）；隐藏工具直接调用不可解析；展开工具仍是 `toolDefinitions()` 同一对象，仍走未知参数/guard/stop 管线；`computer_do.call` 对可见工具提示直接调用。
   - 生命周期：`agent/created`、preset 切换、已有 agent 初始化、apply 重置、多 Agent 隔离、非预设事件无副作用；PTC 两套注册表共存；0.2.2 缺 `include` 的 warning + dispatcher 降级路径。
 - `tests/dispatcher.test.mjs` 覆盖 surfaceMode 枚举断言（`dispatcher/hybrid/expand`，无 `dynamic`）。
-- 当前离线基线（2026-12-16 工作树）：37 套 / 1273 项 / 0 失败；`npm run check` 907 项（语法 100/100，文档 16）；`npm pack --dry-run --json` 108 文件（无测试/探针入包）；dsh 0.3.0-rc.3 真机 `node verify-runtime.mjs` 18/18；安全探针 13/13；`live-action.e2e` 33/33；host 探针 restart 12/12 / fork 10/10 / ptc 8/8（EVIDENCE §63）。
+- 当前离线基线（2026-12-17 工作树）：40 套 / 1374 项 / 0 失败；`npm run check` 通过（语法 112/112、docs:check 16、tasks 907）；`npm pack --dry-run --json` 123 文件（无测试/探针入包）；dsh 0.3.0-rc.3 真机 `node verify-runtime.mjs` 18/18；安全探针 13/13；`live-action.e2e` 33/33；host 探针 restart 12/12 / fork 10/10 / ptc 8/8（EVIDENCE §63）。
 
 ### 5.2 宿主集成探针（dsh 0.3 mock provider）
 
@@ -207,7 +207,7 @@
 1. DeepSeek 官方 `deepseek-flash` `addition-only` 主路由的缓存/成本收益；`deepseek-v4-pro` 对照未测。
 2. `deferLoading` 是否用于静态定义或仅由 `projectToolUpdates` 自动附加；需结合路由实测而非假设。
 3. PTC preset 下 `expand` 的缓存语义未测；已用 mock host 验证下一步 SDK 绑定与 `UNKNOWN_TOOL` 边界。
-4. `in-history` 路由上的 `collapse`/回收未实现；当前只增不减，长会话最终暴露全部 21 个隐藏工具。
+4. `in-history` 路由上的 `collapse`/回收未实现；当前只增不减，长会话最终暴露全部 23 个隐藏工具。
 5. 真实模型实验未在 dsh 0.3.0-rc.2/rc.3 重跑（rc.2/rc.3 已跑 host mock 探针，见 EVIDENCE §51/§63）。
 
 ## 7. 实现文件与当前状态
@@ -216,7 +216,7 @@
 |---|---|
 | `lib/dispatcher.js` | `SURFACE_MODES` 含 `expand`；`EXPAND_GROUPS`/`EXPAND_GROUP_NAMES`、`expandToolsForGroups`、`resolveExpandGroups`、`hiddenToolsFor`；`dispatcher`/`hybrid` 行为不变 |
 | `lib/surface-expand.js` | per-Agent 展开状态机：`WeakMap<Agent, Set<group>>`、`expand`、`syncAgent`、`visibleForAgent`、`expandedGroupsOf`；非 Agent 拒绝；不落全局状态 |
-| `lib/toolCatalog.js` | 工具元数据单一来源；生成 6 个分组，互斥覆盖 21 个隐藏工具 |
+| `lib/toolCatalog.js` | 工具元数据单一来源；生成 6 个分组，互斥覆盖 23 个隐藏工具 |
 | `index.js` | `surfaceMode` 枚举含 `expand`；0.3 分支创建并 `include` 全部原生定义的 `AgentToolRegistry`，按 Agent `set`；`computer_do` 的 `expand`/`catalog`/`status`/`call` 按可见集；0.2.2 warning + dispatcher 降级；回执字段与输出 schema |
 | `tests/dynamic-surface.test.mjs` / `tests/dispatcher.test.mjs` | 71 项动态面测试 + 枚举断言；`tests/config.plumbing.mjs` 无需改动（无新配置键） |
 | `evals/`（不进入 npm 包） | `evals/lib/host-probe.mjs`（安全 junction 清理）、`evals/probe-expand-host.mjs`（restart/fork/ptc/rc3/downgrade）、`evals/probe-cache-ab.mjs`（官方/opencode 路由、多模型、light/heavy 任务、wire 捕获）；记录见 [EVIDENCE](EVIDENCE.md) §47/§49/§51/§63/§65 |

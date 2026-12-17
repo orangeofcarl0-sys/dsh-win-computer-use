@@ -620,7 +620,7 @@ const catalog = await tools.computer_do({ action: 'catalog' });
 const caps = await cua.getCapabilities({ emit: false });
 const { app, wins, win, tree, ids } = await ctx();
 ck('status PTC on', /PTC：on/.test(String(status && status.result)), status && status.result);
-ck('catalog no computer_cua', Array.isArray(catalog && catalog.tools) && catalog.tools.length === 21 && !catalog.tools.includes('computer_cua'), catalog && catalog.tools);
+ck('catalog no computer_cua', Array.isArray(catalog && catalog.tools) && catalog.tools.length === 23 && !catalog.tools.includes('computer_cua'), catalog && catalog.tools);
 ck('caps win32 methods', caps.platform === 'win32' && ['screenshot','show','scroll','performAction'].every((m) => caps.methods.includes(m)), caps && caps.methods);
 ck('cap driver modern', caps.driver && caps.driver.profile !== 'unknown', caps && caps.driver);
 ck('app/window', app.appHandle === 'pid:' + PID && Number(win.windowId) === HWND, { app: app.appHandle, win: win.windowId });

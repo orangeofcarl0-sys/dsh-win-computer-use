@@ -5,9 +5,11 @@
 > 状态：当前实现（最后核对 2026-12-15；由 `npm run docs:check` 校验对象桥接/能力诊断/探针/非 provider 定位与 PTC 方法状态）。
 > 相关：[TOOLS](TOOLS.md) · [CONFIGURATION](CONFIGURATION.md) · [AUTONOMY](AUTONOMY.md) · [ERRORS](ERRORS.md) · [COMPATIBILITY](COMPATIBILITY.md) · [ARCHITECTURE](ARCHITECTURE.md) · [EVIDENCE](EVIDENCE.md)。
 
+> **2026-12-17 未发布工作树增量**：`ptcBridge:on` 时工具定义为 25 + `computer_cua` = 26；新增的隐藏工具（`computer_batch`/`computer_popup`）与观察/动作新参数/输出不改变 PTC 对象方法矩阵；PTC 原生动作仍经 `authorizeAction` 共用 `hostWindowGuard` 与 `autonomy`；PTC 动作回执元数据保持 `actionSent`/`dispatchStatus`/`retry`/`effect` 等稳定字段（跨代 `[generation_stale]` 映射同现有操作失败/策略拒绝语义）。
+
 ## 1. 定位与边界
 
-`ptcBridge` 默认 `off`。开启后只对 PTC preset 的 Agent 注册 `computer_cua`；默认工具面仍是 23 个工具（dispatcher 2 可见 / 21 隐藏）。
+`ptcBridge` 默认 `off`。开启后只对 PTC preset 的 Agent 注册 `computer_cua`；默认工具面仍是 25 个工具（dispatcher 2 可见 / 23 隐藏）。
 
 本页描述的是 **PTC 对象层与原始协议子集**，**不是官方 Computer Use provider**。这里“官方 Computer Use”指 DeepSeek Harness 内置实现（`@deepseek-ai/dsh-computer-use` + 共享库 `@deepseek-ai/dsh-cua` + Windows 后端 `@deepseek-ai/dsh-cua-windows`；对象层为 `cua` 对象/`connectCua`，非 PTC 下经 `cua_run_code` 提供；引用见 [CU-COMPARE](CU-COMPARE.md#11-官方-computer-use定义与引用) 与[官方子系统文档](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/subsystems/computer-use.zh.md)）。本插件不注册 `computerUse` provider，不提供 `cuaAccess` 或逐应用同意 UI，也不占用官方单槽位。PTC 程序通过 `tools.computer_cua` 使用桥接；普通 Agent 看不到它。官方 Computer Use 在 dsh 0.3.0-rc.3+ 默认开启（`ui-cua.enabled` 默认 true），同时启用会共享同一桌面；建议只启用一套（用本插件时设 `ui-cua.enabled: false`）。
 
@@ -24,11 +26,11 @@
 ## 2. 配置与可见性
 
 ```js
-ptcBridge: 'off'   // 默认：23 工具、2 可见
+ptcBridge: 'off'   // 默认：25 工具、2 可见
 ptcBridge: 'on'    // PTC preset Agent 额外声明 computer_cua（23 → 24）
 ```
 
-- `apply()` 始终构建 23 个静态工具定义；`computer_cua` 只在 `on` 时追加，因此默认 `toolDefinitions()` 仍是 23。
+- `apply()` 始终构建 25 个静态工具定义；`computer_cua` 只在 `on` 时追加，因此默认 `toolDefinitions()` 仍是 25。
 - `on` 时通过 `agentPresets.composedPreset(agent.ctx) === 'ptc'` 过滤；没有 `agentPresets` 服务的 standalone 组合会全局注册（便于测试/嵌入式）。
 - 0.3 使用独立 `AgentToolRegistry`（`registry.set(agent, ...)`）按 Agent 增删；0.2.2 使用 `ctx.tools.register(def, { when })`；两条路径共用同一 preset 判定。
 - `computer_cua` 不进入 dispatcher catalog；`computer_do({action:'call'})` 不能路由它；`computer_do({action:'status'})` 会显示 `PTC: on/off`。
@@ -196,7 +198,7 @@ node evals/probe-uia-patterns.mjs --pid 4242 --window-id 77 --max 300 --json
 | 范围 | 当前状态 |
 |---|---|
 | 离线 PTC | `tests/ptc.test.mjs` 212 项：门控/preset、协议校验、快照生命周期、动作映射、show/scroll/performAction/selectText/paste、selectText 策略重授权/sensitive/guarded/locked 与密码保护（F2d–F2i）、guarded 超时与全局输入锁存（F2f2/F2f3）、缺口与选项错误矩阵、facade、策略/stop 继承、请求作用域与持久 UIA sidecar 生命周期 |
-| 离线基线 | 37 套 / 1273 项（2026-12-16 工作树）；`npm run check` 907 项（语法 100/100，文档 16）；`npm pack --dry-run --json` 108 文件 |
+| 离线基线 | 40 套 / 1374 项（2026-12-17 工作树）；`npm run check` 通过（语法 112/112、docs:check 16、tasks 907）；`npm pack --dry-run --json` 123 文件 |
 | 真机基线 | `node verify-runtime.mjs` 18/18；`node evals/probe-safety-runtime.mjs` 13/13；`node tests/live-action.e2e.mjs 3` 33/33 |
 | 真机 PTC | 自建 WPF fixture + 真实驱动：selectText（[EVIDENCE](EVIDENCE.md) §42）；paste 8/8、inputGap 8/8（§47）；WPF scroll 7/7 与 0.2.2 headless `run_code` 38/38、Web 四阶段 25/25（§38） |
 | 宿主集成 | dsh 0.3.0-rc.1/rc.2 mock host 的 PTC `run_code` 下一步 SDK 绑定 8/8（[EVIDENCE](EVIDENCE.md) §47/§51）；0.2.2 门控与降级见 §47 |
