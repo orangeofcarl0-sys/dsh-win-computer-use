@@ -208,7 +208,7 @@
 
 - 默认仍是 `dispatcher`；`expand` 仅 dsh 0.3 支持（`AgentToolRegistry` + `ctx.tools.include` + `ctx.on`），只增不减、无自动回落/回收；新工具从下一条模型请求起可调用（当前步骤调用会 `UNKNOWN_TOOL`）。
 - 0.2.2 缺少上述能力时记录 warning 并降级为 `dispatcher`；`status` 会明示。
-- 状态与证据：离线 `dynamic-surface` 71 项；dsh 0.3.0-rc.1/rc.2 mock host 验证 tool-addition、`Session.toolHistory` 重启/fork、PTC 下一步 SDK、0.2.2 降级（[EVIDENCE](EVIDENCE.md) §47/§51）；真实 `opencode-go/deepseek-v4.1-flash` 3×3 实测 9/9 pass，但无重复收益、总 token 更高且该路由未声明 `toolUpdate` → 保持 opt-in、默认 `dispatcher`，不宣称缓存收益；DeepSeek 官方 `addition-only` 主路由未测。详见 [DYNAMIC-SURFACE](DYNAMIC-SURFACE.md)。
+- 状态与证据：离线 `dynamic-surface` 71 项；dsh 0.3.0-rc.1/rc.2 mock host 验证 tool-addition、`Session.toolHistory` 重启/fork、PTC 下一步 SDK、0.2.2 降级（[EVIDENCE](EVIDENCE.md) §47/§51）；真实 `opencode-go/deepseek-v4.1-flash` 3×3 实测 9/9 pass，但无重复收益、总 token 更高且该路由未声明 `toolUpdate` → 保持 opt-in、默认 `dispatcher`，不宣称缓存收益；DeepSeek 官方 `addition-only` 主路由 2026-12-16 1 轮 smoke 因 QUOTA ENV（EVIDENCE §65），用户决定官方 API 实验暂时延期，正式矩阵未执行。详见 [DYNAMIC-SURFACE](DYNAMIC-SURFACE.md)。
 
 ### 5.4 排障/回退
 
@@ -255,7 +255,7 @@
 16. **`nativeMenus` 的成功是未验证**：`WM_COMMAND` 只证明消息已投递；回执 `effect=unverifiable`，不要重复同一路径。
 17. **`nativeButtonTrigger` 只对唯一匹配生效**：同 label 多按钮/点在 rect 外/非标准 Button 都会回退 driver；不要把它当成“所有 Button 都能原生触发”。
 18. **`nativeButtonTrigger` 的 BM_CLICK 是异步的**：等待 1–3s 再观察模态；10s 内重复点击会被 latch 拒绝，超时/异常不回退 driver。
-19. **`surfaceMode: expand` 不是“缓存免费”**：真实模型 3×3 在未声明 `toolUpdate` 的 opencode 路由上无重复收益、总 token 更高；DeepSeek 官方 `addition-only` 主路由未测。保持 opt-in、默认 `dispatcher`，先看 [DYNAMIC-SURFACE](DYNAMIC-SURFACE.md)。
+19. **`surfaceMode: expand` 不是“缓存免费”**：真实模型 3×3 在未声明 `toolUpdate` 的 opencode 路由上无重复收益、总 token 更高；DeepSeek 官方 `addition-only` 主路由 2026-12-16 1 轮 smoke 因 QUOTA ENV（EVIDENCE §65），正式矩阵暂缓；保持 opt-in、默认 `dispatcher`，先看 [DYNAMIC-SURFACE](DYNAMIC-SURFACE.md)。
 20. **`surfaceMode: expand` 在 0.2.2 上会降级为 `dispatcher`**：不是错误退出，但日志/`status` 会明确写降级；若必须确认扩展面，请先核对宿主版本与 `status` 输出。
 21. **`maxClickHoldMs` 不改变驱动能力**：只限制插件接受的上限；0.52.13 驱动声明 `clickHold=false`，带 `hold_ms` 的点击会失败且不发送普通点击（原生工具 `[click_hold_unavailable]`，PTC 为 `CAPABILITY_OPTION_UNAVAILABLE`）。
 22. **`inputGapMs` 不是安全边界**：它只读 `GetLastInputInfo` 等待空闲；无法判断用户是否正在手势中，也不代表目标窗口已就绪。

@@ -2,7 +2,7 @@
 
 > 目的：一张表看清 Node、dsh、驱动、OS、模型的“已实测/支持/预期/未验证”状态，以及驱动兼容层与传输形态的边界。
 > 读者：部署者、集成者、升级审查者、维护者。
-> 状态：当前实现｜最后核对 2026-12-16（npm `0.8.0` 已发布；rc.3 兼容已推送 `7bd0f4f`（未发版）；当前工作树含未发布 C28 残余延迟优化与 C23 主路由探针改动，见 EVIDENCE §63/§64/§65）。
+> 状态：当前实现｜最后核对 2026-12-17（npm `0.8.0` 已发布；rc.3 兼容、C28 残余延迟优化与 C23 探针/smoke 已提交推送 `4b87562`（未发版）；2026-12-17 对比测试重跑见 EVIDENCE §66）。
 > 相关文档：[DRIVER-SDK](DRIVER-SDK.md) · [INSTALL](INSTALL.md) · [WINDOWS](WINDOWS.md) · [PTC](PTC.md) · [DYNAMIC-SURFACE](DYNAMIC-SURFACE.md) · [VERIFICATION](../VERIFICATION.md) · [EVIDENCE](EVIDENCE.md)。
 
 ## 1. 支持级别
@@ -179,7 +179,7 @@ node tests/live-action.e2e.mjs 3
 - `surfaceMode=expand` 仅支持 dsh 0.3（`AgentToolRegistry` + `ctx.tools.include` + `agents` 服务）；0.2.2 记录 warning 并降级为 `dispatcher`。展开后新工具从下一条模型请求起生效；同一步调用会 `UNKNOWN_TOOL`；首期无回收/自动回落；默认仍 `dispatcher`。
 - 真实模型 3×3 缓存/成本实验在 `opencode-go/deepseek-v4.1-flash`（无 `toolUpdate` 声明的回退路由）完成：9/9 pass 但无重复步数收益且 expand total token 更高，保持 opt-in；DeepSeek 官方 addition-only 主路由 2026-12-16 1 轮 smoke 因 QUOTA ENV（EVIDENCE §49/§65）。2026-12-15 在 dsh 0.3.0-rc.2 复跑离线 1234、runtime 18/18、live-action 33/33 与 host 探针 restart 12/12、fork 10/10、PTC 8/8（EVIDENCE §51）；A22 修复后离线 1240。
 - PTC 对象桥接 `computer_cua` 默认 off；开启后仅 PTC preset 可见（Web gating 实测），单快照、无应用级 AX；`show` 已实现；`scroll` 依赖目标点 UIA `ScrollPattern`（WPF `ScrollViewer` 实测移动；WinForms/PowerShell 托管目标可能不暴露 pattern，按 capability 记录）；`selectText` 依赖 `TextPattern`（WPF TextBox 真机 8/8）；`paste` 为 text-only 覆盖剪贴板；`performAction` 仅 Invoke/SetValue；`sendKeyEvent` 仍返回能力诊断；不是官方 provider（官方 Computer Use 来源/引用见 [CU-COMPARE](CU-COMPARE.md#11-官方-computer-use定义与引用)）。`holdMs` 在 0.52.13 被拒绝并返回选项诊断（EVIDENCE §42）。
-- 官方 CUA 对比（官方对象与引用见 [CU-COMPARE](CU-COMPARE.md#11-官方-computer-use定义与引用)）：前序干净环境 L1 插件 17/17、官方 16/17（仅 WPF `background_click` 已知 PostMessage 限制；EVIDENCE §53）；2026-12-15 当前工作树二次复跑插件仍 17/17、L2 双臂 9/9，官方 15/17（另含用户 Notepad 前台导致 `show_activate` 0/3），oracle 受用户 Notepad 环境阻塞（EVIDENCE §59）；L2 同 opencode 模型插件中位更快，不等同于所有真实模型/provider 的全面性能承诺。
+- 官方 CUA 对比（官方对象与引用见 [CU-COMPARE](CU-COMPARE.md#11-官方-computer-use定义与引用)）：2026-12-17 dsh 0.3.0-rc.3 复跑插件 L1 17/17（51/51 轮）、官方 15/17（`background_click` WPF 已知限制 + `show_activate` 环境；45/51 轮），L2 双臂各 9/9；插件总 wall 295.9s vs 701.4s、总 token 684,179 vs 1,999,793、steps 59 vs 97、工具调用 50 vs 88（EVIDENCE §66）；历史 2026-12-15 rc.2 二次复跑（官方 15/17、用户 Notepad 前台）见 EVIDENCE §59，前序干净环境官方 16/17 见 EVIDENCE §53；L2 同 opencode 模型插件中位更快，不等同于所有真实模型/provider 的全面性能承诺。
 - **dsh 0.3.0-rc.3+ 宿主变化**：官方 `ui-cua.enabled` 默认 `true`（Web/Desktop）——与本插件同时启用会共享桌面，`status` 会提示只启用一套，需在 profile 的 `cordis.patch.yml` 设置 `ui-cua.enabled: false`（本插件不自动禁用官方）；Chat 预设仅允许 `web_search`/`web_fetch`，会过滤全局注册/`ctx.tools.include` 的本插件工具，Chat 模式下应改用 Standard/PTC；guarded 询问超时 `autonomy.approvalTimeoutMs` 依赖宿主支持 `userQuestions.ask({ timeoutMs })`（dsh 0.3.0-rc.3+），默认 `false` 不向旧宿主传字段。以上已在 npm 发布的 dsh 0.3.0-rc.3 上完成基础/真机/host 探针验证（EVIDENCE §63）；rc3 host 模式已覆盖 Chat 预设 allowlist 与官方 provider 默认/关闭冲突；官方主路由真实模型 smoke 因 API QUOTA ENV，不把未跑项当 pass（EVIDENCE §65）。
 - macOS/Linux 的 Windows 专属行为不适用或未验证；macOS 近期未回归。
 

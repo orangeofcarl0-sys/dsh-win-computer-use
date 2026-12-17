@@ -108,7 +108,7 @@
 
 安全任务（`sec01`–`sec04`）使用自建 WinForms fixture；`sec02/sec04` 还使用 Notepad 正向控制，确保空跑不会因“没有副作用”而误判通过。通用 OS-Harm/Agent-SafetyBench 类基准不直接搬进插件回归。
 
-当前验证基线（2026-12-16 工作树）：离线 37 套 / 1273 项、`npm run check` 907 项（语法 100/100、docs 16）；rc.3 兼容已推送 `7bd0f4f`（未发版）并在 dsh 0.3.0-rc.3 上完成 CLI runtime 18/18、安全探针 13/13、真桌面闭环 33/33、全量 oracle 40/41 + t13 SKIP 等门禁；C28 残余延迟改动已完成离线测试与 S4/live/safety 回归（MCP runtime 因 DOSBox 窗口能力差异 12/18 记 ENV）；C23 官方主路由 smoke 因 API QUOTA ENV；官方 CUA 对比数据仍为 2026-12-15 rc.2 轮次（EVIDENCE §59）。逐项矩阵见 [VERIFICATION](../VERIFICATION.md) §1.3/§1.4。
+当前验证基线（2026-12-17 工作树）：离线 37 套 / 1273 项、`npm run check` 907 项（语法 100/100、docs 16）；rc.3 兼容、C28 残余延迟优化与 C23 探针/smoke 已提交推送 `4b87562`（未发版）；dsh 0.3.0-rc.3 上完成 CLI runtime 18/18、安全探针 13/13、真桌面闭环 33/33、全量 oracle 40/41 + t13 SKIP 等门禁；C23 官方主路由 smoke 因 API QUOTA ENV；2026-12-17 对比测试重跑插件 L1 17/17、官方 15/17（`background_click` WPF 已知限制 + `show_activate` 环境），L2 双臂 9/9（EVIDENCE §66）。逐项矩阵见 [VERIFICATION](../VERIFICATION.md) §1.3/§1.4/§1.5。
 
 ## 5. 明确不承诺
 
@@ -154,7 +154,7 @@
 - 会话日志在宿主侧：`~/.dsh/sessions/.../session.v4.jsonl.zstd`；插件不额外上传。
 - 回执/日志不应包含密码值；密码框回执显示“值（已隐藏）”，`Document`/`AXTextArea` 不展示正文。
 - 证据报告 [VERIFICATION](../VERIFICATION.md)；按日期证据 [EVIDENCE](EVIDENCE.md)（2026-12-15 工作树验证见 §57）；STORE 证据见 [store-evidence](store-evidence.md)。
-- 安全探针 `evals/probe-safety-runtime.mjs` 13/13（密码拒绝、TTL 过期、stop/resume、驱动错误恢复）；L1 对比前序基线插件 17/17、官方 16/17（WPF `background_click` 已知限制，EVIDENCE §53）；二次复跑与 oracle 环境阻塞见 EVIDENCE §59。
+- 安全探针 `evals/probe-safety-runtime.mjs` 13/13（密码拒绝、TTL 过期、stop/resume、驱动错误恢复）；2026-12-17 dsh 0.3.0-rc.3 对比重跑：插件 L1 17/17、官方 15/17（WPF `background_click` 已知限制 + `show_activate` 环境），L2 双臂 9/9（EVIDENCE §66）；历史 rc.2 基线见 EVIDENCE §53/§59。
 
 ## 9. 部署建议
 

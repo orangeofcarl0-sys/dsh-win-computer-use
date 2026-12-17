@@ -2,7 +2,7 @@
 
 > 目的：记录项目方向、已交付摘要、当前优先级、冻结实验、驱动/评测现状、明确不做与决策记录；作为路线讨论的可追溯入口，而不是承诺清单。
 > 读者：维护者、贡献者、使用者、评测者。
-> 状态：维护｜最后核对 2026-12-16（`v0.8.0` 已发布；rc.3 兼容已推送 `7bd0f4f`（未发版）；当前工作树含未发布 C28 残余延迟优化（P0+P1+P2，已完成本地验证）与 C23 官方主路由探针/ENV smoke）。
+> 状态：维护｜最后核对 2026-12-17（`v0.8.0` 已发布；rc.3 兼容、C28 残余延迟优化与 C23 官方主路由探针/smoke 已提交推送 `4b87562`（未发版）；2026-12-17 在 dsh 0.3.0-rc.3 上重跑官方 CUA vs 插件对比：插件 L1 17/17、官方 15/17（WPF 已知限制 + `show_activate` 环境），L2 双臂 9/9；复杂综合任务 `workflow/formflow/dualwin` 双臂各 9/9 PASS（总 wall 1,410.6s→616.4s、总 token 4,333,116→1,786,522）；见 [EVIDENCE §66/§67](docs/EVIDENCE.md)）。
 > 相关：[CHANGELOG](CHANGELOG.md) · [docs/EVIDENCE](docs/EVIDENCE.md) · [docs/README](docs/README.md) · [docs/DYNAMIC-SURFACE](docs/DYNAMIC-SURFACE.md) · [docs/STRUCTURE-REVIEW](docs/STRUCTURE-REVIEW.md) · [docs/CU-COMPARE](docs/CU-COMPARE.md) · [VERIFICATION](VERIFICATION.md) · [PUBLISH](PUBLISH.md)。
 
 > 这是个人项目路线图。**触发条件**决定何时解冻；没有触发条件的事项不排期。历史细节见 [CHANGELOG](CHANGELOG.md) 与 [docs/EVIDENCE](docs/EVIDENCE.md)，当前事实以 [VERIFICATION](VERIFICATION.md) 与 `tests/docs.facts.json` 为准。
@@ -164,8 +164,12 @@
 | 2026-12-15 | 0.7.0 后优化复审修复（工作树，未发布） | 修复 persistent sidecar/MCP 握手代际与停止/队列 deadline 缺陷；新增 `lib/lifecycle.js` 集中 apply/卸载/stop 清理并接入 privateDrag、`ctx.effect`、`computer_stop` 停 MCP；`lastClickTarget` 进 RuntimeState、移除 `lastActive` 回退；`request-scope` 移至中性模块并删除死代码；当前工作树 37 套/1240 项、语法 100/100、pack 108，runtime 18/18（MCP+CLI）、safety 13/13、live 33/33（EVIDENCE §57）；未 commit/push/tag/publish；本次文档重写同样未提交 |
 | 2026-12-15 | 0.8.0 发布（tag/npm/web profile） | 发布提交 `c04401b`，注解 tag `v0.8.0`；npm `dsh-win-computer-use@0.8.0`（latest，108 文件）；web profile 安装 0.8.0 并重启（备份 `dsh-win-computer-use.0.7.0-kept`），3080 监听/401；发布前门禁见 EVIDENCE §61，发布记录见 EVIDENCE §62 |
 | 2026-12-15 | 持久化后的残余延迟归因与排期 | 默认路径已非每调用 spawn；剩余为冷启动、多步串行 driver 请求/观察/激活等待、单次驱动语义耗时与回退 one-shot；记入 C28 后续专门优化，不作为本次发布阻断项（[docs/CU-COMPARE](docs/CU-COMPARE.md) §4/§5） |
-| 2026-12-16 | C28 残余延迟优化（P0+P1+P2） | 进程级 `driverAccess` 缓存/观察并行/密码 sidecar ready 预热；PTC 显式 windowId+新鲜快照直通（typeText 7→5、selectText 11→9、paste 14→10、click 5→4 驱动调用，保持 C22 无跨调用缓存）；点击装饰性 `move_cursor` 仅跟随确定前台投递（auto/background 后台路径不滑行）；离线 37 套/1273 项；CLI runtime 18/18（MCP 因 DOSBox 窗口能力 ENV 12/18）、live 33/33、safety 13/13、S4 16/17+t13、全量 oracle 40/41+t13、perf 最终 72/72（首轮高负载 71/72 记 ENV）；EVIDENCE §64；未 commit/push/tag/publish |
+| 2026-12-16 | C28 残余延迟优化（P0+P1+P2） | 进程级 `driverAccess` 缓存/观察并行/密码 sidecar ready 预热；PTC 显式 windowId+新鲜快照直通（typeText 7→5、selectText 11→9、paste 14→10、click 5→4 驱动调用，保持 C22 无跨调用缓存）；点击装饰性 `move_cursor` 仅跟随确定前台投递（auto/background 后台路径不滑行）；离线 37 套/1273 项；CLI runtime 18/18（MCP 因 DOSBox 窗口能力 ENV 12/18）、live 33/33、safety 13/13、S4 16/17+t13、全量 oracle 40/41+t13、perf 最终 72/72（首轮高负载 71/72 记 ENV）；EVIDENCE §64；后续随 `4b87562` 提交推送（未发版） |
 | 2026-12-16 | 官方 CU 0.3.0-rc.3 更新兼容与吸收（已推送 `7bd0f4f`，未发版） | 上游源码/文档分析后实现操作项并升级 dsh/devDeps 至 0.3.0-rc.3 / dsh-tools rc.3 / schemastery 3.20.1：status provider 提示增强；`autonomy.approvalTimeoutMs` 默认 false + `ASK_TIMED_OUT` fail-closed 不缓存；全局输入安全锁存（runtimeState + pipeline/PTC gate + stop→resume/apply 清除）；privateDrag PID/cleanupOk/结果未知回执；background-input 接收控件/key-up/B1 target pointer 清理字段与 Node 映射；nativeDialogs 超时/非零→unknown；持久 MCP/sidecar 空闲 unref/在途 ref 修复 rc.3 headless 自然退出；`probe-expand-host --mode rc3` 13/13；离线 37/1266、check 907、pack 108；verify-runtime 18/18 MCP+CLI、live 33/33、safety 13/13、host restart 12/12 / fork 10/10 / ptc 8/8、全量 oracle 40/41 + t13 SKIP、S4 16/17 + t13 SKIP、perf 72/72（EVIDENCE §63）；已提交并推送 `7bd0f4f`（未发版） |
+
+| 2026-12-17 | 官方 CUA vs 本插件对比测试重跑（dsh 0.3.0-rc.3，提交 `4b87562`） | 插件 L1 `17/17`（51/51 轮）、官方 `15/17`（`background_click` WPF 已知限制 + `show_activate` 环境）；L2 双臂 `9/9`，总 wall 701.4s→295.9s、总 token 1,999,793→684,179、steps 97→59、calls 88→50；18 个 L2 fixture + 114 条 L1 清理记录全精确关闭；仅重跑并更新文档（未提交）；EVIDENCE §66、CU-COMPARE §2–§4 |
+
+| 2026-12-17 | 复杂综合任务对比扩展（workflow/formflow/dualwin ×2 臂×3 轮，dsh 0.3.0-rc.3，插件运行时基线 `4b87562`） | 两臂各 `9/9` PASS（0 FAIL/ENV/timeout）；总 wall 1,410.6s→616.4s（−56.3%）、总 token 4,333,116→1,786,522（−58.8%）、steps 153→122、calls 144→113；`workflow`/`formflow` 插件 wall −56.5%/−67.1%，`dualwin` −20.5% 且 steps/calls 持平；24 fixture 全部精确关闭；新增 `form` WPF 夹具与多夹具支持（`evals/` 夹具/探针及文档未提交）；EVIDENCE §67、CU-COMPARE §3.1 |
 
 ## 10. 触发条件速查
 

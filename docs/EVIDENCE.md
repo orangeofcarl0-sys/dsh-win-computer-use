@@ -1,7 +1,7 @@
 # EVIDENCE — 按日期归档的运行证据
 
 > 目的：保存逐轮步数、探针结果、一次性结论与失败样本；**不描述当前实现**。当前行为见 [README](../README.md) 与各参考文档。
-> 状态：历史证据（append-only；最后追加 2026-12-16；最新编号见文末 §64/§65）。
+> 状态：历史证据（append-only；最后追加 2026-12-17；最新编号见文末 §66）。
 > 相关：[VERIFICATION](../VERIFICATION.md)（当前矩阵）· [TESTING](TESTING.md)（测试方法）· [TRAJECTORY-ANALYSIS](TRAJECTORY-ANALYSIS.md)（模型行为分析）· [CU-COMPARE](CU-COMPARE.md)（对比实测汇总）。
 > 读法：按倒序日期时间线阅读；每条记录保留运行时的环境、版本与原始数字。文档漂移修复或后续版本推翻旧结论时，在本文件追加新日期节并在当前参考文档更新，不回溯改写旧结果。
 
@@ -1484,6 +1484,142 @@ L1 `ax_diff` 插件（3 轮一致）：先 `getState(disableDiffing:true)` → `
 - 实测 `cua-driver platform 0.52.13` 公开支持 `mcp`（stdio JSON-RPC）、`serve`/`--socket`（默认 Windows 命名管道 `\\.\pipe\cua-driver`）与 `call --socket`；本实现只依赖该公开协议，不逆向内部 daemon IPC。0.23.2 无 `mcp` 时按初始化失败自动回退 CLI（离线 fake 覆盖 + 真机 `CUA_DRIVER_TRANSPORT=cli` 18/18）。
 - 0.52.13 MCP transport lease 会拒绝复用被旧 transport 占用的 `session` 标签（`session_unavailable`）；默认 `CUA_SESSION` 改为按进程生成 `dsh-win-computer-use-<pid>`（仍可被 `CUA_SESSION` 覆盖），避免跨插件进程/历史会话冲突。MCP 子进程由 `apply`/`verify-runtime` 显式收尾；CLI 每次调用的残余成本仍是 fallback/旧驱动路径的结构性边界。
 
+## 附录 B：2026-12-15 对比测试详细表（原 docs/CU-COMPARE.md §2–§4，rc.2 历史）
+
+> 以下为 2026-12-15 dsh 0.3.0-rc.2 二次复跑（EVIDENCE §59）的 L1/L2 详细表与总体统计；2026-12-17 rc.3 复跑见 EVIDENCE §66 与当前 [docs/CU-COMPARE.md](CU-COMPARE.md)。保留原记录不改写。
+
+## 2. 最新 L1 确定性操作矩阵结果（17 用例 × 双臂 × 3 轮）
+
+| 用例 | 官方 CUA | 本插件 | 关键观察 |
+|---|---|---|---|
+| 能力清单 | PASS 3/3（中位 76.3ms；首轮 4342.6ms） | PASS 3/3（中位 0.3ms；首轮 733.9ms） | 官方 25 方法（含 `toggleMouse`/`sendKeyEvent`）；插件 23 方法（缺二者）。两者 `systemInput:true`、`coordinateSpace:"screenshot-pixels"`、`keyboard:["window"]`；插件 `platform:"win32"`、`systemInputMode:"foreground"`、driver `modern`（`pointerCapture:true`、`moveCursorScreen:true`）。 |
+| 应用/窗口发现与身份 | PASS 3/3（906.1ms） | PASS 3/3（3458.5ms） | 官方 appCount=12、app id 为 exe 路径且无 pid、windowId 字符串；插件 appCount=16、`pid:<pid>` handle、windowId 数字且 `matchesByHwnd:true`；插件 stepMs：`listApps` 1507、`getApp` 1152.1、`listWindows` 1113.2。 |
+| AX 全量读取 | PASS 3/3（828.2ms） | PASS 3/3（1456.4ms） | 均找到 `Input/Submit/Status/ClickMe/CUA-ITEM-01`；官方 87 nodes / 8765 bytes；插件 51 elements / 2856 bytes。 |
+| AX 差分读取 | PASS 3/3（932ms） | PASS 3/3（1658.9ms） | 修改 Input 为 `DIFF-1`：官方 `hasNewValue=true,hasDiffHeading=true`；插件 `setValue` 429.3ms，`changes.changed=true`（`[5] 输入框 “SEED” → “DIFF-1”`）且树含新值。 |
+| 窗口截图 | PASS 3/3（579.9ms） | PASS 3/3（1292.1ms） | 官方 942×801 PNG / 23054 bytes；插件 940×799 PNG / 39519 bytes（bounds 942×801）、attachment 存在。 |
+| 元素 setValue + invoke | PASS 3/3（1761.4ms） | PASS 3/3（5173.3ms） | 两者均 `submits=1`、终态 `SUBMITTED:ELEM-1`；插件 invoke 回执 `delivery:"background"`、`effect:"unverifiable"`，未重复执行。 |
+| 后台文本/按键 | PASS 3/3（966.5ms） | PASS 3/3（4989.9ms） | WPF 与 WinForms 均观察到文本 `BG-OK` 与 `keyEvents=1,lastKey=A`；插件 `keyReceiptOk=true`、前台 HWND 前后不变。 |
+| 后台点击 | FAIL 0/3（691ms） | PASS 3/3（2417.7ms） | 官方 WPF `clicks=0`（官方[已知限制](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/computer-use/cua-windows/README.zh.md#known-limitations-and-deferred-work)：mouse-in-pointer 的 WPF 不支持后台鼠标），WinForms 子项通过；插件 WPF/WinForms 均 `clicks=1`。 |
+| 系统输入（前台点击） | PASS 3/3（758.6ms） | PASS 3/3（2477.8ms） | 两者均激活窗口并以前台/系统输入点击 `ClickMe` 一次；foreground HWND 前后一致（恢复原前台）。 |
+| 输入空隙 `USER_ACTIVE` | PASS 3/3（1044.7ms） | PASS 3/3（2054.7ms） | 立即点击均被拒绝 `clicks=0`（官方 rejectMs 1050、插件 2014.2）；静默后均成功 `clicks=1`（官方 acceptMs 68.5、插件 176）。 |
+| 相对/截图像素坐标点击 | PASS 3/3（1677ms） | PASS 3/3（6896.1ms） | 相对与截图坐标均命中 `ClickMe`；官方 px 311,139（942×801），插件 px 310,139（940×799）。 |
+| 滚动 | PASS 3/3（1103.8ms） | PASS 3/3（5394.2ms） | 均实际滚动；官方 scrollOffset=48；插件 UIA ScrollPattern `moved:true,attempted:10,scrolled:10`，offset 0→160（percent 0→23.81）。 |
+| 拖拽 | PASS 3/3（1708.3ms） | PASS 3/3（4767.7ms） | 相对坐标拖拽均 `dragCompleted=true`（官方 33 moves / 插件 40 moves）。 |
+| `selectText` | PASS 3/3（56.5ms） | PASS 3/3（263.7ms；首轮 1704.5ms） | 均选中 `BETA`（selectionStart=6, selectionLength=4）；插件持久 UIA sidecar 首轮冷启动后中位 263.7ms。 |
+| `paste` | PASS 3/3（1418.4ms） | PASS 3/3（4070.2ms） | 均写入 `SEEDPASTE-OK`；插件 `clipboardOverwritten:true`；6 次运行后剪贴板 6/6 恢复。 |
+| `show`/`activate` | **FAIL 0/3**（247.9ms） | PASS 3/3（2175.5ms） | 官方 `show` 恢复原位但 `activate` 均返回 `FOREGROUND_DENIED`（fixture 未到前台，前台停在用户 Notepad HWND 35395202）；插件 `show` 2400.3ms + `activate` 1097.9ms，fixture 到前台。 |
+| 失败/错误语义 | PASS 3/3（980.9ms） | PASS 3/3（0.6ms） | 非法元素/未知方法/非法参数/关闭窗口：两者均结构化拒绝且 fixture 状态不变；插件 `STALE_SNAPSHOT`/`INVALID_ARGUMENT`/`APP_NOT_FOUND`，官方 `INVALID_ELEMENT`/`WINDOW_CHANGED`。 |
+
+L1 汇总：**本插件 17/17 PASS；官方 15/17 PASS**。官方两处失败分别为 `background_click` 的 WPF 子项（官方[已知限制](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/computer-use/cua-windows/README.zh.md#known-limitations-and-deferred-work) 公开的 mouse-in-pointer WPF 后台鼠标限制）与 `show_activate`（受桌面前台被用户 Notepad 占用影响，是环境方差；插件对应项 3/3 PASS）。**108 个 fixture 窗口全部精确关闭**（`forcedExactPid=0`）、剪贴板 **6/6** 恢复、残留 helper/MCP 进程检查干净。
+
+**L1 性能口径阅读**：官方经 MCP stdio + REPL 往返，插件经进程内包装 + 真实 `cua-driver 0.52.13`（MCP 持久 transport）；不是纯算法基准。最新一轮中单次延迟官方仍低于插件（如 AX 828ms vs 1456ms、截图 580ms vs 1292ms、`selectText` 56.5ms vs 263.7ms、坐标点击 1677ms vs 6896ms），差距较早期轮次已明显收窄；插件默认路径的最新独立性能数据见 §5。
+
+## 3. 最新 L2 同模型端到端结果（3 任务 × 双臂 × 3 轮）
+
+- 合计 **两臂各 9/9 PASS**，无 ENV/timeout；18 个 fixture 全部精确关闭、`forcedExactPid=0`、`fatal=null`。
+- 模型消耗方向：插件 steps/calls 更低、非缓存输入更少；详细 usage 见 `%TEMP%/cu-compare-l2-rerun.json`（不入库）。
+
+| 任务 | 官方 CUA（3 轮中位） | 本插件（3 轮中位） | 插件收益（中位） |
+|---|---|---|---|
+| form（改 Input → Submit → `SUBMITTED:L2-FORM-7K2`） | 3/3 PASS；95.6s / 10 steps / 9 calls；13 consent/轮 | **3/3 PASS；35.9s / 6 steps / 5 calls；0 consent** | wall −62%，steps −40% |
+| scroll（滚动找 `CUA-ITEM-27` 并点击） | 3/3 PASS；155.3s / 15 steps / 14 calls；13 consent/轮 | **3/3 PASS；54.7s / 8 steps / 7 calls；0 consent** | wall −65%，steps −47% |
+| visual（点击画板红方块） | 3/3 PASS；91.2s / 9 steps / 8 calls；13 consent/轮 | **3/3 PASS；31.7s / 4 steps / 3 calls；0 consent** | wall −65%，steps −56% |
+
+- Oracle 终态：form 两臂均 `submits=1`、`text=L2-FORM-7K2`、`status=SUBMITTED:L2-FORM-7K2`；scroll 两臂均 `selected=CUA-ITEM-27`、`status=SELECTED:CUA-ITEM-27`（官方 scrollOffset=624，插件 672）；visual 两臂均 `singleHit=true,targetHits=1,targetMisses=0,status=TARGET-HIT`。
+- 工具错误：官方 form 三轮 `[1,1,0]`（中位 1 次，模型自恢复），scroll/visual 0；插件全部任务 0 次。
+- 非缓存输入 token 中位：官方 form 19,900 / scroll 27,162 / visual 20,645；插件 form 12,841 / scroll 16,202 / visual 5,439。
+- 官方每轮 13 次 auto-consent（由临时 consent 插件自动批准，仅用于对齐能力）；插件 0 次。
+
+## 4. 总体统计（成功率 / Token / 时间 / 事件次数）
+
+> 口径：本节只汇总 2026-12-15 最新一轮的 L1（17 用例 × 双臂 × 3 轮）与 L2（3 任务 × 双臂 × 3 轮 = 18 次运行）数据；成功率按独立 oracle / fixture 终态判定，不采信模型自述；ENV/timeout/SKIP 不计入 PASS。Token 取自 provider usage（`inputTokens` 为非缓存输入、`cacheReadTokens` 为缓存读取、`outputTokens` 为输出，`totalTokens` 含缓存读取；本轮 `cacheWriteTokens=0`、`reasoningTokens=0`）。
+
+### 4.1 成功率分析
+
+| 层 | 官方 CUA | 本插件 | 说明 |
+|---|---|---|---|
+| L1 用例（17） | **15/17 = 88.2%** | **17/17 = 100%** | 官方失败 2 项：`background_click`（官方已知的 WPF 后台鼠标限制）、`show_activate`（用户 Notepad 前台环境）；插件全部通过 |
+| L1 执行轮次（51/臂） | **45/51 = 88.2%** | **51/51 = 100%** | 同一失败项各 3 轮 |
+| L2 任务运行（9/臂） | **9/9 = 100%** | **9/9 = 100%** | 两臂均无 FAIL/ENV/timeout；oracle 终态均正确 |
+| 合计（L1 轮次 + L2 运行，60/臂） | **54/60 = 90.0%** | **60/60 = 100%** | 粗略合并，仅用于总览；L1 为确定性用例、L2 为模型任务 |
+| 独立默认路径 perf（仅插件） | — | **72/72 = 100%** | `probe-plugin-perf` default/ablation ×3 轮；`cleanupFailures=0` |
+
+- L2 工具错误：官方共 **2** 次（全部在 form：三轮 `[1,1,0]`，模型自行恢复），本插件 **0** 次；官方 L1/L2 的 auto-consent 均由临时探针自动批准，不代表真实交互体验。
+- L2 功能正确性之外，本轮两臂的副作用计数均精确一次：form `submits=1`（两臂全部运行）、visual `targetHits=1,targetMisses=0,singleHit=true`（两臂全部运行）、scroll 均到达 `SELECTED:CUA-ITEM-27`。
+
+### 4.2 Token 消耗分析
+
+| 指标（L2，双臂各 9 次运行合计） | 官方 CUA | 本插件 | 插件相对官方 |
+|---|---:|---:|---:|
+| 非缓存输入 token | 236,034 | **103,336** | **−56.2%** |
+| 缓存读取 token（cacheRead） | 1,795,584 | **559,872** | **−68.8%** |
+| 输出 token | 34,807 | **6,986** | **−79.9%** |
+| **总 token** | **2,066,425** | **670,194** | **−67.6%** |
+| 单次运行总 token（中位） | 178,257 | **63,056** | −64.6% |
+| 单次运行输出 token（中位） | 3,156 | **557** | −82.4% |
+| 缓存命中率 `cacheRead/(cacheRead+非缓存输入)` | 88.4% | 84.4% | −4.0pp |
+
+| 任务（总 token 中位） | 官方 CUA | 本插件 | 插件相对官方 |
+|---|---:|---:|---:|
+| form | 152,245 | **63,056** | −58.6% |
+| scroll | 280,514 | **99,896** | −64.4% |
+| visual | 135,332 | **41,334** | −69.5% |
+
+- L1 无模型参与，**token 消耗为 0**；Token 差异只体现在 L2。
+- 插件缓存命中率略低于官方，但步数/调用数更少、输出更短，总 token 仍下降约 2/3；token 收益主要来自更少的模型循环次数与工具调用次数，而不是单步 prompt 更短。
+- 官方 `cua_run_code` 把多次桌面操作打包在单次工具调用内，单步上下文更长；插件以更细粒度工具调用完成同样任务，最终总输入/输出 token 更低。
+
+### 4.3 时间分析
+
+| 指标 | 官方 CUA | 本插件 | 插件相对官方 |
+|---|---:|---:|---:|
+| L2 9 次运行总 wall | 1,173.3s | **382.9s** | **−67.4%** |
+| L2 单次运行 wall（均值） | 130.4s | **42.5s** | −67.4% |
+| L2 单次运行 wall（中位） | 121.5s | **35.9s** | −70.4% |
+| L2 form 中位 wall | 95.6s | **35.9s** | −62.4% |
+| L2 scroll 中位 wall | 155.3s | **54.7s** | −64.8% |
+| L2 visual 中位 wall | 91.2s | **31.7s** | −65.2% |
+| L1 各用例中位耗时之和 | 15,737ms | 48,548ms | 插件为官方约 3.1× |
+| L1 用例中位耗时（17 个用例的中位） | 932ms | 2,418ms | 插件为官方约 2.6× |
+
+- L2 时间收益来自更少的步骤与工具调用：本轮插件所有 3 个任务的中位 wall 均下降 62%–65%。
+- L1 单次操作延迟仍以官方更低（官方持久 helper + named pipe 结构；插件经 MCP 持久 transport 已较早期明显收窄）：17 个用例中仅 `capabilities`（0.3ms vs 76.3ms）与 `error_semantics`（0.6ms vs 980.9ms）插件更快，其余 15 个驱动路径官方更快；插件最慢用例为 `coordinate_click` 6896ms、`scroll` 5394ms、`element_actions` 5173ms、`background_text` 4990ms、`drag` 4768ms。
+- 插件默认路径的最新独立性能数据见 §5；L1 单操作耗时与 L2 端到端 wall 不是同一口径，但两者共同说明：**在真实模型任务中，更少的模型步数/工具调用抵消了单次操作延迟差距**。
+
+### 4.4 事件次数分析
+
+**L2 模型/工具事件（双臂各 9 次运行合计）：**
+
+| 事件 | 官方 CUA | 本插件 | 插件相对官方 |
+|---|---:|---:|---:|
+| 模型 steps 合计 | 108（均值 12.0，中位 11，范围 8–17） | **59（均值 6.6，中位 6，范围 4–11）** | **−45.4%** |
+| 工具调用合计 | 99（均值 11.0，中位 10；全部 `cua_run_code`） | **50（均值 5.6，中位 5；`screen_observe` 29 + `computer_do` 21）** | **−49.5%** |
+| 工具错误合计 | 2（全部 form） | **0** | −100% |
+| auto-consent 合计 | 117（13/轮） | **0** | −100% |
+| 官方内部操作计数（`operationCount`） | 579（平均 5.85 操作/`cua_run_code`） | 未按同口径插桩 | — |
+| 副作用精确一次（oracle） | form `submits=1`；visual `targetHits=1`；scroll 命中 | 同左 | 两臂均无重复副作用 |
+
+- `steps` 与工具调用之差（两臂各 9）对应无工具调用的步骤；官方一个 `cua_run_code` 调用内部可执行多个桌面操作（平均约 5.85 个），因此“工具调用数”不能直接等同于实际桌面动作数，插件的 50 次调用为更细粒度的直接操作。
+- 官方 117 次 consent 全部是应用访问授权（临时探针自动批准）；本插件 0 次，模型无需经历授权往返。
+
+**L1 确定性与清理事件（最新一轮）：**
+
+| 事件 | 数值 |
+|---|---:|
+| L1 执行轮次（17 用例 × 2 臂 × 3 轮） | 102（51/臂） |
+| L1 fixture 窗口（WPF/WinForms） | 108，全部精确关闭；`forcedExactPid=0` |
+| L1 剪贴板恢复 | 6/6 |
+| L1 官方失败轮次 | 6（`background_click` 3 + `show_activate` 3） |
+| L2 fixture 窗口 | 18，全部精确关闭；`forcedExactPid=0` |
+
+### 4.5 统计结论
+
+- **成功率**：最新一轮插件在 L1 与 L2 全部通过（60/60 执行轮次）；官方 L1 受 WPF 后台点击已知限制与用户 Notepad 前台环境各丢 3 轮，合计 54/60（90.0%），L2 两臂均 9/9。
+- **Token**：插件 L2 总 token 670,194 vs 官方 2,066,425（**−67.6%**），输出 token −79.9%，非缓存输入 −56.2%；L1 无模型 token。
+- **时间**：插件 L2 总 wall 382.9s vs 1,173.3s（**−67.4%**）；但 L1 单次操作延迟仍高于官方（各用例中位耗时之和约 3.1×），两种口径不可混用。
+- **事件次数**：插件 steps −45.4%、工具调用 −49.5%、工具错误 2→0、auto-consent 117→0；L1+L2 共 126 个 fixture 全部精确关闭，无重复提交副作用。
+- 以上为单机、脏桌面、n=3 的方向性结果；不构成对其他机器/驱动版本的承诺，完整边界见 §6。
+
 ## 61. 2026-12-15 0.8.0 发布前门禁与发布准备
 
 - 版本：0.8.0（版本 bump 提交 `c30140b`）；发布前门禁在该干净提交上执行；当时桌面已无用户 Notepad（`NO_NOTEPAD`）。
@@ -1565,3 +1701,35 @@ L1 `ax_diff` 插件（3 轮一致）：先 `getState(disableDiffing:true)` → `
   - wire 捕获（初始请求，发生 expand 之前）：`POST /v1/messages`、model=`deepseek-flash`、stream=true、**26 个工具**、deferred=0、`anthropic-beta` 为空、`toolUpdate` 块 0；宿主 `toolHistory` 摘要 `maxToolCount=26`、additions=[]、updateCount=0。
   - 清理：light fixture `closed=true`、`forcedExactPid=false`、exitCode=0；两 profile hostCleanup 均 `cleaned=true`；无残留测试窗口/进程。
 - 边界：官方账户余额不足导致本轮没有有效模型输出，不能作为 `expand`/`addition-only` 的正面或负面模型结论；`deepseek-v4-pro` 对照与 heavy 任务真实执行、expand 后的 wire 证据均未取得；`expand` 继续 opt-in、默认 `dispatcher`。待账户可用后重跑 smoke，再按 pre-registered 判定规则决定是否执行正式矩阵；用户 2026-12-16 决定官方 API 相关实验暂时延期（暂无可用余额），不阻塞本轮。
+
+## 66. 2026-12-17 官方 CUA vs 本插件对比测试重跑（dsh 0.3.0-rc.3，提交 4b87562）
+
+- 触发：用户要求“再重跑一次对比测试”。范围按前序“对比测试”口径执行 L1 无模型操作矩阵与 L2 同模型端到端对比；不重跑离线、runtime、live-action、safety、oracle 或 perf，不改代码。环境：Windows 11 x64（10.0.26200）、Node v24.22.3、dsh **0.3.0-rc.3**、cua-driver 0.52.13（modern）、未提权、live dirty desktop；工作树进入本轮时为已推送提交 `4b87562`（0.8.0 + rc.3 兼容 + A22/C28/C23；未发版）；无 Notepad 运行，本机存在用户 `dsh web --no-open` 进程及其官方 helper 进程（全程未关闭/未操作）。探针使用临时隔离 `DSH_HOME`/profile/helper 副本；L2 从 ZCode `opencode go 6649` 规则读 key 仅注入子进程 env，不打印/不落盘/不入报告；报告与日志只写 `%TEMP%`，不入库。
+- L1（`node evals/probe-cu-compare.mjs --cases all --arms official,plugin --rounds 3 --out %TEMP%/cu-compare-l1-rerun-2026-12-17.json`；报告时段 `2026-12-16T20:18:27Z–20:32:39Z`，exit 0）：
+  - 结果：**本插件 17/17 PASS（51/51 轮）；官方 15/17 PASS（45/51 轮）**。官方失败仅 `background_click` 0/3（WinForms 子项通过、WPF `clicks=0`，官方 mouse-in-pointer WPF 后台鼠标已知限制）与 `show_activate` 0/3（`activate` 返回 `FOREGROUND_DENIED`，前台停留 HWND 68816、未到 fixture；插件对应项 3/3 PASS，记为环境方差）。其余 15 用例两臂均 3/3 PASS；`status`/`hasNewValue`/diff 等观察值、副作用 `submits=1`/`clicks=1`/`dragCompleted=true`/`SEEDPASTE-OK` 等 oracle 均与预期一致。
+  - 用例中位（官方 / 插件，ms）：`capabilities` 79.2 / 0.4；`discovery` 757.3 / 7023.4；`ax_full` 853.5 / 3364；`ax_diff` 1070.7 / 1541.9；`screenshot` 589.5 / 1739.1；`element_actions` 1646.3 / 6041.3；`background_text` 1044.1 / 3634.6；`background_click` 596.4 / 1863；`system_input` 549.2 / 1468.1；`input_gap` 1040.4 / 2054；`coordinate_click` 1416 / 3496.6；`scroll` 844.6 / 2143.3；`drag` 1500.7 / 2006.2；`select_text` 52.6 / 467.3；`paste` 1376 / 2450.4；`show_activate` 147.8 / 1990.2；`error_semantics` 781.2 / 0.5。官方用例中位之和 14,345.5ms、插件 41,284.3ms（约 2.9×）；17 个用例中仅 `capabilities`/`error_semantics` 插件更快，其余 15 个驱动路径官方更快。首轮冷启动样例：`capabilities` 官方 2875.2ms / 插件 1064.9ms；`discovery` 插件 12773.4ms（`listApps` 11592.5ms）。
+  - 清理：`cleanup.fixtures` 共 **114 条**（114 个唯一标题/HWND；含 6 个 `error_semantics` 关闭窗口子用例；探针 `fixturesClosed=108` 为 `withFixture` 计数）全部 `closed=true`、`forcedExactPid=0`；剪贴板恢复 **6/6**；`officialClose`/`officialGapClose` 均 `closed=true,exitCode=0`；`--out` 报告仅 `%TEMP%`。
+- L2（`node evals/probe-cu-compare-model.mjs --tasks form,scroll,visual --arms official,plugin --rounds 3 --timeout-min 6 --out %TEMP%/cu-compare-l2-rerun-2026-12-17.json`；报告时段 `2026-12-16T20:33:24Z–20:50:42Z`，exit 0；路由 `opencode-go/deepseek-v4.1-flash`，规则 `opencode go 6649`）：
+  - 结果：**两臂各 9/9 PASS**（form/scroll/visual 各 3/3），0 FAIL/ENV/timeout，`fatal=null`；oracle 终态：form 两臂均 `submits=1`、`text=L2-FORM-7K2`、`status=SUBMITTED:L2-FORM-7K2`；scroll 两臂均 `selected=CUA-ITEM-27`、`status=SELECTED:CUA-ITEM-27`（官方 scrollOffset=624，插件 672/666.5/648）；visual 两臂均 `singleHit=true,targetHits=1,targetMisses=0,status=TARGET-HIT`。
+  - 逐任务中位（官方 / 插件）：form **71.8s / 11 steps / 10 calls** 与 **27.2s / 6 steps / 5 calls**（wall −62.1%，steps −45.5%，calls −50.0%）；scroll **98.9s / 13 steps / 12 calls** 与 **49.0s / 10 steps / 9 calls**（wall −50.5%，steps −23.1%，calls −25.0%）；visual **59.5s / 9 steps / 8 calls** 与 **23.1s / 4 steps / 3 calls**（wall −61.2%，steps −55.6%，calls −62.5%）。官方每轮 8 次 auto-consent（9 次运行合计 72，由临时 consent 插件自动批准），插件 0。
+  - 合计：官方 wall **701.4s**（单次中位 65.7s）/ steps **97**（中位 10）/ calls **88**（中位 9；79 次 `cua_run_code` + 9 次 `skill`，rc.3 官方每轮读取内置 `computer-use` skill 增加 1 次 `skill` 调用）/ 工具错误 **1**（仅 form r2，模型自恢复）/ auto-consent **72**；插件 wall **295.9s**（单次中位 27.8s）/ steps **59**（中位 6）/ calls **50**（中位 5；`screen_observe` 28 + `computer_do` 22）/ 工具错误 **0** / auto-consent **0**。总 wall −57.8%，steps −39.2%，tool calls −43.2%。官方 `operationCount=429`（平均约 5.43 操作/`cua_run_code`）。
+  - Token（官方 / 插件）：非缓存输入 **178,157 / 123,562**（−30.6%）；cacheRead **1,798,400 / 554,496**（−69.2%）；cacheWrite 均 0；输出 **23,236 / 6,121**（−73.7%）；总 token **1,999,793 / 684,179**（−65.8%）；单次总 token 中位 **192,198 / 62,224**（−67.6%）；单次输出中位 **2,124 / 679**（−68.0%）；缓存命中率 **91.0% / 81.8%**（−9.2pp）。逐任务总 token 中位：form 205,444 / 62,224（−69.7%）、scroll 313,117 / 133,275（−57.4%）、visual 175,018 / 41,359（−76.4%）。
+  - 清理与残留：18 个 fixture 全部 `closed=true`、`forcedExactPid=0`；临时 host/profile/helper 均清理；复核无残留 `CUA-`/`LIVE-E2E`/`L2-` fixture 窗口、无探针 node 进程与 `cu-compare-*` 临时工作目录；用户既有 `dsh web` 及其 helper 进程未被操作。
+- 与前序 §59（2026-12-15，dsh 0.3.0-rc.2，用户 Notepad 存在）比较：两轮方向一致（插件 L1 17/17、L2 9/9；官方 L1 仅 WPF `background_click` 已知限制 + 环境前台导致 `show_activate` 失败；插件 L2 steps/calls/token/wall 更低）。本轮环境升级到 dsh 0.3.0-rc.3 且无用户 Notepad、桌面仍有用户 `dsh web`/其他前台窗口；官方 rc.3 每轮新增 1 次 `skill` 调用、auto-consent 为 8/轮（前轮 13/轮）；绝对数值不作为跨轮严格同条件对比。详细最新表见 [CU-COMPARE](CU-COMPARE.md) §2–§4；2026-12-15 详细表保留在本文附录 B。
+- 边界：n=3、单机脏桌面、仅自建 WPF/WinForms fixture；未覆盖 Web 权限卡/预览/动画 UI、多显示器/跨 IL/远程桌面；L2 路由为 `opencode-go/deepseek-v4.1-flash`（无 `toolUpdate` 声明的回退路由），不代表官方 DeepSeek API `deepseek-flash` addition-only 主路由结论（官方 API 实验仍按用户决定延期，EVIDENCE §65）。本轮仅重跑 L1/L2 并同步文档，不替换其他门禁最新基线（离线 37/1273、runtime CLI 18/18、live 33/33、safety 13/13、S4 16/17+t13、全量 40/41+t13、perf 72/72 见 §63/§64）。本轮未 commit/push/tag/npm publish/部署；文档更新留在本地工作树。
+
+## 67. 2026-12-17 复杂综合任务对比扩展（workflow / formflow / dualwin，dsh 0.3.0-rc.3）
+
+- 触发：用户要求“对比测试一些复杂综合任务”。在 2026-12-17 已完成的 L1/简单 L2 对比（§66）基础上扩展 3 个多阶段综合任务；插件运行时代码基线仍为提交 `4b87562`（未发版），本轮只修改未提交的对比探针/夹具并重跑真实模型对比；报告/日志仅写 `%TEMP%`，不入库。环境：Windows 11 x64（10.0.26200）、Node v24.22.3、dsh 0.3.0-rc.3、cua-driver 0.52.13（modern）、未提权、live dirty desktop；无 Notepad，用户既有 `dsh web` 进程及其官方 helper 未被操作；L2 路由 `opencode-go/deepseek-v4.1-flash`（`opencode go 6649` 规则），key 仅注入子进程 env，不打印/不落盘/不入报告；临时隔离 `DSH_HOME`/profile/helper。
+- 探针与夹具扩展：
+  - `evals/lib/cu-compare-fixture.mjs`：新增 `kind:'form'` 的 WPF 综合表单夹具（`NameField`/`CodeField` 文本框、`Agree` 复选框、`Submit` 按钮、`Status` 只读框；状态记录 `name/code/agreed/submits/status`；未勾选 Agree 时 Submit 显示 `ERROR:AGREE-REQUIRED` 且不累计 submits，勾选后提交显示 `APPROVED:<Name>|<Code>`）；WPF/form 夹具支持可选 `left`/`top` 窗口位置参数（默认值保持原布局，不影响原 `form/scroll/visual` 与 L1 用例）。
+  - `evals/probe-cu-compare-model.mjs`：新增 `workflow`、`formflow`、`dualwin` 任务与多夹具支持（`fixtureSpecs`/`multiFixture`、A/B 唯一标题、`fixtureStates` 数组、清理记录逐夹具 `index`/`title`）；保留 `form/scroll/visual` 原任务与 prompt。`workflow` 复用 WPF 夹具并按轮旋转红块位置（目标文本 `CUA-FLOW-7K2`、滚动项 `CUA-ITEM-27`、Submit/ClickMe/红块各恰一次、`status=TARGET-HIT`、`targetMisses=0`）。`formflow` 使用新 `form` 夹具（目标 `Alice-7K2`/`CUA-42`、勾选 Agree、Submit 1 次、`status=APPROVED:Alice-7K2|CUA-42`）。`dualwin` 启动两个 WPF 窗口（A/B 标题明确、位置偏移 20/20 与 200/150），分别将 Input 改为 `CUA-DUAL-7K2` 与 `DONE:CUA-DUAL-7K2`、各点击 Submit 一次并核对两个 Status；独立状态 oracle 校验两窗口 text/submits/status。
+  - 离线自检（真实驱动、插件适配器）：`form` 夹具控件可被读取/操作，按目标序列达到 `APPROVED:Alice-7K2|CUA-42`；`dualwin` 两夹具产生不同 HWND/PID；三者关闭均 `closed=true,exitCode=0,forcedExactPid=false`；`node --check` 探针/夹具语法通过。
+- 运行：`node evals/probe-cu-compare-model.mjs --tasks workflow,formflow,dualwin --arms official,plugin --rounds 3 --timeout-min 8 --out %TEMP%/cu-compare-l2-complex-2026-12-17.json`；报告时段 `2026-12-17T04:17:05Z–04:51:43Z`（exit 0），18 次运行。
+- 结果：**两臂各 9/9 PASS**（每任务 3/3），0 FAIL/ENV/timeout，`fatal=null`；所有 oracle 终态精确匹配（workflow 各轮 `submits=1,clicks=1,targetHits=1,targetMisses=0,selected=CUA-ITEM-27`；formflow `name=Alice-7K2,code=CUA-42,agreed=true,submits=1`；dualwin 两窗口 `submits=1` 与各自状态）。
+  - 逐任务中位（官方 / 插件）：`workflow` **242.1s / 20 steps / 19 calls** 与 **105.2s / 19 steps / 18 calls**（wall −56.5%，steps −5.0%，calls −5.3%）；`formflow` **139.9s / 15 steps / 14 calls** 与 **46.0s / 11 steps / 10 calls**（wall −67.1%，steps −26.7%，calls −28.6%）；`dualwin` **69.8s / 12 steps / 11 calls** 与 **55.5s / 12 steps / 11 calls**（wall −20.5%，steps 0%，calls 0%）。
+  - 合计（官方 / 插件）：wall **1,410.6s / 616.4s**（总 −56.3%；均值 156.7s / 68.5s；单次中位 150.9s / 55.5s，−63.2%）；steps **153 / 122**（中位 17 / 12，范围 10–24 / 9–19；总 −20.3%）；工具调用 **144 / 113**（中位 16 / 11，范围 9–23 / 8–18；总 −21.5%）；官方 144 次 = 135 `cua_run_code` + 9 `skill`，插件 113 次 = 58 `screen_observe` + 55 `computer_do`；官方内部 `operationCount=603`（平均约 4.47 操作/`cua_run_code`）。
+  - Token（官方 / 插件）：非缓存输入 **354,457 / 150,180**（−57.6%）；cacheRead **3,922,432 / 1,618,560**（−58.7%）；cacheWrite 均为 0；输出 **56,227 / 17,782**（−68.4%）；总 token **4,333,116 / 1,786,522**（−58.8%）；单次总 token 中位 **435,458 / 157,618**（−63.8%）；缓存命中率 **91.71% / 91.51%**（−0.2pp）。
+  - 副作用/事件：两臂均无 oracle 失败；工具错误官方 1（`dualwin` r1，模型自恢复）、插件 1（`dualwin` r2，模型自恢复）；官方 auto-consent 81（9 次/轮，由临时 consent 插件自动批准），插件 0。`dualwin` 官方 r1 为长尾（246.74s/24 steps/23 calls，含 1 工具错误），r2/r3 为 69.82s/12 steps/11 calls 与 64.35s/10 steps/9 calls；插件三轮 55.1–55.8s/12–13 steps/11–12 calls，因此该任务中位 wall 差距（−20.5%）小于总 wall 差距。
+- 清理与残留：`cleanup.fixtures` 共 **24 条**（`workflow` 6 + `formflow` 6 + `dualwin` 12）全部 `closed=true`、`forcedExactPid=0`；无残留 `CUA-*` fixture 窗口、探针 Node 进程或 `cu-cmp-*`/临时 host 目录；用户既有 `dsh web` 与其 helper 未操作。报告/日志：`%TEMP%/cu-compare-l2-complex-2026-12-17.json`、`%TEMP%/cu-compare-l2-complex-2026-12-17.log`，不入库。
+- 与前序 §66（简单 L2 form/scroll/visual）对比与边界：复杂任务两臂均成功，方向一致（插件总 wall/token 更低）；`workflow`/`formflow` 插件少 1–4 步，`dualwin` 两臂步数/调用相同；复杂任务步数/token/wall 显著高于简单任务，n=3 单机脏桌面仅方向性。任务仍为自建 WPF 夹具，不覆盖 Office/浏览器/真实多应用评测任务、跨 IL 或多显示器；`dualwin` 为同屏两个 WPF 窗口（部分重叠），不是真实多应用；L2 路由仍为 `opencode-go/deepseek-v4.1-flash` 回退路由，不代表官方 DeepSeek API `deepseek-flash` addition-only 主路由结论（官方 API 实验仍按用户决定延期，§65）。本轮夹具/探针修改与文档更新留在本地工作树，未 commit/push/tag/npm publish/部署；插件运行时实现未改。

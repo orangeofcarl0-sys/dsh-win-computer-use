@@ -2,7 +2,7 @@
 
 > 目的：说明如何用最低成本、可复现地验证每一层行为：离线单元/契约、真实驱动运行时、真桌面闭环、任务级 eval 与真机探针。
 > 读者：贡献者、维护者、评测者。
-> 状态：当前参考｜最后核对 2026-12-16（当前未发布工作树：`npm test` 37 套 / **1273** 项 / 0 失败；`npm run check` 通过：语法 100/100 + `docs:check` 16 项 + tasks 校验 907 项；rc.3 门禁与 C28 回归：`verify-runtime` CLI 18/18、MCP 因桌面 DOSBox 窗口能力差异 12/18 记录为 ENV、`live-action` 33/33、`probe-safety-runtime` 13/13、host 探针 restart 12/12 / fork 10/10 / ptc 8/8 / rc3 13/13、全量 oracle 40/41 + t13 SKIP、S4 16/17 + t13 SKIP；C23 官方 smoke 因 QUOTA ENV；perf 复跑见 EVIDENCE §64；详见 §11 与 [EVIDENCE §63/§64/§65](EVIDENCE.md)）。
+> 状态：当前参考｜最后核对 2026-12-17（dsh 0.3.0-rc.3 / 提交 `4b87562`：`npm test` 37 套 / **1273** 项 / 0 失败；`npm run check` 通过：语法 100/100 + `docs:check` 16 项 + tasks 校验 907 项；rc.3 门禁与 C28 回归：`verify-runtime` CLI 18/18、MCP 因桌面 DOSBox 窗口能力差异 12/18 记录为 ENV、`live-action` 33/33、`probe-safety-runtime` 13/13、host 探针 restart 12/12 / fork 10/10 / ptc 8/8 / rc3 13/13、全量 oracle 40/41 + t13 SKIP、S4 16/17 + t13 SKIP；C23 官方 smoke 因 QUOTA ENV；perf 复跑见 EVIDENCE §64；2026-12-17 对比测试重跑插件 L1 17/17、官方 15/17（WPF 已知限制 + `show_activate` 环境），L2 双臂 9/9；复杂综合任务 workflow/formflow/dualwin 双臂各 9/9 PASS（总 wall 1,410.6s→616.4s、总 token 4,333,116→1,786,522）；详见 §11 与 [EVIDENCE §63/§64/§65/§66/§67](EVIDENCE.md)）。
 > 相关：[VERIFICATION](../VERIFICATION.md) · [EVIDENCE](EVIDENCE.md) · [WINDOWS](WINDOWS.md) · [DRIVER-SDK](DRIVER-SDK.md) · [docs/README](README.md) · [MAINTAINING](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/MAINTAINING.md) · [evals/README](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/evals/README.md)。
 
 ## 1. 原则
@@ -30,7 +30,7 @@
 | 评测任务运行 | S1-S4 | `node evals/headless-run.mjs --stage S1` | 41 条任务 | 多步任务收敛、步数/成本、模型行为（Web runner 已退役） |
 | 默认路径性能 | S1 | `node evals/probe-plugin-perf.mjs --profiles default,ablation --rounds 3` | 12 用例 × 配置 × 3 轮；C28 后最终 **72/72 PASS**（EVIDENCE §64；首轮高负载 71/72 记 ENV）；精确一次 oracle + 驱动调用分解；报告 `%TEMP%`，不进包 | 默认/消融/PTC 延迟、精确一次副作用、驱动调用次数 |
 | dsh host 探针（mock provider） | S1/S3 | `node evals/probe-expand-host.mjs --mode restart\|fork\|ptc\|rc3`；`--mode downgrade` | 2026-12-16：rc.3 restart **12/12**、fork **10/10**、ptc **8/8**、rc3 **13/13**（EVIDENCE §63）；0.2.2-rc.5 降级 8/8（EVIDENCE §47） | `expand` 的 toolHistory 重启/fork、PTC 下一步 SDK、rc.3 Chat 预设 allowlist 与官方 provider 冲突/关闭、0.2.2 降级 |
-| 官方 CUA 对比 | S1-S4 | `node evals/probe-cu-compare.mjs` / `probe-cu-compare-model.mjs` | 前序干净环境复验：插件 17/17、官方 16/17（WPF `background_click` 已知限制）；L2 visual 两臂各 3/3（EVIDENCE §53）；当前工作树二次复跑见 §11.2 | 同机/同夹具 L1 确定性矩阵与 L2 同模型端到端对比、回执/重复提交检查；官方来源/引用见 [CU-COMPARE](CU-COMPARE.md) §1.1 |
+| 官方 CUA 对比 | S1-S4 | `node evals/probe-cu-compare.mjs` / `probe-cu-compare-model.mjs` | 2026-12-17 dsh 0.3.0-rc.3 复跑：插件 L1 17/17（51/51 轮）、官方 15/17（`background_click` WPF 已知限制 + `show_activate` 环境），L2 默认三任务双臂 9/9；复杂综合任务扩展 workflow/formflow/dualwin 双臂各 9/9（总 wall 1,410.6s→616.4s、总 token 4,333,116→1,786,522）；清理与统计见 EVIDENCE §66/§67 | 同机/同夹具 L1 确定性矩阵与 L2 同模型端到端对比、复杂任务/双窗口、回执/重复提交检查；官方来源/引用见 [CU-COMPARE](CU-COMPARE.md) §1.1 |
 
 > 规模列中的 PASS/BLOCKED 为最近一次记录的日期与结果；逐轮历史、失败样本与环境态见 [EVIDENCE](EVIDENCE.md)。任务级 eval 的 41 条任务、阶段成员与脚本约定见 [evals/README](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/evals/README.md)。
 
@@ -85,7 +85,7 @@
 | `probe-ptc-live` | 2026-12-15 | paste 8/8、inputgap 8/8 | 自建 WPF fixture 无模型真机验证（EVIDENCE §47） |
 | `probe-expand-host` | 2026-12-16 | restart 12/12、fork 10/10、ptc 8/8、rc3 13/13（0.3.0-rc.3）；downgrade 8/8（0.2.2-rc.5） | 临时 `DSH_HOME` + mock provider；不触碰用户会话（EVIDENCE §47/§63） |
 | `probe-cache-ab` | 2026-12-16 | opencode 3×3 = 9/9（2026-12-15）；official smoke ENV（QUOTA） | 探针新增 `--provider deepseek-official`、多模型、`--tasks light,heavy`、wire 捕获与脱敏/安全 junction 清理；官方 `deepseek-flash` 1 轮 light smoke 在首个模型请求处因 `QUOTA: Insufficient Balance` ENV（EVIDENCE §65）；opencode 回退路由历史结果见 EVIDENCE §49；expand 仍 opt-in/默认 dispatcher |
-| `probe-cu-compare` / `probe-cu-compare-model` | 2026-12-15 | 前序：插件 17/17、官方 16/17；L2 visual 两臂各 3/3；二次复跑：插件 L1 17/17、官方 15/17（用户 Notepad 前台）、L2 双臂 9/9 | 同一台 Windows 11/同一 fixture/同一模型；官方 WPF `background_click` 已知限制（EVIDENCE §52/§53/§59，详见 [CU-COMPARE](CU-COMPARE.md) §2–§4） |
+| `probe-cu-compare` / `probe-cu-compare-model` | 2026-12-17 | dsh 0.3.0-rc.3 复跑：插件 L1 17/17、官方 15/17（`background_click` WPF 已知限制 + `show_activate` 环境）、L2 双臂 9/9；总 wall 701.4s/295.9s、总 token 1,999,793/684,179 | 同一台 Windows 11/同一 fixture/同一模型；官方 WPF `background_click` 已知限制（EVIDENCE §66，详见 [CU-COMPARE](CU-COMPARE.md) §2–§4） |
 
 ## 3. 离线套件（`npm test`）
 
@@ -400,11 +400,11 @@ node evals/headless-run.mjs --tasks t15 --repeats 5 --timeout-min 20 --patch eva
 - **Linux**：仅 Ubuntu CI 跑 `npm run check` / `npm test`；`probe-platform.mjs` 在非 Windows 只报 BLOCKED。无 Linux 任务套件，`verify-runtime` 可选；Linux 不作为发布门禁，文档不写“已支持”。
 - **Windows 专项**：`probe-display` 已记录 2 屏/混合 DPI；`dpi01` AC2 已过，真实模型跨屏点击 2026-11-22 PASS（历史样本）；`probe-common-dialogs` 对 Open/Save/Font/Color/Print 标准 `#32770` 6/6 PASS；`probe-wpf-dialog` WPF 模态 7/7 PASS；`probe-gesture-truth` private PASS、driver 中间 move BLOCKED；Chromium file chooser/print preview 仍 BLOCKED；虚拟桌面无驱动原语且 `win` 组合键 fail-closed → BLOCKED；UAC/安装器、Protected View、IME、Electron、Settings、VLC 仍在 [evals/BLOCKED](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/evals/BLOCKED.md)。
 - **真实模型缓存/成本**：`expand` 的 opencode 回退路由 3×3 已完成；2026-12-16 `probe-cache-ab.mjs` 已支持 official 多模型/轻重任务/wire 捕获；官方 `deepseek-flash` 1 轮 light smoke 因 `QUOTA: Insufficient Balance` 在首个请求处 ENV（EVIDENCE §65），`deepseek-v4-pro` 对照未测；默认仍 `dispatcher`、`expand` opt-in。
-- **当前版本/分支**：0.8.0 已发布（tag `v0.8.0`）；rc.3 兼容已推 `7bd0f4f`（未发版）；当前工作树含未发布 C28/C23 探针改动（未 commit）；离线 1273、PTC 212；见 EVIDENCE §63/§64/§65。
+- **当前版本/分支**：0.8.0 已发布（tag `v0.8.0`）；rc.3 兼容与 C28/C23 已提交推送 `4b87562`（未发版）；离线 1273、PTC 212；2026-12-17 对比测试重跑插件 L1 17/17、官方 15/17、L2 双臂 9/9，复杂综合任务 workflow/formflow/dualwin 双臂各 9/9（总 wall 1,410.6s→616.4s、总 token 4,333,116→1,786,522）；当前工作树含对比文档与复杂任务探针/夹具扩展（未提交）；见 EVIDENCE §63/§64/§65/§66/§67。
 
-## 11. 当前基线（2026-12-16）与历史索引
+## 11. 当前基线（2026-12-17）与历史索引
 
-### 11.1 最近一次完整通过基线（2026-12-16 dsh 0.3.0-rc.3，EVIDENCE §63）
+### 11.1 最近一次完整通过基线（2026-12-16 dsh 0.3.0-rc.3，EVIDENCE §63；对比 2026-12-17 复跑见 EVIDENCE §66）
 
 | 项 | 当前值 |
 |---|---|
@@ -416,7 +416,8 @@ node evals/headless-run.mjs --tasks t15 --repeats 5 --timeout-min 20 --patch eva
 | 打包 | `npm pack --dry-run --json` **108 文件**（无 tests/evals/node_modules） |
 | oracle | 全量 **40/41 PASS + t13 SKIP**；S4 **16/17 PASS + t13 SKIP**；0 FAIL/ENV/dirty（2026-12-16 rc.3，EVIDENCE §63） |
 | 评测参数化/像素 | p01-p03 AC2 **3/3**；t21/t22/a11y01 variants **9/9** |
-| 对比复验（历史 rc.2 数据） | 插件 **17/17** PASS；官方 **16/17**（干净环境基线，EVIDENCE §53）/ **15/17**（用户 Notepad 前台环境，EVIDENCE §59）；L2 双臂各 **9/9**（§11.3）；未在 rc.3 重跑 |
+| 对比复验（2026-12-17 dsh 0.3.0-rc.3 复跑，EVIDENCE §66） | 插件 L1 **17/17** PASS（51/51 轮）；官方 **15/17**（WPF `background_click` 已知限制 + `show_activate` 环境；45/51 轮）；L2 两臂各 **9/9** PASS（总 wall 701.4s→295.9s、总 token 1,999,793→684,179、steps 97→59、calls 88→50）；历史 rc.2 数据见 EVIDENCE §53/§59 与附录 B |
+| 复杂综合任务对比（2026-12-17 扩展，EVIDENCE §67） | 两臂各 **9/9** PASS（workflow/formflow/dualwin × 3 轮）；总 wall 1,410.6s→616.4s（−56.3%）、总 token 4,333,116→1,786,522（−58.8%）、steps 153→122、calls 144→113；24 个 fixture 全部精确关闭 | 路由 `opencode-go/deepseek-v4.1-flash`；自建 WPF 夹具（form 新夹具 + 双窗口），非 Office/浏览器任务 |
 | 版本/部署 | npm `dsh-win-computer-use@0.8.0`（tag `v0.8.0`）；web profile 已安装 0.8.0（备份 `dsh-win-computer-use.0.7.0-kept`）并重启，会话内冒烟待用户侧执行 |
 
 ### 11.2 前序当前工作树门禁重跑（2026-12-15，EVIDENCE §59；历史）
@@ -433,7 +434,9 @@ node evals/headless-run.mjs --tasks t15 --repeats 5 --timeout-min 20 --patch eva
 
 | 日期 | 里程碑/证据 | 位置 |
 |---|---|---|
-| 2026-12-15 | 对比与发布前门禁重跑（当前工作树）：离线/runtime/live/safety/perf/L1/L2 通过；oracle 因用户 Notepad 环境阻塞 | [EVIDENCE](EVIDENCE.md) §59、[CU-COMPARE](CU-COMPARE.md) §2–§5 |
+| 2026-12-17 | 复杂综合任务对比扩展（workflow/formflow/dualwin，dsh 0.3.0-rc.3，提交 `4b87562` 基线）：两臂各 9/9 PASS；总 wall 1,410.6s→616.4s、总 token 4,333,116→1,786,522、steps 153→122、calls 144→113；24 fixture 全关；夹具/探针改动未提交 | [EVIDENCE](EVIDENCE.md) §67、[CU-COMPARE](CU-COMPARE.md) §3.1 |
+| 2026-12-17 | 官方 CUA vs 插件对比测试重跑（dsh 0.3.0-rc.3，提交 `4b87562`）：
+| 2026-12-15 | 对比与发布前门禁重跑（当前工作树）：离线/runtime/live/safety/perf/L1/L2 通过；oracle 因用户 Notepad 环境阻塞 |
 | 2026-12-15 | 0.7.0 发布前门禁复核：18/18、33/33、oracle 40/41（S4 16/17）、离线 1205 | [EVIDENCE](EVIDENCE.md) §54、§55 |
 | 2026-12-15 | A22 修复：selectText 策略重授权与密码硬化；离线 37/1240、PTC 209、语法 100/100、pack 108 | [EVIDENCE](EVIDENCE.md) §60 |
 | 2026-12-16 | 官方 CU rc.3 兼容/审批超时/输入安全锁存实现（已推送 `7bd0f4f`，未发版）；dsh 0.3.0-rc.3 升级；离线 37/1266、PTC 211、语法 100/100、pack 108；verify-runtime 18/18 MCP+CLI、live 33/33、safety 13/13、host restart 12/12 / fork 10/10 / ptc 8/8 / rc3 13/13、全量 oracle 40/41 + t13 SKIP、S4 16/17 + t13 SKIP、perf 72/72 | [EVIDENCE](EVIDENCE.md) §63 |

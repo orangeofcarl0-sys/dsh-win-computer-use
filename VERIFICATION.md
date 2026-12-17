@@ -2,7 +2,7 @@
 
 > 目的：把“声称支持”变成可复现的当前证据；区分最近一次重跑、完整通过基线、条件/历史验证与未验证项，逐轮原始记录见 [docs/EVIDENCE.md](docs/EVIDENCE.md)。
 > 读者：使用者、集成者、维护者、安全审查者、评测者。
-> 状态：当前参考｜最后核对 2026-12-16（`v0.8.0` 已发布；rc.3 兼容/审批超时/输入锁存已推送 `7bd0f4f`（未发版）；当前未发布工作树含 C28 残余延迟优化与 C23 探针/smoke，离线 **1273** 项、PTC **212** 通过；见 §1.3/§1.4 与 [EVIDENCE §63/§64/§65](docs/EVIDENCE.md)）。
+> 状态：当前参考｜最后核对 2026-12-17（`v0.8.0` 已发布；rc.3 兼容、C28 残余延迟优化与 C23 探针/smoke 已提交推送 `4b87562`（未发版）；离线 **1273** 项、PTC **212** 通过；2026-12-17 在 dsh 0.3.0-rc.3 上重跑官方 CUA vs 插件对比：插件 L1 17/17、官方 15/17（WPF `background_click` 已知限制 + `show_activate` 环境），L2 双臂 9/9；新增复杂综合任务 workflow/formflow/dualwin 双臂各 9/9 PASS（总 wall 1,410.6s→616.4s、总 token 4,333,116→1,786,522）；当前工作树含本轮对比文档与复杂任务探针/夹具扩展（未提交）；见 §1.3/§1.4/§1.5/§1.6 与 [EVIDENCE §63/§64/§65/§66/§67](docs/EVIDENCE.md)）。
 > 相关：[docs/TESTING.md](docs/TESTING.md) · [docs/EVIDENCE.md](docs/EVIDENCE.md) · [docs/CU-COMPARE.md](docs/CU-COMPARE.md) · [docs/WINDOWS.md](docs/WINDOWS.md) · [docs/DRIVER-SDK.md](docs/DRIVER-SDK.md) · [MAINTAINING](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/MAINTAINING.md) · [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md) · [evals/README](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/evals/README.md)。
 
 ## 1. 当前基线、最近重跑与环境
@@ -63,13 +63,13 @@
 | eval oracle（全量） | ✅ **40/41 PASS + t13 SKIP** | 41 任务；t13 预期 SKIP；0 FAIL/ENV/dirty；日志 `2026-12-16T12-18-37` |
 | dsh host 探针（mock provider） | ✅ restart **12/12**、fork **10/10**、ptc **8/8**、rc3 **13/13** | rc3：Chat 仅 `web_search`/`web_fetch` 允许清单（mock 实测 `["web_fetch"]`，无插件/官方 CUA 工具）、默认 `Provider：dsh-cua` 冲突提示、`ui-cua.enabled:false` 后无提示且 hybrid 面正常；临时隔离 `DSH_HOME` |
 | 默认路径 perf | ✅ **72/72 PASS** | default/ablation ×3；cleanupFailures=0、clipboardRestoreFailures=0；报告 %TEMP% 临时文件（不入库），fixture 精确关闭 |
-| 官方 CUA 对比 L1/L2 | 未在 rc.3 重跑 | 对比数据仍基于 rc.2（EVIDENCE §53/§59）；见 [CU-COMPARE](docs/CU-COMPARE.md) §1.1 |
+| 官方 CUA 对比 L1/L2 | 后续已补跑（2026-12-17，见 §1.5） | 插件 L1 17/17、官方 15/17（WPF 已知限制 + `show_activate` 环境）；L2 双臂 9/9（EVIDENCE §66） |
 
 **新增修复**：持久 MCP transport 与 sidecar 子进程/stdio 空闲 unref、在途 ref，修复 rc.3 headless 回合结束后被空闲持久进程挂住不退出。详细记录见 [EVIDENCE §63](docs/EVIDENCE.md)。
 
 ### 1.4 2026-12-16 C28 残余延迟优化与 C23 官方主路由 probe/smoke（未发布工作树）
 
-> rc.3 兼容/审批超时/输入锁存已提交推送 `7bd0f4f`（未发版）；本节改动未 commit/push/tag/publish。
+> rc.3 兼容/审批超时/输入锁存已提交推送 `7bd0f4f`；C28/C23 改动随后提交推送 `4b87562`（均未发版）。2026-12-17 仅重跑对比测试并更新文档（未提交）。
 
 | 项 | 本轮结果 | 说明 |
 |---|---|---|
@@ -83,6 +83,31 @@
 | 证据 | [EVIDENCE §64](docs/EVIDENCE.md) / §65 | C28 实现/审计/回归与 C23 探针/smoke 记录 |
 
 
+
+### 1.5 2026-12-17 官方 CUA vs 插件对比测试重跑（dsh 0.3.0-rc.3，提交 4b87562）
+
+> 仅重跑 L1/L2 对比探针并更新文档；无代码改动，未重跑离线/runtime/live/safety/oracle/perf，未 commit/push/tag/publish。
+
+| 项 | 本轮结果 | 说明 |
+|---|---|---|
+| L1 无模型矩阵（17 用例 × 双臂 × 3 轮） | 插件 ✅ **17/17 PASS（51/51 轮）**；官方 **15/17 PASS（45/51 轮）**（[EVIDENCE §66](docs/EVIDENCE.md)） | 官方 `background_click` WPF 0/3（已知限制）+ `show_activate` 0/3（`FOREGROUND_DENIED`，前台停留 HWND 68816 环境）；其余 15 用例两臂 3/3；清理记录 114 条全部 `closed=true`、`forcedExactPid=0`；剪贴板 6/6 |
+| L2 同模型端到端（3 任务 × 双臂 × 3 轮） | 两臂 ✅ **9/9 PASS**，0 FAIL/ENV/timeout，`fatal=null` | 路由 `opencode-go/deepseek-v4.1-flash`；18 个 fixture 全部精确关闭、`forcedExactPid=0`；无残留探针进程/窗口 |
+| L2 对比（官方 / 插件） | 中位 wall **65.7s / 27.8s**（总 701.4s / 295.9s）；steps **97 / 59**；calls **88 / 50**；总 token **1,999,793 / 684,179**；输出 **23,236 / 6,121**；工具错误 **1 / 0**；auto-consent **72 / 0** | 总 wall −57.8%、总 token −65.8%、输出 −73.7%、非缓存输入 −30.6%；逐任务中位 wall form 71.8→27.2s、scroll 98.9→49.0s、visual 59.5→23.1s；官方 rc.3 每轮含 1 次 `skill` 调用与 8 次 consent |
+| 证据 | [EVIDENCE §66](docs/EVIDENCE.md)、[CU-COMPARE](docs/CU-COMPARE.md) §2–§4 | 报告在 `%TEMP%/cu-compare-l1-rerun-2026-12-17.json`、`%TEMP%/cu-compare-l2-rerun-2026-12-17.json`，不入库；2026-12-15 rc.2 详细表见 EVIDENCE 附录 B |
+
+### 1.6 2026-12-17 复杂综合任务对比扩展（workflow / formflow / dualwin）
+
+> 在提交 `4b87562` 的插件运行时基线上新增未提交的对比夹具/探针任务并运行真实模型对比；未改插件运行时代码，未重跑离线/runtime/live/safety/oracle/perf，未 commit/push/tag/publish。
+
+| 项 | 本轮结果 | 说明 |
+|---|---|---|
+| 夹具/探针扩展与自检 | ✅ `cu-compare-fixture.mjs` 新增 `form` WPF 夹具与窗口位置选项；`probe-cu-compare-model.mjs` 新增 `workflow`/`formflow`/`dualwin` 与多夹具支持（`fixtureSpecs`/`fixtureStates`） | 真实驱动 + 插件适配器夹具自检：form 达到 `APPROVED:Alice-7K2|CUA-42`；dualwin 两夹具 HWND/PID 不同；三者精确关闭 `closed=true,exitCode=0,forcedExactPid=false`；`node --check` 通过 |
+| 复杂综合任务对比（3 任务 × 双臂 × 3 轮） | 两臂 ✅ **9/9 PASS**，0 FAIL/ENV/timeout，`fatal=null` | 路由 `opencode-go/deepseek-v4.1-flash`；`workflow`/`formflow`/`dualwin` 每任务 3/3；oracle 终态与精确一次副作用全部通过；24 个 fixture 全部精确关闭、`forcedExactPid=0` |
+| 逐任务中位（官方 / 插件） | `workflow` 242.1s/20 steps/19 calls → **105.2s/19/18**；`formflow` 139.9s/15/14 → **46.0s/11/10**；`dualwin` 69.8s/12/11 → **55.5s/12/11** | wall −56.5% / −67.1% / −20.5%；steps −5.0% / −26.7% / 0%；calls −5.3% / −28.6% / 0%；`dualwin` 官方 r1 246.74s/24 steps 为长尾 |
+| 合计（官方 / 插件） | 总 wall **1,410.6s / 616.4s**（−56.3%）；steps **153 / 122**；calls **144 / 113**；总 token **4,333,116 / 1,786,522**（−58.8%）；输出 **56,227 / 17,782**（−68.4%）；工具错误 **1 / 1**；auto-consent **81（9/轮）/ 0** | 单次中位 wall 150.9s / 55.5s；总 token 中位 435,458 / 157,618；官方 144 calls = 135 `cua_run_code` + 9 `skill`，插件 113 = 58 `screen_observe` + 55 `computer_do` |
+| 证据 | [EVIDENCE §67](docs/EVIDENCE.md)、[CU-COMPARE](docs/CU-COMPARE.md) §3.1 | 报告在 `%TEMP%/cu-compare-l2-complex-2026-12-17.json`、`%TEMP%/cu-compare-l2-complex-2026-12-17.log`，不入库；无残留探针进程/窗口/临时目录 |
+
+**边界**：任务仍为自建 WPF 夹具（`dualwin` 为同屏两窗口，非多应用/Office/浏览器任务）；n=3 单机脏桌面仅方向性；L2 路由为 `opencode-go/deepseek-v4.1-flash`（回退路由），不代表官方 DeepSeek API `deepseek-flash` addition-only 主路由结论；当前工作树含本轮对比文档与未提交的 `evals/` 夹具/探针扩展。
 
 ## 2. 当前验证矩阵（功能与契约）
 
@@ -261,7 +286,7 @@ node evals/probe-ptc-live.mjs --case inputgap
 - `live-action` 输出 **33/33**（会打开临时记事本窗口；按精确 HWND 清理，不按进程名杀，残留需如实报告）。
 - `probe-safety-runtime` 输出 **13/13**。
 - `verify-oracles` 全量 **40/41 PASS + t13 SKIP**；S4 **16/17 PASS + t13 SKIP**；SKIP 不是 PASS，dirty/ENV 不计入 pass。若桌面有用户 Notepad 运行，默认门禁会因 TabState 保护拒绝备份（exit 2）；不要关闭用户窗口，保存后重跑。`--isolation dirty` 的替代结果用于定位，不冒充默认/全量门禁通过（§1.1、EVIDENCE §59）。
-- 对比/性能探针：L1 插件 17/17 为当前基线；官方受桌面/fixture 限制以实际记录为准（干净环境 16/17；用户 Notepad 前台时 `show_activate` 可失败）；L2 两臂目标均 9/9，无 ENV/timeout；perf **72/72 PASS**、cleanupFailures=0。详见 [docs/CU-COMPARE.md](docs/CU-COMPARE.md) §2–§5 与 EVIDENCE §59。
+- 对比/性能探针：2026-12-17 dsh 0.3.0-rc.3 复跑插件 L1 17/17（51/51 轮）、官方 15/17（WPF `background_click` 已知限制 + `show_activate` 环境）；L2 默认三任务两臂均 9/9、无 ENV/timeout，插件 wall/token/steps/calls 更低；复杂综合任务扩展（workflow/formflow/dualwin）两臂各 9/9 PASS，总 wall 1,410.6s→616.4s、总 token 4,333,116→1,786,522、steps 153→122、calls 144→113（EVIDENCE §67）；perf **72/72 PASS**、cleanupFailures=0。详见 [docs/CU-COMPARE.md](docs/CU-COMPARE.md) §2–§5 与 EVIDENCE §66/§67（历史 rc.2 轮次见 §53/§59）。
 - 阶段成员：S1 10 / S2 5 / S3 26 / S4 17（成员合计 58，唯一 41）；`node tests/tasks.check.mjs` 必须通过。
 - `npm pack --dry-run --json` 的文件数与 `tests/docs.facts.json` / [docs/store-evidence.md](docs/store-evidence.md) 一致（当前 **108 文件**）。
 - headless 探针的 `status` 返回 `dispatcher` / 2 可见 / 21 隐藏（`expand` 仅在 dsh 0.3 上显式设 `surfaceMode: expand` 并核对；0.2.2 会显示降级提示）。

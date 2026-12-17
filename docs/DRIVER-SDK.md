@@ -203,7 +203,7 @@ initialize → notifications/initialized → tools/call（可并发多个 id）
 
 真机验证顺序：`verify-runtime`（默认 MCP 与 `CUA_DRIVER_TRANSPORT=cli` 各跑一次）→ `probe-driver-shape` → `probe-modifier` → `probe-combo-foreground` → `probe-private-drag` → `probe-from-zoom` → `probe-native-freshness` → t11/t14/t15/t17。
 
-当前离线基线（2026-12-16 工作树）：离线 37 套 / 1273 项、`npm run check` 907 项（语法 100/100、docs 16）、pack 108 文件；dsh 0.3.0-rc.3 真机 `verify-runtime` 18/18（MCP 与 CLI）、`live-action.e2e` 33/33、安全探针 13/13、全量 oracle 40/41 + t13 SKIP、host 探针 restart 12/12 / fork 10/10 / ptc 8/8 / rc3 13/13、perf 72/72（EVIDENCE §63）；L1 对比数据仍为 rc.2 轮次（插件 17/17、官方 16/17 WPF 已知限制、二次复跑官方 15/17；EVIDENCE §53/§59）。完整矩阵见 [VERIFICATION](../VERIFICATION.md) §1.3 与 [EVIDENCE](EVIDENCE.md) §63。
+当前离线基线（2026-12-17 工作树，代码基线提交 `4b87562`）：离线 37 套 / 1273 项、`npm run check` 907 项（语法 100/100、docs 16）、pack 108 文件；dsh 0.3.0-rc.3 真机 `verify-runtime` 18/18（MCP 与 CLI）、`live-action.e2e` 33/33、安全探针 13/13、全量 oracle 40/41 + t13 SKIP、host 探针 restart 12/12 / fork 10/10 / ptc 8/8 / rc3 13/13、perf 72/72（EVIDENCE §63/§64）；L1/L2 对比已于 2026-12-17 在 rc.3 重跑（插件 L1 17/17、官方 15/17 含 WPF `background_click` 已知限制与 `show_activate` 环境；L2 双臂 9/9；EVIDENCE §66），历史 rc.2 轮次见 EVIDENCE §53/§59。完整矩阵见 [VERIFICATION](../VERIFICATION.md) §1.3/§1.5 与 [EVIDENCE](EVIDENCE.md) §63/§66。
 
 ## 8. 维护注意事项
 

@@ -51,6 +51,8 @@ function wpfFixtureScript() {
   return String.raw`param(
   [Parameter(Mandatory = $true)][string]$StateFile,
   [Parameter(Mandatory = $true)][string]$Title,
+  [int]$Left = 150,
+  [int]$Top = 110,
   [int]$TargetX = 80,
   [int]$TargetY = 40
 )
@@ -78,7 +80,7 @@ function Write-State {
 $app = New-Object System.Windows.Application
 $win = New-Object System.Windows.Window
 $win.Title = $Title
-$win.Left = 150; $win.Top = 110; $win.Width = 640; $win.Height = 540
+$win.Left = $Left; $win.Top = $Top; $win.Width = 640; $win.Height = 540
 $win.WindowStartupLocation = [System.Windows.WindowStartupLocation]::Manual
 $win.ShowActivated = $false
 $root = New-Object System.Windows.Controls.StackPanel
@@ -263,6 +265,111 @@ $win.Add_ContentRendered({
 `
 }
 
+function formFixtureScript() {
+  return String.raw`param(
+  [Parameter(Mandatory = $true)][string]$StateFile,
+  [Parameter(Mandatory = $true)][string]$Title,
+  [int]$Left = 150,
+  [int]$Top = 110
+)
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName PresentationFramework
+Add-Type -AssemblyName PresentationCore
+Add-Type -AssemblyName WindowsBase
+$script:state = [ordered]@{
+  ok = $true; owned = $true; kind = 'form'; pid = $PID; hwnd = 0; title = $Title
+  processStart = (Get-Process -Id $PID).StartTime.ToString('o'); at = (Get-Date).ToString('o')
+  name = 'GUEST'; code = '0000'; agreed = $false; submits = 0; status = 'READY'; focus = ''
+  windowState = 'Normal'; minimized = $false
+}
+function Write-State {
+  $script:state.at = (Get-Date).ToString('o')
+  [IO.File]::WriteAllText($StateFile, ($script:state | ConvertTo-Json -Compress -Depth 6),
+    (New-Object System.Text.UTF8Encoding($false)))
+}
+$app = New-Object System.Windows.Application
+$win = New-Object System.Windows.Window
+$win.Title = $Title
+$win.Left = $Left; $win.Top = $Top; $win.Width = 520; $win.Height = 400
+$win.WindowStartupLocation = [System.Windows.WindowStartupLocation]::Manual
+$win.ShowActivated = $false
+$root = New-Object System.Windows.Controls.StackPanel
+
+function Add-Label([string]$text) {
+  $lbl = New-Object System.Windows.Controls.TextBlock
+  $lbl.Text = $text; $lbl.Margin = '24,12,24,2'; $lbl.FontSize = 13
+  [void]$root.Children.Add($lbl)
+}
+function New-TextBox([string]$label, [string]$initial) {
+  $tb = New-Object System.Windows.Controls.TextBox
+  $tb.Height = 28; $tb.Width = 440; $tb.Margin = '24,0,24,8'; $tb.FontSize = 15; $tb.Text = $initial
+  [System.Windows.Automation.AutomationProperties]::SetName($tb, $label)
+  [System.Windows.Automation.AutomationProperties]::SetAutomationId($tb, $label)
+  [void]$root.Children.Add($tb)
+  return $tb
+}
+Add-Label 'NameField'
+$nameBox = New-TextBox 'NameField' 'GUEST'
+Add-Label 'CodeField'
+$codeBox = New-TextBox 'CodeField' '0000'
+$agree = New-Object System.Windows.Controls.CheckBox
+$agree.Content = 'Agree'; $agree.Margin = '24,8,24,8'; $agree.FontSize = 15; $agree.IsChecked = $false
+[System.Windows.Automation.AutomationProperties]::SetName($agree, 'Agree')
+[System.Windows.Automation.AutomationProperties]::SetAutomationId($agree, 'Agree')
+[void]$root.Children.Add($agree)
+$buttons = New-Object System.Windows.Controls.StackPanel
+$buttons.Orientation = 'Horizontal'
+$submit = New-Object System.Windows.Controls.Button
+$submit.Content = 'Submit'; $submit.Width = 120; $submit.Height = 32; $submit.Margin = '24,8,0,8'
+[System.Windows.Automation.AutomationProperties]::SetName($submit, 'Submit')
+[System.Windows.Automation.AutomationProperties]::SetAutomationId($submit, 'Submit')
+[void]$buttons.Children.Add($submit)
+[void]$root.Children.Add($buttons)
+$status = New-Object System.Windows.Controls.TextBox
+$status.Height = 28; $status.Width = 440; $status.Margin = '24,8,24,8'; $status.IsReadOnly = $true; $status.Text = 'READY'
+[System.Windows.Automation.AutomationProperties]::SetName($status, 'Status')
+[System.Windows.Automation.AutomationProperties]::SetAutomationId($status, 'Status')
+[void]$root.Children.Add($status)
+$win.Content = $root
+$nameBox.Add_TextChanged({ try { $script:state.name = [string]$nameBox.Text; Write-State } catch {} })
+$codeBox.Add_TextChanged({ try { $script:state.code = [string]$codeBox.Text; Write-State } catch {} })
+$nameBox.Add_GotFocus({ try { $script:state.focus = 'NameField'; Write-State } catch {} })
+$codeBox.Add_GotFocus({ try { $script:state.focus = 'CodeField'; Write-State } catch {} })
+$agree.Add_GotFocus({ try { $script:state.focus = 'Agree'; Write-State } catch {} })
+$agree.Add_Checked({ try { $script:state.agreed = $true; Write-State } catch {} })
+$agree.Add_Unchecked({ try { $script:state.agreed = $false; Write-State } catch {} })
+$submit.Add_Click({
+  try {
+    if (-not $script:state.agreed) {
+      $script:state.status = 'ERROR:AGREE-REQUIRED'
+    } else {
+      $script:state.submits = [int]$script:state.submits + 1
+      $script:state.status = 'APPROVED:' + [string]$nameBox.Text + '|' + [string]$codeBox.Text
+    }
+    $status.Text = [string]$script:state.status
+    Write-State
+  } catch {}
+})
+$win.Add_StateChanged({
+  try {
+    $script:state.windowState = [string]$win.WindowState
+    $script:state.minimized = ($win.WindowState -eq [System.Windows.WindowState]::Minimized)
+    Write-State
+  } catch {}
+})
+$win.Add_ContentRendered({
+  try {
+    $helper = New-Object System.Windows.Interop.WindowInteropHelper($win)
+    $script:state.hwnd = [long]$helper.Handle
+    $script:state.processStart = (Get-Process -Id $PID).StartTime.ToString('o')
+    try { [void]$nameBox.Focus() } catch {}
+    Write-State
+  } catch {}
+})
+[void]$win.ShowDialog()
+`
+}
+
 // ---------------------------------------------------------------------------
 // WinForms fixture（ShowWithoutActivation 避免抢占用户前台）
 // ---------------------------------------------------------------------------
@@ -433,7 +540,7 @@ public static class CuaCompareClose {
 
 /**
  * 生成并在新临时目录中启动一个夹具。
- * @param {{kind?: 'wpf'|'winforms', title?: string, targetX?: number, targetY?: number, workDir?: string}} opts
+ * @param {{kind?: 'wpf'|'winforms'|'form', title?: string, targetX?: number, targetY?: number, left?: number, top?: number, workDir?: string}} opts
  */
 export async function startFixture(opts = {}) {
   const kind = opts.kind || 'wpf'
@@ -443,7 +550,7 @@ export async function startFixture(opts = {}) {
   const stateFile = join(workDir, 'state.json')
   const fixturePath = join(workDir, `fixture-${kind}.ps1`)
   const closePath = join(workDir, 'close.ps1')
-  writeFileSync(fixturePath, kind === 'winforms' ? winformsFixtureScript() : wpfFixtureScript(), 'utf8')
+  writeFileSync(fixturePath, kind === 'winforms' ? winformsFixtureScript() : (kind === 'form' ? formFixtureScript() : wpfFixtureScript()), 'utf8')
   writeFileSync(closePath, closeScript(), 'utf8')
   const args = [
     '-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', fixturePath,
@@ -451,6 +558,10 @@ export async function startFixture(opts = {}) {
   ]
   if (kind === 'wpf') {
     args.push('-TargetX', String(opts.targetX ?? 80), '-TargetY', String(opts.targetY ?? 40))
+  }
+  if (kind === 'wpf' || kind === 'form') {
+    if (opts.left !== undefined && opts.left !== null) args.push('-Left', String(opts.left))
+    if (opts.top !== undefined && opts.top !== null) args.push('-Top', String(opts.top))
   }
   const child = spawn(PS, args, { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] })
   let stderr = ''

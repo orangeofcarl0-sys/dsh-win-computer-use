@@ -79,7 +79,7 @@ npm run check; echo "check=$?"
 node -e "const f=require('./tests/docs.facts.json'); console.log(f)"
 ```
 
-当前受检基线（2026-12-16 工作树，dsh 0.3.0-rc.3 已升级并验证）：工具 23（dispatcher 2/21、hybrid 7/16）、配置 34、离线 37 套/**1273** 项、`npm run check` 通过（语法 100/100、`docs:check` 16 项、tasks 校验 907 项）、pack 108 文件；真机门禁：`verify-runtime` 18/18 MCP+CLI、`probe-safety-runtime` 13/13、`live-action` 33/33、全量 oracle 40/41 + t13 SKIP、S4 16/17 + t13 SKIP、host restart 12/12 / fork 10/10 / ptc 8/8 / rc3 13/13、C28 perf 最终 72/72（default/ablation ×3；首轮高负载 71/72 记 ENV）；当前 C28/C23 改动未 commit/push/tag/publish，发布前按 §3 复跑。任何计数变化先改 `tests/docs.facts.json` 与源头，再同步文档。
+当前受检基线（2026-12-17 工作树，dsh 0.3.0-rc.3 已升级并验证）：工具 23（dispatcher 2/21、hybrid 7/16）、配置 34、离线 37 套/**1273** 项、`npm run check` 通过（语法 100/100、`docs:check` 16 项、tasks 校验 907 项）、pack 108 文件；真机门禁：`verify-runtime` 18/18 MCP+CLI、`probe-safety-runtime` 13/13、`live-action` 33/33、全量 oracle 40/41 + t13 SKIP、S4 16/17 + t13 SKIP、host restart 12/12 / fork 10/10 / ptc 8/8 / rc3 13/13、C28 perf 最终 72/72（default/ablation ×3；首轮高负载 71/72 记 ENV）；C28/C23 改动已提交推送 `4b87562`（未发版）；2026-12-17 在 dsh 0.3.0-rc.3 上重跑 L1/L2 对比（插件 L1 17/17、官方 15/17，L2 双臂 9/9，EVIDENCE §66）并扩展复杂综合任务 workflow/formflow/dualwin（双臂各 9/9 PASS，总 wall 1,410.6s→616.4s、总 token 4,333,116→1,786,522，EVIDENCE §67）；当前工作树含对比文档与复杂任务夹具/探针扩展（未提交）；发布前按 §3 复跑。任何计数变化先改 `tests/docs.facts.json` 与源头，再同步文档。
 
 ### 3.1 最近一次工作树门禁重跑（2026-12-15，EVIDENCE §59）
 

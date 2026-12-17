@@ -2,7 +2,7 @@
 
 > 目的：把 dsh 宿主、插件工具面、观察/动作管线、cua-driver 传输、PowerShell sidecar、会话日志与 eval 串成一张可诊断的图。
 > 读者：排障者、集成者、维护者。
-> 状态：当前实现｜最后核对 2026-12-16（适用 dsh 0.2.2-rc.1 ~ 0.3.0-rc.3；Windows 优先；当前工作树含未发布 rc.3 兼容/审批超时/输入锁存改动）。
+> 状态：当前实现｜最后核对 2026-12-17（适用 dsh 0.2.2-rc.1 ~ 0.3.0-rc.3；Windows 优先；rc.3 兼容、C28 与 C23 已提交推送 `4b87562`（未发版）；2026-12-17 对比重跑见 EVIDENCE §66）。
 > 相关文档：[ARCHITECTURE](ARCHITECTURE.md) · [WINDOWS](WINDOWS.md) · [DRIVER-SDK](DRIVER-SDK.md) · [TESTING](TESTING.md) · [ERRORS](ERRORS.md) · [VERIFICATION](../VERIFICATION.md) · [EVIDENCE](EVIDENCE.md)。
 
 ## 1. 总览
@@ -386,7 +386,7 @@ cleanup -> setup -> dsh headless -> oracle -> cleanup
 | 真驱动运行时 | 18/18（MCP 与 `CUA_DRIVER_TRANSPORT=cli` 各 18/18） | `node verify-runtime.mjs`；[EVIDENCE §56/§57](EVIDENCE.md) |
 | 安全运行时探针 | 13/13 | `node evals/probe-safety-runtime.mjs`；[EVIDENCE §57](EVIDENCE.md) |
 | 真桌面动作闭环 | 33/33（3 轮） | `node tests/live-action.e2e.mjs 3`；[EVIDENCE §57](EVIDENCE.md) |
-| 官方 CUA 对比（[官方来源与引用](CU-COMPARE.md#11-官方-computer-use定义与引用)） | 前序干净环境 L1 插件 17/17、官方 16/17（WPF `background_click` 已知限制；EVIDENCE §53）；二次复跑插件 L1 17/17、L2 双臂 9/9，官方 15/17（用户 Notepad 前台；EVIDENCE §59） | `evals/probe-cu-compare.mjs` |
+| 官方 CUA 对比（[官方来源与引用](CU-COMPARE.md#11-官方-computer-use定义与引用)） | 2026-12-17 dsh 0.3.0-rc.3 复跑插件 L1 17/17、官方 15/17（WPF `background_click` 已知限制 + `show_activate` 环境），L2 双臂 9/9；总 wall 701.4s→295.9s、总 token 1,999,793→684,179（EVIDENCE §66）；历史 rc.2 见 EVIDENCE §53/§59 | `evals/probe-cu-compare.mjs` / `probe-cu-compare-model.mjs` |
 | 当前验证矩阵 | [VERIFICATION](../VERIFICATION.md) | 逐项证据与未验证项 |
 
 > 说明：`evals/` 与 `tests/` 不进入 npm 发布包；上面命令中的路径是仓库工作树路径。历史逐轮步数/探针输出见 [EVIDENCE](EVIDENCE.md)；版本记录见 [CHANGELOG](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/CHANGELOG.md)。
