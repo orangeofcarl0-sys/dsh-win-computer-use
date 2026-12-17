@@ -1,7 +1,7 @@
 # EVIDENCE — 按日期归档的运行证据
 
 > 目的：保存逐轮步数、探针结果、一次性结论与失败样本；**不描述当前实现**。当前行为见 [README](../README.md) 与各参考文档。
-> 状态：历史证据（append-only；最后追加 2026-12-17；最新编号见文末 §66）。
+> 状态：历史证据（append-only；最后追加 2026-12-17；最新编号见文末 §70）。
 > 相关：[VERIFICATION](../VERIFICATION.md)（当前矩阵）· [TESTING](TESTING.md)（测试方法）· [TRAJECTORY-ANALYSIS](TRAJECTORY-ANALYSIS.md)（模型行为分析）· [CU-COMPARE](CU-COMPARE.md)（对比实测汇总）。
 > 读法：按倒序日期时间线阅读；每条记录保留运行时的环境、版本与原始数字。文档漂移修复或后续版本推翻旧结论时，在本文件追加新日期节并在当前参考文档更新，不回溯改写旧结果。
 
@@ -1751,3 +1751,12 @@ L1 汇总：**本插件 17/17 PASS；官方 15/17 PASS**。官方两处失败分
 - 默认路径性能：`node evals/probe-plugin-perf.mjs --profiles default,ablation --rounds 3 --out %TEMP%/rel09-perf.json`：**72/72 PASS**，`cleanupFailures=0`、72 fixture 精确关闭（notClosed=0、forced=0）、剪贴板恢复 6/6、`fatal=null`（exit 0；报告仅 `%TEMP%`，不入库）。
   - 中位（ms）：default `ax_full` 1001.4、`ax_repeat` 1674.2、`native_screenshot` 1007.2、`element_actions` 3414.3、`background_click` 1500.4、`background_text` 3240.6、`coordinate_click` 1301.8；default-ptc `ptc_getState` 2064.1、`ptc_click` 2137.4、`ptc_typeText` 2285.3、`ptc_selectText` 6756、`ptc_paste` 2595.5；ablation `ax_full` 577.7、`ax_repeat` 896.2、`native_screenshot` 518.8、`element_actions` 2673.7、`background_click` 810.2、`background_text` 2694.8、`coordinate_click` 1371、`ptc_getState` 1869.6、`ptc_click` 2087.2、`ptc_typeText` 1985.7、`ptc_selectText` 6461.3、`ptc_paste` 2305.2。
 - 结论：0.9.0 发布前门禁在干净 bump 提交上全部通过；随后完成发布文档同步、tag `v0.9.0`、npm publish 与 web profile 部署（记录见 §70 与 [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md) §10）。未把未跑项当 pass；C23 官方 API smoke 因 QUOTA ENV/延期边界不变（§65）。
+
+## 70. 2026-12-17 0.9.0 发布记录（tag/npm/web profile）
+
+- 发布提交：`cab2d14`（`0.9.0 发布前门禁复核：门禁记录与状态同步`；父提交 `99d4351` 为版本 bump）；注解 tag `v0.9.0` 指向 `cab2d14` 并已推送 `origin/main` 与 `origin/v0.9.0`（`git ls-remote` 校验 tag object `7958e4ccd1e30eb492dd5e66337069075756c4c3` / deref `cab2d149b7dc91ea37649aa5a2dea7a08a5c3ebe`）。
+- npm：`npm publish --access public` 成功发布 `dsh-win-computer-use@0.9.0`（tarball 108 文件，package size 758.8 kB / unpacked 2.1 MB，shasum `3c8fcb767ca9eaaf5efa19d87207c37b29c114f8`）；registry 传播后 `npm view dsh-win-computer-use version dist-tags --json` 返回 `0.9.0` / `latest: 0.9.0`。
+- web profile 部署：备份原 0.8.0 目录为 `dsh-win-computer-use.0.8.0-kept`，备份 profile `package.json` / `pnpm-lock.yaml` 为 `.bak-pre-0.9.0-20261217-142127`；`dsh plugin --profile web add dsh-win-computer-use@0.9.0` exit 0（pnpm 安装完成；既有无关警告 `dsh-rules-manager@1.7.0` 不兼容保持，与本插件无关）；`dsh --profile web --dump-config` 含 `dsh-win-computer-use`（3 处）；部署目录与 profile 依赖均为 `0.9.0`。
+- 重启：`D:/dsh/restart-dsh-capture.ps1` 在 40s 等待窗口内返回 `NOT-READY`（启动/日志写入慢于脚本窗口），随后确认新 `dsh web` 进程 PID 20032 监听 `127.0.0.1:3080`、`web-latest.log` 输出 tokened URL、HTTP HEAD `/` 返回 401（旧进程 59776 已退出）。
+- 重启日志：`web-latest.err.log` 无 `dsh-win-computer-use` 加载错误；存在既有无关告警：`dsh-rules-manager@1.7.0` 与 dsh 0.3.0-rc.3 不兼容被跳过、`dsh-background-agents` continuable subagent provider 错误（与 0.8.0 发布时记录一致，不冒称由本插件引起或已修复）。
+- 会话内 UI 冒烟（`computer_do(action="status")` / `screen_observe`）待用户侧执行；发布门禁后无 Notepad/探针残留；发布提交处工作树干净。

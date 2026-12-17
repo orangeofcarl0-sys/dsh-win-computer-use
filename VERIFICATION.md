@@ -123,7 +123,7 @@
 | 默认路径 perf | ✅ **72/72 PASS** | default/ablation ×3；cleanupFailures=0、fixture 72/72 精确关闭、forced=0、剪贴板 6/6；报告 `%TEMP%/rel09-perf.json` |
 | 官方 CUA 对比 | 非发布门禁；2026-12-17 已重跑 L1/L2 与复杂综合任务 | 插件 L1 17/17、官方 15/17（WPF `background_click` 已知限制 + `show_activate` 环境）；L2 双臂 9/9；复杂任务双臂各 9/9（EVIDENCE §66/§67） |
 
-**发布判断**：0.9.0 发布前门禁通过；tag `v0.9.0`、npm `dsh-win-computer-use@0.9.0` 与 web profile 0.9.0 部署记录见 [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md) §10 与 [EVIDENCE §69](docs/EVIDENCE.md)。
+**发布判断**：0.9.0 发布前门禁通过并已完成发布：tag `v0.9.0`（`cab2d14`）、npm `dsh-win-computer-use@0.9.0`（latest，108 文件）、web profile 已安装 0.9.0 并重启（备份 `dsh-win-computer-use.0.8.0-kept`，PID 20032 监听 3080，HEAD `/` 401）；记录见 [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md) §10 与 [EVIDENCE §69/§70](docs/EVIDENCE.md)。
 ## 2. 当前验证矩阵（功能与契约）
 
 | 验证面 | 当前结果 | 平台 | 证据 |

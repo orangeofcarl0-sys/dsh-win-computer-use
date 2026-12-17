@@ -267,7 +267,7 @@ dsh plugin --profile web add dsh-win-computer-use@<新版本>
 
 | 版本 | 日期 | 提交 | 主题与当时门禁 |
 |---|---|---|---|
-| v0.9.0 | 2026-12-17 | 发布提交（tag `v0.9.0`） | dsh 0.3.0-rc.3 兼容/审批超时/输入锁存、C28 残余延迟优化、C23 主路由探针与复杂任务对比扩展；发布前门禁 check 907、test 37/1273、pack 108、runtime 18/18（MCP+CLI）、live 33/33、safety 13/13、oracle 40/41（S4 16/17）、perf 72/72；web profile 已安装 0.9.0 并重启（备份 `dsh-win-computer-use.0.8.0-kept`） |
+| v0.9.0 | 2026-12-17 | `cab2d14` | dsh 0.3.0-rc.3 兼容/审批超时/输入锁存、C28 残余延迟优化、C23 主路由探针与复杂任务对比扩展；发布前门禁 check 907、test 37/1273、pack 108、runtime 18/18（MCP+CLI）、live 33/33、safety 13/13、oracle 40/41（S4 16/17）、perf 72/72；npm 已发布 `dsh-win-computer-use@0.9.0`（latest，108 文件）；web profile 已安装 0.9.0 并重启（备份 `dsh-win-computer-use.0.8.0-kept`，3080 监听/401）；发布记录见 EVIDENCE §70 |
 | v0.8.0 | 2026-12-15 | `c04401b` | 默认路径持久 MCP/PowerShell sidecar 优化 + 生命周期/状态隔离修复 + A22 修复 + 文档/对比统计；发布前门禁 check 907、test 37/1240、pack 108、runtime 18/18（MCP+CLI）、live 33/33、safety 13/13、oracle 40/41（S4 16/17）、perf 72/72；web profile 已安装 0.8.0 并重启（备份 `dsh-win-computer-use.0.7.0-kept`） |
 | v0.7.0 | 2026-12-15 | `7ef6827` | dsh 0.3 兼容 + 官方 CUA 兼容面 + P1–P5 对比修复；发布前当时 18/18、live 33/33、oracle 40/41（S4 16/17）、离线 1205、pack 106；web profile 已安装并重启（备份 `dsh-win-computer-use.0.6.0-kept`） |
 | v0.6.0 | 2026-11-23 | `1ad3b97` | PTC 对象桥接 L1/L2 + 自治策略契约；发布前当时 18/18、live 33/33、oracle 40/41（S4 16/17）、离线 1021 |
@@ -285,3 +285,5 @@ dsh plugin --profile web add dsh-win-computer-use@<新版本>
 > 历史 tag 均为注解 tag；更早版本见 `git tag`。上表“当时门禁”只是对应版本发布时的快照，不能替代当前基线。
 >
 > **0.8.0（2026-12-15）**：默认路径持久化优化、生命周期/状态隔离复审修复、A22 修复、文档体系重写与对比统计已随 0.8.0 发布；离线 **37 套 / 1240 项**、语法 **100/100**、pack **108 文件**，发布前门禁见 §3.3 与 [docs/EVIDENCE](docs/EVIDENCE.md) §61。
+
+> **0.9.0（2026-12-17）**：dsh 0.3.0-rc.3 兼容/审批超时/输入锁存、C28、C23 探针与复杂任务对比扩展已随 0.9.0 发布；离线 **37 套 / 1273 项**、语法 **100/100**、pack **108 文件**，发布前门禁见 §3.4 与 [docs/EVIDENCE](docs/EVIDENCE.md) §69；tag/npm/web profile 发布记录见 §70。
