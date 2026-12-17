@@ -1741,3 +1741,13 @@ L1 汇总：**本插件 17/17 PASS；官方 15/17 PASS**。官方两处失败分
 - 测试窗口：`ZCode.exe` pid=36984 window_id=986236（未关闭/未操作用户窗口）。
 - 结果：**18/18 通过**，exit 0；覆盖 dispatcher 可见面/catalog、actions 无快照拒绝、`screen_observe(ax)` 与文本/结构化坐标一致、native 图片块/attachments、`screen_zoom`、vision 无 key 降级、坐标空间 `window-screenshot-px` 与 `screenOrigin` 元数据等全部检查项。
 - 结论：关闭 2026-12-16 C28 后桌面存在 `DOSBox.exe` 时默认 MCP 的 **12/18 ENV**（窗口能力差异）；当前默认 MCP 与 `CUA_DRIVER_TRANSPORT=cli` 均有 **18/18** 通过记录。本轮未改代码；文档更新留在本地工作树，未 commit/push/tag/npm publish/部署。
+
+## 69. 2026-12-17 0.9.0 发布前门禁（干净提交 99d4351）
+
+- 版本：`0.9.0`（bump 提交 `99d4351`，`package.json`/`package-lock.json` 0.8.0→0.9.0；CHANGELOG 未发布节整理为 `0.9.0 (2026-12-17)`）；在该干净提交上执行 PUBLISH §3 全部命令；`git status --short` 为空、`git diff --check` exit 0；桌面无用户 Notepad（`NO_NOTEPAD`）；live-action 留下的测试 Notepad 窗口按精确 HWND/PID 用 UIA `WindowPattern.Close` 关闭并复核无 Notepad 残留。
+- 离线/打包：`npm run check` **907 项通过**（语法 100/100、docs:check 16、tasks 907；exit 0）；`npm test` **37 套 / 1273 项 / 0 失败**（exit 0）；`npm pack --dry-run --json` **108 文件**（无 tests/evals/node_modules，`version=0.9.0`）。
+- 真机：`node verify-runtime.mjs` 默认 MCP **18/18**（exit 0；测试窗口 pid=34512/window_id=68816）、`CUA_DRIVER_TRANSPORT=cli node verify-runtime.mjs` **18/18**（exit 0）；`node tests/live-action.e2e.mjs 3` **33/33**（0 失败，exit 0）；`node evals/probe-safety-runtime.mjs` **13/13**（exit 0）。
+- eval oracle：`--stage S4` **16/17 PASS + t13 SKIP**（exit 0；日志 `evals/verify-runs/2026-12-17T05-36-59`，0 FAIL/ENV/dirty）；全量 **40/41 PASS + t13 SKIP**（exit 0；日志 `evals/verify-runs/2026-12-17T05-44-24`，0 FAIL/ENV/dirty）。
+- 默认路径性能：`node evals/probe-plugin-perf.mjs --profiles default,ablation --rounds 3 --out %TEMP%/rel09-perf.json`：**72/72 PASS**，`cleanupFailures=0`、72 fixture 精确关闭（notClosed=0、forced=0）、剪贴板恢复 6/6、`fatal=null`（exit 0；报告仅 `%TEMP%`，不入库）。
+  - 中位（ms）：default `ax_full` 1001.4、`ax_repeat` 1674.2、`native_screenshot` 1007.2、`element_actions` 3414.3、`background_click` 1500.4、`background_text` 3240.6、`coordinate_click` 1301.8；default-ptc `ptc_getState` 2064.1、`ptc_click` 2137.4、`ptc_typeText` 2285.3、`ptc_selectText` 6756、`ptc_paste` 2595.5；ablation `ax_full` 577.7、`ax_repeat` 896.2、`native_screenshot` 518.8、`element_actions` 2673.7、`background_click` 810.2、`background_text` 2694.8、`coordinate_click` 1371、`ptc_getState` 1869.6、`ptc_click` 2087.2、`ptc_typeText` 1985.7、`ptc_selectText` 6461.3、`ptc_paste` 2305.2。
+- 结论：0.9.0 发布前门禁在干净 bump 提交上全部通过；随后完成发布文档同步、tag `v0.9.0`、npm publish 与 web profile 部署（记录见 §70 与 [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md) §10）。未把未跑项当 pass；C23 官方 API smoke 因 QUOTA ENV/延期边界不变（§65）。

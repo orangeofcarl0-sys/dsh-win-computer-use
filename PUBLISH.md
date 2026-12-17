@@ -2,10 +2,10 @@
 
 > 目的：规范版本口径、发布前门禁、tag/npm 发布、web profile 部署、回滚与发布记录，避免把工作树或未发布改动当成已发布版本。
 > 读者：本仓库维护者、部署者。
-> 状态：维护｜最后核对 2026-12-17（`v0.8.0` 已发布；`main` 已推送 `c04e50f`（未发版，含 rc.3 兼容/审批超时/输入锁存、C28、C23 探针与 2026-12-17 对比文档/复杂任务夹具扩展）；新版本尚未 bump 或执行发布门禁；历史 0.7.0/二次复跑记录见 §3.1/§3.2）。
+> 状态：维护｜最后核对 2026-12-17（`v0.9.0` 已发布；`main` = 0.9.0（含 dsh 0.3.0-rc.3 兼容/审批超时/输入锁存、C28、C23 探针与对比文档/复杂任务夹具扩展）；工作树干净；发布前门禁见 §3.4/EVIDENCE §69；历史 0.8.0/0.7.0/二次复跑记录见 §3.1–§3.3）。
 > 相关：[CHANGELOG](CHANGELOG.md) · [VERIFICATION](VERIFICATION.md) · [MAINTAINING](MAINTAINING.md) · [ROADMAP](ROADMAP.md) · [docs/README](docs/README.md) · [docs/EVIDENCE](docs/EVIDENCE.md)。
 
-> **授权规则**：push / tag / npm publish / 部署切换**只在用户明确说“发布”时执行**；本地提交自主。发布物是**干净提交 + 注解 tag**，不是工作区。`v0.8.0` 已按用户明确“发布”授权完成 tag/npm publish/部署；后续改动在另行授权前不得 tag/npm publish/部署。
+> **授权规则**：push / tag / npm publish / 部署切换**只在用户明确说“发布”时执行**；本地提交自主。发布物是**干净提交 + 注解 tag**，不是工作区。`v0.9.0` 已按用户明确“发布”授权完成 tag/npm publish/部署；后续改动在另行授权前不得 tag/npm publish/部署。
 
 ## 1. 当前状态
 
@@ -13,21 +13,21 @@
 |---|---|
 | 仓库 | `https://github.com/orangeofcarl0-sys/dsh-win-computer-use`（public，MIT） |
 | 默认分支 | `main`（单分支；旧 `v0.3` 已合并/删除） |
-| 最新发布 tag | `v0.8.0`（注解 tag，指向 0.8.0 发布提交） |
+| 最新发布 tag | `v0.9.0`（注解 tag，指向 0.9.0 发布提交） |
 | `main` HEAD | 以 `git log -1` 为准；不要写死提交号 |
-| `package.json` version | `0.8.0`（已发布；与 tag `v0.8.0` 一致） |
-| npm | 已发布 `dsh-win-computer-use@0.8.0`（latest）；`npm view dsh-win-computer-use version dist-tags` 复核 |
-| 当前工作树（committed HEAD） | **已推送 `c04e50f`（未发版）**：0.8.0 已 tag/push/npm publish 并部署 web profile；`main` 在 0.8.0 之上含未发布 rc.3 兼容/审批超时/输入锁存、C28、C23 探针与 2026-12-17 对比文档/复杂任务夹具扩展；新版本待 bump + 干净发布提交门禁 |
-| 部署 | web profile 已安装 `dsh-win-computer-use@0.8.0`（备份 `dsh-win-computer-use.0.7.0-kept`；更早 `dsh-win-computer-use.0.6.0-kept` 保留）；已重启 dsh web（3080 监听）；旧 `dsh-computer-use` 0.5.6 已移除（`dsh-computer-use.0.5.5-kept` 保留）；会话内冒烟待用户侧执行 |
+| `package.json` version | `0.9.0`（已发布；与 tag `v0.9.0` 一致） |
+| npm | 已发布 `dsh-win-computer-use@0.9.0`（latest）；`npm view dsh-win-computer-use version dist-tags` 复核 |
+| 当前工作树（committed HEAD） | **干净/已发布**：0.9.0（dsh 0.3.0-rc.3 兼容/审批超时/输入锁存、C28、C23 探针与对比扩展）已 tag/push/npm publish 并部署 web profile；以 `git log -1` 为准 |
+| 部署 | web profile 已安装 `dsh-win-computer-use@0.9.0`（备份 `dsh-win-computer-use.0.8.0-kept`；更早 `0.7.0-kept`/`0.6.0-kept` 保留）；已重启 dsh web（3080 监听）；旧 `dsh-computer-use` 0.5.6 已移除（`dsh-computer-use.0.5.5-kept` 保留）；会话内冒烟待用户侧执行 |
 | 派生 | 由 [988hj7tczd-oss/dsh-computer-use](https://github.com/988hj7tczd-oss/dsh-computer-use) @ `07477f4`（MIT）派生，独立维护 |
 
 ## 2. 版本口径
 
 | 项 | 约定 |
 |---|---|
-| 版本号 | `package.json` / `package-lock.json` 的 `version` = tag 名去掉 `v`；当前两者均为 `0.8.0` |
-| 新版本 bump | 0.8.0 后工作树要发布时必须先确定新版本号并同步 bump `package.json`、`package-lock.json`、`CHANGELOG.md`（以及涉及版本状态的 `README`/`ROADMAP`/`PUBLISH`/`MAINTAINING`）；**不要在未 bump 时打 tag 或发布** |
-| CHANGELOG | 顶部为最新一节；当前顶部是 `## 0.8.0 (2026-12-15)`（保留 0.7.0 及更早已发布记录与“当时快照”说明） |
+| 版本号 | `package.json` / `package-lock.json` 的 `version` = tag 名去掉 `v`；当前两者均为 `0.9.0` |
+| 新版本 bump | 0.9.0 后工作树要发布时必须先确定新版本号并同步 bump `package.json`、`package-lock.json`、`CHANGELOG.md`（以及涉及版本状态的 `README`/`ROADMAP`/`PUBLISH`/`MAINTAINING`）；**不要在未 bump 时打 tag 或发布** |
+| CHANGELOG | 顶部为最新一节；当前顶部是 `## 0.9.0 (2026-12-17)`（保留 0.7.0 及更早已发布记录与“当时快照”说明） |
 | tag | **注解 tag**：`git tag -a v<新版本> -m "<新版本>：<发布说明首行>"`；tag 必须指向发布提交 |
 | 分支 | 只推 `main`；不再维护发布分支 |
 | 发布物 | 提交 + 注解 tag + npm tarball；不是工作区，也不包含 `tests/`、`evals/`、`node_modules/` |
@@ -121,6 +121,20 @@ node -e "const f=require('./tests/docs.facts.json'); console.log(f)"
 | `probe-plugin-perf` default,ablation ×3 | 72/72 PASS，cleanupFailures=0、fixture 72/72 关闭、forced=0 | ✅ |
 | 打包面 | 108 文件，无 tests/evals | ✅ |
 
+### 3.4 0.9.0 发布前门禁（2026-12-17，EVIDENCE §69）
+
+> 在 0.9.0 版本 bump 干净提交 `99d4351` 上执行；桌面无用户 Notepad（`NO_NOTEPAD`）；live-action 留下的测试 Notepad 窗口按精确 HWND/PID 用 UIA 关闭，复核无残留。
+
+| 门禁 | 结果 | 判定 |
+|---|---|---|
+| `npm run check` / `npm test` / `npm pack` | 907 项 / 37 套 **1273** 项 0 失败 / 108 文件（`version=0.9.0`） | ✅ |
+| `verify-runtime` MCP + CLI | 18/18 + 18/18 | ✅ |
+| `live-action.e2e 3` / `probe-safety-runtime` | 33/33 / 13/13 | ✅ |
+| `verify-oracles --stage S4` | 16/17 PASS + t13 SKIP（日志 `2026-12-17T05-36-59`） | ✅ |
+| `verify-oracles`（全量 41 任务） | 40/41 PASS + t13 SKIP（日志 `2026-12-17T05-44-24`） | ✅ |
+| `probe-plugin-perf` default,ablation ×3 | 72/72 PASS，cleanupFailures=0、fixture 72/72 关闭、forced=0、剪贴板 6/6 | ✅ |
+| 打包面 | 108 文件，无 tests/evals/node_modules | ✅ |
+
 历史上真正抓出过问题的检查：
 
 - **schema 严格校验**：抓过输出 schema 缺口、结构化拒绝误报成功；
@@ -129,7 +143,7 @@ node -e "const f=require('./tests/docs.facts.json'); console.log(f)"
 - **退出码**：只 grep 输出会把“某套中途崩溃、前面全绿”误判为通过（实际踩过）；
 - **docs:check**：抓过工具/配置/错误码/链接/计数漂移；
 - **官方 CUA 对比探针**：抓过 element_token 重复提交、pressKey 回执误判、showDiff 基线问题（已在 0.7.0 修复并复验）；
-- **持久进程复审**：抓过 sidecar/MCP 代际与队列 deadline、卸载清理与 `lastActive` 串扰（当前未发布工作树已修）。
+- **持久进程复审**：抓过 sidecar/MCP 代际与队列 deadline、卸载清理与 `lastActive` 串扰（已随 0.9.0 发布）。
 
 ## 4. 发布步骤
 
@@ -161,7 +175,7 @@ git log --oneline -1
 - 不要推 `v0.3`（分支已不存在）；
 - 不要在未 bump 版本时打 tag；
 - 不要用 `--force` 推 `main`；
-- 不要带着未提交工作树发布；不要把 0.8.0 后的新工作树直接按 `0.8.0` 发布；
+- 不要带着未提交工作树发布；不要把 0.9.0 后的新工作树直接按 `0.9.0` 发布；
 - 不要把 `tests/`、`evals/`、`node_modules/`、`.dsh-test/` 或真值报告加入 `files`/发布包。
 
 ## 5. 发布后
@@ -177,18 +191,18 @@ git log --oneline -1
 
 ## 6. 部署到 web profile
 
-**现状**：web profile 跑的是**拷贝**，不是指向仓库的链接；发布 tag 不会自动进入用户 harness。切换必须重新安装/链接并重启。当前 web profile 是 **0.8.0**（已部署并重启）。
+**现状**：web profile 跑的是**拷贝**，不是指向仓库的链接；发布 tag 不会自动进入用户 harness。切换必须重新安装/链接并重启。当前 web profile 是 **0.9.0**（已部署并重启）。
 
 ```bash
 # 1. 备份当前目录（不要直接覆盖旧版；保留回滚能力）
 #    当前插件目录：~/.dsh/profiles/web/node_modules/dsh-win-computer-use
-#    保留备份示例：dsh-win-computer-use.0.7.0-kept
+#    保留备份示例：dsh-win-computer-use.0.8.0-kept
 #    （旧名 dsh-computer-use 请确认是否仍被 profile 启用；不要同时启用两个 id）
 
 # 2. 安装新版本（任选其一）
-#    A. npm 发布包（需宿主支持；当前为 0.8.0）：
-#       dsh plugin --profile web add dsh-win-computer-use@0.8.0
-#    B. 源码安装（链接仓库；会得到工作树而不是 npm 0.8.0）：
+#    A. npm 发布包（需宿主支持；当前为 0.9.0）：
+#       dsh plugin --profile web add dsh-win-computer-use@0.9.0
+#    B. 源码安装（链接仓库；会得到工作树而不是 npm 0.9.0）：
 #       DSH_HOME=<path/to/dsh-home> ./install.sh
 #    C. 手动 junction/拷贝 + 确认 cordis.patch.yml insert 块
 
@@ -213,7 +227,7 @@ dsh --profile web --dump-config | grep dsh-win-computer-use
 
 ## 7. npm 发布
 
-> dsh-market 优先走 npm tarball；`dsh plugin add <包名>` 从 npm 解析。`dsh-win-computer-use@0.8.0` 已于 2026-12-15 发布（**108 文件**）；下一次发布必须走新版本 bump + §3 门禁。
+> dsh-market 优先走 npm tarball；`dsh plugin add <包名>` 从 npm 解析。`dsh-win-computer-use@0.9.0` 已于 2026-12-17 发布（**108 文件**）；下一次发布必须走新版本 bump + §3 门禁。
 
 ```bash
 npm pack --dry-run --json        # 先看实际文件清单（以输出为准；当前 108 文件）
@@ -244,7 +258,7 @@ dsh plugin --profile web add dsh-win-computer-use@<新版本>
 ## 9. 回滚
 
 - **代码**：切回上一个 tag（用干净 clone 或 `git revert`；不要用 `git checkout v0.5.6 -- .` 覆盖工作树），重新打 tag 需用户授权。
-- **部署**：把 profile 的 `node_modules/dsh-win-computer-use` 指回备份目录（如 `dsh-win-computer-use.0.7.0-kept`；更早 0.6.0 备份保留），重启 harness；旧 `dsh-computer-use.0.5.5-kept` 仅作历史保留。
+- **部署**：把 profile 的 `node_modules/dsh-win-computer-use` 指回备份目录（如 `dsh-win-computer-use.0.8.0-kept`；更早 0.7.0/0.6.0 备份保留），重启 harness；旧 `dsh-computer-use.0.5.5-kept` 仅作历史保留。
 - **npm**：`npm unpublish` 有 72 小时/依赖限制；优先发 patch 版本，不要删版本。
 - **数据**：插件默认不写用户文件、不建数据库；开启 trajectory 时只写指定 JSONL，回滚无需数据迁移；持久 helper 在插件卸载/重启后由 `lib/lifecycle.js` 清理。
 - **驱动**：驱动升级出问题时按 [MAINTAINING](MAINTAINING.md) §2.1 将 `current` junction 指回旧版本目录并重启 daemon；`CUA_DRIVER_TRANSPORT=cli` 可临时强制旧 CLI 路径。
@@ -253,6 +267,7 @@ dsh plugin --profile web add dsh-win-computer-use@<新版本>
 
 | 版本 | 日期 | 提交 | 主题与当时门禁 |
 |---|---|---|---|
+| v0.9.0 | 2026-12-17 | 发布提交（tag `v0.9.0`） | dsh 0.3.0-rc.3 兼容/审批超时/输入锁存、C28 残余延迟优化、C23 主路由探针与复杂任务对比扩展；发布前门禁 check 907、test 37/1273、pack 108、runtime 18/18（MCP+CLI）、live 33/33、safety 13/13、oracle 40/41（S4 16/17）、perf 72/72；web profile 已安装 0.9.0 并重启（备份 `dsh-win-computer-use.0.8.0-kept`） |
 | v0.8.0 | 2026-12-15 | `c04401b` | 默认路径持久 MCP/PowerShell sidecar 优化 + 生命周期/状态隔离修复 + A22 修复 + 文档/对比统计；发布前门禁 check 907、test 37/1240、pack 108、runtime 18/18（MCP+CLI）、live 33/33、safety 13/13、oracle 40/41（S4 16/17）、perf 72/72；web profile 已安装 0.8.0 并重启（备份 `dsh-win-computer-use.0.7.0-kept`） |
 | v0.7.0 | 2026-12-15 | `7ef6827` | dsh 0.3 兼容 + 官方 CUA 兼容面 + P1–P5 对比修复；发布前当时 18/18、live 33/33、oracle 40/41（S4 16/17）、离线 1205、pack 106；web profile 已安装并重启（备份 `dsh-win-computer-use.0.6.0-kept`） |
 | v0.6.0 | 2026-11-23 | `1ad3b97` | PTC 对象桥接 L1/L2 + 自治策略契约；发布前当时 18/18、live 33/33、oracle 40/41（S4 16/17）、离线 1021 |

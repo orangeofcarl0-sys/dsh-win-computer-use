@@ -23,7 +23,7 @@
 - `verboseReceipts` 只有严格布尔 `true` 才生效；
 - `surfaceMode=expand` 在缺少 dsh 0.3 能力（`AgentToolRegistry` / `ctx.tools.include` / `ctx.on`）时由 `apply()` 降级为 `dispatcher`，并记录 warning 与 `status` 提示。
 
-当前为 0.8.0 已发布 + 未发布工作树改动（rc.3 官方 CU 兼容、嵌套 `autonomy.approvalTimeoutMs`、全局输入安全锁存与清理语义；默认路径持久 MCP transport、密码扫描持久 sidecar、生命周期收敛与 per-Agent 状态修复已随 0.8.0 发布）；版本历史见 [CHANGELOG](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/CHANGELOG.md)。以下 34 个顶层键均为当前实现。
+当前为 0.9.0 已发布（dsh 0.3.0-rc.3 兼容、嵌套 `autonomy.approvalTimeoutMs`、全局输入安全锁存与清理语义、C28 残余延迟优化、C23 主路由探针与复杂任务对比；默认路径持久 MCP/PowerShell sidecar 优化、生命周期收敛与 per-Agent 状态修复自 0.8.0 起）；版本历史见 [CHANGELOG](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/CHANGELOG.md)。以下 34 个顶层键均为当前实现。
 
 ## 2. 配置键总表
 

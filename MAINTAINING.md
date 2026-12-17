@@ -2,7 +2,7 @@
 
 > 目的：让维护者在干净工作区重新开始时，凭本文件 + 仓库内文档获得足够上下文；集中记录项目状态、环境、硬知识、工作约定、部署现实与文档维护规则。
 > 读者：本仓库维护者。
-> 状态：维护｜最后核对 2026-12-17（npm `dsh-win-computer-use@0.8.0` 已发布，tag `v0.8.0`；rc.3 兼容、C28 残余延迟优化与 C23 官方主路由探针/smoke 已提交推送 `4b87562`（未发版）；2026-12-17 在 dsh 0.3.0-rc.3 上重跑 L1/L2 对比：插件 L1 17/17、官方 15/17，L2 双臂 9/9；复杂综合任务 workflow/formflow/dualwin 双臂各 9/9 PASS（总 wall 1,410.6s→616.4s、总 token 4,333,116→1,786,522）；对比文档与复杂任务探针/夹具扩展已随 `c04e50f` 提交推送（未发版），见 EVIDENCE §66/§67）。
+> 状态：维护｜最后核对 2026-12-17（npm `dsh-win-computer-use@0.9.0` 已发布，tag `v0.9.0`；0.9.0 包含 dsh 0.3.0-rc.3 兼容/审批超时/输入锁存、C28 残余延迟优化、C23 主路由探针与对比文档/复杂任务夹具扩展；发布前门禁见 EVIDENCE §69）。
 > 相关：[docs/README](docs/README.md)（唯一文档索引与事实来源）· [CHANGELOG](CHANGELOG.md) · [docs/EVIDENCE](docs/EVIDENCE.md) · [docs/TESTING](docs/TESTING.md) · [VERIFICATION](VERIFICATION.md) · [PUBLISH](PUBLISH.md) · [ROADMAP](ROADMAP.md)。
 
 ## 1. 项目状态
@@ -10,17 +10,18 @@
 - **名称**：`dsh-win-computer-use`（原名 `dsh-computer-use`，2026-11-10 更名）。
 - **定位**：Windows-first Computer Use 插件，DeepSeek Harness（dsh）的桌面操作层；个人项目，MIT。
 - **仓库**：`github.com/orangeofcarl0-sys/dsh-win-computer-use`，默认分支 `main`；由 `988hj7tczd-oss/dsh-computer-use` @ `07477f4`（MIT）派生并独立维护。
-- **当前已发布版本**：`v0.8.0`（2026-12-15；npm `dsh-win-computer-use@0.8.0`，注解 tag `v0.8.0`；`package.json`/`package-lock.json` 均为 0.8.0）。0.8.0 内容：默认路径持久 MCP/PowerShell sidecar 优化、生命周期/状态隔离复审修复、A22 `selectText` 策略与密码硬化、文档体系重写与对比统计。
-- **上一发布版本**：`v0.7.0`（2026-12-15；tag `v0.7.0` 指向提交 `7ef6827`；发布后记录提交 `711c70d`）。0.7.0 内容：dsh 0.3.0-rc.2 兼容 + 官方 CUA 兼容面（`actionSent/retry`、`useSystemInput`、`launchApp`、`getActionSchema`、`holdMs`、`paste`、`selectText`、`showDiff`）+ 对比问题 P1–P5 修复 + opt-in 实验面 `surfaceMode=expand`（默认仍 `dispatcher`）。
-- **0.8.0 发布内容（当前工作树干净，位于 `v0.8.0`）**：
-  - 默认路径优化：官方 `cua-driver mcp --socket` 持久 transport（旧驱动/失败回退 CLI）、密码扫描持久 sidecar、PTC 请求作用域（`lib/request-scope.js`，单请求内 apps/windows 并行去重、无跨调用缓存）、坐标 `restore` 跳过 + capture/move 并行、无 element `type_text` 焦点 settle。
-  - 2026-12-15 复审修复：sidecar/MCP 代际与 stop/队列 deadline、`lib/lifecycle.js` 集中 apply/卸载/`computer_stop` 清理（`ctx.effect`、privateDrag、`computer_stop` 停 MCP）、`lastClickTarget` 迁入 per-Agent `RuntimeState` 并移除 `lastActive` 回退、`request-scope` 中性化（`observe` 不再依赖 `ptc`）、死代码清理。
-  - 2026-12-15 A22 修复（已推送 `00971d5`）：`selectText` 在 helper 前按 `computer_key` 走 `authorizeNative`；拒绝 `is_password`/密码候选（`password_protected`）；`uia-text.ps1` 跳过 `IsPassword`；离线 37 套/1240 项、PTC 209、`probe-uia-text` 8/8。
-  - 状态：`v0.8.0` 已 tag/push/npm publish 并部署到 web profile；`package.json` 版本为 `0.8.0`。
+- **当前已发布版本**：`v0.9.0`（2026-12-17；npm `dsh-win-computer-use@0.9.0`，注解 tag `v0.9.0`；`package.json`/`package-lock.json` 均为 0.9.0）。0.9.0 内容：dsh 0.3.0-rc.3 官方 CU 兼容、`autonomy.approvalTimeoutMs`、全局输入安全锁存与清理语义、C28 残余延迟优化、C23 主路由探针，以及 2026-12-17 对比测试重跑与复杂综合任务对比扩展。
+- **上一发布版本**：`v0.8.0`（2026-12-15；tag `v0.8.0` 指向 `c04401b`；发布后记录 `76c8db0`）。0.8.0 内容：默认路径持久 MCP/PowerShell sidecar 优化、生命周期/状态隔离复审修复、A22 `selectText` 策略与密码硬化、文档体系重写与对比统计。
+- **0.9.0 发布内容（当前工作树干净，位于 `v0.9.0`）**：
+  - dsh 0.3.0-rc.3 兼容/加固：官方 provider 冲突提示与关闭指引；`autonomy.approvalTimeoutMs`（`ASK_TIMED_OUT` fail-closed 不缓存）；全局输入安全锁存与清理语义（privateDrag/background-input/nativeDialogs）；持久 MCP/sidecar 空闲 unref/在途 ref。
+  - C28 残余延迟：进程级 driverAccess 缓存/观察并行/密码 sidecar ready 预热；PTC 显式 windowId+新鲜快照直通；auto/background 非前台点击不滑行。
+  - C23 主路由探针（`probe-cache-ab.mjs` 支持 official/多模型/轻重任务/wire 捕获；1 轮 smoke 因 API QUOTA ENV，正式矩阵延期）与 2026-12-17 对比扩展：L1 插件 17/17、官方 15/17（WPF 已知限制/环境）；L2 默认三任务双臂 9/9；复杂任务 `workflow`/`formflow`/`dualwin` 双臂各 9/9（总 wall −56.3%、总 token −58.8%；EVIDENCE §66/§67）。
+  - 状态：`v0.9.0` 已 tag/push/npm publish 并部署到 web profile；`package.json` 版本为 `0.9.0`；发布前门禁见 EVIDENCE §69。
+
 - **工具面**：23 工具 = 22 桌面能力 + 1 dispatcher；默认 `dispatcher` 可见 2 / 隐藏 21；`hybrid` 可见 7 / 隐藏 16；`expand`（实验，仅 dsh 0.3）初始 2 / 隐藏 21，按组 per-Agent 追加；`ptcBridge:on` 时 PTC preset 额外有 `computer_cua`（默认 off）。
 - **安全姿态**：无感自治——零审批、零打断；凭据硬保护是唯一内容级硬拒绝；极危只注记。
-- **测试/验证基线（2026-12-17 工作树，代码基线提交 `4b87562`）**：`npm test` 37 套 / **1273** 项 / 0 失败（离线；C28 新增 7 项：runtime-state +3、PTC +1、human.click +1、posture +2）；`npm run check` 通过（语法 **100/100** + `docs:check` 16 项 + tasks 校验 **907 项**）；`npm pack --dry-run --json` **108 文件**；dsh 0.3.0-rc.3 真机与全量：`verify-runtime` 18/18（MCP+CLI）、`live-action` 33/33、`probe-safety-runtime` 13/13、host 探针 restart 12/12 / fork 10/10 / ptc 8/8 / rc3 13/13、全量 oracle 40/41 + t13 SKIP、S4 16/17 + t13 SKIP、perf 72/72（default/ablation ×3；C28 最终复跑 72/72，首轮高负载 71/72 ENV）；C28 P0/P1/P2 已完成本地验证并随 `4b87562` 提交推送（见 EVIDENCE §64）；C23 官方主路由探针改造与 1 轮 smoke 因 QUOTA ENV（见 EVIDENCE §65，用户决定官方 API 实验延期）；2026-12-17 对比测试重跑（dsh 0.3.0-rc.3，提交 `4b87562`）：插件 L1 17/17、官方 15/17（WPF `background_click` 已知限制 + `show_activate` 环境），L2 双臂 9/9，见 EVIDENCE §66 与 [VERIFICATION](VERIFICATION.md) §1.5；复杂综合任务 workflow/formflow/dualwin 两臂各 9/9 PASS（总 wall 1,410.6s→616.4s、总 token 4,333,116→1,786,522；新增 `form` WPF 夹具与多夹具支持已随 `c04e50f` 提交推送），见 EVIDENCE §67 与 [VERIFICATION](VERIFICATION.md) §1.6。
-- **部署**：web profile 已安装 0.8.0（备份 `dsh-win-computer-use.0.7.0-kept`；更早 0.6.0 备份保留）并重启（3080 监听），会话内冒烟待用户侧执行。详见 [PUBLISH](PUBLISH.md) §10。
+- **测试/验证基线（2026-12-17 0.9.0 发布前门禁，bump 提交 `99d4351`，EVIDENCE §69）**：`npm test` 37 套 / **1273** 项 / 0 失败；`npm run check` 通过（语法 **100/100** + `docs:check` 16 项 + tasks 校验 **907 项**）；`npm pack --dry-run --json` **108 文件**；dsh 0.3.0-rc.3 真机/全量：`verify-runtime` 18/18（MCP+CLI）、`live-action` 33/33、`probe-safety-runtime` 13/13、host 探针 restart 12/12 / fork 10/10 / ptc 8/8 / rc3 13/13、全量 oracle 40/41 + t13 SKIP、S4 16/17 + t13 SKIP、perf 72/72（default/ablation ×3，cleanupFailures=0）；2026-12-17 对比测试重跑（dsh 0.3.0-rc.3，运行时基线 `4b87562`）：插件 L1 17/17、官方 15/17（WPF `background_click` 已知限制 + `show_activate` 环境），L2 双臂 9/9；复杂综合任务 workflow/formflow/dualwin 两臂各 9/9 PASS（总 wall 1,410.6s→616.4s、总 token 4,333,116→1,786,522）；C23 官方主路由 smoke 因 QUOTA ENV（用户决定延期，EVIDENCE §65）；详见 EVIDENCE §63–§69 与 [VERIFICATION](VERIFICATION.md) §1.7。
+- **部署**：web profile 已安装 0.9.0（备份 `dsh-win-computer-use.0.8.0-kept`；更早 0.7.0/0.6.0 备份保留）并重启（3080 监听），会话内冒烟待用户侧执行。详见 [PUBLISH](PUBLISH.md) §10。
 
 ## 2. 环境
 
@@ -173,7 +174,7 @@ cua-driver autostart kick
 2. **结构直接简洁，严禁兼容层**；重构零行为变化需机械验证（parity/JSON diff）。唯一的兼容层是 `lib/driver/`（驱动版本差异），不要为业务动作写第二套语义。
 3. **测量驱动**：方案先实验；被数据否决的果断放弃（SoM、双原点、坐标三假设、动态工具面）。不要凭直觉复活。
 4. **权限面诚实**：PERMISSIONS / summary / 矩阵与实现一致；条件性网络不能写成“无网络”。
-5. **发布 gated**：push/tag/npm/部署切换只在用户明确授权时执行；本地提交自主；0.8.0 已按用户明确“发布”授权完成 tag/npm publish/部署。
+5. **发布 gated**：push/tag/npm/部署切换只在用户明确授权时执行；本地提交自主；0.9.0 已按用户明确“发布”授权完成 tag/npm publish/部署。
 6. **文档中文**；提交信息中文一句话（版本 + 主题）；LF/CRLF 警告忽略。
 7. **真值/实验产物不进仓库**：报告、探针、截图、`dsv4fv-exp/` 一律工作区/`%TEMP%`；仓库只进脚本与文档。
 8. **测试窗口用完即清**：探针自带超时自关 + 脚本末尾清理 + 复核残留；清理按**标题/HWND**匹配，绝不按进程名。
@@ -183,7 +184,7 @@ cua-driver autostart kick
 ## 5. 部署现实
 
 - **web profile 是拷贝，不是链接**：发布 tag 不会自动进入用户 harness；必须重新安装/链接并重启。
-- 当前：`~/.dsh/profiles/web/node_modules/dsh-win-computer-use` = **0.8.0**（2026-12-15 经 `dsh plugin --profile web add` 安装并重启；备份 `dsh-win-computer-use.0.7.0-kept`；更早 `dsh-win-computer-use.0.6.0-kept` 保留）；旧 `dsh-computer-use` 0.5.6 已移除，`dsh-computer-use.0.5.5-kept` 保留为备份。
+- 当前：`~/.dsh/profiles/web/node_modules/dsh-win-computer-use` = **0.9.0**（2026-12-17 经 `dsh plugin --profile web add` 安装并重启；备份 `dsh-win-computer-use.0.8.0-kept`；更早 `0.7.0-kept`/`0.6.0-kept` 保留）；旧 `dsh-computer-use` 0.5.6 已移除，`dsh-computer-use.0.5.5-kept` 保留为备份。
 - 切换版本：用新名重装/改目录名 → 重启 harness → 会话内 `computer_do(action="status")` 冒烟（期望 dispatcher / 2 可见 / 21 隐藏）→ 一次 `screen_observe`。
 - **headless 探针通道**（不影响 web 客户端）：
   - `~/.dsh/profiles/headless/node_modules/dsh-win-computer-use` 建 junction → 本仓库。
@@ -191,7 +192,7 @@ cua-driver autostart kick
   - **headless 默认禁用 `credentials`**；不启用会报 `MISSING_CREDENTIAL`，这不是插件加载错误。
   - 用法：`dsh --profile headless --patch "<repo>/evals/headless-patch.yml" --permission-mode read-only --approval-policy never "<任务>"`；headless 是“答一个任务即退出”的 profile。
   - eval headless 直跑：`node evals/headless-run.mjs --stage S1 --timeout-min 10`（日志在 `evals/headless-runs/`，gitignore）；旧 `--tier smoke` 仍可用。
-- npm 已发布 `dsh-win-computer-use@0.8.0`；`dsh plugin add dsh-win-computer-use` 可用（需宿主支持）。
+- npm 已发布 `dsh-win-computer-use@0.9.0`；`dsh plugin add dsh-win-computer-use` 可用（需宿主支持）。
 - CI：Ubuntu Actions 跑 `npm ci` + `npm run check` + `npm test`；Windows self-hosted 为手动 workflow（同一套 + `verify-runtime`，exit 2 记 ENV；可选 safety/scroll/ops/modifier-drop/launch probes）。两个 workflow 都已在 `origin/main`；**Windows self-hosted 从未运行**，需要 runner + 人工 `workflow_dispatch`。Ubuntu `npm test` 在 0.5.8 后因平台守卫失败，2026-11-20 已修；此后连续 success（截至 2026-11-22 已核 run 44956657353 / `1505db6`）。
 - 详细步骤与发布记录见 [PUBLISH](PUBLISH.md) §6/§10。
 
@@ -205,8 +206,8 @@ cua-driver autostart kick
 
 | 优先级 | 事项 |
 |---|---|
-| P1 | web profile 已安装 0.8.0（备份 `dsh-win-computer-use.0.7.0-kept`）并重启（3080 监听）；会话内 `computer_do(status)` / `screen_observe` 冒烟待用户侧执行 |
-| P1 | 0.8.0 已发布；rc.3 兼容、C28 P0/P1/P2 与 C23 探针/smoke 已提交推送 `4b87562`（未发版）；2026-12-17 对比文档与复杂综合任务夹具/探针扩展已随 `c04e50f` 提交推送；后续发布按 [PUBLISH](PUBLISH.md) 做新版本 bump、干净提交门禁并取得用户“发布”授权 |
+| P1 | web profile 已安装 0.9.0（备份 `dsh-win-computer-use.0.8.0-kept`）并重启（3080 监听）；会话内 `computer_do(status)` / `screen_observe` 冒烟待用户侧执行 |
+| P1 | 0.9.0 已发布（tag `v0.9.0`，EVIDENCE §69）；后续改动按 [PUBLISH](PUBLISH.md) 做新版本 bump、干净提交门禁并取得用户“发布”授权 |
 | P2 | AC6 长任务 5 轮（t01/t05 已完成；t11/t14/t15 待空闲桌面/模型额度）；C23 官方主路由需账户余额后重跑 smoke/正式矩阵（用户 2026-12-16 决定暂时延期） |
 | P2 | 真实模型 `deepseek-flash` addition-only 主路由与 `deepseek-v4-pro` 对照（`expand` 保持 opt-in；opencode 回退路由 3×3 已完成） |
 | P2 | daemon 提权/清理问题（#3607 上游已关闭）；0.52.13 实测 PowerShell 子进程 Medium，按实际 IL 判断 |
@@ -257,5 +258,5 @@ cua-driver autostart kick
 - [ ] `npm test; echo $?`、`npm run check`、`verify-runtime`（MCP 与 CLI）、必要的 `live-action`/探针是否全绿？
 - [ ] 测试窗口是否按标题/HWND 清理、没有按进程名杀？
 - [ ] 真值/实验产物是否仍在工作区/`%TEMP%`，没有进仓库？
-- [ ] 发布状态是否写清楚：已发布 = 0.8.0（tag/npm/web profile）；后续工作树改动未发布前不得当作 0.8.0 已发布内容？
+- [ ] 发布状态是否写清楚：已发布 = 0.9.0（tag/npm/web profile）；后续工作树改动未发布前不得当作 0.9.0 已发布内容？
 - [ ] `npm run check` 是否通过（语法 + docs + tasks），`tests/docs.facts.json` 是否仍为权威值？

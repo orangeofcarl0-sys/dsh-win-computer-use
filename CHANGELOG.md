@@ -1,6 +1,6 @@
 # Changelog
 
-> **版本状态（2026-12-17）**：`main` = 0.9.0（**未发布，发布前门禁进行中**；dsh 0.3.0-rc.3 官方 CU 兼容、guarded 审批超时、全局输入安全锁存与清理加固、C28 残余延迟优化、C23 主路由探针，以及复杂综合任务对比与双窗口/表单夹具扩展；不改公开工具名/参数 schema/顶层配置键/默认工具面）；上一发布为 `v0.8.0`（npm `dsh-win-computer-use@0.8.0`，tag `v0.8.0` 指向 `c04401b`），再前为 `v0.7.0`（`7ef6827`）。兼容范围 **0.2.2-rc.1–0.4.0-0**，当前实测基线为 **0.3.0-rc.3**（rc.2 为前序历史基线）。web profile 当前仍为 0.8.0（备份 `dsh-win-computer-use.0.7.0-kept`）。
+> **版本状态（2026-12-17）**：`v0.9.0` 已发布并推送 npm（`dsh-win-computer-use@0.9.0`，tag `v0.9.0`）；`main` = 0.9.0，包含 dsh 0.3.0-rc.3 官方 CU 兼容、guarded 审批超时、全局输入安全锁存与清理加固、C28 残余延迟优化、C23 主路由探针与复杂综合任务对比扩展。上一发布为 `v0.8.0`（`c04401b`），再前为 `v0.7.0`（`7ef6827`）。兼容范围 **0.2.2-rc.1–0.4.0-0**，当前实测基线为 **0.3.0-rc.3**（rc.2 为前序历史基线）。web profile 已安装 0.9.0（备份 `dsh-win-computer-use.0.8.0-kept`）。
 > 各版本条目内的测试/文件计数是**当时快照**；当前值以 `tests/docs.facts.json` 与 [VERIFICATION](VERIFICATION.md) 为准。
 > 逐轮步数、探针输出与失败样本见 [docs/EVIDENCE.md](docs/EVIDENCE.md)；当前契约见 [docs/TOOLS.md](docs/TOOLS.md)、[docs/CONFIGURATION.md](docs/CONFIGURATION.md)、[docs/ERRORS.md](docs/ERRORS.md)。
 

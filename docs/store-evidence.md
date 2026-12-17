@@ -2,7 +2,7 @@
 
 > 目的：提供 DSH STORE 审查所需的一次性 profile 安装、启动、卸载证据、权限面与可复现步骤。
 > 读者：DSH STORE 审查者、部署维护者、安全审查者。
-> 状态：当前参考｜最后核对 2026-12-17（包名 `dsh-win-computer-use`；npm 最新发布 `0.8.0`，tag `v0.8.0`；rc.3 兼容/审批超时/输入锁存、C28 与 C23 已提交推送 `4b87562`（未发版）；2026-12-17 对比重跑见 EVIDENCE §66）。
+> 状态：当前参考｜最后核对 2026-12-17（包名 `dsh-win-computer-use`；npm 最新发布 `0.9.0`，tag `v0.9.0`；含 rc.3 兼容/审批超时/输入锁存、C28、C23 探针与对比文档/复杂任务夹具扩展；发布前门禁见 EVIDENCE §69）。
 > 相关：[PERMISSIONS](../PERMISSIONS.md) · [VERIFICATION](../VERIFICATION.md) · [INSTALL](INSTALL.md) · [docs/README](README.md) · [docs/EVIDENCE](EVIDENCE.md) · [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md) · [MAINTAINING](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/MAINTAINING.md).
 
 ## 1. 一次性 profile 步骤（在 DSH 宿主执行）
@@ -13,7 +13,7 @@ export DSH_HOME=$(mktemp -d /tmp/dsh-cu-profile-XXXXXX)
 
 # 1) 安装（任选其一）
 #    A. npm 发布包（需宿主支持 plugin add）：
-#       dsh plugin --profile cu-demo add dsh-win-computer-use@0.8.0
+#       dsh plugin --profile cu-demo add dsh-win-computer-use@0.9.0
 #    B. 本地目录（当前开发/评测推荐）：
 #       dsh plugin --profile cu-demo add <repo>
 #    C. 手动：把包链接/复制到
@@ -34,7 +34,7 @@ dsh plugin --profile cu-demo remove dsh-win-computer-use
 rm -rf "$DSH_HOME"
 ```
 
-> npm 已发布 **`dsh-win-computer-use@0.8.0`**（tag `v0.8.0`，发布提交 `c04401b`）；可用 `npm view dsh-win-computer-use version` 与 `dist-tags` 复核。发布步骤与历史发布记录见 [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md) §7/§10。
+> npm 已发布 **`dsh-win-computer-use@0.9.0`**（tag `v0.9.0`，发布提交见 [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md) §10）；可用 `npm view dsh-win-computer-use version` 与 `dist-tags` 复核。发布步骤与历史发布记录见 [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md) §7/§10。
 
 ## 2. 证据（离线等价 + 真机加载）
 
@@ -201,9 +201,9 @@ CUA_DRIVER_TRANSPORT=cli node verify-runtime.mjs
 
 ## 6. 已知限制与版本/部署状态
 
-- **npm**：已发布 `dsh-win-computer-use@0.8.0`（2026-12-15；tag `v0.8.0`）；`dsh-market`/`dsh plugin add dsh-win-computer-use` 的 npm tarball 安装路径可用（需宿主支持）。发布包为 **108 文件**（含 `lib/lifecycle.js`、`lib/request-scope.js` 等）。
-- **当前分支/工作树**：0.8.0 已发布；rc.3 兼容、C28 残余延迟优化与 C23 探针改动已提交推送 `4b87562`（未发版）；离线 1273、PTC 212；`package.json` 0.8.0；dsh 0.3.0-rc.3 真机/host 探针通过（EVIDENCE §63/§64/§65）；2026-12-17 对比测试重跑与复杂综合任务扩展见 EVIDENCE §66/§67；对比文档与复杂任务夹具/探针扩展已随 `c04e50f` 提交推送；新版本发布前按 PUBLISH 门禁执行。
-- **web profile 部署**：已安装 `dsh-win-computer-use@0.8.0`（备份 `dsh-win-computer-use.0.7.0-kept`；更早 0.6.0 备份保留；旧 `dsh-computer-use` 0.5.6 已移除，`dsh-computer-use.0.5.5-kept` 保留）并已重启 dsh web（3080 监听，未认证返回 401）；`--dump-config` 含插件块，重启日志无本插件加载错误；会话内工具冒烟待用户侧执行。
+- **npm**：已发布 `dsh-win-computer-use@0.9.0`（2026-12-17；tag `v0.9.0`）；`dsh-market`/`dsh plugin add dsh-win-computer-use` 的 npm tarball 安装路径可用（需宿主支持）。发布包为 **108 文件**（含 `lib/lifecycle.js`、`lib/request-scope.js` 等）。
+- **当前分支/工作树**：0.9.0 已发布（tag `v0.9.0`）；离线 1273、PTC 212；`package.json` 0.9.0；dsh 0.3.0-rc.3 真机/host 探针与发布前门禁通过（EVIDENCE §63/§64/§65/§68/§69）；2026-12-17 对比测试重跑与复杂综合任务扩展见 EVIDENCE §66/§67；工作树干净。
+- **web profile 部署**：已安装 `dsh-win-computer-use@0.9.0`（备份 `dsh-win-computer-use.0.8.0-kept`；更早 0.7.0/0.6.0 备份保留；旧 `dsh-computer-use` 0.5.6 已移除，`dsh-computer-use.0.5.5-kept` 保留）并已重启 dsh web（3080 监听，未认证返回 401）；`--dump-config` 含插件块，重启日志无本插件加载错误；会话内工具冒烟待用户侧执行。
 - **headless profile**：默认禁用 `credentials`；不启用 overlay 会报 `MISSING_CREDENTIAL`，不是插件加载错误。2026-11-12 当时已在 dsh 0.2.2-rc.1 上完成真机加载与 5 步只读调用（当时 2 个可见、20 个隐藏，EVIDENCE §26.1）。
 - **平台**：Windows 深度实测；macOS 仅在 0.1–0.2 有基础路径记录、近期未回归；Linux 不在承诺范围。不要把“安装成功”当成“平台已验收”。
 - **驱动版本**：`0.23.2` 基线、`0.52.13` canary 已实测；`0.53` 仅按发布说明预留 `screenshot_frame`、未真机验证。

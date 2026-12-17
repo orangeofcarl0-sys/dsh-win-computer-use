@@ -3,19 +3,19 @@
 > **Windows-first Computer Use for DeepSeek Harness。**
 > 深度 Win32 / WinUI / UIA 工程 · 零审批三级投递 · 23 个工具，默认 2 个稳定入口。
 
-[![Release](https://img.shields.io/badge/release-0.8.0-blue)](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/releases)
+[![Release](https://img.shields.io/badge/release-0.9.0-blue)](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/releases)
 [![npm](https://img.shields.io/badge/npm-dsh--win--computer--use-CB3837)](https://www.npmjs.com/package/dsh-win-computer-use)
-[![main](https://img.shields.io/badge/main-0.8.0-blue)](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/commits/main)
+[![main](https://img.shields.io/badge/main-0.9.0-blue)](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/commits/main)
 [![dsh](https://img.shields.io/badge/dsh-%3E%3D0.2.2--rc.1-green)](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/docs/COMPATIBILITY.md)
 [![Windows](https://img.shields.io/badge/Windows-deep--tested-0078D4)](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/docs/WINDOWS.md)
 [![Node.js](https://img.shields.io/badge/node-%3E%3D22.18.0-339933)](https://nodejs.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-> **版本状态（2026-12-15）**
-> - npm 最新发布：`dsh-win-computer-use@0.8.0`（tag `v0.8.0`）；`main` = 0.8.0，包含默认路径持久 MCP/PowerShell sidecar 优化、生命周期/状态隔离复审修复、A22 `selectText` 策略与密码硬化、文档体系重写与官方 CUA 对比统计。
-> - 上一发布 `v0.7.0`（dsh 0.3.0-rc.2 兼容 + 官方 CUA 兼容面 + P1–P5 对比修复）；历史记录见 [CHANGELOG](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/CHANGELOG.md)。
+> **版本状态（2026-12-17）**
+> - npm 最新发布：`dsh-win-computer-use@0.9.0`（tag `v0.9.0`）；`main` = 0.9.0，包含 dsh 0.3.0-rc.3 官方 CU 兼容、guarded 审批超时、全局输入安全锁存与清理加固、C28 残余延迟优化、C23 主路由探针与复杂综合任务对比扩展。
+> - 上一发布 `v0.8.0`（默认路径持久 MCP/PowerShell sidecar 优化 + A22 `selectText` 策略与密码硬化 + 文档体系重写与对比统计）；历史记录见 [CHANGELOG](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/CHANGELOG.md)。
 > - 旧名 `dsh-computer-use` 是上游包（latest 0.3.1），不是本项目；2026-11-10 起包名与仓库名改为 `dsh-win-computer-use`，旧 GitHub URL 自动 redirect。
-> - web profile 已安装 0.8.0（备份 `dsh-win-computer-use.0.7.0-kept`）并已重启加载；部署细节见 [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md)。
+> - web profile 已安装 0.9.0（备份 `dsh-win-computer-use.0.8.0-kept`）并已重启加载；部署细节见 [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md)。
 
 ![verified desktop demo](assets/demo-verified.png)
 
@@ -65,7 +65,7 @@
 
 ### 2. 安装插件
 
-npm 已发布 `dsh-win-computer-use@0.8.0`，三种方式任选：
+npm 已发布 `dsh-win-computer-use@0.9.0`，三种方式任选：
 
 - npm：`npm install dsh-win-computer-use`；
 - dsh：`dsh plugin add dsh-win-computer-use`；

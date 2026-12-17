@@ -2,13 +2,13 @@
 
 > 目的：把“声称支持”变成可复现的当前证据；区分最近一次重跑、完整通过基线、条件/历史验证与未验证项，逐轮原始记录见 [docs/EVIDENCE.md](docs/EVIDENCE.md)。
 > 读者：使用者、集成者、维护者、安全审查者、评测者。
-> 状态：当前参考｜最后核对 2026-12-17（`v0.8.0` 已发布；rc.3 兼容、C28 残余延迟优化与 C23 探针/smoke 已提交推送 `4b87562`（未发版）；离线 **1273** 项、PTC **212** 通过；2026-12-17 默认 MCP `verify-runtime` 补跑 **18/18**（EVIDENCE §68）；2026-12-17 在 dsh 0.3.0-rc.3 上重跑官方 CUA vs 插件对比：插件 L1 17/17、官方 15/17（WPF `background_click` 已知限制 + `show_activate` 环境），L2 双臂 9/9；新增复杂综合任务 workflow/formflow/dualwin 双臂各 9/9 PASS（总 wall 1,410.6s→616.4s、总 token 4,333,116→1,786,522）；2026-12-17 对比文档与复杂任务探针/夹具扩展已随 `c04e50f` 提交推送（未发版）；见 §1.3/§1.4/§1.5/§1.6 与 [EVIDENCE §63/§64/§65/§66/§67/§68](docs/EVIDENCE.md)）。
+> 状态：当前参考｜最后核对 2026-12-17（`v0.9.0` 已发布；离线 **1273** 项、PTC **212** 通过；发布前门禁：`verify-runtime` 18/18 MCP+CLI、`live-action` 33/33、`probe-safety-runtime` 13/13、oracle 40/41（S4 16/17）+ t13 SKIP、perf 72/72（EVIDENCE §69）；2026-12-17 对比重跑插件 L1 17/17、官方 15/17，L2 与复杂综合任务双臂各 9/9（EVIDENCE §66/§67/§68）；见 §1.7 与 [EVIDENCE §63/§64/§65/§66/§67/§68/§69](docs/EVIDENCE.md)）。
 > 相关：[docs/TESTING.md](docs/TESTING.md) · [docs/EVIDENCE.md](docs/EVIDENCE.md) · [docs/CU-COMPARE.md](docs/CU-COMPARE.md) · [docs/WINDOWS.md](docs/WINDOWS.md) · [docs/DRIVER-SDK.md](docs/DRIVER-SDK.md) · [MAINTAINING](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/MAINTAINING.md) · [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md) · [evals/README](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/evals/README.md)。
 
 ## 1. 当前基线、最近重跑与环境
 
-- **代码/发布状态**：`dsh-win-computer-use@0.8.0` 已发布（tag `v0.8.0`，`package.json`/`package-lock.json` 均为 0.8.0）；`main` 已推送。0.8.0 包含默认路径持久 MCP/PowerShell sidecar 优化、2026-12-15 复审修复、文档体系重写、对比统计与 A22 `selectText` 策略重授权/密码硬化。
-- **部署状态**：web profile 已安装 `dsh-win-computer-use@0.8.0`（备份 `dsh-win-computer-use.0.7.0-kept`；更早 `0.6.0-kept` 保留；旧 `dsh-computer-use` 0.5.6 已移除）并已重启（3080 监听；`--dump-config` 含插件块；重启日志无本插件加载错误）；会话内 UI 冒烟待用户侧执行。
+- **代码/发布状态**：`dsh-win-computer-use@0.9.0` 已发布（tag `v0.9.0`，`package.json`/`package-lock.json` 均为 0.9.0）；`main` 已推送。0.9.0 包含 dsh 0.3.0-rc.3 兼容、审批超时、全局输入安全锁存与清理加固、C28 残余延迟优化、C23 探针与对比扩展。
+- **部署状态**：web profile 已安装 `dsh-win-computer-use@0.9.0`（备份 `dsh-win-computer-use.0.8.0-kept`；更早 `0.7.0-kept`/`0.6.0-kept` 保留；旧 `dsh-computer-use` 0.5.6 已移除）并已重启（3080 监听；`--dump-config` 含插件块；重启日志无本插件加载错误）；会话内 UI 冒烟待用户侧执行。
 - **环境**：Windows 11 x64 · 双物理屏 150%+100% · cua-driver **0.23.2 基线 + 0.52.13 canary**（当前宿主实测 0.52.13）· dsh 兼容基线 **0.3.0-rc.3**（0.2.2 路径保留）/ 宿主 **0.3.0-rc.3** · Node 22+。
 - **测试方法**：详见 [docs/TESTING.md](docs/TESTING.md)；Windows 专项见 [docs/WINDOWS.md](docs/WINDOWS.md)；驱动层见 [docs/DRIVER-SDK.md](docs/DRIVER-SDK.md)。
 
@@ -109,6 +109,21 @@
 
 **边界**：任务仍为自建 WPF 夹具（`dualwin` 为同屏两窗口，非多应用/Office/浏览器任务）；n=3 单机脏桌面仅方向性；L2 路由为 `opencode-go/deepseek-v4.1-flash`（回退路由），不代表官方 DeepSeek API `deepseek-flash` addition-only 主路由结论；对比文档与 `evals/` 夹具/探针扩展已随 `c04e50f` 提交推送（插件运行时基线仍为 `4b87562`）。
 
+### 1.7 0.9.0 发布前门禁与最近一次完整通过（2026-12-17，EVIDENCE §69）
+
+> 0.9.0 发布前门禁在干净提交 `99d4351`（版本 bump）上执行；工作树与发布代码一致；桌面无用户 Notepad（`NO_NOTEPAD`）；live-action 留下的测试 Notepad 窗口按精确 HWND/PID 用 UIA `WindowPattern.Close` 关闭并复核无残留。
+
+| 项 | 本轮结果 | 说明 |
+|---|---|---|
+| 离线检查/测试/pack | ✅ `npm run check` **907 项**（语法 100/100、docs 16、tasks 907）；`npm test` **37 套 / 1273 项 / 0 失败**；`npm pack` **108 文件** | exit 0；`git diff --check` 通过；`version=0.9.0` |
+| 真驱动运行时 | ✅ `verify-runtime` **18/18**（默认 MCP）与 `CUA_DRIVER_TRANSPORT=cli` **18/18** | cua-driver 0.52.13；默认 MCP 测试窗口 `ZCode.exe` |
+| 真桌面/安全 | ✅ `live-action.e2e 3` **33/33**；`probe-safety-runtime` **13/13** | live 测试留下的 Notepad 窗口按精确 HWND/PID UIA 关闭；复核无 Notepad 残留 |
+| eval oracle（S4） | ✅ **16/17 PASS + t13 SKIP** | 日志 `evals/verify-runs/2026-12-17T05-36-59`；0 FAIL/ENV/dirty |
+| eval oracle（全量 41 任务） | ✅ **40/41 PASS + t13 SKIP** | 日志 `evals/verify-runs/2026-12-17T05-44-24`；0 FAIL/ENV/dirty |
+| 默认路径 perf | ✅ **72/72 PASS** | default/ablation ×3；cleanupFailures=0、fixture 72/72 精确关闭、forced=0、剪贴板 6/6；报告 `%TEMP%/rel09-perf.json` |
+| 官方 CUA 对比 | 非发布门禁；2026-12-17 已重跑 L1/L2 与复杂综合任务 | 插件 L1 17/17、官方 15/17（WPF `background_click` 已知限制 + `show_activate` 环境）；L2 双臂 9/9；复杂任务双臂各 9/9（EVIDENCE §66/§67） |
+
+**发布判断**：0.9.0 发布前门禁通过；tag `v0.9.0`、npm `dsh-win-computer-use@0.9.0` 与 web profile 0.9.0 部署记录见 [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md) §10 与 [EVIDENCE §69](docs/EVIDENCE.md)。
 ## 2. 当前验证矩阵（功能与契约）
 
 | 验证面 | 当前结果 | 平台 | 证据 |
@@ -124,7 +139,7 @@
 | native freshness | 未复现“AX 已变而 PNG 不变” | Windows 11 | `probe-native-freshness.mjs` |
 | 原生对话框/菜单/按钮兜底 | `nativeDialogs:auto` 标准 `#32770` 9/9、常见对话框 6/6；`nativeMenus:auto`（默认 off）离线 18 项 + SetMenu fixture 通过；`nativeButtonTrigger:auto`（默认 off）离线 12 项 + 自建探针 4/4 | Windows 11 / 0.52.13 | [docs/TESTING.md](docs/TESTING.md) §2.3/§3.1、[EVIDENCE](docs/EVIDENCE.md) |
 | 实验性后台输入（默认 off） | 默认 `probe-background-input` 14 PASS / 1 BLOCKED；`--elevated` 14 PASS / 0 BLOCKED；B0/B1/B3、`cursor-clip`、`syntheticPointer:promote`、严格 B2（UAC 125ms）真机通过；离线 **72 项**（含清理字段/锁存映射） | Windows 11 / 0.52.13 | [docs/BACKGROUND-INPUT.md](docs/BACKGROUND-INPUT.md)、[docs/TESTING.md](docs/TESTING.md) §2.3 |
-| 发布与部署面 | npm 已发布 `0.8.0`（tag `v0.8.0`）；web profile 已安装 0.8.0 并重启（3080 监听）；会话内冒烟待用户侧执行 | — | `npm view dsh-win-computer-use version`、[PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md) §10 |
+| 发布与部署面 | npm 已发布 `0.9.0`（tag `v0.9.0`）；web profile 已安装 0.9.0 并重启（3080 监听）；会话内冒烟待用户侧执行 | — | `npm view dsh-win-computer-use version`、[PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md) §10 |
 
 ### 2.1 安全与审计相关实现要点
 
@@ -229,8 +244,8 @@ opencode / deepseek-v4.1-flash，重复请求同一前缀：
 
 | 项 | 状态 | 原因/影响 | 下一步 |
 |---|---|---|---|
-| web profile 会话内冒烟 | **待用户侧执行** | 0.8.0 已安装并重启（3080 监听、`--dump-config` 含插件块、无加载错误），但会话内 `computer_do status`/观察未在重启后验证 | 用户侧会话执行 `computer_do(action="status")`（期望 dispatcher / 2 可见 / 21 隐藏）与一次 `screen_observe` |
-| 当前工作树提交/发布 | **0.8.0 已发布；main 已推送 c04e50f（未发版）** | `v0.8.0` 已 tag/npm publish/部署；rc.3/C28/C23 已推送 `4b87562`，2026-12-17 对比文档与复杂任务夹具/探针扩展已推送 `c04e50f`；新版本尚未 bump/tag/publish | 后续发布按 [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md) 执行：先确定版本号并 bump，补跑门禁，再取得用户“发布”授权 |
+| web profile 会话内冒烟 | **待用户侧执行** | 0.9.0 已安装并重启（3080 监听、`--dump-config` 含插件块、无加载错误），但会话内 `computer_do status`/观察未在重启后验证 | 用户侧会话执行 `computer_do(action="status")`（期望 dispatcher / 2 可见 / 21 隐藏）与一次 `screen_observe` |
+| 当前工作树提交/发布 | **0.9.0 已发布（工作树干净）** | `v0.9.0` 已 tag/npm publish/部署；发布前门禁与记录见 EVIDENCE §69/§70 与 PUBLISH §10 | 后续改动按 [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md) 做新版本 bump、干净提交门禁并取得用户“发布”授权 |
 | macOS 近期回归 | 未做 | 近期测试都在 Windows；macOS 证据多为 0.1–0.2 时期 | 有 macOS 环境时跑离线 + `verify-runtime` 并更新承诺矩阵 |
 | Linux | 未验证 | 桌面/accessibility 栈差异大；仅 Ubuntu CI 跑 check/test | 不在当前承诺范围 |
 | cua-driver 0.53 | 预期 | 只按发布说明预留 `screenshot_frame` 与 fixtures；未真机 | 有 0.53 时跑 `probe-driver-shape` + 全量探针并更新兼容矩阵 |
@@ -299,4 +314,4 @@ node evals/probe-ptc-live.mjs --case inputgap
 - **平台分列**：安全承诺按平台实测；`unverified` 不写成 `supported`；macOS 仅历史基础路径，Linux 不在承诺范围。
 - **失败也记录**：超时、环境态失败、驱动缺陷都写进 EVIDENCE；修复后保留根因与守门测试。
 - **失败样本不是通过率承诺**：长任务仍有高方差；单次 pass 不等于稳定；n=3 只作方向性结果。
-- **版本与发布边界**：`tag`/npm/部署状态以 npm registry、Git 与 [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md) 发布记录为准；当前发布版本为 0.8.0，后续未发布改动不得当作 0.8.0 已发布内容。
+- **版本与发布边界**：`tag`/npm/部署状态以 npm registry、Git 与 [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md) 发布记录为准；当前发布版本为 0.9.0，后续未发布改动不得当作 0.9.0 已发布内容。

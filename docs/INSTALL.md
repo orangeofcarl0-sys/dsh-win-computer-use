@@ -2,7 +2,7 @@
 
 > 目的：从零装好 `cua-driver` 与 `dsh-win-computer-use`，完成第一次观察，并知道如何升级、回退与卸载。
 > 读者：首次使用者、部署维护者。
-> 状态：当前实现（最后核对 2026-12-17；npm 最新发布 `0.8.0`；rc.3 兼容、C28 与 C23 已提交推送 `4b87562`（未发版））。
+> 状态：当前实现（最后核对 2026-12-17；npm 最新发布 `0.9.0`（tag `v0.9.0`）；包含 dsh 0.3.0-rc.3 兼容、审批超时/输入锁存、C28 与复杂任务对比）。
 > 相关：[README](../README.md) · [CONFIGURATION](CONFIGURATION.md) · [TROUBLESHOOTING](TROUBLESHOOTING.md) · [store-evidence](store-evidence.md)。
 
 ## 1. 前置条件
@@ -39,7 +39,7 @@ Windows 上驱动 daemon 可能是 High IL——取决于**启动方式**而非�
 
 ## 3. 安装插件
 
-npm 已发布 **`dsh-win-computer-use@0.8.0`**：可 `npm install dsh-win-computer-use` 或 `dsh plugin add dsh-win-computer-use`；也可用下面的源码/手工方式。
+npm 已发布 **`dsh-win-computer-use@0.9.0`**：可 `npm install dsh-win-computer-use` 或 `dsh plugin add dsh-win-computer-use`；也可用下面的源码/手工方式。
 
 ### 3.1 `install.sh`（bash，推荐给已有 `profiles/web` 的环境）
 
@@ -160,7 +160,7 @@ node verify-runtime.mjs
 ```
 
 - 升级驱动时 CLI 与 daemon 一起升级；升级后按 [DRIVER-SDK](DRIVER-SDK.md) §7 的顺序跑探针。
-- 插件版本以 `package.json` 与 [CHANGELOG](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/CHANGELOG.md) 为准；当前已发布 `0.8.0`（npm `dsh-win-computer-use@0.8.0`）。工作树若领先发布版本，部署前用 `git log` / `git status` 确认，不要把未发布改动当已发布版本。
+- 插件版本以 `package.json` 与 [CHANGELOG](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/CHANGELOG.md) 为准；当前已发布 `0.9.0`（npm `dsh-win-computer-use@0.9.0`）。工作树若领先发布版本，部署前用 `git log` / `git status` 确认，不要把未发布改动当已发布版本。
 - 升级后若工具消失：先看 `--dump-config` 和宿主日志，不要先怀疑模型。
 
 ## 7. 回退
@@ -190,7 +190,7 @@ DSH_HOME="/c/Users/<user>/.dsh" ./uninstall.sh
 | `contract version ... does not match` | CLI 与 daemon 不同版本 | 一起升级并重启 daemon |
 | 工具调用全部报 schema 错误 | 用了原始工具定义而非 `defineTool()` 返回值，或包不完整 | 这种错误通常意味着整棵插件树加载失败；用 headless 真机探针确认 |
 | `screen_observe` 没有窗口 | 图形会话/权限/目标最小化 | 打开一个普通窗口；不要用 `0×0` shell 弹窗 |
-| npm 安装失败 | 包名/版本/registry 不对 | 确认 `npm view dsh-win-computer-use version` 为 `0.8.0`；旧名 `dsh-computer-use` 是上游 0.3.1，不要装 |
+| npm 安装失败 | 包名/版本/registry 不对 | 确认 `npm view dsh-win-computer-use version` 为 `0.9.0`；旧名 `dsh-computer-use` 是上游 0.3.1，不要装 |
 | `install.sh` 报找不到 `profiles/web/node_modules` | `DSH_HOME` 不对或 profile 不存在 | 设对 `DSH_HOME`，先用 dsh 创建 web profile，或改用手动安装 |
 
 更多运行时失败见 [TROUBLESHOOTING](TROUBLESHOOTING.md) 与 [ERRORS](ERRORS.md)。

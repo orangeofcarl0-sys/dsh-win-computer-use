@@ -2,7 +2,7 @@
 
 > 目的：集中回答使用者、评测者与新维护者最容易踩的坑和二义概念；本页只给结论与入口，细节链接到权威文档，不复制长文。
 > 读者：使用者、集成者、评测者、新维护者。
-> 状态：当前参考｜最后核对 2026-12-15（对应 `dsh-win-computer-use@0.8.0` 已发布）。
+> 状态：当前参考｜最后核对 2026-12-17（对应 `dsh-win-computer-use@0.9.0` 已发布）。
 > 相关：[docs/README](README.md)（唯一文档索引与术语表） · [README](../README.md) · [TOOLS](TOOLS.md) · [WINDOWS](WINDOWS.md) · [ERRORS](ERRORS.md) · [TROUBLESHOOTING](TROUBLESHOOTING.md) · [SECURITY](SECURITY.md) · [VERIFICATION](../VERIFICATION.md)。
 
 ## 1. 启动应用为什么不要用 Win+R？
@@ -61,9 +61,9 @@ daemon/子进程完整性级别取决于驱动版本与启动方式：0.52.13 �
 
 默认 `dispatcher`：直接可见 `computer_do` + `screen_observe`（2 个），隐藏 21 个经 `computer_do({action:"call", tool, args})` 路由；`action:"catalog"` 看签名，`action:"status"` 看当前模式。`hybrid` 直接暴露 2 + 5 个高频动作，隐藏 16 个；适合高频动作少一层包装。`expand` 是仅 dsh 0.3 的 opt-in 实验面（按组 per-Agent 追加、只增不减、下一条模型请求生效），默认仍 `dispatcher`。注意：PTC/`run_code` SDK 只绑定直接可见工具，隐藏工具仍需经 `computer_do`；`ptcBridge:on` 时 PTC preset 额外有 `computer_cua`。详见 [TOOLS](TOOLS.md) §1/§2 与 [DYNAMIC-SURFACE](DYNAMIC-SURFACE.md)。
 
-## 15. 怎么确认安装的是 0.8.0？工作树改动算发布了吗？
+## 15. 怎么确认安装的是 0.9.0？工作树改动算发布了吗？
 
-npm 最新发布为 `dsh-win-computer-use@0.8.0`（tag `v0.8.0`），可用 `npm view dsh-win-computer-use version dist-tags` 复核；web profile 已安装 0.8.0（备份 `dsh-win-computer-use.0.7.0-kept`）并重启（3080 监听），会话内冒烟待用户侧执行。**工作树中未发布改动不算发布**：以 tag/npm/部署记录为准；`package.json` 当前为 0.8.0，与 tag 一致。安装后可用 `node verify-runtime.mjs`（期望 18/18）自检；简述见 [INSTALL](INSTALL.md) §4，发布细节见 [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md)。
+npm 最新发布为 `dsh-win-computer-use@0.9.0`（tag `v0.9.0`），可用 `npm view dsh-win-computer-use version dist-tags` 复核；web profile 已安装 0.9.0（备份 `dsh-win-computer-use.0.8.0-kept`）并重启（3080 监听），会话内冒烟待用户侧执行。**工作树中未发布改动不算发布**：以 tag/npm/部署记录为准；`package.json` 当前为 0.9.0，与 tag 一致。安装后可用 `node verify-runtime.mjs`（期望 18/18）自检；简述见 [INSTALL](INSTALL.md) §4，发布细节见 [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md)。
 
 ## 16. “零审批”是什么意思？会自动提权或绕过 UAC 吗？
 
@@ -83,7 +83,7 @@ Win11 记事本单进程多窗口/多标签，进程可能同时持有用户未�
 
 ## 20. 验证/测试数字应该看哪里？历史数字为什么和当前不同？
 
-当前事实只以 [tests/docs.facts.json](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/tests/docs.facts.json)、[VERIFICATION](../VERIFICATION.md) 与 [TESTING](TESTING.md) 为准；每类事实的单一权威来源见 [docs/README](README.md) §4。当前离线基线（2026-12-16 工作树，含未发布 rc.3 兼容/审批超时/输入锁存改动）是：37 套 / 1273 项离线检查，`npm run check` 通过（语法 100/100、`docs:check` 16 项、tasks 校验 907 项），pack 108 文件；dsh 0.3.0-rc.3 基础真机已验证：`verify-runtime` 18/18（MCP 与 CLI 各一次）、`live-action` 33/33、`probe-safety-runtime` 13/13、host 探针 restart 12/12 / fork 10/10 / ptc 8/8、S4 oracle 16/17 + t13 SKIP；全量 oracle 40/41 + t13 SKIP、host rc3 13/13、perf 72/72；详见 [EVIDENCE §63](EVIDENCE.md)。带日期的旧数字（例如当时任务集 23 条的 22/23、或 0.7.0 发布前的旧计数）只在 [EVIDENCE](EVIDENCE.md) 与明确标注“当时/历史”的上下文中有效，不应当作当前基线。逐轮探针输出与失败样本统一追加在 [EVIDENCE](EVIDENCE.md)。
+当前事实只以 [tests/docs.facts.json](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/tests/docs.facts.json)、[VERIFICATION](../VERIFICATION.md) 与 [TESTING](TESTING.md) 为准；每类事实的单一权威来源见 [docs/README](README.md) §4。当前离线基线（2026-12-17 0.9.0 发布）是：37 套 / 1273 项离线检查，`npm run check` 通过（语法 100/100、`docs:check` 16 项、tasks 校验 907 项），pack 108 文件；dsh 0.3.0-rc.3 基础真机已验证：`verify-runtime` 18/18（MCP 与 CLI 各一次）、`live-action` 33/33、`probe-safety-runtime` 13/13、host 探针 restart 12/12 / fork 10/10 / ptc 8/8、S4 oracle 16/17 + t13 SKIP；全量 oracle 40/41 + t13 SKIP、host rc3 13/13、perf 72/72；详见 [EVIDENCE §63/§69](EVIDENCE.md)。带日期的旧数字（例如当时任务集 23 条的 22/23、或 0.7.0 发布前的旧计数）只在 [EVIDENCE](EVIDENCE.md) 与明确标注“当时/历史”的上下文中有效，不应当作当前基线。逐轮探针输出与失败样本统一追加在 [EVIDENCE](EVIDENCE.md)。
 
 ## 21. 官方 Computer Use 是什么？本插件和它是什么关系？
 
