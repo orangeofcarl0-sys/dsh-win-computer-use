@@ -2,7 +2,7 @@
 
 > 目的：把“声称支持”变成可复现的当前证据；区分最近一次重跑、完整通过基线、条件/历史验证与未验证项，逐轮原始记录见 [docs/EVIDENCE.md](docs/EVIDENCE.md)。
 > 读者：使用者、集成者、维护者、安全审查者、评测者。
-> 状态：当前参考｜最后核对 2026-12-17（`v0.8.0` 已发布；rc.3 兼容、C28 残余延迟优化与 C23 探针/smoke 已提交推送 `4b87562`（未发版）；离线 **1273** 项、PTC **212** 通过；2026-12-17 在 dsh 0.3.0-rc.3 上重跑官方 CUA vs 插件对比：插件 L1 17/17、官方 15/17（WPF `background_click` 已知限制 + `show_activate` 环境），L2 双臂 9/9；新增复杂综合任务 workflow/formflow/dualwin 双臂各 9/9 PASS（总 wall 1,410.6s→616.4s、总 token 4,333,116→1,786,522）；2026-12-17 对比文档与复杂任务探针/夹具扩展已随 `c04e50f` 提交推送（未发版）；见 §1.3/§1.4/§1.5/§1.6 与 [EVIDENCE §63/§64/§65/§66/§67](docs/EVIDENCE.md)）。
+> 状态：当前参考｜最后核对 2026-12-17（`v0.8.0` 已发布；rc.3 兼容、C28 残余延迟优化与 C23 探针/smoke 已提交推送 `4b87562`（未发版）；离线 **1273** 项、PTC **212** 通过；2026-12-17 默认 MCP `verify-runtime` 补跑 **18/18**（EVIDENCE §68）；2026-12-17 在 dsh 0.3.0-rc.3 上重跑官方 CUA vs 插件对比：插件 L1 17/17、官方 15/17（WPF `background_click` 已知限制 + `show_activate` 环境），L2 双臂 9/9；新增复杂综合任务 workflow/formflow/dualwin 双臂各 9/9 PASS（总 wall 1,410.6s→616.4s、总 token 4,333,116→1,786,522）；2026-12-17 对比文档与复杂任务探针/夹具扩展已随 `c04e50f` 提交推送（未发版）；见 §1.3/§1.4/§1.5/§1.6 与 [EVIDENCE §63/§64/§65/§66/§67/§68](docs/EVIDENCE.md)）。
 > 相关：[docs/TESTING.md](docs/TESTING.md) · [docs/EVIDENCE.md](docs/EVIDENCE.md) · [docs/CU-COMPARE.md](docs/CU-COMPARE.md) · [docs/WINDOWS.md](docs/WINDOWS.md) · [docs/DRIVER-SDK.md](docs/DRIVER-SDK.md) · [MAINTAINING](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/MAINTAINING.md) · [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md) · [evals/README](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/evals/README.md)。
 
 ## 1. 当前基线、最近重跑与环境
@@ -75,7 +75,7 @@
 |---|---|---|
 | 离线测试 | ✅ `npm test` **37 套 / 1273 项 / 0 失败** | C28 新增 7 项：runtime-state +3、PTC +1、human.click +1、posture +2 |
 | 检查/打包 | ✅ `npm run check` **907 项**（语法 100/100、docs:check 16、tasks 907）；`npm pack --dry-run --json` **108 文件**；`git diff --check` 通过 | 无 tests/evals 入包 |
-| 真驱动运行时 | CLI ✅ **18/18**；MCP 尝试 12/18 **ENV** | 默认 MCP 选到用户 `DOSBox.exe` 窗口导致 `screen_zoom`/坐标元数据相关 4 项失败（窗口能力差异，非本次代码路径改动；空闲普通窗口复跑待做） |
+| 真驱动运行时 | CLI ✅ **18/18**；默认 MCP 2026-12-17 补跑 ✅ **18/18** | 此前 MCP 选到用户 `DOSBox.exe` 窗口导致 `screen_zoom`/坐标元数据 4 项失败（12/18 ENV）；2026-12-17 在普通窗口 `ZCode.exe`（pid=36984, window_id=986236）补跑 18/18，ENV 已关闭（EVIDENCE §68） |
 | 真桌面/安全 | ✅ `live-action.e2e 3` **33/33**；`probe-safety-runtime` **13/13** | 测试 Notepad 窗口按精确 HWND/UIA 关闭，复核无残留 |
 | eval oracle | S4 ✅ **16/17 PASS + t13 SKIP**（日志 `2026-12-16T15-04-26`）；全量 **40/41 PASS + t13 SKIP**（日志 `2026-12-16T15-13-09`） | 0 FAIL/ENV/dirty；t13 预期 SKIP |
 | 默认路径 perf | ✅ **72/72 PASS**（default/ablation ×3；cleanupFailures=0、clipboardRestoreFailures=0） | 命令 `node evals/probe-plugin-perf.mjs --profiles default,ablation --rounds 3 --out %TEMP%/c28-perf-final*.json`；报告仅 `%TEMP%`，fixture 精确关闭 |

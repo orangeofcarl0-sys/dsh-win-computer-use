@@ -2,7 +2,7 @@
 
 > 目的：说明如何用最低成本、可复现地验证每一层行为：离线单元/契约、真实驱动运行时、真桌面闭环、任务级 eval 与真机探针。
 > 读者：贡献者、维护者、评测者。
-> 状态：当前参考｜最后核对 2026-12-17（dsh 0.3.0-rc.3 / 提交 `c04e50f`（运行时基线 `4b87562`）：`npm test` 37 套 / **1273** 项 / 0 失败；`npm run check` 通过：语法 100/100 + `docs:check` 16 项 + tasks 校验 907 项；rc.3 门禁与 C28 回归：`verify-runtime` CLI 18/18、MCP 因桌面 DOSBox 窗口能力差异 12/18 记录为 ENV、`live-action` 33/33、`probe-safety-runtime` 13/13、host 探针 restart 12/12 / fork 10/10 / ptc 8/8 / rc3 13/13、全量 oracle 40/41 + t13 SKIP、S4 16/17 + t13 SKIP；C23 官方 smoke 因 QUOTA ENV；perf 复跑见 EVIDENCE §64；2026-12-17 对比测试重跑插件 L1 17/17、官方 15/17（WPF 已知限制 + `show_activate` 环境），L2 双臂 9/9；复杂综合任务 workflow/formflow/dualwin 双臂各 9/9 PASS（总 wall 1,410.6s→616.4s、总 token 4,333,116→1,786,522）；详见 §11 与 [EVIDENCE §63/§64/§65/§66/§67](EVIDENCE.md)）。
+> 状态：当前参考｜最后核对 2026-12-17（dsh 0.3.0-rc.3 / 提交 `c04e50f`（运行时基线 `4b87562`）：`npm test` 37 套 / **1273** 项 / 0 失败；`npm run check` 通过：语法 100/100 + `docs:check` 16 项 + tasks 校验 907 项；rc.3 门禁与 C28 回归：`verify-runtime` CLI 18/18、默认 MCP 2026-12-17 补跑 18/18（先前 DOSBox 窗口 12/18 ENV 已关闭，EVIDENCE §68）、`live-action` 33/33、`probe-safety-runtime` 13/13、host 探针 restart 12/12 / fork 10/10 / ptc 8/8 / rc3 13/13、全量 oracle 40/41 + t13 SKIP、S4 16/17 + t13 SKIP；C23 官方 smoke 因 QUOTA ENV；perf 复跑见 EVIDENCE §64；2026-12-17 对比测试重跑插件 L1 17/17、官方 15/17（WPF 已知限制 + `show_activate` 环境），L2 双臂 9/9；复杂综合任务 workflow/formflow/dualwin 双臂各 9/9 PASS（总 wall 1,410.6s→616.4s、总 token 4,333,116→1,786,522）；详见 §11 与 [EVIDENCE §63/§64/§65/§66/§67/§68](EVIDENCE.md)）。
 > 相关：[VERIFICATION](../VERIFICATION.md) · [EVIDENCE](EVIDENCE.md) · [WINDOWS](WINDOWS.md) · [DRIVER-SDK](DRIVER-SDK.md) · [docs/README](README.md) · [MAINTAINING](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/MAINTAINING.md) · [evals/README](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/evals/README.md)。
 
 ## 1. 原则
@@ -23,7 +23,7 @@
 |---|---|---|---|---|
 | 语法/安装脚本/文档一致性 | S1 | `npm run check` | 100 JS（含 `lib/driver/`、`lib/lifecycle.js`、`request-scope.js`、eval runner、`tasks.check` 与探针入口）+ `bash -n install.sh uninstall.sh` + `docs:check` 16 项 + tasks 校验 907 项 | 语法错误、Windows glob 失效、安装/卸载脚本语法、文档/工具/配置/错误码/链接/计数/标题漂移、评测元数据漂移 |
 | 离线单元/契约 | S1 | `npm test` | 37 套 / **1273** 项检查（2026-12-16 工作树） | 守卫、快照、schema、投递链、配置接线、自治策略/审批超时、dispatcher、`expand` 动态展开面、边界、坐标一致性、观察值/差分、query 只读、元素点击 TTL、from_zoom、modifier/私有拖拽、capture-only、回执真实性、输入安全锁存/清理语义、eval 安全、驱动归一化/传输、原生对话框/菜单/按钮、实验后台输入、sidecar 生命周期 |
-| 运行时（真驱动） | S1 | `node verify-runtime.mjs` | 18 项；2026-12-16 rc.3：CLI **18/18**；MCP 尝试选择用户 DOSBox 窗口导致 screen_zoom/坐标项 12/18（ENV，待空闲普通窗口复跑） | 引擎契约、真实截图/图片块、dispatcher 路由、坐标一致、native 快照 id |
+| 运行时（真驱动） | S1 | `node verify-runtime.mjs` | 18 项；2026-12-16 rc.3：CLI **18/18**；默认 MCP 2026-12-17 补跑 **18/18**（此前 DOSBox 窗口 12/18 ENV 已关闭，EVIDENCE §68） | 引擎契约、真实截图/图片块、dispatcher 路由、坐标一致、native 快照 id |
 | 真桌面动作闭环 | S1 | `node tests/live-action.e2e.mjs 3` | **33/33**（2026-12-16 C28 后复跑，EVIDENCE §64；前序 §63/§54/§57） | 真实输入/焦点/窗口选择/剪贴板/独立 UIA 回读/验证/等待 |
 | 安全运行时 | S1/S4 | `node evals/probe-safety-runtime.mjs` | **13/13**（2026-12-16 C28 后复跑，EVIDENCE §64；前序 §63/§57） | 密码拒绝、TTL 过期、stop/resume 锁存、驱动错误恢复 |
 | 任务级 eval oracle | S1-S4 | `node evals/verify-oracles.mjs` / `--stage S4` | 全量 **40/41 PASS + t13 SKIP**（日志 `2026-12-16T15-13-09`）；S4 **16/17 PASS + t13 SKIP**（日志 `2026-12-16T15-04-26`；0 FAIL/ENV/dirty，2026-12-16 C28 后，EVIDENCE §64） | setup 必 ok → 空跑必失败 → simulate 必过 → cleanup 干净（AC2 双向验证） |
@@ -434,6 +434,7 @@ node evals/headless-run.mjs --tasks t15 --repeats 5 --timeout-min 20 --patch eva
 
 | 日期 | 里程碑/证据 | 位置 |
 |---|---|---|
+| 2026-12-17 | 默认 MCP `verify-runtime` 补跑：普通窗口 `ZCode.exe` 上 **18/18**，关闭 C28 后 DOSBox 窗口 12/18 ENV | [EVIDENCE](EVIDENCE.md) §68 |
 | 2026-12-17 | 复杂综合任务对比扩展（workflow/formflow/dualwin，dsh 0.3.0-rc.3，提交 `4b87562` 基线）：两臂各 9/9 PASS；总 wall 1,410.6s→616.4s、总 token 4,333,116→1,786,522、steps 153→122、calls 144→113；24 fixture 全关；夹具/探针改动已随 `c04e50f` 提交推送 | [EVIDENCE](EVIDENCE.md) §67、[CU-COMPARE](CU-COMPARE.md) §3.1 |
 | 2026-12-17 | 官方 CUA vs 插件对比测试重跑（dsh 0.3.0-rc.3，提交 `4b87562`）：
 | 2026-12-15 | 对比与发布前门禁重跑（当前工作树）：离线/runtime/live/safety/perf/L1/L2 通过；oracle 因用户 Notepad 环境阻塞 |

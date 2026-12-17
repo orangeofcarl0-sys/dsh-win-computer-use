@@ -1733,3 +1733,11 @@ L1 汇总：**本插件 17/17 PASS；官方 15/17 PASS**。官方两处失败分
   - 副作用/事件：两臂均无 oracle 失败；工具错误官方 1（`dualwin` r1，模型自恢复）、插件 1（`dualwin` r2，模型自恢复）；官方 auto-consent 81（9 次/轮，由临时 consent 插件自动批准），插件 0。`dualwin` 官方 r1 为长尾（246.74s/24 steps/23 calls，含 1 工具错误），r2/r3 为 69.82s/12 steps/11 calls 与 64.35s/10 steps/9 calls；插件三轮 55.1–55.8s/12–13 steps/11–12 calls，因此该任务中位 wall 差距（−20.5%）小于总 wall 差距。
 - 清理与残留：`cleanup.fixtures` 共 **24 条**（`workflow` 6 + `formflow` 6 + `dualwin` 12）全部 `closed=true`、`forcedExactPid=0`；无残留 `CUA-*` fixture 窗口、探针 Node 进程或 `cu-cmp-*`/临时 host 目录；用户既有 `dsh web` 与其 helper 未操作。报告/日志：`%TEMP%/cu-compare-l2-complex-2026-12-17.json`、`%TEMP%/cu-compare-l2-complex-2026-12-17.log`，不入库。
 - 与前序 §66（简单 L2 form/scroll/visual）对比与边界：复杂任务两臂均成功，方向一致（插件总 wall/token 更低）；`workflow`/`formflow` 插件少 1–4 步，`dualwin` 两臂步数/调用相同；复杂任务步数/token/wall 显著高于简单任务，n=3 单机脏桌面仅方向性。任务仍为自建 WPF 夹具，不覆盖 Office/浏览器/真实多应用评测任务、跨 IL 或多显示器；`dualwin` 为同屏两个 WPF 窗口（部分重叠），不是真实多应用；L2 路由仍为 `opencode-go/deepseek-v4.1-flash` 回退路由，不代表官方 DeepSeek API `deepseek-flash` addition-only 主路由结论（官方 API 实验仍按用户决定延期，§65）。本轮夹具/探针修改与文档更新留在本地工作树，未 commit/push/tag/npm publish/部署；插件运行时实现未改。
+
+## 68. 2026-12-17 默认 MCP verify-runtime 补跑（18/18 PASS）
+
+- 触发：用户要求“补跑 MCP verify-runtime”。环境：Windows 11 x64、dsh 0.3.0-rc.3、cua-driver 0.52.13（modern，daemon registered running）、Node v24.22.3、提交 `1a4c361`（插件运行时基线 `4b87562`；运行在干净工作树）。
+- 命令与范围：默认 transport（未设 `CUA_DRIVER_TRANSPORT`，走持久 MCP transport）运行 `node verify-runtime.mjs`；只读观察，日志 `%TEMP%/mcp-verify-runtime-2026-12-17.log`（不入库）。
+- 测试窗口：`ZCode.exe` pid=36984 window_id=986236（未关闭/未操作用户窗口）。
+- 结果：**18/18 通过**，exit 0；覆盖 dispatcher 可见面/catalog、actions 无快照拒绝、`screen_observe(ax)` 与文本/结构化坐标一致、native 图片块/attachments、`screen_zoom`、vision 无 key 降级、坐标空间 `window-screenshot-px` 与 `screenOrigin` 元数据等全部检查项。
+- 结论：关闭 2026-12-16 C28 后桌面存在 `DOSBox.exe` 时默认 MCP 的 **12/18 ENV**（窗口能力差异）；当前默认 MCP 与 `CUA_DRIVER_TRANSPORT=cli` 均有 **18/18** 通过记录。本轮未改代码；文档更新留在本地工作树，未 commit/push/tag/npm publish/部署。
