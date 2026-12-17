@@ -1,6 +1,6 @@
 # Changelog
 
-> **版本状态（2026-12-17）**：`v0.8.0` 已发布并推送 npm（`dsh-win-computer-use@0.8.0`，tag `v0.8.0`）；`main` 的发布基线为 0.8.0，当前分支另有**未发布**改动：rc.3 官方 CU 兼容/审批超时/输入安全锁存、C28 残余延迟优化与 C23 主路由探针（已提交推送 `4b87562`；未 bump/tag/publish；见下方“未发布”节），已在 dsh 0.3.0-rc.3 上完成真机/全量 oracle/perf/host 探针验证与 2026-12-17 对比测试重跑。上一发布为 `v0.7.0`（`7ef6827`）。兼容范围 **0.2.2-rc.1–0.4.0-0**，当前实测基线为 **0.3.0-rc.3**（rc.2 为前序历史基线）。web profile 已安装 0.8.0（备份 `dsh-win-computer-use.0.7.0-kept`）。
+> **版本状态（2026-12-17）**：`v0.8.0` 已发布并推送 npm（`dsh-win-computer-use@0.8.0`，tag `v0.8.0`）；`main` 的发布基线为 0.8.0，当前分支另有**未发布**改动：rc.3 官方 CU 兼容/审批超时/输入安全锁存、C28 残余延迟优化与 C23 主路由探针（已提交推送 `4b87562`；未 bump/tag/publish；见下方“未发布”节），已在 dsh 0.3.0-rc.3 上完成真机/全量 oracle/perf/host 探针验证与 2026-12-17 对比测试重跑；对比文档与复杂任务夹具/探针扩展随后随 `c04e50f` 提交推送（未发版）。上一发布为 `v0.7.0`（`7ef6827`）。兼容范围 **0.2.2-rc.1–0.4.0-0**，当前实测基线为 **0.3.0-rc.3**（rc.2 为前序历史基线）。web profile 已安装 0.8.0（备份 `dsh-win-computer-use.0.7.0-kept`）。
 > 各版本条目内的测试/文件计数是**当时快照**；当前值以 `tests/docs.facts.json` 与 [VERIFICATION](VERIFICATION.md) 为准。
 > 逐轮步数、探针输出与失败样本见 [docs/EVIDENCE.md](docs/EVIDENCE.md)；当前契约见 [docs/TOOLS.md](docs/TOOLS.md)、[docs/CONFIGURATION.md](docs/CONFIGURATION.md)、[docs/ERRORS.md](docs/ERRORS.md)。
 
@@ -33,7 +33,7 @@
 
 - 2026-12-17 对比测试重跑（dsh 0.3.0-rc.3，提交 `4b87562`，仅重跑并更新文档）：L1 插件 **17/17** PASS（51/51 轮）、官方 **15/17**（`background_click` WPF 已知限制 + `show_activate` 环境）；L2 双臂各 **9/9** PASS，总 wall 701.4s→295.9s、总 token 1,999,793→684,179、steps 97→59、工具调用 88→50（官方 79 `cua_run_code` + 9 `skill`，插件 `screen_observe` 28 + `computer_do` 22）；18 个 L2 fixture 与 L1 114 条清理记录全部精确关闭、`forcedExactPid=0`；详见 EVIDENCE §66 与 CU-COMPARE §2–§4。
 
-- 2026-12-17 复杂综合任务对比扩展（dsh 0.3.0-rc.3，插件运行时基线提交 `4b87562`，夹具/探针改动未提交）：`probe-cu-compare-model.mjs` 新增 `workflow`/`formflow`/`dualwin` 与多夹具支持；`cu-compare-fixture.mjs` 新增 `form` WPF 夹具与可选窗口位置；两臂各 **9/9 PASS**（0 FAIL/ENV/timeout），总 wall 1,410.6s→616.4s（−56.3%）、总 token 4,333,116→1,786,522（−58.8%）、steps 153→122、calls 144→113；24 个 fixture 全部精确关闭、`forcedExactPid=0`；详见 EVIDENCE §67 与 CU-COMPARE §3.1。
+- 2026-12-17 复杂综合任务对比扩展（dsh 0.3.0-rc.3，插件运行时基线提交 `4b87562`，夹具/探针改动已随 `c04e50f` 提交推送、未发版）：`probe-cu-compare-model.mjs` 新增 `workflow`/`formflow`/`dualwin` 与多夹具支持；`cu-compare-fixture.mjs` 新增 `form` WPF 夹具与可选窗口位置；两臂各 **9/9 PASS**（0 FAIL/ENV/timeout），总 wall 1,410.6s→616.4s（−56.3%）、总 token 4,333,116→1,786,522（−58.8%）、steps 153→122、calls 144→113；24 个 fixture 全部精确关闭、`forcedExactPid=0`；详见 EVIDENCE §67 与 CU-COMPARE §3.1。
 
 ## 0.8.0 (2026-12-15)
 

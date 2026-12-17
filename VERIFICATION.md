@@ -2,7 +2,7 @@
 
 > 目的：把“声称支持”变成可复现的当前证据；区分最近一次重跑、完整通过基线、条件/历史验证与未验证项，逐轮原始记录见 [docs/EVIDENCE.md](docs/EVIDENCE.md)。
 > 读者：使用者、集成者、维护者、安全审查者、评测者。
-> 状态：当前参考｜最后核对 2026-12-17（`v0.8.0` 已发布；rc.3 兼容、C28 残余延迟优化与 C23 探针/smoke 已提交推送 `4b87562`（未发版）；离线 **1273** 项、PTC **212** 通过；2026-12-17 在 dsh 0.3.0-rc.3 上重跑官方 CUA vs 插件对比：插件 L1 17/17、官方 15/17（WPF `background_click` 已知限制 + `show_activate` 环境），L2 双臂 9/9；新增复杂综合任务 workflow/formflow/dualwin 双臂各 9/9 PASS（总 wall 1,410.6s→616.4s、总 token 4,333,116→1,786,522）；当前工作树含本轮对比文档与复杂任务探针/夹具扩展（未提交）；见 §1.3/§1.4/§1.5/§1.6 与 [EVIDENCE §63/§64/§65/§66/§67](docs/EVIDENCE.md)）。
+> 状态：当前参考｜最后核对 2026-12-17（`v0.8.0` 已发布；rc.3 兼容、C28 残余延迟优化与 C23 探针/smoke 已提交推送 `4b87562`（未发版）；离线 **1273** 项、PTC **212** 通过；2026-12-17 在 dsh 0.3.0-rc.3 上重跑官方 CUA vs 插件对比：插件 L1 17/17、官方 15/17（WPF `background_click` 已知限制 + `show_activate` 环境），L2 双臂 9/9；新增复杂综合任务 workflow/formflow/dualwin 双臂各 9/9 PASS（总 wall 1,410.6s→616.4s、总 token 4,333,116→1,786,522）；2026-12-17 对比文档与复杂任务探针/夹具扩展已随 `c04e50f` 提交推送（未发版）；见 §1.3/§1.4/§1.5/§1.6 与 [EVIDENCE §63/§64/§65/§66/§67](docs/EVIDENCE.md)）。
 > 相关：[docs/TESTING.md](docs/TESTING.md) · [docs/EVIDENCE.md](docs/EVIDENCE.md) · [docs/CU-COMPARE.md](docs/CU-COMPARE.md) · [docs/WINDOWS.md](docs/WINDOWS.md) · [docs/DRIVER-SDK.md](docs/DRIVER-SDK.md) · [MAINTAINING](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/MAINTAINING.md) · [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md) · [evals/README](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/evals/README.md)。
 
 ## 1. 当前基线、最近重跑与环境
@@ -69,7 +69,7 @@
 
 ### 1.4 2026-12-16 C28 残余延迟优化与 C23 官方主路由 probe/smoke（未发布工作树）
 
-> rc.3 兼容/审批超时/输入锁存已提交推送 `7bd0f4f`；C28/C23 改动随后提交推送 `4b87562`（均未发版）。2026-12-17 仅重跑对比测试并更新文档（未提交）。
+> rc.3 兼容/审批超时/输入锁存已提交推送 `7bd0f4f`；C28/C23 改动随后提交推送 `4b87562`（均未发版）。2026-12-17 对比测试重跑与复杂任务扩展随后随 `c04e50f` 提交推送（未发版）。
 
 | 项 | 本轮结果 | 说明 |
 |---|---|---|
@@ -86,7 +86,7 @@
 
 ### 1.5 2026-12-17 官方 CUA vs 插件对比测试重跑（dsh 0.3.0-rc.3，提交 4b87562）
 
-> 仅重跑 L1/L2 对比探针并更新文档；无代码改动，未重跑离线/runtime/live/safety/oracle/perf，未 commit/push/tag/publish。
+> 仅重跑 L1/L2 对比探针并更新文档；无代码改动，未重跑离线/runtime/live/safety/oracle/perf；记录时尚未提交，后续文档随 `c04e50f` 提交推送；未 tag/npm publish/部署。
 
 | 项 | 本轮结果 | 说明 |
 |---|---|---|
@@ -97,7 +97,7 @@
 
 ### 1.6 2026-12-17 复杂综合任务对比扩展（workflow / formflow / dualwin）
 
-> 在提交 `4b87562` 的插件运行时基线上新增未提交的对比夹具/探针任务并运行真实模型对比；未改插件运行时代码，未重跑离线/runtime/live/safety/oracle/perf，未 commit/push/tag/publish。
+> 插件运行时基线为提交 `4b87562`；在其上新增对比夹具/探针任务并运行真实模型对比（记录时尚未提交，随后随 `c04e50f` 提交推送）；未改插件运行时代码，未重跑离线/runtime/live/safety/oracle/perf；未 tag/npm publish/部署。
 
 | 项 | 本轮结果 | 说明 |
 |---|---|---|
@@ -107,7 +107,7 @@
 | 合计（官方 / 插件） | 总 wall **1,410.6s / 616.4s**（−56.3%）；steps **153 / 122**；calls **144 / 113**；总 token **4,333,116 / 1,786,522**（−58.8%）；输出 **56,227 / 17,782**（−68.4%）；工具错误 **1 / 1**；auto-consent **81（9/轮）/ 0** | 单次中位 wall 150.9s / 55.5s；总 token 中位 435,458 / 157,618；官方 144 calls = 135 `cua_run_code` + 9 `skill`，插件 113 = 58 `screen_observe` + 55 `computer_do` |
 | 证据 | [EVIDENCE §67](docs/EVIDENCE.md)、[CU-COMPARE](docs/CU-COMPARE.md) §3.1 | 报告在 `%TEMP%/cu-compare-l2-complex-2026-12-17.json`、`%TEMP%/cu-compare-l2-complex-2026-12-17.log`，不入库；无残留探针进程/窗口/临时目录 |
 
-**边界**：任务仍为自建 WPF 夹具（`dualwin` 为同屏两窗口，非多应用/Office/浏览器任务）；n=3 单机脏桌面仅方向性；L2 路由为 `opencode-go/deepseek-v4.1-flash`（回退路由），不代表官方 DeepSeek API `deepseek-flash` addition-only 主路由结论；当前工作树含本轮对比文档与未提交的 `evals/` 夹具/探针扩展。
+**边界**：任务仍为自建 WPF 夹具（`dualwin` 为同屏两窗口，非多应用/Office/浏览器任务）；n=3 单机脏桌面仅方向性；L2 路由为 `opencode-go/deepseek-v4.1-flash`（回退路由），不代表官方 DeepSeek API `deepseek-flash` addition-only 主路由结论；对比文档与 `evals/` 夹具/探针扩展已随 `c04e50f` 提交推送（插件运行时基线仍为 `4b87562`）。
 
 ## 2. 当前验证矩阵（功能与契约）
 
@@ -230,8 +230,7 @@ opencode / deepseek-v4.1-flash，重复请求同一前缀：
 | 项 | 状态 | 原因/影响 | 下一步 |
 |---|---|---|---|
 | web profile 会话内冒烟 | **待用户侧执行** | 0.8.0 已安装并重启（3080 监听、`--dump-config` 含插件块、无加载错误），但会话内 `computer_do status`/观察未在重启后验证 | 用户侧会话执行 `computer_do(action="status")`（期望 dispatcher / 2 可见 / 21 隐藏）与一次 `screen_observe` |
-| 当前工作树提交/发布 | **已发布（工作树干净）** | `v0.8.0` 已 tag/npm publish/部署；后续改动需重新 bump 与门禁 | 后续发布按 [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md) 执行 |
-| 标准发布前 oracle 门禁（当前桌面） | **环境阻塞（ENV/FAIL）** | 用户 `无标题 - Notepad` 运行导致 TabState 备份被拒（默认 S4 exit 2、全量未运行）；`--stage S4 --isolation dirty` 替代跑仅 13 PASS + t13 SKIP + 2 ENV（sec02/sec04）+ 1 FAIL（t23 cleanup dirty） | 保存并关闭用户 Notepad 后重跑 `node evals/verify-oracles.mjs --stage S4` 与 `node evals/verify-oracles.mjs`；发布前在干净提交上复核；详见 EVIDENCE §59 |
+| 当前工作树提交/发布 | **0.8.0 已发布；main 已推送 c04e50f（未发版）** | `v0.8.0` 已 tag/npm publish/部署；rc.3/C28/C23 已推送 `4b87562`，2026-12-17 对比文档与复杂任务夹具/探针扩展已推送 `c04e50f`；新版本尚未 bump/tag/publish | 后续发布按 [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md) 执行：先确定版本号并 bump，补跑门禁，再取得用户“发布”授权 |
 | macOS 近期回归 | 未做 | 近期测试都在 Windows；macOS 证据多为 0.1–0.2 时期 | 有 macOS 环境时跑离线 + `verify-runtime` 并更新承诺矩阵 |
 | Linux | 未验证 | 桌面/accessibility 栈差异大；仅 Ubuntu CI 跑 check/test | 不在当前承诺范围 |
 | cua-driver 0.53 | 预期 | 只按发布说明预留 `screenshot_frame` 与 fixtures；未真机 | 有 0.53 时跑 `probe-driver-shape` + 全量探针并更新兼容矩阵 |

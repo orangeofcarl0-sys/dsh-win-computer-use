@@ -4,7 +4,7 @@
 > 对 dsh 内置官方 Computer Use（DeepSeek Harness 官方实现，引用来源见 §1.1）与本插件（`dsh-win-computer-use`）做可复现的实际对比。
 > 读者：维护者、评测者、关注官方 CU 对齐的人。
 > 状态：研究/实测记录（最后核对 2026-12-17；**本文只保留最新一轮复跑数据**；首轮、P1–P5 修复复验、2026-12-15 rc.2 对比详细表与优化前后性能等历史记录见 [EVIDENCE](EVIDENCE.md) 附录 A/附录 B 与 §59）。
-> 数据时点：L1/简单 L2 为 2026-12-17 dsh 0.3.0-rc.3 复跑（[EVIDENCE §66](EVIDENCE.md)，报告 `%TEMP%/cu-compare-l1-rerun-2026-12-17.json`、`%TEMP%/cu-compare-l2-rerun-2026-12-17.json`）；复杂综合任务 L2 扩展为同日 2026-12-17 复跑（[EVIDENCE §67](EVIDENCE.md)，报告 `%TEMP%/cu-compare-l2-complex-2026-12-17.json`，见 §3.1）；§5 默认路径性能为 2026-12-16 C28 后复跑（[EVIDENCE §64](EVIDENCE.md)，报告 `%TEMP%/c28-perf-final2.json`）。插件运行时基线为提交 `4b87562`（包含 A22 `selectText` 策略/密码硬化、dsh 0.3.0-rc.3 兼容与 C28 延迟优化）；复杂任务夹具/探针扩展为未提交的 `evals/` 修改；对比路径不直接触发显式策略/密码目标。
+> 数据时点：L1/简单 L2 为 2026-12-17 dsh 0.3.0-rc.3 复跑（[EVIDENCE §66](EVIDENCE.md)，报告 `%TEMP%/cu-compare-l1-rerun-2026-12-17.json`、`%TEMP%/cu-compare-l2-rerun-2026-12-17.json`）；复杂综合任务 L2 扩展为同日 2026-12-17 复跑（[EVIDENCE §67](EVIDENCE.md)，报告 `%TEMP%/cu-compare-l2-complex-2026-12-17.json`，见 §3.1）；§5 默认路径性能为 2026-12-16 C28 后复跑（[EVIDENCE §64](EVIDENCE.md)，报告 `%TEMP%/c28-perf-final2.json`）。插件运行时基线为提交 `4b87562`（包含 A22 `selectText` 策略/密码硬化、dsh 0.3.0-rc.3 兼容与 C28 延迟优化）；复杂任务夹具/探针扩展已随 `c04e50f` 提交推送（插件运行时基线仍为 `4b87562`）；对比路径不直接触发显式策略/密码目标。
 > 环境：Windows 11 x64（10.0.26200），Node v24.22.3，dsh 0.3.0-rc.3，cua-driver 0.52.13（modern），
 > 未提权、脏桌面（仅自建 fixture 窗口；用户 `dsh web` 进程及其 helper 在运行，全程未关闭/未操作；L1 时桌面其他前台窗口导致官方 `show_activate` 失败，见 §6）。探针：
 > [probe-cu-compare.mjs](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/evals/probe-cu-compare.mjs)、
@@ -111,7 +111,7 @@ L1 汇总：**本插件 17/17 PASS；官方 15/17 PASS**。官方两处失败分
 
 ### 3.1 复杂综合任务扩展（2026-12-17）
 
-- 范围与运行：在默认 `form` / `scroll` / `visual` 之外新增 `workflow`、`formflow`、`dualwin` 三个自建 WPF 综合任务，沿用同一路由（`opencode-go/deepseek-v4.1-flash`）、临时宿主与 `--rounds 3 --timeout-min 8` 规则。命令：`node evals/probe-cu-compare-model.mjs --tasks workflow,formflow,dualwin --arms official,plugin --rounds 3 --timeout-min 8`；报告 `%TEMP%/cu-compare-l2-complex-2026-12-17.json`（不入库）。插件运行时基线为提交 `4b87562`；夹具/探针扩展与文档为未提交工作树改动。
+- 范围与运行：在默认 `form` / `scroll` / `visual` 之外新增 `workflow`、`formflow`、`dualwin` 三个自建 WPF 综合任务，沿用同一路由（`opencode-go/deepseek-v4.1-flash`）、临时宿主与 `--rounds 3 --timeout-min 8` 规则。命令：`node evals/probe-cu-compare-model.mjs --tasks workflow,formflow,dualwin --arms official,plugin --rounds 3 --timeout-min 8`；报告 `%TEMP%/cu-compare-l2-complex-2026-12-17.json`（不入库）。插件运行时基线为提交 `4b87562`；夹具/探针扩展与文档已随 `c04e50f` 提交推送（插件运行时未改）。
 - 结果：**两臂各 9/9 PASS**（每任务 3/3），0 FAIL/ENV/timeout，`fatal=null`；24 个 fixture 全部精确关闭、`forcedExactPid=0`；无残留 fixture 窗口、探针进程或临时目录，用户 `dsh web` 与 helper 未操作。
 
 | 任务 | 内容（按提示顺序） | Oracle 终态（两臂均 3/3 通过） | 官方 CUA（3 轮中位） | 本插件（3 轮中位） | 插件收益（中位） |
@@ -254,6 +254,6 @@ L1 汇总：**本插件 17/17 PASS；官方 15/17 PASS**。官方两处失败分
 
 - 本轮 L1/L2 只覆盖自建 WPF/WinForms fixture；不比较 Web 权限卡/预览/动画 UI，也不覆盖多显示器/跨 IL/远程桌面。
 - 单机脏桌面、n=3 仅作方向性；官方 `background_click` WPF 失败对应官方 [Windows 后端已知限制](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/computer-use/cua-windows/README.zh.md#known-limitations-and-deferred-work)（mouse-in-pointer UI 框架的后台鼠标限制）；官方 `show_activate` 失败与桌面其他前台窗口（fixture 前台检查为 HWND 68816，非 fixture；用户 `dsh web` 及其 helper 在运行）相关，不写成插件差异，也不覆盖历史干净环境记录。
-- 本轮只重跑 L1/简单 L2 对比测试，并新增复杂综合任务扩展（`workflow`/`formflow`/`dualwin`，见 §3.1）；未重跑离线测试、`verify-runtime`、`live-action`、`probe-safety-runtime`、eval oracle 或 perf（相关最新基线见 [EVIDENCE §63](EVIDENCE.md)/§64；§5 仍为 2026-12-16 C28 后数据）。插件运行时无改动；复杂任务的 `evals/` 夹具/探针扩展留在未提交工作树。报告在 `%TEMP%`，未入库。
-- 插件运行时基线为提交 `4b87562`（0.8.0 + rc.3 兼容 + A22 `selectText` 策略/密码硬化 + C28 延迟优化），不再是 A22 前或 C28 前数据；复杂任务夹具/探针扩展为在此基础上未提交的 `evals/` 修改。L1/L2 默认配置路径不直接触发 A22 的显式策略/密码目标。
+- 本轮只重跑 L1/简单 L2 对比测试，并新增复杂综合任务扩展（`workflow`/`formflow`/`dualwin`，见 §3.1）；未重跑离线测试、`verify-runtime`、`live-action`、`probe-safety-runtime`、eval oracle 或 perf（相关最新基线见 [EVIDENCE §63](EVIDENCE.md)/§64；§5 仍为 2026-12-16 C28 后数据）。插件运行时无改动；复杂任务的 `evals/` 夹具/探针扩展已随 `c04e50f` 提交推送。报告在 `%TEMP%`，未入库。
+- 插件运行时基线为提交 `4b87562`（0.8.0 + rc.3 兼容 + A22 `selectText` 策略/密码硬化 + C28 延迟优化），不再是 A22 前或 C28 前数据；复杂任务夹具/探针扩展为在此基础上随 `c04e50f` 提交推送的 `evals/` 修改。L1/L2 默认配置路径不直接触发 A22 的显式策略/密码目标。
 - 复杂综合任务扩展（§3.1）仍为自建 WPF 夹具（`dualwin` 为同屏两个 WPF 窗口），不覆盖 Office/浏览器/真实多应用任务；其 n=3 单机脏桌面结果仅方向性，且未改动插件运行时。2026-12-15 rc.2 二次复跑详细表（含 L1/L2 逐项数据）见 [EVIDENCE 附录 B](EVIDENCE.md)；首轮、P1–P5 修复复验与优化前后性能见 [EVIDENCE 附录 A](EVIDENCE.md)；最新记录见 [EVIDENCE §66](EVIDENCE.md) 与 [EVIDENCE §67](EVIDENCE.md)。所有报告在 `%TEMP%`，未入库；所有 fixture 仅按精确 HWND/PID 清理，未按进程名杀进程。

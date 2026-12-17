@@ -2,7 +2,7 @@
 
 > 目的：说明如何用最低成本、可复现地验证每一层行为：离线单元/契约、真实驱动运行时、真桌面闭环、任务级 eval 与真机探针。
 > 读者：贡献者、维护者、评测者。
-> 状态：当前参考｜最后核对 2026-12-17（dsh 0.3.0-rc.3 / 提交 `4b87562`：`npm test` 37 套 / **1273** 项 / 0 失败；`npm run check` 通过：语法 100/100 + `docs:check` 16 项 + tasks 校验 907 项；rc.3 门禁与 C28 回归：`verify-runtime` CLI 18/18、MCP 因桌面 DOSBox 窗口能力差异 12/18 记录为 ENV、`live-action` 33/33、`probe-safety-runtime` 13/13、host 探针 restart 12/12 / fork 10/10 / ptc 8/8 / rc3 13/13、全量 oracle 40/41 + t13 SKIP、S4 16/17 + t13 SKIP；C23 官方 smoke 因 QUOTA ENV；perf 复跑见 EVIDENCE §64；2026-12-17 对比测试重跑插件 L1 17/17、官方 15/17（WPF 已知限制 + `show_activate` 环境），L2 双臂 9/9；复杂综合任务 workflow/formflow/dualwin 双臂各 9/9 PASS（总 wall 1,410.6s→616.4s、总 token 4,333,116→1,786,522）；详见 §11 与 [EVIDENCE §63/§64/§65/§66/§67](EVIDENCE.md)）。
+> 状态：当前参考｜最后核对 2026-12-17（dsh 0.3.0-rc.3 / 提交 `c04e50f`（运行时基线 `4b87562`）：`npm test` 37 套 / **1273** 项 / 0 失败；`npm run check` 通过：语法 100/100 + `docs:check` 16 项 + tasks 校验 907 项；rc.3 门禁与 C28 回归：`verify-runtime` CLI 18/18、MCP 因桌面 DOSBox 窗口能力差异 12/18 记录为 ENV、`live-action` 33/33、`probe-safety-runtime` 13/13、host 探针 restart 12/12 / fork 10/10 / ptc 8/8 / rc3 13/13、全量 oracle 40/41 + t13 SKIP、S4 16/17 + t13 SKIP；C23 官方 smoke 因 QUOTA ENV；perf 复跑见 EVIDENCE §64；2026-12-17 对比测试重跑插件 L1 17/17、官方 15/17（WPF 已知限制 + `show_activate` 环境），L2 双臂 9/9；复杂综合任务 workflow/formflow/dualwin 双臂各 9/9 PASS（总 wall 1,410.6s→616.4s、总 token 4,333,116→1,786,522）；详见 §11 与 [EVIDENCE §63/§64/§65/§66/§67](EVIDENCE.md)）。
 > 相关：[VERIFICATION](../VERIFICATION.md) · [EVIDENCE](EVIDENCE.md) · [WINDOWS](WINDOWS.md) · [DRIVER-SDK](DRIVER-SDK.md) · [docs/README](README.md) · [MAINTAINING](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/MAINTAINING.md) · [evals/README](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/evals/README.md)。
 
 ## 1. 原则
@@ -400,7 +400,7 @@ node evals/headless-run.mjs --tasks t15 --repeats 5 --timeout-min 20 --patch eva
 - **Linux**：仅 Ubuntu CI 跑 `npm run check` / `npm test`；`probe-platform.mjs` 在非 Windows 只报 BLOCKED。无 Linux 任务套件，`verify-runtime` 可选；Linux 不作为发布门禁，文档不写“已支持”。
 - **Windows 专项**：`probe-display` 已记录 2 屏/混合 DPI；`dpi01` AC2 已过，真实模型跨屏点击 2026-11-22 PASS（历史样本）；`probe-common-dialogs` 对 Open/Save/Font/Color/Print 标准 `#32770` 6/6 PASS；`probe-wpf-dialog` WPF 模态 7/7 PASS；`probe-gesture-truth` private PASS、driver 中间 move BLOCKED；Chromium file chooser/print preview 仍 BLOCKED；虚拟桌面无驱动原语且 `win` 组合键 fail-closed → BLOCKED；UAC/安装器、Protected View、IME、Electron、Settings、VLC 仍在 [evals/BLOCKED](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/evals/BLOCKED.md)。
 - **真实模型缓存/成本**：`expand` 的 opencode 回退路由 3×3 已完成；2026-12-16 `probe-cache-ab.mjs` 已支持 official 多模型/轻重任务/wire 捕获；官方 `deepseek-flash` 1 轮 light smoke 因 `QUOTA: Insufficient Balance` 在首个请求处 ENV（EVIDENCE §65），`deepseek-v4-pro` 对照未测；默认仍 `dispatcher`、`expand` opt-in。
-- **当前版本/分支**：0.8.0 已发布（tag `v0.8.0`）；rc.3 兼容与 C28/C23 已提交推送 `4b87562`（未发版）；离线 1273、PTC 212；2026-12-17 对比测试重跑插件 L1 17/17、官方 15/17、L2 双臂 9/9，复杂综合任务 workflow/formflow/dualwin 双臂各 9/9（总 wall 1,410.6s→616.4s、总 token 4,333,116→1,786,522）；当前工作树含对比文档与复杂任务探针/夹具扩展（未提交）；见 EVIDENCE §63/§64/§65/§66/§67。
+- **当前版本/分支**：0.8.0 已发布（tag `v0.8.0`）；rc.3 兼容与 C28/C23 已提交推送 `4b87562`（未发版）；离线 1273、PTC 212；2026-12-17 对比测试重跑插件 L1 17/17、官方 15/17、L2 双臂 9/9，复杂综合任务 workflow/formflow/dualwin 双臂各 9/9（总 wall 1,410.6s→616.4s、总 token 4,333,116→1,786,522）；对比文档与复杂任务探针/夹具扩展已随 `c04e50f` 提交推送（未发版）；见 EVIDENCE §63/§64/§65/§66/§67。
 
 ## 11. 当前基线（2026-12-17）与历史索引
 
@@ -434,7 +434,7 @@ node evals/headless-run.mjs --tasks t15 --repeats 5 --timeout-min 20 --patch eva
 
 | 日期 | 里程碑/证据 | 位置 |
 |---|---|---|
-| 2026-12-17 | 复杂综合任务对比扩展（workflow/formflow/dualwin，dsh 0.3.0-rc.3，提交 `4b87562` 基线）：两臂各 9/9 PASS；总 wall 1,410.6s→616.4s、总 token 4,333,116→1,786,522、steps 153→122、calls 144→113；24 fixture 全关；夹具/探针改动未提交 | [EVIDENCE](EVIDENCE.md) §67、[CU-COMPARE](CU-COMPARE.md) §3.1 |
+| 2026-12-17 | 复杂综合任务对比扩展（workflow/formflow/dualwin，dsh 0.3.0-rc.3，提交 `4b87562` 基线）：两臂各 9/9 PASS；总 wall 1,410.6s→616.4s、总 token 4,333,116→1,786,522、steps 153→122、calls 144→113；24 fixture 全关；夹具/探针改动已随 `c04e50f` 提交推送 | [EVIDENCE](EVIDENCE.md) §67、[CU-COMPARE](CU-COMPARE.md) §3.1 |
 | 2026-12-17 | 官方 CUA vs 插件对比测试重跑（dsh 0.3.0-rc.3，提交 `4b87562`）：
 | 2026-12-15 | 对比与发布前门禁重跑（当前工作树）：离线/runtime/live/safety/perf/L1/L2 通过；oracle 因用户 Notepad 环境阻塞 |
 | 2026-12-15 | 0.7.0 发布前门禁复核：18/18、33/33、oracle 40/41（S4 16/17）、离线 1205 | [EVIDENCE](EVIDENCE.md) §54、§55 |

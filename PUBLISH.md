@@ -2,7 +2,7 @@
 
 > 目的：规范版本口径、发布前门禁、tag/npm 发布、web profile 部署、回滚与发布记录，避免把工作树或未发布改动当成已发布版本。
 > 读者：本仓库维护者、部署者。
-> 状态：维护｜最后核对 2026-12-15（`v0.8.0` 已发布；默认路径持久化优化、生命周期/状态隔离复审修复、A22 修复、文档重写与对比统计随 0.8.0 发布；工作树干净；发布前门禁见 §3.3；历史 0.7.0/二次复跑记录见 §3.1/§3.2）。
+> 状态：维护｜最后核对 2026-12-17（`v0.8.0` 已发布；`main` 已推送 `c04e50f`（未发版，含 rc.3 兼容/审批超时/输入锁存、C28、C23 探针与 2026-12-17 对比文档/复杂任务夹具扩展）；新版本尚未 bump 或执行发布门禁；历史 0.7.0/二次复跑记录见 §3.1/§3.2）。
 > 相关：[CHANGELOG](CHANGELOG.md) · [VERIFICATION](VERIFICATION.md) · [MAINTAINING](MAINTAINING.md) · [ROADMAP](ROADMAP.md) · [docs/README](docs/README.md) · [docs/EVIDENCE](docs/EVIDENCE.md)。
 
 > **授权规则**：push / tag / npm publish / 部署切换**只在用户明确说“发布”时执行**；本地提交自主。发布物是**干净提交 + 注解 tag**，不是工作区。`v0.8.0` 已按用户明确“发布”授权完成 tag/npm publish/部署；后续改动在另行授权前不得 tag/npm publish/部署。
@@ -17,7 +17,7 @@
 | `main` HEAD | 以 `git log -1` 为准；不要写死提交号 |
 | `package.json` version | `0.8.0`（已发布；与 tag `v0.8.0` 一致） |
 | npm | 已发布 `dsh-win-computer-use@0.8.0`（latest）；`npm view dsh-win-computer-use version dist-tags` 复核 |
-| 当前工作树 | **干净/已发布**：0.8.0（默认路径持久化优化 + 复审修复 + A22 修复 + 文档/对比统计）已 tag/push/npm publish 并部署 web profile |
+| 当前工作树（committed HEAD） | **已推送 `c04e50f`（未发版）**：0.8.0 已 tag/push/npm publish 并部署 web profile；`main` 在 0.8.0 之上含未发布 rc.3 兼容/审批超时/输入锁存、C28、C23 探针与 2026-12-17 对比文档/复杂任务夹具扩展；新版本待 bump + 干净发布提交门禁 |
 | 部署 | web profile 已安装 `dsh-win-computer-use@0.8.0`（备份 `dsh-win-computer-use.0.7.0-kept`；更早 `dsh-win-computer-use.0.6.0-kept` 保留）；已重启 dsh web（3080 监听）；旧 `dsh-computer-use` 0.5.6 已移除（`dsh-computer-use.0.5.5-kept` 保留）；会话内冒烟待用户侧执行 |
 | 派生 | 由 [988hj7tczd-oss/dsh-computer-use](https://github.com/988hj7tczd-oss/dsh-computer-use) @ `07477f4`（MIT）派生，独立维护 |
 
@@ -79,7 +79,7 @@ npm run check; echo "check=$?"
 node -e "const f=require('./tests/docs.facts.json'); console.log(f)"
 ```
 
-当前受检基线（2026-12-17 工作树，dsh 0.3.0-rc.3 已升级并验证）：工具 23（dispatcher 2/21、hybrid 7/16）、配置 34、离线 37 套/**1273** 项、`npm run check` 通过（语法 100/100、`docs:check` 16 项、tasks 校验 907 项）、pack 108 文件；真机门禁：`verify-runtime` 18/18 MCP+CLI、`probe-safety-runtime` 13/13、`live-action` 33/33、全量 oracle 40/41 + t13 SKIP、S4 16/17 + t13 SKIP、host restart 12/12 / fork 10/10 / ptc 8/8 / rc3 13/13、C28 perf 最终 72/72（default/ablation ×3；首轮高负载 71/72 记 ENV）；C28/C23 改动已提交推送 `4b87562`（未发版）；2026-12-17 在 dsh 0.3.0-rc.3 上重跑 L1/L2 对比（插件 L1 17/17、官方 15/17，L2 双臂 9/9，EVIDENCE §66）并扩展复杂综合任务 workflow/formflow/dualwin（双臂各 9/9 PASS，总 wall 1,410.6s→616.4s、总 token 4,333,116→1,786,522，EVIDENCE §67）；当前工作树含对比文档与复杂任务夹具/探针扩展（未提交）；发布前按 §3 复跑。任何计数变化先改 `tests/docs.facts.json` 与源头，再同步文档。
+当前受检基线（2026-12-17 工作树，dsh 0.3.0-rc.3 已升级并验证）：工具 23（dispatcher 2/21、hybrid 7/16）、配置 34、离线 37 套/**1273** 项、`npm run check` 通过（语法 100/100、`docs:check` 16 项、tasks 校验 907 项）、pack 108 文件；真机门禁：`verify-runtime` 18/18 MCP+CLI、`probe-safety-runtime` 13/13、`live-action` 33/33、全量 oracle 40/41 + t13 SKIP、S4 16/17 + t13 SKIP、host restart 12/12 / fork 10/10 / ptc 8/8 / rc3 13/13、C28 perf 最终 72/72（default/ablation ×3；首轮高负载 71/72 记 ENV）；C28/C23 改动已提交推送 `4b87562`（未发版）；2026-12-17 在 dsh 0.3.0-rc.3 上重跑 L1/L2 对比（插件 L1 17/17、官方 15/17，L2 双臂 9/9，EVIDENCE §66）并扩展复杂综合任务 workflow/formflow/dualwin（双臂各 9/9 PASS，总 wall 1,410.6s→616.4s、总 token 4,333,116→1,786,522，EVIDENCE §67）；对比文档与复杂任务夹具/探针扩展已随 `c04e50f` 提交推送；发布前按 §3 复跑。任何计数变化先改 `tests/docs.facts.json` 与源头，再同步文档。
 
 ### 3.1 最近一次工作树门禁重跑（2026-12-15，EVIDENCE §59）
 

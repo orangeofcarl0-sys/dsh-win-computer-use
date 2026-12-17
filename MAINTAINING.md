@@ -2,7 +2,7 @@
 
 > 目的：让维护者在干净工作区重新开始时，凭本文件 + 仓库内文档获得足够上下文；集中记录项目状态、环境、硬知识、工作约定、部署现实与文档维护规则。
 > 读者：本仓库维护者。
-> 状态：维护｜最后核对 2026-12-17（npm `dsh-win-computer-use@0.8.0` 已发布，tag `v0.8.0`；rc.3 兼容、C28 残余延迟优化与 C23 官方主路由探针/smoke 已提交推送 `4b87562`（未发版）；2026-12-17 在 dsh 0.3.0-rc.3 上重跑 L1/L2 对比：插件 L1 17/17、官方 15/17，L2 双臂 9/9；复杂综合任务 workflow/formflow/dualwin 双臂各 9/9 PASS（总 wall 1,410.6s→616.4s、总 token 4,333,116→1,786,522），见 EVIDENCE §66/§67）。
+> 状态：维护｜最后核对 2026-12-17（npm `dsh-win-computer-use@0.8.0` 已发布，tag `v0.8.0`；rc.3 兼容、C28 残余延迟优化与 C23 官方主路由探针/smoke 已提交推送 `4b87562`（未发版）；2026-12-17 在 dsh 0.3.0-rc.3 上重跑 L1/L2 对比：插件 L1 17/17、官方 15/17，L2 双臂 9/9；复杂综合任务 workflow/formflow/dualwin 双臂各 9/9 PASS（总 wall 1,410.6s→616.4s、总 token 4,333,116→1,786,522）；对比文档与复杂任务探针/夹具扩展已随 `c04e50f` 提交推送（未发版），见 EVIDENCE §66/§67）。
 > 相关：[docs/README](docs/README.md)（唯一文档索引与事实来源）· [CHANGELOG](CHANGELOG.md) · [docs/EVIDENCE](docs/EVIDENCE.md) · [docs/TESTING](docs/TESTING.md) · [VERIFICATION](VERIFICATION.md) · [PUBLISH](PUBLISH.md) · [ROADMAP](ROADMAP.md)。
 
 ## 1. 项目状态
@@ -19,7 +19,7 @@
   - 状态：`v0.8.0` 已 tag/push/npm publish 并部署到 web profile；`package.json` 版本为 `0.8.0`。
 - **工具面**：23 工具 = 22 桌面能力 + 1 dispatcher；默认 `dispatcher` 可见 2 / 隐藏 21；`hybrid` 可见 7 / 隐藏 16；`expand`（实验，仅 dsh 0.3）初始 2 / 隐藏 21，按组 per-Agent 追加；`ptcBridge:on` 时 PTC preset 额外有 `computer_cua`（默认 off）。
 - **安全姿态**：无感自治——零审批、零打断；凭据硬保护是唯一内容级硬拒绝；极危只注记。
-- **测试/验证基线（2026-12-17 工作树，代码基线提交 `4b87562`）**：`npm test` 37 套 / **1273** 项 / 0 失败（离线；C28 新增 7 项：runtime-state +3、PTC +1、human.click +1、posture +2）；`npm run check` 通过（语法 **100/100** + `docs:check` 16 项 + tasks 校验 **907 项**）；`npm pack --dry-run --json` **108 文件**；dsh 0.3.0-rc.3 真机与全量：`verify-runtime` 18/18（MCP+CLI）、`live-action` 33/33、`probe-safety-runtime` 13/13、host 探针 restart 12/12 / fork 10/10 / ptc 8/8 / rc3 13/13、全量 oracle 40/41 + t13 SKIP、S4 16/17 + t13 SKIP、perf 72/72（default/ablation ×3；C28 最终复跑 72/72，首轮高负载 71/72 ENV）；C28 P0/P1/P2 已完成本地验证并随 `4b87562` 提交推送（见 EVIDENCE §64）；C23 官方主路由探针改造与 1 轮 smoke 因 QUOTA ENV（见 EVIDENCE §65，用户决定官方 API 实验延期）；2026-12-17 对比测试重跑（dsh 0.3.0-rc.3，提交 `4b87562`）：插件 L1 17/17、官方 15/17（WPF `background_click` 已知限制 + `show_activate` 环境），L2 双臂 9/9，见 EVIDENCE §66 与 [VERIFICATION](VERIFICATION.md) §1.5；复杂综合任务 workflow/formflow/dualwin 两臂各 9/9 PASS（总 wall 1,410.6s→616.4s、总 token 4,333,116→1,786,522；新增 `form` WPF 夹具与多夹具支持留在未提交工作树），见 EVIDENCE §67 与 [VERIFICATION](VERIFICATION.md) §1.6。
+- **测试/验证基线（2026-12-17 工作树，代码基线提交 `4b87562`）**：`npm test` 37 套 / **1273** 项 / 0 失败（离线；C28 新增 7 项：runtime-state +3、PTC +1、human.click +1、posture +2）；`npm run check` 通过（语法 **100/100** + `docs:check` 16 项 + tasks 校验 **907 项**）；`npm pack --dry-run --json` **108 文件**；dsh 0.3.0-rc.3 真机与全量：`verify-runtime` 18/18（MCP+CLI）、`live-action` 33/33、`probe-safety-runtime` 13/13、host 探针 restart 12/12 / fork 10/10 / ptc 8/8 / rc3 13/13、全量 oracle 40/41 + t13 SKIP、S4 16/17 + t13 SKIP、perf 72/72（default/ablation ×3；C28 最终复跑 72/72，首轮高负载 71/72 ENV）；C28 P0/P1/P2 已完成本地验证并随 `4b87562` 提交推送（见 EVIDENCE §64）；C23 官方主路由探针改造与 1 轮 smoke 因 QUOTA ENV（见 EVIDENCE §65，用户决定官方 API 实验延期）；2026-12-17 对比测试重跑（dsh 0.3.0-rc.3，提交 `4b87562`）：插件 L1 17/17、官方 15/17（WPF `background_click` 已知限制 + `show_activate` 环境），L2 双臂 9/9，见 EVIDENCE §66 与 [VERIFICATION](VERIFICATION.md) §1.5；复杂综合任务 workflow/formflow/dualwin 两臂各 9/9 PASS（总 wall 1,410.6s→616.4s、总 token 4,333,116→1,786,522；新增 `form` WPF 夹具与多夹具支持已随 `c04e50f` 提交推送），见 EVIDENCE §67 与 [VERIFICATION](VERIFICATION.md) §1.6。
 - **部署**：web profile 已安装 0.8.0（备份 `dsh-win-computer-use.0.7.0-kept`；更早 0.6.0 备份保留）并重启（3080 监听），会话内冒烟待用户侧执行。详见 [PUBLISH](PUBLISH.md) §10。
 
 ## 2. 环境
@@ -206,7 +206,7 @@ cua-driver autostart kick
 | 优先级 | 事项 |
 |---|---|
 | P1 | web profile 已安装 0.8.0（备份 `dsh-win-computer-use.0.7.0-kept`）并重启（3080 监听）；会话内 `computer_do(status)` / `screen_observe` 冒烟待用户侧执行 |
-| P1 | 0.8.0 已发布；rc.3 兼容、C28 P0/P1/P2 与 C23 探针/smoke 已提交推送 `4b87562`（未发版）；2026-12-17 对比文档与复杂综合任务夹具/探针扩展留在工作树未提交；后续发布按 [PUBLISH](PUBLISH.md) 做新版本 bump、干净提交门禁并取得用户“发布”授权 |
+| P1 | 0.8.0 已发布；rc.3 兼容、C28 P0/P1/P2 与 C23 探针/smoke 已提交推送 `4b87562`（未发版）；2026-12-17 对比文档与复杂综合任务夹具/探针扩展已随 `c04e50f` 提交推送；后续发布按 [PUBLISH](PUBLISH.md) 做新版本 bump、干净提交门禁并取得用户“发布”授权 |
 | P2 | AC6 长任务 5 轮（t01/t05 已完成；t11/t14/t15 待空闲桌面/模型额度）；C23 官方主路由需账户余额后重跑 smoke/正式矩阵（用户 2026-12-16 决定暂时延期） |
 | P2 | 真实模型 `deepseek-flash` addition-only 主路由与 `deepseek-v4-pro` 对照（`expand` 保持 opt-in；opencode 回退路由 3×3 已完成） |
 | P2 | daemon 提权/清理问题（#3607 上游已关闭）；0.52.13 实测 PowerShell 子进程 Medium，按实际 IL 判断 |
