@@ -2,7 +2,7 @@
 
 > 目的：把“声称支持”变成可复现的当前证据；区分最近一次重跑、完整通过基线、条件/历史验证与未验证项，逐轮原始记录见 [docs/EVIDENCE.md](docs/EVIDENCE.md)。
 > 读者：使用者、集成者、维护者、安全审查者、评测者。
-> 状态：当前参考｜最后核对 2026-12-17（`v0.9.0` 已发布；**2026-12-17 工作树（未发布、未提交）** 离线 **40 套 / 1374 项 / 0 失败**、语法 **112/112**、docs:check 16、tasks 907、pack **123 文件**；本轮真机复跑：`verify-runtime` MCP/CLI 各 18/18、`live-action` 33/33、`probe-safety-runtime` 13/13、S4 oracle 16/17 + t13 SKIP、全量 oracle 40/41 + t13 SKIP、新特性真机探针 17/17、perf 72/72、host 探针 restart 12/12 / fork 10/10 / ptc 8/8 / rc3 13/13；详见 §1.8 与 [EVIDENCE §71](docs/EVIDENCE.md)；0.9.0 发布历史见 §1.7 与 EVIDENCE §69）。
+> 状态：当前参考｜最后核对 2026-12-17（`v0.9.0` 已发布；**2026-12-17 工作树（未发布、未提交）** 离线 **40 套 / 1374 项 / 0 失败**、语法 **112/112**、docs:check 16、tasks 907、pack **124 文件**；本轮真机复跑：`verify-runtime` MCP/CLI 各 18/18、`live-action` 33/33、`probe-safety-runtime` 13/13、S4 oracle 16/17 + t13 SKIP、全量 oracle 40/41 + t13 SKIP、新特性真机探针 17/17、perf 72/72、host 探针 restart 12/12 / fork 10/10 / ptc 8/8 / rc3 13/13；详见 §1.8 与 [EVIDENCE §71](docs/EVIDENCE.md)；0.9.0 发布历史见 §1.7 与 EVIDENCE §69）。
 > 相关：[docs/TESTING.md](docs/TESTING.md) · [docs/EVIDENCE.md](docs/EVIDENCE.md) · [docs/CU-COMPARE.md](docs/CU-COMPARE.md) · [docs/WINDOWS.md](docs/WINDOWS.md) · [docs/DRIVER-SDK.md](docs/DRIVER-SDK.md) · [MAINTAINING](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/MAINTAINING.md) · [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md) · [evals/README](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/evals/README.md)。
 
 ## 1. 当前基线、最近重跑与环境
@@ -132,14 +132,14 @@
 |---|---|---|
 | 离线测试 | ✅ `npm test` **40 套 / 1374 项 / 0 失败**（2026-12-17 工作树） | 新增 `contracts.test.mjs` 35、`batch.test.mjs` 26、`visual-enhance.test.mjs` 39；现有 37 套全部回归通过（含 K5 更新为 `window_changed` 清快照语义、计数同步 25 工具/23 隐藏/38 配置键） |
 | 检查/语法 | ✅ `npm run check` 通过：语法 **112/112** JS + `bash -n` 2 脚本 + `docs:check` 16 项 + tasks 校验 **907 项** | 新增 10 个 lib JS（batch/hostWindow/readback/pixelEffect/windowsFrame/observe frames/visual 4 个） |
-| 打包 | ✅ `npm pack --dry-run --json` **123 文件**（无 tests/evals/node_modules） | 新增 5 个只读/可选 `tools/*.ps1` 与 10 个 lib 模块；`package.json` 权限 commands 同步 |
+| 打包 | ✅ `npm pack --dry-run --json` **124 文件**（无 tests/evals/node_modules） | 新增 5 个只读/可选 `tools/*.ps1` 与 10 个 lib 模块；`package.json` 权限 commands 同步 |
 | 真机运行时 | ✅ `verify-runtime` **18/18**（默认 MCP）与 `CUA_DRIVER_TRANSPORT=cli` **18/18** | exit 0；测试窗口 `T3 Code (Beta).exe` pid=58004 window_id=199872；cua-driver 0.52.13 |
 | 真桌面/安全 | ✅ `live-action.e2e.mjs 3` **33/33**；`probe-safety-runtime` **13/13** | exit 0；live 目标窗口按精确 HWND（2559784/2363098，pid 35264）UIA `WindowPattern.Close` 清理并复核无 Notepad 残留；运行前无用户 Notepad |
 | eval oracle | ✅ S4 **16/17 PASS + t13 SKIP**；全量 **40/41 PASS + t13 SKIP** | exit 0；0 FAIL/ENV/dirty；日志 `evals/verify-runs/2026-12-17T10-27-22` 与 `2026-12-17T10-57-50`（gitignored） |
 | 新特性真机探针 | ✅ `evals/probe-features-live.mjs` **17/17 PASS**（EVIDENCE §71） | 自建 WinForms 主窗+owned popup，精确 HWND/PID 清理；OCR/SoM 标注/`verify_region`/`region_changed`/`visual_expect`/`computer_popup`/`computer_batch`/`observe_after`/`expect_effect`/默认 off 拒绝 |
 | 默认路径性能 | ✅ `probe-plugin-perf --profiles default,ablation --rounds 3` **72/72 PASS** | `runs=72 failures=0 cleanupFailures=0 clipboardRestoreFailures=0`；报告 `%TEMP%/cu-plugin-perf-features-2026-12-17.json` |
 | host 探针（mock provider） | ✅ restart **12/12**、fork **10/10**、ptc **8/8**、rc3 **13/13**（EVIDENCE §71） | 临时 `DSH_HOME`/profile；expand observe 现新增 2 工具（`screen_zoom`+`computer_popup`），初始可见工具数 25 / 展开后 27 |
-| 真实模型增强 A/B（2026-12-17，EVIDENCE §72） | ✅ SoM：plain/annotate 均 3/3（annotate wall +622%、billable +379%）；tree：full/bounded 均 3/3（结果字符 -71.6%、uncached input -32.4%、billable -31.1%）；batch：sequential/batch 均 3/3（steps -50%、calls -60%、wall -36.9%、promptTokens -53.7%） | 3 轮/臂、opencode-go/deepseek-v4.1-flash、自建 WinForms fixture；ENV 重试剔除；33 run 全部精确清理；OCR +50ms / annotate +90–144ms 热态，pixel helper ~30ms |
+| 真实模型增强 A/B（2026-12-17，[ENHANCEMENTS-AB](docs/ENHANCEMENTS-AB.md) / EVIDENCE §72） | ✅ SoM：plain/annotate 均 3/3（annotate wall +622%、billable +379%）；tree：full/bounded 均 3/3（结果字符 -71.6%、uncached input -32.4%、billable -31.1%）；batch：sequential/batch 均 3/3（steps -50%、calls -60%、wall -36.9%、promptTokens -53.7%） | 3 轮/臂、opencode-go/deepseek-v4.1-flash、自建 WinForms fixture；ENV 重试剔除；33 run 全部精确清理；OCR +50ms / annotate +90–144ms 热态，pixel helper ~30ms |
 
 ## 2. 当前验证矩阵（功能与契约）
 

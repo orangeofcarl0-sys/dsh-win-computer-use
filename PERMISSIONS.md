@@ -154,7 +154,7 @@ spawn(powershellExecutable(), [
 | Windows native/实验 helper | `lib/passwordScan.js`、`lib/privateDrag.js`、`lib/nativeDialogs.js`、`lib/nativeMenus.js`、`lib/nativeButtonTrigger.js`、`lib/backgroundInput.js`、`lib/inputGap.js`、`lib/human.js`、`lib/foreground.js`、`lib/windowMap.js`、`lib/capture.js`、`lib/menu.js`、`lib/menuPath.js`、`lib/keyFallback.js`、`lib/toolCatalog.js`、`lib/dispatcher.js`、`lib/surface-expand.js`、`lib/trajectory.js`、`lib/roles.js`、`lib/receipt.js`、`lib/engine.js`、`lib/classify.js`、`lib/vision.js`、`lib/attach.js`、`lib/config.js`、`lib/actionMeta.js`、`lib/tool-defs/*.js` |
 | 随包脚本 | `tools/uia-password-scan.ps1`、`tools/private-drag.ps1`、`tools/native-dialog.ps1`、`tools/native-menu.ps1`、`tools/native-button.ps1`、`tools/background-input.ps1`、`tools/uia-scroll.ps1`、`tools/uia-text.ps1`、`tools/dwm-frame.ps1`、`tools/host-window-scan.ps1`、`tools/ocr-scan.ps1`、`tools/image-probe.ps1`、`tools/popup-scan.ps1`、`tools/dwm-frame.ps1`、`tools/host-window-scan.ps1`、`tools/ocr-scan.ps1`、`tools/image-probe.ps1`、`tools/popup-scan.ps1`、`tools/uia-scroll.ps1`、`tools/uia-text.ps1`、`tools/password-probe.ps1`、`tools/make_theme.py` |
 
-完整发布包文件清单（`npm pack` 共 123 文件，不含 `tests/`、`evals/`、`node_modules/`）见 [docs/store-evidence.md](docs/store-evidence.md) 与 `npm pack --dry-run --json`。
+完整发布包文件清单（`npm pack` 共 124 文件，不含 `tests/`、`evals/`、`node_modules/`）见 [docs/store-evidence.md](docs/store-evidence.md) 与 `npm pack --dry-run --json`。
 
 ### 3.2 环境变量与优先级
 

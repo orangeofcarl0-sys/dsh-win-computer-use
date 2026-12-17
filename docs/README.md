@@ -13,7 +13,7 @@
 | 排查具体失败 | [TROUBLESHOOTING](TROUBLESHOOTING.md) | [ERRORS](ERRORS.md) · [WINDOWS](WINDOWS.md) · [DRIVER-SDK](DRIVER-SDK.md) |
 | 安全/权限审查 | [SECURITY](SECURITY.md) → [PERMISSIONS](../PERMISSIONS.md) | [AUTONOMY](AUTONOMY.md) · [store-evidence](store-evidence.md) · [VERIFICATION](../VERIFICATION.md) |
 | 维护/发布 | [MAINTAINING](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/MAINTAINING.md) | [ARCHITECTURE](ARCHITECTURE.md) · [TESTING](TESTING.md) · [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md) |
-| 评测/基准 | [TESTING](TESTING.md) | [evals/README](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/evals/README.md) · [RETIRED](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/evals/RETIRED.md) · [BLOCKED](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/evals/BLOCKED.md) · [EVIDENCE](EVIDENCE.md) · [TRAJECTORY-ANALYSIS](TRAJECTORY-ANALYSIS.md) · [CU-COMPARE](CU-COMPARE.md) |
+| 评测/基准 | [TESTING](TESTING.md) | [ENHANCEMENTS-AB](ENHANCEMENTS-AB.md) · [evals/README](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/evals/README.md) · [RETIRED](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/evals/RETIRED.md) · [BLOCKED](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/evals/BLOCKED.md) · [EVIDENCE](EVIDENCE.md) · [TRAJECTORY-ANALYSIS](TRAJECTORY-ANALYSIS.md) · [CU-COMPARE](CU-COMPARE.md) |
 | 研究/方案对比 | [CU-RESEARCH](CU-RESEARCH.md) · [CU-COMPARE](CU-COMPARE.md) | [TRAJECTORY-ANALYSIS](TRAJECTORY-ANALYSIS.md) · [ARCHITECTURE](ARCHITECTURE.md) |
 
 ## 2. 按任务查文档
@@ -39,6 +39,7 @@
 | 跑测试、加测试、看测试分层 | [TESTING](TESTING.md) |
 | 了解官方 Computer Use（来源/版本/官方文档）并对比本插件实测结果 | [CU-COMPARE](CU-COMPARE.md)（官方来源与引用见 §1.1） |
 | 看某次运行/探针的原始结果 | [EVIDENCE](EVIDENCE.md) |
+| 看增强能力（OCR/像素/SoM/detail+bounded/batch）的真实模型 A/B 与耗时结果 | [ENHANCEMENTS-AB](ENHANCEMENTS-AB.md) |
 | 看模型在 t11/t12 等任务上的行为 | [TRAJECTORY-ANALYSIS](TRAJECTORY-ANALYSIS.md) |
 | 看 STORE 安装/启动/卸载证据 | [store-evidence](store-evidence.md) |
 | 看当前验证矩阵和未验证项 | [VERIFICATION](../VERIFICATION.md) |
@@ -74,12 +75,13 @@
 | **历史证据** | 按日期追加，描述当时环境与结果，不代表当前行为 | [EVIDENCE](EVIDENCE.md)、[COMPATIBILITY-0.2.2](COMPATIBILITY-0.2.2.md)（别名页） |
 | **研究分析** | 对模型行为、社区方案、内部结构的分析/规划；结论可能随版本变化 | [TRAJECTORY-ANALYSIS](TRAJECTORY-ANALYSIS.md)、[CU-RESEARCH](CU-RESEARCH.md)、[STRUCTURE-REVIEW](STRUCTURE-REVIEW.md)（审查与实施记录：阶段 0–4 已实施；2026-12-15 复审修复见 §11） |
 | **内部** | 评测/开发手册，不进入 npm 包 | [evals/README](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/evals/README.md) |
+| **评测报告** | 单次真实模型/耗时测量结果与限制；不作为默认配置承诺 | [ENHANCEMENTS-AB](ENHANCEMENTS-AB.md) |
 
 **每类事实只有一个权威来源**（其他文档引用它，不复制易漂移细节）：
 
 | 事实 | 权威文档/数据 |
 |---|---|
-| 工具名、参数、默认值、工具数（23/21/16） | [TOOLS](TOOLS.md) + `tests/docs.facts.json` |
+| 工具名、参数、默认值、工具数（25/23/18） | [TOOLS](TOOLS.md) + `tests/docs.facts.json` |
 | 配置键、默认值、环境变量（38 键） | [CONFIGURATION](CONFIGURATION.md) + `lib/config.js` |
 | 插件方括号码/驱动码/失败语义 | [ERRORS](ERRORS.md) + `lib/*` 源码 |
 | 当前验证矩阵与未验证项 | [VERIFICATION](../VERIFICATION.md) |

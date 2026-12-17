@@ -69,7 +69,7 @@
 | `probe-private-drag` | 历史记录 | 1 项 × 3 轮 | 真实插件 → helper → WinForms down/move/up 均读到修饰键，drop 后无卡键 |
 | `probe-ops` | 2026-11-21 | 13 PASS / 0 BLOCKED | click/double/right/key/hover/verify/wait_for/activate/app_list；`nativeMenus:auto` 对 SetMenu fixture 通过（fixture 自检 GetMenu/menu-count，专用 marker）。默认 BLOCKED 退出 0；严格验收加 `--strict-blocked` |
 | `probe-features-live` | 2026-12-17 工作树 | 17/17 PASS（EVIDENCE §71） | 自建 WinForms fixture + owned popup；OCR/SoM 标注/`verify_region`/`region_changed`/`visual_expect`/`computer_popup`/`computer_batch`/`observe_after`/`expect_effect` 与默认 off 拒绝 |
-| `probe-enhancements-ab` | 2026-12-17 工作树 | 真实模型 A/B 完成（EVIDENCE §72） | OCR/像素/标注冷热耗时；SoM plain vs annotate 准确率/成本；tree full vs `detail:compact+max_nodes:32` 字符/token；batch sequential vs batch steps/wall/tokens（3 轮/臂，provider ENV 重试剔除） |
+| `probe-enhancements-ab` | 2026-12-17 工作树 | 真实模型 A/B 完成（[ENHANCEMENTS-AB](ENHANCEMENTS-AB.md) / EVIDENCE §72） | OCR/像素/标注冷热耗时；SoM plain vs annotate 准确率/成本；tree full vs `detail:compact+max_nodes:32` 字符/token；batch sequential vs batch steps/wall/tokens（3 轮/臂，provider ENV 重试剔除） |
 | `probe-expand-host` | 2026-12-17 工作树 | restart 12/12、fork 10/10、ptc 8/8、rc3 13/13 PASS（EVIDENCE §71） | mock provider 临时宿主：expand observe 新增 2 工具（`screen_zoom`+`computer_popup`），初始 25 / 展开 27；toolHistory 重启/fork 投影、PTC 下一步绑定、Chat 预设与官方 provider 提示 |
 | `probe-launch` | 2026-11-20 | 7/7 | app_launch pid/window、子进程 IL 实测、驱动侧 alt+F4/关闭按钮、基线窗口保留 |
 | `probe-modifier-drop` | 2026-11-20；Excel 分支 2026-11-22 | 5/5 + Excel BLOCKED | Explorer Ctrl+drag 复制、普通 drag 移动、无卡键；Excel 分支已实现检测/临时 xlsx/UIA DataItem 几何/Ctrl+drag/Ctrl+S/OOXML 校验/精确 HWND 关闭，但 A2 不动、E2 为空 → 拖拽未启动，仍 BLOCKED；`--strict-blocked` 时 BLOCKED 为 exit 2 |
@@ -420,7 +420,7 @@ node evals/headless-run.mjs --tasks t15 --repeats 5 --timeout-min 20 --patch eva
 | 检查/语法 | `npm run check` 通过：语法 **112/112** JS + `bash -n` 两脚本 + `docs:check` 16 项 + tasks 校验 **907 项** |
 | 运行时 | dsh 0.3.0-rc.3：`verify-runtime` **18/18**（默认 MCP）；`CUA_DRIVER_TRANSPORT=cli` **18/18** |
 | 真桌面/安全 | `live-action.e2e.mjs 3` **33/33**；`probe-safety-runtime` **13/13** |
-| 打包 | `npm pack --dry-run --json` **123 文件**（无 tests/evals/node_modules） |
+| 打包 | `npm pack --dry-run --json` **124 文件**（无 tests/evals/node_modules） |
 | oracle | 全量 **40/41 PASS + t13 SKIP**；S4 **16/17 PASS + t13 SKIP**；0 FAIL/ENV/dirty（2026-12-16 rc.3，EVIDENCE §63） |
 | 评测参数化/像素 | p01-p03 AC2 **3/3**；t21/t22/a11y01 variants **9/9** |
 | 对比复验（2026-12-17 dsh 0.3.0-rc.3 复跑，EVIDENCE §66） | 插件 L1 **17/17** PASS（51/51 轮）；官方 **15/17**（WPF `background_click` 已知限制 + `show_activate` 环境；45/51 轮）；L2 两臂各 **9/9** PASS（总 wall 701.4s→295.9s、总 token 1,999,793→684,179、steps 97→59、calls 88→50）；历史 rc.2 数据见 EVIDENCE §53/§59 与附录 B |

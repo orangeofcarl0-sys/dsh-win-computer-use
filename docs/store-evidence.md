@@ -2,7 +2,7 @@
 
 > 目的：提供 DSH STORE 审查所需的一次性 profile 安装、启动、卸载证据、权限面与可复现步骤。
 > 读者：DSH STORE 审查者、部署维护者、安全审查者。
-> 状态：当前参考｜最后核对 2026-12-17（包名 `dsh-win-computer-use`；npm 最新发布 `0.9.0`，tag `v0.9.0`；0.9.0 后未发布工作树新增回执/验证/generation fence/观察帧/宿主窗口保护/opt-in batch/可选视觉增强，版本仍 0.9.0，未 commit/push/tag/发布；当前离线基线 40 套 / 1374 项、语法 112/112、pack 123 文件）。
+> 状态：当前参考｜最后核对 2026-12-17（包名 `dsh-win-computer-use`；npm 最新发布 `0.9.0`，tag `v0.9.0`；0.9.0 后未发布工作树新增回执/验证/generation fence/观察帧/宿主窗口保护/opt-in batch/可选视觉增强，版本仍 0.9.0，未 commit/push/tag/发布；当前离线基线 40 套 / 1374 项、语法 112/112、pack 124 文件）。
 > 相关：[PERMISSIONS](../PERMISSIONS.md) · [VERIFICATION](../VERIFICATION.md) · [INSTALL](INSTALL.md) · [docs/README](README.md) · [docs/EVIDENCE](EVIDENCE.md) · [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md) · [MAINTAINING](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/MAINTAINING.md).
 
 ## 1. 一次性 profile 步骤（在 DSH 宿主执行）
@@ -51,7 +51,7 @@ rm -rf "$DSH_HOME"
 | 权限声明 | `PERMISSIONS.md` + `package.json dsh.permissions` | spawn 固定 argv、`shell:false`；核心无网络；可选 GLM 外呼如实声明；无 npm install/postinstall/prepare；插件运行时由 `lib/lifecycle.js` + `ctx.effect` 清理持久 helper |
 | 文档/任务一致性 | `npm run check` | 工具/配置/错误码/链接/计数/标题结构 + S1-S4 阶段/脚本/AC2/coverage |
 | 当前工作树真机复核 | `verify-runtime` / `live-action.e2e.mjs 3` / `probe-safety-runtime` / `verify-oracles` | **18/18**（MCP 与 `CUA_DRIVER_TRANSPORT=cli` 各一次）；**33/33**；**13/13**；全量 oracle **40/41 PASS + t13 SKIP**（S4 **16/17 PASS + t13 SKIP**，0 FAIL/ENV/dirty）（EVIDENCE §50/§56/§57） |
-| 打包面 | `npm pack --dry-run --json` | **123 文件**，清单见 §4，无 `tests/`/`evals/`/`node_modules/` |
+| 打包面 | `npm pack --dry-run --json` | **124 文件**，清单见 §4，无 `tests/`/`evals/`/`node_modules/` |
 
 ## 3. STORE 信号与权限边界
 
@@ -69,7 +69,7 @@ rm -rf "$DSH_HOME"
 
 ## 4. 打包内容
 
-> 本节以 `npm pack --dry-run --json` 的实际输出为准；当前基线为 **123 文件**。新增/删除发布文件后必须同步本清单、`tests/docs.facts.json`（`packFiles`）与 `tests/package-manifest.test.mjs`。
+> 本节以 `npm pack --dry-run --json` 的实际输出为准；当前基线为 **124 文件**。新增/删除发布文件后必须同步本清单、`tests/docs.facts.json`（`packFiles`）与 `tests/package-manifest.test.mjs`。
 
 ```text
 LICENSE
@@ -88,6 +88,7 @@ docs/CU-COMPARE.md
 docs/CU-RESEARCH.md
 docs/DRIVER-SDK.md
 docs/DYNAMIC-SURFACE.md
+docs/ENHANCEMENTS-AB.md
 docs/ERRORS.md
 docs/EVIDENCE.md
 docs/FAQ.md
