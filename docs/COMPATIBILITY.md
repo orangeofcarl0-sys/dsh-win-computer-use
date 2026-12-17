@@ -19,7 +19,7 @@
 | 依赖/平台 | 版本 | 级别 | 说明 |
 |---|---|---|---|
 | Node.js | `>=22.18.0` | 已实测 | `engines` 与 `dsh.compatibility.node`；CI 目标 Node 22；2026-12-15 本机证据为 Node 24.22.3，离线测试与真机均通过 |
-| dsh | `0.3.0-rc.3` | 已实测（当前基线） | 兼容范围 `>=0.2.2-rc.1 <0.4.0-0`；npm latest 2026-12-16；离线 40/1374、`verify-runtime` 18/18（MCP+CLI）、`live-action` 33/33、`probe-safety-runtime` 13/13、host 探针 restart 12/12 / fork 10/10 / ptc 8/8 / rc3 13/13、全量 oracle 40/41 + t13 SKIP、S4 16/17 + t13 SKIP、perf 72/72（EVIDENCE §63）；详见 §1.3 |
+| dsh | `0.3.0-rc.3` | 已实测（当前基线） | 兼容范围 `>=0.2.2-rc.1 <0.4.0-0`；npm latest 2026-12-16；离线 41/1440、`verify-runtime` 18/18（MCP+CLI）、`live-action` 33/33、`probe-safety-runtime` 13/13、host 探针 restart 12/12 / fork 10/10 / ptc 8/8 / rc3 13/13、全量 oracle 40/41 + t13 SKIP、S4 16/17 + t13 SKIP、perf 72/72（EVIDENCE §63）；详见 §1.3 |
 | dsh | `0.3.0-rc.2` | 已实测（历史基线） | 兼容范围 `>=0.2.2-rc.1 <0.4.0-0`；0.3 的 `ctx.tools.register` 无 `when`，PTC 门控走 `AgentToolRegistry`；2026-12-15 rc.2 差异审计与基础验证通过（EVIDENCE §51） |
 | dsh | `0.2.2-rc.1` / `rc.5` | 支持（兼容路径） | 0.2.2 走 `register(def,{when})`；离线与真实宿主降级路径覆盖，0.3 不再使用该选项 |
 | `@deepseek-ai/dsh-tools` | `0.3.0-rc.3` | 已实测（当前基线） | peer `>=0.2.2-rc.1 <0.4.0-0`；devDependencies 固定 `0.3.0-rc.3`；rc.2 为前序基线 |
@@ -46,7 +46,7 @@
 | llm | `resolveModelInfo`/`stream` | native/vision 真机通过 | ✅ |
 | subagents | `startActivation(spec)` 扁平 spec | `delivery:'caller'`；结果映射；`outputSchema` 降级 | ✅ |
 | `toolFilter` | 0.2.2 没有 | 不假装限制；回执写“同级能力”；严格限制用宿主 Agent Preset | ✅ 明确限制 |
-| PTC / `run_code` | SDK 只绑定可见工具 | 隐藏工具走 `tools.computer_do`；`ptcBridge:on` 时 PTC preset 额外有 `computer_cua` 对象层（非 provider） | ✅ 离线 1374 项；0.3 Web 门控实测（Standard 无 `computer_cua`/`run_code`；PTC 工具声明含 `computer_cua`） |
+| PTC / `run_code` | SDK 只绑定可见工具 | 隐藏工具走 `tools.computer_do`；`ptcBridge:on` 时 PTC preset 额外有 `computer_cua` 对象层（非 provider） | ✅ 离线 1440 项；0.3 Web 门控实测（Standard 无 `computer_cua`/`run_code`；PTC 工具声明含 `computer_cua`） |
 | Web runner | 基于 0.1.5 UI，0.2.2 失效 | `evals/run.mjs` 默认拒绝，指向 `headless-run.mjs` | ⛔ 退役 |
 
 ### 3.1 dsh 0.3 契约与差异
@@ -54,7 +54,7 @@
 | 契约 | 0.3 事实 | 插件处理 | 状态 |
 |---|---|---|---|
 | 工具注册 | `ctx.tools.register(tool)` 只接受一个参数；按 Agent 的工具用 `AgentToolRegistry` + `ctx.tools.include()` | 0.3 走 `AgentToolRegistry`：`computer_cua` 按 preset 增删；`surfaceMode=expand` 时 23 个原生工具进入同一 per-Agent 注册表，`agent/created` 与 `session/event: agent-preset/selected` 时 `set(agent,names)`；0.2.2 保留 `{when}`（`expand` 降级 dispatcher） | ✅ 离线 + Web 门控 + dynamic-surface 用例 |
-| `defineTool` | 参数/输出 schema 投影保留；0.3 的 `ToolDefinition` 必带 canonical `output` | 现有定义全部经 `defineTool` 返回值注册；`assertSupportedJsonSchema` 通过 | ✅ 离线 1374 项全过 |
+| `defineTool` | 参数/输出 schema 投影保留；0.3 的 `ToolDefinition` 必带 canonical `output` | 现有定义全部经 `defineTool` 返回值注册；`assertSupportedJsonSchema` 通过 | ✅ 离线 1440 项全过 |
 | PTC `run_code` | TypeScript REPL；不支持顶层 `return`；用 `inspect(...)` 展示值；`console` 不可用 | 对象层 facade 不变；提示/文档改用 `inspect`，不再示例 `console.log` | ✅ 代码；文档已迁移 |
 | `systemPrompt` | `section()` / `getSectionOrder()` 保留 | `ptc-cua` 段继续注册 | ✅ 0.3 Web 系统提示可见 |
 | attachments / llm / subagents | `saveImage`/`imageLimits`、`resolveModelInfo`/`stream`、`startActivation` 保留 | 无行为改动 | ✅ 类型与运行时核对 |
@@ -198,4 +198,4 @@ node evals/probe-private-drag.mjs
 node evals/verify-oracles.mjs --stage S4
 ```
 
-当前基线（2026-12-17 工作树，dsh 0.3.0-rc.3 已升级并实测）：离线 40 套 / 1374 项、`npm run check` 通过（语法 112/112、docs:check 16、tasks 907）、pack 125 文件；真机 runtime 18/18（MCP 与 CLI）、安全探针 13/13、真桌面闭环 33/33、新特性真机探针全部通过、全量 oracle 40/41 + t13 SKIP、host 探针 restart 12/12 / fork 10/10 / ptc 8/8 / rc3 13/13、perf 72/72 均通过（EVIDENCE §63/§64/§71）；C28 残余延迟与 C23 探针/smoke 见 EVIDENCE §64/§65；真实模型增强 A/B 见 [ENHANCEMENTS-AB](ENHANCEMENTS-AB.md) / EVIDENCE §72；细节见 §1.3。历史升级报告与逐轮证据见 [EVIDENCE](EVIDENCE.md)；旧 `COMPATIBILITY-0.2.2.md` 保留为别名页；版本记录见 [CHANGELOG](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/CHANGELOG.md) 与 [VERIFICATION](../VERIFICATION.md)。
+当前基线（2026-12-18 工作树，dsh 0.3.0-rc.3 已升级并实测）：离线 41 套 / 1440 项、`npm run check` 通过（语法 113/113、docs:check 16、tasks 907）、pack 127 文件；能力—应用面见 [CAPABILITY-MAP](CAPABILITY-MAP.md)；真机 runtime 18/18（MCP 与 CLI）、安全探针 13/13、真桌面闭环 33/33、新特性真机探针全部通过、全量 oracle 40/41 + t13 SKIP、host 探针 restart 12/12 / fork 10/10 / ptc 8/8 / rc3 13/13、perf 72/72 均通过（EVIDENCE §63/§64/§71）；C28 残余延迟与 C23 探针/smoke 见 EVIDENCE §64/§65；真实模型增强 A/B 见 [ENHANCEMENTS-AB](ENHANCEMENTS-AB.md) / EVIDENCE §72；细节见 §1.3。历史升级报告与逐轮证据见 [EVIDENCE](EVIDENCE.md)；旧 `COMPATIBILITY-0.2.2.md` 保留为别名页；版本记录见 [CHANGELOG](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/CHANGELOG.md) 与 [VERIFICATION](../VERIFICATION.md)。

@@ -18,7 +18,7 @@
   - C23 主路由探针（`probe-cache-ab.mjs` 支持 official/多模型/轻重任务/wire 捕获；1 轮 smoke 因 API QUOTA ENV，正式矩阵延期）与 2026-12-17 对比扩展：L1 插件 17/17、官方 15/17（WPF 已知限制/环境）；L2 默认三任务双臂 9/9；复杂任务 `workflow`/`formflow`/`dualwin` 双臂各 9/9（总 wall −56.3%、总 token −58.8%；EVIDENCE §66/§67）。
   - 状态：`v0.9.0` 已 tag/push/npm publish 并部署到 web profile；`package.json` 版本为 `0.9.0`；发布前门禁见 EVIDENCE §69。
 
-- **工具面**：23 工具 = 22 桌面能力 + 1 dispatcher；默认 `dispatcher` 可见 2 / 隐藏 21；`hybrid` 可见 7 / 隐藏 16；`expand`（实验，仅 dsh 0.3）初始 2 / 隐藏 21，按组 per-Agent 追加；`ptcBridge:on` 时 PTC preset 额外有 `computer_cua`（默认 off）。
+- **工具面**：25 工具 = 24 桌面能力 + 1 dispatcher；默认 `dispatcher` 可见 2 / 隐藏 23；`hybrid` 可见 7 / 隐藏 18；`expand`（实验，仅 dsh 0.3）初始 2 / 隐藏 23，按组 per-Agent 追加；`ptcBridge:on` 时 PTC preset 额外有 `computer_cua`（默认 off）。
 - **安全姿态**：无感自治——零审批、零打断；凭据硬保护是唯一内容级硬拒绝；极危只注记。
 - **测试/验证基线（2026-12-17 0.9.0 发布前门禁，bump 提交 `99d4351`，EVIDENCE §69）**：`npm test` 37 套 / **1273** 项 / 0 失败；`npm run check` 通过（语法 **100/100** + `docs:check` 16 项 + tasks 校验 **907 项**）；`npm pack --dry-run --json` **108 文件**；dsh 0.3.0-rc.3 真机/全量：`verify-runtime` 18/18（MCP+CLI）、`live-action` 33/33、`probe-safety-runtime` 13/13、host 探针 restart 12/12 / fork 10/10 / ptc 8/8 / rc3 13/13、全量 oracle 40/41 + t13 SKIP、S4 16/17 + t13 SKIP、perf 72/72（default/ablation ×3，cleanupFailures=0）；2026-12-17 对比测试重跑（dsh 0.3.0-rc.3，运行时基线 `4b87562`）：插件 L1 17/17、官方 15/17（WPF `background_click` 已知限制 + `show_activate` 环境），L2 双臂 9/9；复杂综合任务 workflow/formflow/dualwin 两臂各 9/9 PASS（总 wall 1,410.6s→616.4s、总 token 4,333,116→1,786,522）；C23 官方主路由 smoke 因 QUOTA ENV（用户决定延期，EVIDENCE §65）；详见 EVIDENCE §63–§69 与 [VERIFICATION](VERIFICATION.md) §1.7。
 - **部署**：web profile 已安装 0.9.0（备份 `dsh-win-computer-use.0.8.0-kept`；更早 0.7.0/0.6.0 备份保留）并重启（3080 监听），会话内冒烟待用户侧执行。详见 [PUBLISH](PUBLISH.md) §10。

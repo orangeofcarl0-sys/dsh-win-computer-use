@@ -30,7 +30,7 @@ function read(rel) {
 }
 function walkMarkdown(dir, out = []) {
   for (const name of readdirSync(dir)) {
-    if (name === 'node_modules' || name === '.git' || name === '.dsh-test' || name === 'headless-runs' || name === 'verify-runs') continue
+    if (name === 'node_modules' || name === '.git' || name === '.dsh-test' || name === 'headless-runs' || name === 'verify-runs' || name === '.zcode') continue
     const abs = join(dir, name)
     const st = statSync(abs)
     if (st.isDirectory()) walkMarkdown(abs, out)
@@ -150,7 +150,7 @@ const currentDocs = [
   'docs/ERRORS.md', 'docs/TROUBLESHOOTING.md', 'docs/SECURITY.md', 'docs/COMPATIBILITY.md',
   'docs/ARCHITECTURE.md', 'docs/RUNTIME-PIPELINE.md', 'docs/DRIVER-SDK.md', 'docs/WINDOWS.md',
   'docs/BACKGROUND-INPUT.md', 'docs/PTC.md',
-  'docs/DESIGN-PRINCIPLES.md', 'docs/TESTING.md', 'VERIFICATION.md', 'PERMISSIONS.md', 'docs/store-evidence.md',
+  'docs/DESIGN-PRINCIPLES.md', 'docs/CAPABILITY-MAP.md', 'docs/TESTING.md', 'VERIFICATION.md', 'PERMISSIONS.md', 'docs/store-evidence.md',
   'MAINTAINING.md', 'PUBLISH.md', 'ROADMAP.md',
 ]
 const stalePatterns = [
@@ -164,6 +164,10 @@ const stalePatterns = [
   ['32 文件', /32\s*文件/],
   ['21 个 Config', /21\s*个\s*Config/],
   ['21 键', /21\s*键/],
+  ['隐藏 21', /隐藏\s*21(?!\d)/],
+  ['隐藏 16', /隐藏\s*16(?!\d)/],
+  ['21 个隐藏', /21\s*个\s*隐藏/],
+  ['16 个隐藏', /16\s*个\s*隐藏/],
 ]
 const staleHits = []
 for (const rel of currentDocs) {
@@ -195,6 +199,9 @@ const factsChecks = [
   ['docs/store-evidence.md', `${facts.packFiles} 文件`, '打包文件数'],
   ['ROADMAP.md', facts.evalTasks, '评测任务数'],
   ['README.md', `${facts.toolCount} 个工具`, '工具数'],
+  ['docs/CAPABILITY-MAP.md', facts.capabilityCount, '能力数'],
+  ['docs/CAPABILITY-MAP.md', facts.conditionCount, '条件类数'],
+  ['docs/CAPABILITY-MAP.md', facts.taskFamilyCount, '任务族数'],
 ]
 const factMissing = factsChecks.filter(([rel, val]) => !read(rel).includes(String(val)))
 if (factMissing.length === 0) ok('关键事实值存在', `${factsChecks.length} 项`)

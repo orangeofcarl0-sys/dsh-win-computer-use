@@ -5,7 +5,7 @@
 > 状态：当前实现（最后核对 2026-12-15；PTC 方法状态相关措辞由 `npm run docs:check` 校验）。
 > 相关：[CONFIGURATION](CONFIGURATION.md) · [TOOLS](TOOLS.md) · [PTC](PTC.md) · [ERRORS](ERRORS.md) · [SECURITY](SECURITY.md) · [ARCHITECTURE](ARCHITECTURE.md) · [PERMISSIONS](../PERMISSIONS.md)。
 
-> **2026-12-17 未发布工作树增量**：新增 `hostWindowGuard:auto|off`（默认 auto；`authorizeAction` 前置检查，覆盖 PTC 原生动作的同一策略入口），对宿主自身窗口/进程的动作拒绝为 `[host_window_protected]`，观察/验证/等待/状态不受限；`computer_batch` 默认 off（`batchMode:on` 才可调用），每步仍完整走 stop/输入锁存、guard、autonomy 策略、重复抑制、快照与回执，策略拒绝即停止；可选视觉增强 `visualEnhance:auto` 默认 off，零 helper spawn，显式 off 请求 `[visual_enhance_disabled]`。
+> **2026-12-17/18 未发布工作树增量**：新增 `hostWindowGuard:auto|off`（默认 auto；`authorizeAction` 前置检查，覆盖快照动作与 PTC `show/scroll/selectText/paste` 的同一策略入口，PTC 授权携带解析后的 `pid/window_id`），对宿主自身窗口/进程的动作拒绝为 `[host_window_protected]`，观察/验证/等待/状态不受限；显式目标动作（`computer_menu`/`computer_activate`/`computer_hover`）按参数 `window_id`/`pid` 判定，不把无关快照当候选；`computer_hover(real=true)` 仅有屏幕坐标、无目标身份时保持无法判定边界；`computer_batch` 默认 off（`batchMode:on` 才可调用），每步仍完整走 stop/输入锁存、guard、autonomy 策略、重复抑制、快照与回执，策略拒绝即停止；可选视觉增强 `visualEnhance:auto` 默认 off，零 helper spawn，显式 off 请求 `[visual_enhance_disabled]`；`visual_expect`/弹窗 OCR 共用脱敏并 fail-closed，`computer_popup capture` 校验目标 pid/可见顶层窗口且仅返回 OCR 摘要。
 
 ## 1. 立场
 
@@ -169,7 +169,7 @@ allowedApps: [Calculator, Notepad]
 | 层 | 证据 |
 |---|---|
 | 离线策略 | `tests/policy.test.mjs`：auto/locked/guarded 矩阵、`policy_subagent_app`、guarded 缓存按 Agent 隔离、子 Agent、委派预算、相对坐标、图像预检 |
-| 离线 PTC 策略 | `tests/ptc.test.mjs`：`launchApp` 的 blockedApps（name/path:/aumid:）、show/scroll/selectText 的 `POLICY_DENIED`、sensitiveApps auto/guarded fail-closed、locked/allowedApps、selectText 策略审计与密码保护、`computer_cua` 继承 stop/guard/policy |
-| 机器检查 | `npm run check`（含 `docs:check` 校验配置键、错误码、链接与计数）；离线基线 40 套 / 1374 项（2026-12-17 工作树） |
+| 离线 PTC 策略 | `tests/ptc.test.mjs`：`launchApp` 的 blockedApps（name/path:/aumid:）、show/scroll/selectText 的 `POLICY_DENIED`、sensitiveApps auto/guarded fail-closed、locked/allowedApps、selectText 策略审计与密码保护、hostWindowGuard 对 show/scroll/selectText/paste 的拒绝（携带 pid/window_id、零 native/剪贴板副作用）、`computer_cua` 继承 stop/guard/policy |
+| 机器检查 | `npm run check`（含 `docs:check` 校验配置键、错误码、链接与计数）；离线基线 41 套 / 1440 项（2026-12-18 工作树） |
 | 真机基线 | `node verify-runtime.mjs` 18/18；`node tests/live-action.e2e.mjs 3` 33/33；安全探针 `node evals/probe-safety-runtime.mjs` 13/13（密码检测、拒绝、stop/resume） |
 | 历史/专项 | 安全与自治相关真机记录见 [EVIDENCE](EVIDENCE.md) §47；当前矩阵见 [VERIFICATION](../VERIFICATION.md) |

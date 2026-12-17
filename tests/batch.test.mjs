@@ -304,6 +304,78 @@ async function fresh(cfgExtra = {}) {
   check('D5 dispatcher 路由也受 stop 锁存', viaRoute.ok === false && /已停止|停止/.test(viaRoute.result), String(viaRoute.result).slice(0, 100))
 }
 
+
+// E. dry_run 后置参数/元素/坐标/拖拽校验与步骤摘要（D8）
+{
+  const { call, obs } = await fresh({ visualEnhance: 'off' })
+  const base = { snapshot_id: obs.snapshotId, dry_run: true }
+  const cases = [
+    ['settle_ms 超界', [{ tool: 'computer_click', args: { element: 0, settle_ms: 2001 } }]],
+    ['observe_after 非布尔', [{ tool: 'computer_click', args: { element: 0, observe_after: 'yes' } }]],
+    ['expect_effect 非法', [{ tool: 'computer_click', args: { element: 0, expect_effect: '{bad' } }]],
+    ['verify_region 格式错', [{ tool: 'computer_click', args: { element: 0, verify_region: '1,2,3' } }]],
+    ['verify_region 越界', [{ tool: 'computer_click', args: { element: 0, verify_region: '790,0,20,10' } }]],
+    ['visualEnhance off + verify_region', [{ tool: 'computer_click', args: { element: 0, verify_region: '0,0,10,10' } }]],
+    ['type 不存在 element', [{ tool: 'computer_type', args: { text: 'x', element: 99 } }]],
+    ['set_value 不存在 element', [{ tool: 'computer_set_value', args: { element: 99, value: 'x' } }]],
+    ['scroll 不存在 element', [{ tool: 'computer_scroll', args: { element: 99 } }]],
+    ['click element + relative 冲突', [{ tool: 'computer_click', args: { element: 0, relative: true } }]],
+    ['click relative 越界', [{ tool: 'computer_click', args: { x: 1000, y: 0, relative: true } }]],
+    ['drag relative 越界', [{ tool: 'computer_drag', args: { from_x: -1, from_y: 0, to_x: 10, to_y: 10, relative: true } }]],
+    ['drag relative + from_zoom 冲突', [{ tool: 'computer_drag', args: { from_x: 1, from_y: 1, to_x: 10, to_y: 10, relative: true, from_zoom: true } }]],
+    ['drag steps 越界', [{ tool: 'computer_drag', args: { from_x: 1, from_y: 1, to_x: 10, to_y: 10, steps: 201 } }]],
+    ['drag dwell_ms 越界', [{ tool: 'computer_drag', args: { from_x: 1, from_y: 1, to_x: 10, to_y: 10, dwell_ms: 2001 } }]],
+    ['drag button 非法', [{ tool: 'computer_drag', args: { from_x: 1, from_y: 1, to_x: 10, to_y: 10, button: 'x' } }]],
+  ]
+  for (const [label, steps] of cases) {
+    let r
+    try { r = await call('computer_batch', { ...base, steps }) } catch (err) { r = { ok: false, result: String(err?.message || err) } }
+    check(`E1 dry_run 拒绝（${label}）`, r.ok === false && /batch_invalid_step/.test(String(r.result)), String(r.result).slice(0, 140))
+  }
+  const validRelative = await call('computer_batch', { ...base, steps: [{ tool: 'computer_click', args: { x: 500, y: 500, relative: true } }] })
+  check('E2 dry_run 允许合法 relative 坐标', validRelative.ok === true, String(validRelative.result).slice(0, 100))
+  const validDrag = await call('computer_batch', { ...base, steps: [{ tool: 'computer_drag', args: { from_x: 1, from_y: 1, to_x: 10, to_y: 10, relative: true, steps: 20, duration_ms: 0 } }] })
+  check('E3 dry_run 允许合法 drag 选项', validDrag.ok === true, String(validDrag.result).slice(0, 100))
+  const zeroCalls = stub.deliverCalls.length
+  check('E4 所有 dry_run 拒绝/通过均零驱动调用', zeroCalls === 0, `deliverCalls=${zeroCalls}`)
+
+  const v = await fresh({ visualEnhance: 'auto' })
+  const validPost = await v.call('computer_batch', {
+    snapshot_id: v.obs.snapshotId, dry_run: true,
+    steps: [{
+      tool: 'computer_click',
+      args: { element: 0, settle_ms: 0, observe_after: true, expect_effect: [{ window: { exists: true } }], verify_region: '0,0,50,50' },
+    }],
+  })
+  check('E5 visualEnhance auto：合法后置参数 dry_run 通过且零驱动/不消费快照',
+    validPost.ok === true && stub.deliverCalls.length === 0 && (validPost.batch?.steps || []).length === 1,
+    JSON.stringify({ result: String(validPost.result).slice(0, 100), calls: stub.deliverCalls.length }))
+  const vOff = await fresh({ visualEnhance: 'off' })
+  const offRegion = await vOff.call('computer_batch', {
+    snapshot_id: vOff.obs.snapshotId, dry_run: true,
+    steps: [{ tool: 'computer_click', args: { element: 0, verify_region: '0,0,50,50' } }],
+  })
+  check('E6 visualEnhance off：verify_region 在 dry_run 拒绝并指出 visual_enhance_disabled',
+    offRegion.ok === false && /batch_invalid_step/.test(String(offRegion.result))
+      && /visual_enhance_disabled/.test(String(offRegion.result)) && stub.deliverCalls.length === 0,
+    String(offRegion.result).slice(0, 160))
+
+  const actual = await fresh()
+  const withPost = await actual.call('computer_batch', {
+    snapshot_id: actual.obs.snapshotId,
+    steps: [{
+      tool: 'computer_click',
+      args: { element: 0, expect_effect: [{ window: { exists: true } }] },
+    }],
+  })
+  const step0 = withPost.batch?.steps?.[0]
+  check('E7 stepOutcome 保留安全 verification 摘要（无原始 expect/observed）',
+    withPost.ok === true && step0?.verification?.status === 'satisfied'
+      && step0.verification.resultCount === 1 && step0.verification.resultStatuses?.satisfied === 1
+      && step0.verification.results === undefined && step0.verification.expect === undefined,
+    JSON.stringify(step0?.verification))
+}
+
 console.log(`\n结果：${state.failures ? `❌ ${state.failures} 项失败` : '✅ 全部通过'}`)
 if (!state.failures) cleanupWork(work)
 process.exit(state.failures ? 1 : 0)

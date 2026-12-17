@@ -259,9 +259,10 @@ try {
   const popTarget = pop.popup?.windows?.find((w) => /S4-POPUP/.test(w.title))
   if (popTarget) {
     const cap = await call('computer_popup', { action: 'capture', hwnd: popTarget.hwnd, ocr: true })
-    const capText = (cap.ocr?.lines || []).map((l) => l.text).join(' ')
-    check('computer_popup capture + OCR 真机',
-      cap.ok === true && Boolean(cap.image?.attachmentId) && /POPUP/i.test(capText),
+    check('computer_popup capture + OCR 摘要真机（不回显原始行）',
+      cap.ok === true && cap.popup?.hwnd === popTarget.hwnd && cap.ocr?.status === 'ok'
+        && Number.isInteger(cap.ocr?.lineCount) && cap.ocr.lineCount >= 1
+        && cap.ocr?.lines === undefined && Boolean(cap.image?.attachmentId),
       JSON.stringify({ popup: cap.popup, ocr: cap.ocr, hasImage: Boolean(cap.image) }).slice(0, 260))
   } else {
     check('computer_popup capture + OCR 真机', false, '未找到 owned popup 窗口')

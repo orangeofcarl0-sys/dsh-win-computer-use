@@ -2,7 +2,7 @@
 
 > 目的：把“声称支持”变成可复现的当前证据；区分最近一次重跑、完整通过基线、条件/历史验证与未验证项，逐轮原始记录见 [docs/EVIDENCE.md](docs/EVIDENCE.md)。
 > 读者：使用者、集成者、维护者、安全审查者、评测者。
-> 状态：当前参考｜最后核对 2026-12-17（`v0.9.0` 已发布；**2026-12-17 工作树（未发布、未提交）** 离线 **40 套 / 1374 项 / 0 失败**、语法 **112/112**、docs:check 16、tasks 907、pack **125 文件**；本轮真机复跑：`verify-runtime` MCP/CLI 各 18/18、`live-action` 33/33、`probe-safety-runtime` 13/13、S4 oracle 16/17 + t13 SKIP、全量 oracle 40/41 + t13 SKIP、新特性真机探针 17/17、perf 72/72、host 探针 restart 12/12 / fork 10/10 / ptc 8/8 / rc3 13/13；详见 §1.8 与 [EVIDENCE §71](docs/EVIDENCE.md)；0.9.0 发布历史见 §1.7 与 EVIDENCE §69）。
+> 状态：当前参考｜最后核对 2026-12-18（`v0.9.0` 已发布；**2026-12-17/18 工作树（未发布、未提交）** 离线 **41 套 / 1440 项 / 0 失败**、语法 **113/113**、docs:check 16、tasks 907、pack **127 文件**；本轮真机复跑：`verify-runtime` MCP/CLI 各 18/18、`live-action` 33/33、`probe-safety-runtime` 13/13、S4 oracle 16/17 + t13 SKIP、全量 oracle 40/41 + t13 SKIP、新特性真机探针 17/17、perf 72/72、host 探针 restart 12/12 / fork 10/10 / ptc 8/8 / rc3 13/13；详见 §1.8 与 [EVIDENCE §71/§73/§74](docs/EVIDENCE.md)；0.9.0 发布历史见 §1.7 与 EVIDENCE §69）。
 > 相关：[docs/TESTING.md](docs/TESTING.md) · [docs/EVIDENCE.md](docs/EVIDENCE.md) · [docs/CU-COMPARE.md](docs/CU-COMPARE.md) · [docs/WINDOWS.md](docs/WINDOWS.md) · [docs/DRIVER-SDK.md](docs/DRIVER-SDK.md) · [MAINTAINING](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/MAINTAINING.md) · [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md) · [evals/README](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/evals/README.md)。
 
 ## 1. 当前基线、最近重跑与环境
@@ -124,20 +124,22 @@
 | 官方 CUA 对比 | 非发布门禁；2026-12-17 已重跑 L1/L2 与复杂综合任务 | 插件 L1 17/17、官方 15/17（WPF `background_click` 已知限制 + `show_activate` 环境）；L2 双臂 9/9；复杂任务双臂各 9/9（EVIDENCE §66/§67） |
 
 **发布判断**：0.9.0 发布前门禁通过并已完成发布：tag `v0.9.0`（`cab2d14`）、npm `dsh-win-computer-use@0.9.0`（latest，108 文件）、web profile 已安装 0.9.0 并重启（备份 `dsh-win-computer-use.0.8.0-kept`，PID 20032 监听 3080，HEAD `/` 401）；记录见 [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md) §10 与 [EVIDENCE §69/§70](docs/EVIDENCE.md)。
-### 1.8 2026-12-17 工作树（0.9.0 后，未发布、未提交）
+### 1.8 2026-12-17/18 工作树（0.9.0 后，未发布、未提交）
 
-> 在 `v0.9.0` 之后新增阶段 1/2/3/4：回执/验证/generation fence/观察帧与有界/DWM 诊断/宿主窗口保护/诊断、opt-in `computer_batch`、可选视觉增强（OCR/像素/SoM/弹窗/visual_expect，默认 off）；版本仍为 0.9.0，未 commit/push/tag/npm publish/部署。
+> 在 `v0.9.0` 之后新增阶段 1/2/3/4：回执/验证/generation fence/观察帧与有界/DWM 诊断/宿主窗口保护/诊断、opt-in `computer_batch`、可选视觉增强（OCR/像素/SoM/弹窗/visual_expect，默认 off）；2026-12-18 完成能力—应用面与内部缺陷审计修复（D1–D10：OCR 共享脱敏/截断 fail-closed、弹窗范围与 OCR 摘要、region 基线生命周期、像素零阈值、`verify_region` 清理/回退后置、batch dry-run 完整校验与安全步骤回执、trajectory 结构化字段、pipeline 错误 meta、hostWindowGuard 显式目标与 PTC 授权修复）；版本仍为 0.9.0，未 commit/push/tag/npm publish/部署。
 
 | 项 | 本轮结果 | 说明 |
 |---|---|---|
-| 离线测试 | ✅ `npm test` **40 套 / 1374 项 / 0 失败**（2026-12-17 工作树） | 新增 `contracts.test.mjs` 35、`batch.test.mjs` 26、`visual-enhance.test.mjs` 39；现有 37 套全部回归通过（含 K5 更新为 `window_changed` 清快照语义、计数同步 25 工具/23 隐藏/38 配置键） |
-| 检查/语法 | ✅ `npm run check` 通过：语法 **112/112** JS + `bash -n` 2 脚本 + `docs:check` 16 项 + tasks 校验 **907 项** | 新增 10 个 lib JS（batch/hostWindow/readback/pixelEffect/windowsFrame/observe frames/visual 4 个） |
-| 打包 | ✅ `npm pack --dry-run --json` **125 文件**（无 tests/evals/node_modules） | 新增 5 个只读/可选 `tools/*.ps1`、10 个 lib 模块与 docs/DESIGN-PRINCIPLES.md；`package.json` 权限 commands 同步 |
+| 离线测试 | ✅ `npm test` **41 套 / 1440 项 / 0 失败**（2026-12-17/18 工作树） | 能力—应用面：`capability-catalog.test.mjs` 10、`dispatcher.test.mjs` +6、`contracts.test.mjs` +1；缺陷修复（D1–D10）：`visual-enhance` 39→54（+15）、`batch` 26→48（+22）、`contracts` +7、`trajectory` 20→24（+4）、`ptc` 212→213（+1），合计 +49；41 套全部通过 |
+| 检查/语法 | ✅ `npm run check` 通过：语法 **113/113** JS + `bash -n` 2 脚本 + `docs:check` 16 项 + tasks 校验 **907 项** | 新增 11 个 lib JS（batch/hostWindow/readback/pixelEffect/windowsFrame/observe frames/visual 4 个、capabilityCatalog） |
+| 打包 | ✅ `npm pack --dry-run --json` **127 文件**（无 tests/evals/node_modules） | 新增 5 个只读/可选 `tools/*.ps1`、11 个 lib 模块、docs/DESIGN-PRINCIPLES.md 与 docs/CAPABILITY-MAP.md；`package.json` 权限 commands 同步 |
 | 设计原则 | ✅ 新增 [docs/DESIGN-PRINCIPLES.md](docs/DESIGN-PRINCIPLES.md)，同步 docs/README、README、ARCHITECTURE、ROADMAP §8/§9 与 ENHANCEMENTS-AB | 规范性文档；不改变默认行为、工具/配置/错误码 |
+| 能力—应用面 | ✅ 新增 [docs/CAPABILITY-MAP.md](docs/CAPABILITY-MAP.md)（24 能力 / 9 条件类 / 9 任务族）与 `lib/capabilityCatalog.js`；`computer_do` catalog 支持能力/应用查询、status diagnostics 加 `capabilitySurface` | 新套件 `capability-catalog.test.mjs` 10 项、dispatcher +6、contracts +1；不新增工具/配置/action，默认行为不变 |
+| 缺陷审计修复（D1–D10） | ✅ 视觉 OCR 共享脱敏/截断 fail-closed、`computer_popup` pid/可见顶层校验+OCR 摘要、region_changed 基线代次/TTL/清理/重抓、像素零阈值与逆序拒绝、`verify_region` discard/fallback 后置合并/子检查隔离、`expect_effect` 安全结果、batch dry-run 完整校验+安全步骤摘要、trajectory 白名单结构化/计数、pipeline 错误 meta not_sent、hostWindowGuard 显式目标与 PTC 授权 | 离线 +49 项（visual-enhance +15、batch +22、contracts +7、trajectory +4、ptc +1）；默认 off/25 工具/38 配置键/action 枚举不变；详见 EVIDENCE §74 |
 | 真机运行时 | ✅ `verify-runtime` **18/18**（默认 MCP）与 `CUA_DRIVER_TRANSPORT=cli` **18/18** | exit 0；测试窗口 `T3 Code (Beta).exe` pid=58004 window_id=199872；cua-driver 0.52.13 |
-| 真桌面/安全 | ✅ `live-action.e2e.mjs 3` **33/33**；`probe-safety-runtime` **13/13** | exit 0；live 目标窗口按精确 HWND（2559784/2363098，pid 35264）UIA `WindowPattern.Close` 清理并复核无 Notepad 残留；运行前无用户 Notepad |
+| 真桌面/安全 | ✅ `live-action.e2e.mjs 3` **33/33**；`probe-safety-runtime` **13/13**（2026-12-18 复跑 13/13，EVIDENCE §74） | exit 0；live 目标窗口按精确 HWND（2559784/2363098，pid 35264）UIA `WindowPattern.Close` 清理并复核无 Notepad 残留；运行前无用户 Notepad |
 | eval oracle | ✅ S4 **16/17 PASS + t13 SKIP**；全量 **40/41 PASS + t13 SKIP** | exit 0；0 FAIL/ENV/dirty；日志 `evals/verify-runs/2026-12-17T10-27-22` 与 `2026-12-17T10-57-50`（gitignored） |
-| 新特性真机探针 | ✅ `evals/probe-features-live.mjs` **17/17 PASS**（EVIDENCE §71） | 自建 WinForms 主窗+owned popup，精确 HWND/PID 清理；OCR/SoM 标注/`verify_region`/`region_changed`/`visual_expect`/`computer_popup`/`computer_batch`/`observe_after`/`expect_effect`/默认 off 拒绝 |
+| 新特性真机探针 | ✅ `evals/probe-features-live.mjs` **17/17 PASS**（2026-12-18 复跑，EVIDENCE §74；初跑 §71） | 自建 WinForms 主窗+owned popup，精确 HWND/PID 清理（复跑 fixture pid=8796 已退出）；OCR/SoM 标注/`verify_region`/`region_changed`/`visual_expect`/`computer_popup`（capture 仅 OCR 摘要）/`computer_batch`/`observe_after`/`expect_effect`/默认 off 拒绝 |
 | 默认路径性能 | ✅ `probe-plugin-perf --profiles default,ablation --rounds 3` **72/72 PASS** | `runs=72 failures=0 cleanupFailures=0 clipboardRestoreFailures=0`；报告 `%TEMP%/cu-plugin-perf-features-2026-12-17.json` |
 | host 探针（mock provider） | ✅ restart **12/12**、fork **10/10**、ptc **8/8**、rc3 **13/13**（EVIDENCE §71） | 临时 `DSH_HOME`/profile；expand observe 现新增 2 工具（`screen_zoom`+`computer_popup`），初始可见工具数 25 / 展开后 27 |
 | 真实模型增强 A/B（2026-12-17，[ENHANCEMENTS-AB](docs/ENHANCEMENTS-AB.md) / EVIDENCE §72） | ✅ SoM：plain/annotate 均 3/3（annotate wall +622%、billable +379%）；tree：full/bounded 均 3/3（结果字符 -71.6%、uncached input -32.4%、billable -31.1%）；batch：sequential/batch 均 3/3（steps -50%、calls -60%、wall -36.9%、promptTokens -53.7%） | 3 轮/臂、opencode-go/deepseek-v4.1-flash、自建 WinForms fixture；ENV 重试剔除；33 run 全部精确清理；OCR +50ms / annotate +90–144ms 热态，pixel helper ~30ms |

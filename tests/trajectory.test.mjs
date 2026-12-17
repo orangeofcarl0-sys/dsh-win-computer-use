@@ -11,6 +11,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { logDriverCall, logPolicyDecision, runTool, trajectoryStart, trajectoryStop } from '../lib/trajectory.js'
+import { ACTION_META } from '../lib/actionMeta.js'
 
 const dir = mkdtempSync(join(tmpdir(), 'dsh-cu-traj-'))
 const file = join(dir, 'trajectory.jsonl')
@@ -137,6 +138,56 @@ check('T19: driver 事件记录 escalation 且不落 hint/summary 原文', Boole
   && pressDrv.hint === undefined && pressDrv.summary === undefined
   && !text.includes('KEY-HINT-SECRET') && !text.includes('KEY-SUMMARY-SECRET'),
   JSON.stringify({ escalation: pressDrv?.escalation, hasHint: pressDrv?.hasHint }))
+
+const file2 = join(dir, 'trajectory-structured.jsonl')
+trajectoryStart({ file: file2 })
+await runTool('computer_click', { element: 0 }, async () => ({
+  ok: true,
+  result: 'clicked',
+  [ACTION_META]: { actionSent: true, dispatchStatus: 'accepted', retry: 'never', effect: 'unverifiable', code: 'X_TEST' },
+  readback: { status: 'verified', requestedLen: 5, actualLen: 5, exact: true, reason: 'SENTINEL-REASON' },
+  post_observe: { status: 'changed', changed: true, structural: false, cleared: false, summary: 'SENTINEL-SUMMARY', snapshotId: 's1' },
+  verification: { status: 'satisfied', stable: true, results: [{ index: 0, status: 'satisfied', unknownReason: null, expect: 'SENTINEL-EXPECT', observed: 'SENTINEL-OBSERVED' }] },
+  pixel_verification: {
+    status: 'changed', error: 'SENTINEL-ERR', code: 'pixel_probe_unavailable', changedPixels: 2, totalPixels: 100,
+    ratio: 0.02, maxDelta: 30, channelTolerance: 0, changedAt: 0.002, noiseAt: 0, bounds: { x: 1, y: 2, w: 3, h: 4 },
+  },
+}))
+await runTool('computer_verify', {}, async () => ({
+  ok: true, result: '验证 satisfied', status: 'satisfied', stable: true,
+  results: [{ index: 0, status: 'satisfied', unknownReason: null, expect: 'SENTINEL-VERIFY-EXPECT', observed: 'SENTINEL-VERIFY-OBSERVED' }],
+}))
+await runTool('computer_click', { element: 1 }, async () => ({
+  ok: false, result: 'generic failure', [ACTION_META]: { actionSent: false, dispatchStatus: 'not_sent', retry: 'never', code: 'POLICY_DENIED' },
+}))
+const summary2 = trajectoryStop()
+const lines2 = readFileSync(file2, 'utf8').split(/\r?\n/).filter(Boolean).map((l) => JSON.parse(l))
+const text2 = readFileSync(file2, 'utf8')
+const endClick = lines2.find((e) => e.type === 'tool_end' && e.name === 'computer_click' && e.actionSent === true)
+check('T20: tool_end 落盘 ACTION_META 结构化字段（actionSent/dispatchStatus/retry/effect/code）',
+  Boolean(endClick) && endClick.dispatchStatus === 'accepted' && endClick.retry === 'never'
+    && endClick.effect === 'unverifiable' && endClick.code === 'X_TEST' && endClick.unverified === true,
+  JSON.stringify(endClick))
+check('T21: 后置摘要只保留安全字段，不含原始 expect/observed/summary/error/reason',
+  endClick?.readback?.status === 'verified' && endClick.readback.reason === undefined
+    && endClick.post_observe?.status === 'changed' && endClick.post_observe.summary === undefined
+    && endClick.verification?.status === 'satisfied' && endClick.verification.resultCount === 1
+    && endClick.verification.resultStatuses?.satisfied === 1 && endClick.verification.results === undefined
+    && endClick.pixel_verification?.status === 'changed' && endClick.pixel_verification.channelTolerance === 0
+    && endClick.pixel_verification.noiseAt === 0 && endClick.pixel_verification.error === undefined
+    && !text2.includes('SENTINEL-'),
+  JSON.stringify({ readback: endClick?.readback, post: endClick?.post_observe, ver: endClick?.verification, px: endClick?.pixel_verification }))
+check('T22: 动作/验证分类计数（mutatingActions / effect / readback / verification / pixel / verifyStatus）',
+  summary2.mutatingActions === 2 && summary2.effectCounts.unverifiable === 1
+    && summary2.readbackStatuses.verified === 1 && summary2.verificationStatuses.satisfied === 1
+    && summary2.pixelStatuses.changed === 1 && summary2.verifyStatuses.satisfied === 1
+    && summary2.actionSentCounts.true === 1 && summary2.actionSentCounts.false === 1
+    && summary2.codeCounts.POLICY_DENIED === 1 && summary2.toolCounts.computer_click === 2,
+  JSON.stringify(summary2))
+const metaRefusal = lines2.find((e) => e.type === 'tool_end' && e.name === 'computer_click' && e.code === 'POLICY_DENIED')
+check('T23: errorFlags 优先使用 ACTION_META（无 refused 文本仍记 refusal；不误判 unverified）',
+  metaRefusal?.refusal === true && metaRefusal.unverified === undefined,
+  JSON.stringify(metaRefusal))
 
 rmSync(dir, { recursive: true, force: true })
 console.log(`\n结果：${checks.length === 0 ? '✅ 全部通过' : '❌ ' + checks.length + ' 项失败'}`)

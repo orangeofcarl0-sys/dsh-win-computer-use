@@ -3,7 +3,7 @@
 > 目的：给出“什么是好 CU、什么功能该加/不该加、应该规划 LLM 进行什么样的 CU 活动”的总体设计原则与功能准入流程，避免按竞品清单做功能平铺。
 > 读者：维护者、评测者、集成者，以及决定是否吸收新能力、是否改默认值的人。
 > 状态：设计原则（规范性文档，不是运行证据）｜最后核对 2026-12-17（0.9.0 后未发布工作树）。本文描述目标与判据；工具/参数/默认值以 [TOOLS](TOOLS.md) 与 [CONFIGURATION](CONFIGURATION.md) 为准，实测数字以 [ENHANCEMENTS-AB](ENHANCEMENTS-AB.md) 与 [EVIDENCE](EVIDENCE.md) 为准。
-> 相关：[ARCHITECTURE](ARCHITECTURE.md)（结构与不变量）· [TOOLS](TOOLS.md)（接口契约）· [AUTONOMY](AUTONOMY.md)（零审批语义）· [SECURITY](SECURITY.md)（边界）· [TESTING](TESTING.md)（验证方法）· [ENHANCEMENTS-AB](ENHANCEMENTS-AB.md)（本轮真实模型实测）· [ROADMAP](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/ROADMAP.md)（路线与决策记录，不进入 npm 包）。
+> 相关：[ARCHITECTURE](ARCHITECTURE.md)（结构与不变量）· [TOOLS](TOOLS.md)（接口契约）· [CAPABILITY-MAP](CAPABILITY-MAP.md)（能力—应用面映射）· [AUTONOMY](AUTONOMY.md)（零审批语义）· [SECURITY](SECURITY.md)（边界）· [TESTING](TESTING.md)（验证方法）· [ENHANCEMENTS-AB](ENHANCEMENTS-AB.md)（本轮真实模型实测）· [ROADMAP](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/ROADMAP.md)（路线与决策记录，不进入 npm 包）。
 
 ## 1. 问题与定位
 
@@ -33,6 +33,7 @@
 |---|---|
 | 本文 | 规范性的“为什么这样设计、什么该加/不该加、活动应如何规划” |
 | [ARCHITECTURE](ARCHITECTURE.md) §1/§13 | 当前结构与硬不变量（实现层约束） |
+| [CAPABILITY-MAP](CAPABILITY-MAP.md) | 能力目录、应用条件类/任务族与路由（把原则落到当前实现） |
 | [TOOLS](TOOLS.md) / [CONFIGURATION](CONFIGURATION.md) | 具体工具、参数、默认值与配置交互（契约层事实） |
 | [AUTONOMY](AUTONOMY.md) / [SECURITY](SECURITY.md) | 零审批、策略模式、安全边界与威胁模型 |
 | [ENHANCEMENTS-AB](ENHANCEMENTS-AB.md) / [EVIDENCE](EVIDENCE.md) | 单次测量的方法、结果、限制与逐轮原始记录（证据层） |

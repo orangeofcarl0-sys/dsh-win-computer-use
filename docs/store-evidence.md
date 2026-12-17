@@ -2,7 +2,7 @@
 
 > 目的：提供 DSH STORE 审查所需的一次性 profile 安装、启动、卸载证据、权限面与可复现步骤。
 > 读者：DSH STORE 审查者、部署维护者、安全审查者。
-> 状态：当前参考｜最后核对 2026-12-17（包名 `dsh-win-computer-use`；npm 最新发布 `0.9.0`，tag `v0.9.0`；0.9.0 后未发布工作树新增回执/验证/generation fence/观察帧/宿主窗口保护/opt-in batch/可选视觉增强与设计原则文档，版本仍 0.9.0，未 commit/push/tag/发布；当前离线基线 40 套 / 1374 项、语法 112/112、pack 125 文件）。
+> 状态：当前参考｜最后核对 2026-12-18（包名 `dsh-win-computer-use`；npm 最新发布 `0.9.0`，tag `v0.9.0`；0.9.0 后未发布工作树新增回执/验证/generation fence/观察帧/宿主窗口保护/opt-in batch/可选视觉增强、设计原则与能力—应用面，并完成 D1–D10 缺陷审计修复（OCR 共享脱敏/截断 fail-closed、弹窗校验与摘要、region 基线生命周期、verify_region 清理、batch dry-run/步骤摘要、trajectory 结构化、错误 meta、hostWindowGuard/PTC 授权），版本仍 0.9.0，未 commit/push/tag/发布；当前离线基线 41 套 / 1440 项、语法 113/113、pack 127 文件）。
 > 相关：[PERMISSIONS](../PERMISSIONS.md) · [VERIFICATION](../VERIFICATION.md) · [INSTALL](INSTALL.md) · [docs/README](README.md) · [docs/EVIDENCE](EVIDENCE.md) · [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md) · [MAINTAINING](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/MAINTAINING.md).
 
 ## 1. 一次性 profile 步骤（在 DSH 宿主执行）
@@ -40,18 +40,18 @@ rm -rf "$DSH_HOME"
 
 | 检查 | 命令 | 结果 |
 |---|---|---|
-| 语法 + 安装脚本 + 文档/任务一致性 | `npm run check` | 通过：语法 **112/112** JS + `bash -n install.sh uninstall.sh` + `docs:check` 16 项 + tasks 校验 **907 项** |
+| 语法 + 安装脚本 + 文档/任务一致性 | `npm run check` | 通过：语法 **113/113** JS + `bash -n install.sh uninstall.sh` + `docs:check` 16 项 + tasks 校验 **907 项** |
 | 入口可加载 | `node -e "import('./index.js')"` | 成功（导出 `name` / `inject` / `Config` / `apply` / `toolDefinitions`） |
-| 离线测试 | `npm test; echo $?` | **40 套 / 1374 ✅ / 0 ❌**（2026-12-17 工作树） |
+| 离线测试 | `npm test; echo $?` | **41 套 / 1440 ✅ / 0 ❌**（2026-12-17/18 工作树） |
 | dsh 真机加载（历史） | `dsh --profile headless --patch <overlay> ...` | 2026-11-12 当时 dsh 0.2.2-rc.1、1 轮 5 步、2 个可见、20 个隐藏（历史，EVIDENCE §26.1）；真实 `screen_observe` + dispatcher 路由 |
 | dsh 0.3 真机加载 | `dsh --profile web --patch <overlay> ...` | 2026-12-12（0.3.0-rc.1）：Standard 35 工具（含 `computer_do`/`screen_observe`）、无 `computer_cua`/`run_code`；PTC `run_code` + `computer_cua` 工具声明。2026-12-15 升级 0.3.0-rc.2 后基础门禁/`verify-runtime`/`live-action`/host 探针复跑通过（EVIDENCE §51）；2026-12-16 升级 0.3.0-rc.3 后离线 37/1273（C28 后）、`verify-runtime` 18/18（MCP+CLI）、`live-action` 33/33、`probe-safety-runtime` 13/13、host 探针 restart 12/12/fork 10/10/ptc 8/8/rc3 13/13、全量 oracle 40/41 + t13 SKIP、S4 16/17 + t13 SKIP 通过（EVIDENCE §63/§64）；临时 mock host 补验 `expand` 的 toolHistory 重启/fork、PTC `run_code` 下一步 SDK（EVIDENCE §47） |
-| 工具定义面 | `toolDefinitions()`（测试/诊断） | **23 个**：`computer_do` / `screen_observe` / `screen_zoom` / click / double / right / type / set_value / key / scroll / drag / wait / verify / wait_for / clipboard / menu / hover / stop / resume / app_list / app_launch / computer_activate / computer_task；`ptcBridge:on` 时 +`computer_cua`（仅 PTC preset） |
+| 工具定义面 | `toolDefinitions()`（测试/诊断） | **25 个**：`computer_do` / `screen_observe` / `screen_zoom` / `computer_popup` / click / double / right / type / set_value / key / scroll / drag / `computer_batch` / wait / verify / wait_for / clipboard / menu / hover / stop / resume / app_list / app_launch / computer_activate / computer_task；`ptcBridge:on` 时 +`computer_cua`（仅 PTC preset） |
 | 默认注册面 | `apply()` + 假注册表 | `dispatcher` 只注册 `computer_do` + `screen_observe`；隐藏 23 个经 dispatcher 路由；`hybrid` 注册 7 个（2 + 5 热工具） |
 | 安全护栏 | `guard()` / `wrap()` / `policy` | 凭据硬保护、无快照/过期拒绝、`allowedApps`、极危注记、stop/resume 锁存；`autonomy` 的 blocked/sensitive/locked/guarded 策略 |
 | 权限声明 | `PERMISSIONS.md` + `package.json dsh.permissions` | spawn 固定 argv、`shell:false`；核心无网络；可选 GLM 外呼如实声明；无 npm install/postinstall/prepare；插件运行时由 `lib/lifecycle.js` + `ctx.effect` 清理持久 helper |
 | 文档/任务一致性 | `npm run check` | 工具/配置/错误码/链接/计数/标题结构 + S1-S4 阶段/脚本/AC2/coverage |
 | 当前工作树真机复核 | `verify-runtime` / `live-action.e2e.mjs 3` / `probe-safety-runtime` / `verify-oracles` | **18/18**（MCP 与 `CUA_DRIVER_TRANSPORT=cli` 各一次）；**33/33**；**13/13**；全量 oracle **40/41 PASS + t13 SKIP**（S4 **16/17 PASS + t13 SKIP**，0 FAIL/ENV/dirty）（EVIDENCE §50/§56/§57） |
-| 打包面 | `npm pack --dry-run --json` | **125 文件**，清单见 §4，无 `tests/`/`evals/`/`node_modules/` |
+| 打包面 | `npm pack --dry-run --json` | **127 文件**，清单见 §4，无 `tests/`/`evals/`/`node_modules/` |
 
 ## 3. STORE 信号与权限边界
 
@@ -69,7 +69,7 @@ rm -rf "$DSH_HOME"
 
 ## 4. 打包内容
 
-> 本节以 `npm pack --dry-run --json` 的实际输出为准；当前基线为 **125 文件**。新增/删除发布文件后必须同步本清单、`tests/docs.facts.json`（`packFiles`）与 `tests/package-manifest.test.mjs`。
+> 本节以 `npm pack --dry-run --json` 的实际输出为准；当前基线为 **127 文件**。新增/删除发布文件后必须同步本清单、`tests/docs.facts.json`（`packFiles`）与 `tests/package-manifest.test.mjs`。
 
 ```text
 LICENSE
@@ -81,6 +81,7 @@ cordis.patch.yml
 docs/ARCHITECTURE.md
 docs/AUTONOMY.md
 docs/BACKGROUND-INPUT.md
+docs/CAPABILITY-MAP.md
 docs/COMPATIBILITY-0.2.2.md
 docs/COMPATIBILITY.md
 docs/CONFIGURATION.md
@@ -112,6 +113,7 @@ lib/attach.js
 lib/authorize.js
 lib/backgroundInput.js
 lib/batch.js
+lib/capabilityCatalog.js
 lib/capture.js
 lib/classify.js
 lib/config.js
@@ -219,7 +221,7 @@ CUA_DRIVER_TRANSPORT=cli node verify-runtime.mjs
 ## 6. 已知限制与版本/部署状态
 
 - **npm**：已发布 `dsh-win-computer-use@0.9.0`（2026-12-17；tag `v0.9.0`）；`dsh-market`/`dsh plugin add dsh-win-computer-use` 的 npm tarball 安装路径可用（需宿主支持）。发布包为 **108 文件**（含 `lib/lifecycle.js`、`lib/request-scope.js` 等）。
-- **当前分支/工作树**：0.9.0 已发布（tag `v0.9.0`）；离线 1273、PTC 212；`package.json` 0.9.0；dsh 0.3.0-rc.3 真机/host 探针与发布前门禁通过（EVIDENCE §63/§64/§65/§68/§69）；2026-12-17 对比测试重跑与复杂综合任务扩展见 EVIDENCE §66/§67；工作树干净。
+- **当前分支/工作树**：0.9.0 已发布（tag `v0.9.0`）；0.9.0 后未发布工作树含回执/验证/generation/opt-in batch/可选视觉增强、设计原则与能力—应用面及 D1–D10 缺陷审计修复（41 套 / 1440 项、语法 113/113、docs:check 16、pack 127 文件）；改动未 commit/push/tag/publish；dsh 0.3.0-rc.3 真机/发布前门禁见 EVIDENCE §63/§64/§65/§68/§69；2026-12-17 对比测试重跑与复杂综合任务扩展见 EVIDENCE §66/§67；能力—应用面与缺陷修复见 EVIDENCE §73/§74。
 - **web profile 部署**：已安装 `dsh-win-computer-use@0.9.0`（备份 `dsh-win-computer-use.0.8.0-kept`；更早 0.7.0/0.6.0 备份保留；旧 `dsh-computer-use` 0.5.6 已移除，`dsh-computer-use.0.5.5-kept` 保留）并已重启 dsh web（3080 监听，未认证返回 401）；`--dump-config` 含插件块，重启日志无本插件加载错误；会话内工具冒烟待用户侧执行。
 - **headless profile**：默认禁用 `credentials`；不启用 overlay 会报 `MISSING_CREDENTIAL`，不是插件加载错误。2026-11-12 当时已在 dsh 0.2.2-rc.1 上完成真机加载与 5 步只读调用（当时 2 个可见、20 个隐藏，EVIDENCE §26.1）。
 - **平台**：Windows 深度实测；macOS 仅在 0.1–0.2 有基础路径记录、近期未回归；Linux 不在承诺范围。不要把“安装成功”当成“平台已验收”。

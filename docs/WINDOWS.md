@@ -58,6 +58,8 @@ L1 background（UIA Invoke / PostMessage，不抢焦点）
 
 ## 3. 输入通道（按目标框架）
 
+对应能力—应用面条件类：原生 UIA → `native-uia`，XAML/WinUI → `xaml-winui`，Electron/WebView → `electron-webview`，Canvas/自绘 → `canvas-self-drawn`；完整路由（首选/备选/条件/避免/未验证）见 [CAPABILITY-MAP](CAPABILITY-MAP.md)。
+
 | 目标类型 | 文本 | 组合键 | 菜单 | 备注 |
 |---|---|---|---|---|
 | 经典 Win32（regedit、WinForms） | `type_text` / UIA ValuePattern | `hotkey`（带修饰键）自动前台走 SendInput；`press_key` 后台 PostMessage | 经典 `SetMenu` HMENU 可用 `nativeMenus:auto` 走精确路径 + `WM_COMMAND`（真机 fixture 已通过）；WinForms `MenuStrip` 不是 HMENU，仍 `menu_path_unavailable`；`nativeButtonTrigger:auto` 可对标准 Button 走 `BM_CLICK`（默认 off） | 后台 synthetic 不更新修饰键状态，`Ctrl+V` 可能只落 `v`；组合键自动前台 |

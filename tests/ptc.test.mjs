@@ -1020,6 +1020,35 @@ function errorCode(result) {
   check('F5 resume 后恢复', resumed.platform === process.platform, JSON.stringify(resumed).slice(0, 60))
 }
 
+// ── F1b. hostWindowGuard：PTC native 动作授权携带 window/pid（D10）──
+{
+  const hostWindowMod = await import(pathToFileURL(join(work, 'lib', 'hostWindow.js')).href)
+  hostWindowMod.__setHostWindowResolverForTests(() => ({ windows: [{ hwnd: 77, pid: 4242 }], source: 'test' }))
+  try {
+    const s = session({ ptcBridge: 'on' })
+    const st = await cuaCall(s, 'getState', { appHandle: 'pid:4242', windowId: 77 })
+    const sid = st.snapshotId
+    delete globalThis.__ptcShowCall
+    delete globalThis.__ptcScrollCall
+    delete globalThis.__ptcTextCall
+    const showR = await cuaCall(s, 'show', { appHandle: 'pid:4242', windowId: 77 })
+    const scrollR = await cuaCall(s, 'scroll', { appHandle: 'pid:4242', windowId: 77, x: 10, y: 10, deltaLinesY: -1 })
+    const selectR = await cuaCall(s, 'selectText', {
+      appHandle: 'pid:4242', snapshotId: sid, elementId: sid + ':1', text: 'hello',
+    })
+    const beforePaste = (globalThis.__ptcCalls || []).length
+    const pasteR = await cuaCall(s, 'paste', { appHandle: 'pid:4242', windowId: 77, text: 'hi' })
+    const pasteTools = (globalThis.__ptcCalls || []).slice(beforePaste).map((c) => c.tool)
+    const allDenied = [showR, scrollR, selectR, pasteR].every((r) => errorCode(r) === 'POLICY_DENIED')
+    check('F1b 宿主窗口：PTC show/scroll/selectText/paste 被 host guard 拒绝且无 native/剪贴板副作用',
+      allDenied && globalThis.__ptcShowCall === undefined && globalThis.__ptcScrollCall === undefined
+        && globalThis.__ptcTextCall === undefined && !pasteTools.includes('clipboard_write'),
+      JSON.stringify({ codes: [showR, scrollR, selectR, pasteR].map(errorCode), pasteTools }))
+  } finally {
+    hostWindowMod.__setHostWindowResolverForTests(null)
+  }
+}
+
 // ── F2. selectText 策略重授权与密码保护（A22）───────────────────────
 {
   const selectArgs = {

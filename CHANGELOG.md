@@ -1,12 +1,12 @@
 # Changelog
 
-> **版本状态（2026-12-17）**：`v0.9.0` 已发布并推送 npm（`dsh-win-computer-use@0.9.0`，tag `v0.9.0`）；其上有**未发布工作树**（见下方“未发布”节，版本号仍 0.9.0，未提交/未发布）。`main` 0.9.0 包含 dsh 0.3.0-rc.3 官方 CU 兼容、guarded 审批超时、全局输入安全锁存与清理加固、C28 残余延迟优化、C23 主路由探针与复杂综合任务对比扩展。上一发布为 `v0.8.0`（`c04401b`），再前为 `v0.7.0`（`7ef6827`）。兼容范围 **0.2.2-rc.1–0.4.0-0**，当前实测基线为 **0.3.0-rc.3**（rc.2 为前序历史基线）。web profile 已安装 0.9.0（备份 `dsh-win-computer-use.0.8.0-kept`）。
+> **版本状态（2026-12-18）**：`v0.9.0` 已发布并推送 npm（`dsh-win-computer-use@0.9.0`，tag `v0.9.0`）；其上有**未发布工作树**（见下方“未发布”节，版本号仍 0.9.0，未提交/未发布）。`main` 0.9.0 包含 dsh 0.3.0-rc.3 官方 CU 兼容、guarded 审批超时、全局输入安全锁存与清理加固、C28 残余延迟优化、C23 主路由探针与复杂综合任务对比扩展。上一发布为 `v0.8.0`（`c04401b`），再前为 `v0.7.0`（`7ef6827`）。兼容范围 **0.2.2-rc.1–0.4.0-0**，当前实测基线为 **0.3.0-rc.3**（rc.2 为前序历史基线）。web profile 已安装 0.9.0（备份 `dsh-win-computer-use.0.8.0-kept`）。
 > 各版本条目内的测试/文件计数是**当时快照**；当前值以 `tests/docs.facts.json` 与 [VERIFICATION](VERIFICATION.md) 为准。
 > 逐轮步数、探针输出与失败样本见 [docs/EVIDENCE.md](docs/EVIDENCE.md)；当前契约见 [docs/TOOLS.md](docs/TOOLS.md)、[docs/CONFIGURATION.md](docs/CONFIGURATION.md)、[docs/ERRORS.md](docs/ERRORS.md)。
 
-## 未发布（2026-12-17 工作树）
+## 未发布（2026-12-17/18 工作树）
 
-> 状态：**未发布**（版本号仍 0.9.0，未 commit/push/tag/npm publish/部署）；在 0.9.0 之后分阶段吸收 8 个 CU 竞品中与零审批/单快照/cua-driver-only 语义兼容的能力。以下计数为 2026-12-17 工作树实际：离线 40 套 / 1374 项 / 0 失败、语法 112/112、docs:check 16、tasks 907、pack 125 文件；详见 [VERIFICATION](VERIFICATION.md) §1.8 与 [EVIDENCE](docs/EVIDENCE.md) §71。
+> 状态：**未发布**（版本号仍 0.9.0，未 commit/push/tag/npm publish/部署）；在 0.9.0 之后分阶段吸收 8 个 CU 竞品中与零审批/单快照/cua-driver-only 语义兼容的能力，并完成内部缺陷审计修复。以下计数为 2026-12-18 工作树实际：离线 41 套 / 1440 项 / 0 失败、语法 113/113、docs:check 16、tasks 907、pack 127 文件；详见 [VERIFICATION](VERIFICATION.md) §1.8 与 [EVIDENCE](docs/EVIDENCE.md) §71–§74。
 
 ### Added
 
@@ -16,11 +16,23 @@
 - 安全/诊断：`hostWindowGuard:auto|off`（默认 auto）对可确定宿主窗口/进程拒绝动作 `[host_window_protected]`（不消费快照/零驱动），观察/验证仍可用；`computer_do status` 增加结构化 `diagnostics`（generation/平台/PowerShell/驱动版本目录能力/warnings/learned/featureFlags/hostWindow/sidecars）与动态隐藏计数；新配置键 `imageDedup`/`batchMode`/`visualEnhance`/`hostWindowGuard`（配置键 34→38）。
 - `computer_batch`：opt-in 隐藏工具（`batchMode:off` 默认，off 直接 `[batch_disabled]` 零执行）；`snapshot_id` + 1–24 步白名单（click 家族/type/set_value/key/scroll/drag/wait）；每步完整包装管线；默认严格 fail-fast，`allow_unverified` 仅放宽 `unverifiable`；`dry_run` 零驱动/零消费。
 - 可选视觉增强（`visualEnhance:off` 默认；`auto` 懒启动并按需清理 helper）：WinRT OCR sidecar（`tools/ocr-scan.ps1`）、`screen_observe ocr`（稀疏 UIA 自动补，密码/Document 区域行隐藏）；`annotate` SoM 标注图+图例；`verify_region` + 三态像素判定（`changed/unchanged/undecidable/unavailable`，`tools/image-probe.ps1`）；`computer_verify`/`wait_for` 的 `visual_expect`（`text_contains`/`text_absent`/`region_changed`）；隐藏只读 `computer_popup`（`tools/popup-scan.ps1`，`list/capture`，不点击/不输入，`actionable` 仅提示走 `screen_observe(window_id=...)`）；默认 off 显式请求返回 `[visual_enhance_disabled]` 且零 spawn。
-- 文档/权限：`package.json` 权限 commands 登记 5 个新 helper，发布包 108→125 文件；新增 `contracts.test.mjs`(35)/`batch.test.mjs`(26)/`visual-enhance.test.mjs`(39) 与 10 个 lib JS；ROADMAP §8 批量动作决策修订为 opt-in 隐藏工具。
-- 设计原则：新增 [docs/DESIGN-PRINCIPLES.md](docs/DESIGN-PRINCIPLES.md)（好 CU 定义、LLM 闭环活动、信息/动作/反馈与状态/安全契约、四道功能准入闸门、默认姿态/证据等级/红线、本轮能力回看与九条活动规范）；同步 docs/README、README、ARCHITECTURE、ROADMAP §8/§9 与 ENHANCEMENTS-AB；发布包 125 文件。
+- 文档/权限：`package.json` 权限 commands 登记 5 个新 helper，发布包 108→127 文件；新增 `contracts.test.mjs`(35)/`batch.test.mjs`(26)/`visual-enhance.test.mjs`(39)/`capability-catalog.test.mjs`(10) 与 11 个 lib JS；ROADMAP §8 批量动作决策修订为 opt-in 隐藏工具。
+- 设计原则：新增 [docs/DESIGN-PRINCIPLES.md](docs/DESIGN-PRINCIPLES.md)（好 CU 定义、LLM 闭环活动、信息/动作/反馈与状态/安全契约、四道功能准入闸门、默认姿态/证据等级/红线、本轮能力回看与九条活动规范）；同步 docs/README、README、ARCHITECTURE、ROADMAP §8/§9 与 ENHANCEMENTS-AB；发布包 127 文件。
+- 能力—应用面：新增 `lib/capabilityCatalog.js`（24 能力 / 9 条件类 / 9 任务族，纯数据单一来源）与 [docs/CAPABILITY-MAP.md](docs/CAPABILITY-MAP.md)（能力目录、应用条件类×任务族、路由矩阵、默认姿态/证据缺口与维护规则）；`computer_do({action:"catalog", query})` 支持按能力/应用查询路由视图（普通工具查询仍走签名列表，无 query 仍 23 隐藏工具 + 一行查询提示），`status.diagnostics` 加 `capabilitySurface` 摘要；清理 TOOLS/ARCHITECTURE/store-evidence/cordis 注释旧隐藏计数与工具清单；不新增工具/配置/action、不改默认行为。
+
+### Fixed（2026-12-18 缺陷审计 D1–D10 + hostWindowGuard 绕过）
+
+- 视觉/隐私（D1/D3）：抽取共享 OCR 脱敏（`lib/observe/format.js`），`visual_expect` 文本谓词复用敏感矩形脱敏；敏感区域无法确定返回 `unavailable(redaction_unavailable)`，OCR 截断/脱敏行未命中返回 `unknown(ocr_truncated|ocr_redacted)`（fail-closed，`text_absent` 不误判 satisfied）；`normalizeOcr` 透传单行截断，超 240 字截断标记 `truncated=true`。
+- 弹窗（D2）：`computer_popup capture` 要求目标 pid（显式或当前快照），向 `popup-scan.ps1` 传 `-TargetPid/-Hwnd/-Capture`，截图前校验 `IsWindowVisible`、pid 归属与顶层窗口（`GetAncestor(GA_ROOT)`），失败返回 `hwnd_not_target` 且不截图/不 OCR；`capture+ocr` 仅返回 `{status,source,lineCount,truncated}` 摘要，不回显原始 OCR 行，完整脱敏文本走 `screen_observe(window_id=...)`。
+- 基线/清理（D4/D6）：`visual_expect region_changed` 基线绑定代次/pid/window/区域/TTL 并设上限，`stop`/`resume`/代次变化清理，`no_baseline`/`region_mismatch`/`invalid` 丢弃重抓（`unknown/baseline_captured`）；`image-probe.ps1` 新增幂等 `discard_baseline` 与 `keep:false` finally 清理；`buildPostChecks` 子检查独立异常隔离并释放未完成基线；XAML 回退路径合并后置检查；`readback` 的 `runExpectEffect` 保留 `unavailable` 且仅输出安全结果字段。
+- 像素阈值（D5/D11）：`pixelEffect` 保留合法零值（`channelTolerance:0`/`changedAt:0`/`noiseAt:0`）；`visual_expect` 严格校验数值类型与 `0 <= noise_at <= changed_at <= 1`，非法/逆序返回 `INVALID_ARGUMENT`。
+- 批处理（D8）：`computer_batch` dry-run 校验后置参数/视觉门禁、元素存在性、`relative`/`from_zoom` 冲突与坐标范围、drag 选项；步骤回执 `stepOutcome` 仅含 `readback`/`post_observe`/`verification`/`pixel_verification` 安全摘要（状态/长度/计数/像素统计），schema 同步；零驱动/零 helper/零快照消费。
+- 可观测性/错误语义（D7/D9）：`trajectory` 落盘 `ACTION_META` 白名单标量（`actionSent/dispatchStatus/retry/staleKind/effect/code/suspectedNoop/foregroundChanged`）、安全后置摘要与工具/动作/读回/验证/pixel 分布计数，哨兵正文不落盘；`pipeline` 对预派发校验错误标 `not_sent/never` 并保留具体 `code` 到 meta；`parseExpect`/`parseRegionSpec` 抛 `INVALID_ARGUMENT`，`preparePostOptions` 视觉关闭保留 `visual_enhance_disabled` 结构化码。
+- 宿主窗口保护（D10）：PTC `show/scroll/selectText/paste` 授权传递解析后的 `pid/windowId`（`authorizeNative` 快照补 `windowId`），拒绝路径零 native helper/零剪贴板写入；`hostWindowGuard` 显式目标工具（`computer_menu`/`computer_activate`/`computer_hover`）按参数目标判定并可用 `pidOfWindow` 解析，不因无关快照误拦；`hover(real=true)` 无目标身份时保持无法判定边界。
+- 测试/文档：新增 49 项离线断言（visual-enhance +15、batch +22、contracts +7、trajectory +4、ptc +1），离线 41 套 / **1440** 项；同步 `CAPABILITY-MAP`、`TOOLS`、`ERRORS`（结构化可读码 2.7）、`AUTONOMY`/`SECURITY`、`TESTING`、`VERIFICATION`、`store-evidence`、`probe-features-live` 预期与事实计数；不新增工具/配置键/action 枚举，默认 off 姿态与版本 0.9.0 不变。
 
 ### Changed
-- 评测报告：新增 [docs/ENHANCEMENTS-AB.md](docs/ENHANCEMENTS-AB.md)（OCR/像素/SoM 冷热耗时、SoM 准确率/成本、detail+max_nodes token 降幅、computer_batch 轮次/wall time 的真实模型 A/B，n=3/臂；详见 EVIDENCE §72）；`evals/probe-enhancements-ab.mjs` 已登记语法检查（112/112）；不改变默认配置。
+- 评测报告：新增 [docs/ENHANCEMENTS-AB.md](docs/ENHANCEMENTS-AB.md)（OCR/像素/SoM 冷热耗时、SoM 准确率/成本、detail+max_nodes token 降幅、computer_batch 轮次/wall time 的真实模型 A/B，n=3/臂；详见 EVIDENCE §72）；`evals/probe-enhancements-ab.mjs` 已登记语法检查（113/113）；不改变默认配置。
 
 - 工具面：25 工具（dispatcher 2 可见/23 隐藏；hybrid 7 可见/18 隐藏；expand 分组 observe 2 / actions 10 / apps 3 / verify 2 / ops 5 / task 1）；`computer_do` catalog 动态显示隐藏数。
 - `refreshSnapshotState` 复核发现窗口位置/尺寸变化时改为清空快照并返回 `window_changed`（不再用变化后的 bounds 复用旧快照）；K5 兼容测试同步新契约。

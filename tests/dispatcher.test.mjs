@@ -203,6 +203,41 @@ function session(mode) {
   }
 }
 
+
+// ── E. 能力—应用面 catalog 查询 ─────────────────────────────────────
+{
+  const s = session('dispatcher')
+  const plain = await s.call('computer_do', { action: 'catalog' })
+  check('E1 无 query catalog 保持 23 个隐藏工具并附能力/应用查询提示',
+    plain.ok === true && (plain.tools || []).length === 23
+      && /能力\/应用查询：query=/.test(plain.result) && /canvas/.test(plain.result) && /dialog/.test(plain.result),
+    String(plain.result).slice(-160))
+  const app = await s.call('computer_do', { action: 'catalog', query: 'canvas' })
+  check('E2 应用查询返回条件类路由视图与隐藏工具',
+    app.ok === true && /能力—应用面：条件类 canvas-self-drawn/.test(app.result)
+      && /首选：/.test(app.result) && /避免：/.test(app.result)
+      && (app.tools || []).includes('screen_zoom') && (app.tools || []).includes('computer_drag')
+      && /screen_zoom\(/.test(app.result),
+    `tools=${(app.tools || []).join(',')} result=${String(app.result).slice(0, 90)}`)
+  const cap = await s.call('computer_do', { action: 'catalog', query: 'ocr' })
+  check('E3 能力查询返回能力目录视图并标注直接可见工具',
+    cap.ok === true && /能力—应用面：能力 observe.augment/.test(cap.result)
+      && /visualEnhance:auto/.test(cap.result) && /直接可见：screen_observe/.test(cap.result)
+      && Array.isArray(cap.tools) && cap.tools.length === 0,
+    String(cap.result).slice(0, 120))
+  const tool = await s.call('computer_do', { action: 'catalog', query: 'verify' })
+  check('E4 工具名查询优先走普通 catalog，不被能力关键词劫持',
+    tool.ok === true && (tool.tools || []).includes('computer_verify')
+      && /^可用桌面工具/.test(tool.result) && !/能力—应用面/.test(tool.result),
+    String(tool.result).slice(0, 100))
+  const none = await s.call('computer_do', { action: 'catalog', query: 'zzz_no_surface_match' })
+  check('E5 未匹配查询保持空工具结果', none.ok === true && (none.tools || []).length === 0, `tools=${(none.tools || []).length}`)
+  const task = await s.call('computer_do', { action: 'catalog', query: 'form' })
+  check('E6 任务族查询可返回任务族路由视图',
+    task.ok === true && /能力—应用面：任务族 form-entry/.test(task.result) && (task.tools || []).includes('computer_type'),
+    String(task.result).slice(0, 100))
+}
+
 if (!state.failures) cleanupWork(work)
 console.log(`\n结果：${state.failures ? '❌ ' + state.failures + ' 项失败' : '✅ 全部通过'}`)
 process.exit(state.failures ? 1 : 0)

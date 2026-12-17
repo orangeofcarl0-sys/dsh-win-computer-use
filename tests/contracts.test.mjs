@@ -361,6 +361,12 @@ async function fresh(cfgExtra = {}, { imageCapable = true } = {}) {
     String(denied.result).slice(0, 140))
   const obsOk = await call('screen_observe', { window_id: 7, mode: 'ax', force: true })
   check('F3 宿主窗口观察仍允许', obsOk.ok === true)
+  const expHost = await call('computer_activate', { window_id: 7, pid: 42 })
+  check('F3b 显式目标工具（activate 宿主窗口）被 host guard 拒绝',
+    expHost.ok === false && /\[host_window_protected\]/.test(String(expHost.result)), String(expHost.result).slice(0, 120))
+  const expOther = await call('computer_menu', { window_id: 777, pid: 777, path: ['File', 'Save'] })
+  check('F3c 显式目标为其它窗口时不因宿主快照误拦',
+    !/host_window_protected/.test(String(expOther.result)), String(expOther.result).slice(0, 120))
   const { call: callOff, obs: obsOff } = await fresh({ hostWindowGuard: 'off' })
   __setHostWindowResolverForTests(() => ({ windows: [{ hwnd: 7, pid: 42 }], source: 'test' }))
   const allowed = await callOff('computer_click', { element: 0, snapshot_id: obsOff.snapshotId })
@@ -380,6 +386,15 @@ async function fresh(cfgExtra = {}, { imageCapable = true } = {}) {
       && st.diagnostics?.driver !== undefined
       && /会话代次=/.test(st.result) && /隐藏 23 个/.test(st.result),
     String(st.result).slice(0, 180))
+  check('G1b status diagnostics 含能力—应用面摘要',
+    st.diagnostics?.capabilitySurface?.version === 1
+      && st.diagnostics?.capabilitySurface?.capabilityCount === 24
+      && st.diagnostics?.capabilitySurface?.conditionCount === 9
+      && st.diagnostics?.capabilitySurface?.taskFamilyCount === 9
+      && Array.isArray(st.diagnostics?.capabilitySurface?.conditions)
+      && st.diagnostics.capabilitySurface.conditions.includes('canvas-self-drawn')
+      && st.diagnostics.capabilitySurface.taskFamilies.includes('form-entry'),
+    JSON.stringify(st.diagnostics?.capabilitySurface))
   const issues = validateSchema(defOf('computer_do').output.schema, st)
   check('G2 status diagnostics 通过输出 schema', issues.length === 0, issues.join(' | '))
 
@@ -391,6 +406,53 @@ async function fresh(cfgExtra = {}, { imageCapable = true } = {}) {
   check('G3 computer_do 路由透传 post_observe/verification 到 data',
     routed.ok === true && routed.data?.post_observe && routed.data?.verification?.status === 'satisfied',
     JSON.stringify(routed.data))
+}
+
+// ── H. 错误码 / meta 与后置验证脱敏（D9） ────────────────────────
+{
+  const { ACTION_META } = await import(pathToFileURL(join(work, 'lib', 'actionMeta.js')).href)
+  const { call } = await fresh({ visualEnhance: 'auto' })
+  const invalidExpect = await call('computer_verify', { window_id: 7, pid: 42, expect: '{bad' })
+  const badMeta = invalidExpect?.[ACTION_META] || {}
+  check('H1 非法 expect 报 INVALID_ARGUMENT 且未发送（not_sent/never）',
+    invalidExpect.ok === false && badMeta.code === 'INVALID_ARGUMENT'
+      && badMeta.actionSent === false && badMeta.dispatchStatus === 'not_sent' && badMeta.retry === 'never',
+    JSON.stringify(badMeta))
+
+  const invalidVis = await call('computer_verify', { window_id: 7, pid: 42, visual_expect: [{ type: 'region_changed', region: 'bad' }] })
+  const visMeta = invalidVis?.[ACTION_META] || {}
+  check('H2 visual_expect 非法 region 报 INVALID_ARGUMENT（不再 OPERATION_FAILED）',
+    invalidVis.ok === false && /visual_expect\[0\]\.region/.test(String(invalidVis.result))
+      && visMeta.code === 'INVALID_ARGUMENT' && /visual_expect\[0\]\.region/.test(String(invalidVis.result)),
+    JSON.stringify({ meta: visMeta, result: String(invalidVis.result).slice(0, 140) }))
+
+  const s = await fresh()
+  const san = await s.call('computer_click', {
+    element: 0,
+    expect_effect: [{ window: { exists: true } }],
+  })
+  const vr = san.verification?.results?.[0]
+  check('H3 expect_effect 保留状态但剥离 expect/observed 原文',
+    san.ok === true && san.verification?.status === 'satisfied' && Boolean(vr)
+      && vr.index === 0 && vr.status === 'satisfied' && vr.expect === undefined && vr.observed === undefined,
+    JSON.stringify({ verification: san.verification }))
+
+  stub.verifyStatus = 'unavailable'
+  const un = await s.call('computer_click', {
+    element: 0,
+    expect_effect: [{ window: { exists: true } }],
+  })
+  check('H4 expect_effect 保留 unavailable（不折叠为 unknown）',
+    un.ok === true && un.verification?.status === 'unavailable'
+      && un.verification?.results?.[0]?.status === 'unavailable',
+    JSON.stringify(un.verification))
+  stub.verifyStatus = 'satisfied'
+  const badVisOff = await fresh({ visualEnhance: 'off' })
+  const offRegion = await badVisOff.call('computer_click', { element: 0, verify_region: '0,0,10,10' })
+  check('H5 visualEnhance=off：verify_region 报 [visual_enhance_disabled] 且零派发',
+    offRegion.ok === false && /\[visual_enhance_disabled\]/.test(String(offRegion.result))
+      && stub.deliverCalls.length === 0,
+    String(offRegion.result).slice(0, 140))
 }
 
 console.log(`\n结果：${state.failures ? `❌ ${state.failures} 项失败` : '✅ 全部通过'}`)

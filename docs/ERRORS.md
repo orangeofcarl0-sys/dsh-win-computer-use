@@ -43,11 +43,11 @@
 | `[window_changed]` | `refreshSnapshotState`/`readback` | false（复核回执） | 清空 | 动作后复核发现窗口位置/尺寸变化（或窗口身份/标题漂移）；重新观察取新坐标 | `post_observe.status=stale`、`staleKind=window_changed`；动作本身可能已生效，不要重复旧坐标 |
 | `[host_window_protected]` | `authorize`/`hostWindow` | false | 不消费 | 目标是可确定的 DSH 宿主自身窗口/进程；换目标窗口；观察/验证/wait/status 仍可用 | 默认 `hostWindowGuard:auto`，`off` 可关闭；不按标题猜测 |
 | `[batch_disabled]` | `batch` | false | 不清空 | `computer_batch` 默认关闭；设置 `batchMode:"on"` 重载后再调用 | 零步骤执行/零驱动调用 |
-| `[batch_invalid_step]` | `batch` | false | 不清空 | 步骤工具不在白名单/参数未知/snapshot_id 不一致/元素编号或坐标越界/wait 缺 ms；修正步骤或先用 `dry_run:true` 预检 | 内层仍走完整管线；递归/observe/verify/task/stop/resume 被拒 |
+| `[batch_invalid_step]` | `batch` | false | 不清空 | 步骤工具不在白名单/参数未知/snapshot_id 不一致/后置参数无效/元素编号或坐标越界/drag 选项无效/wait 缺 ms；修正步骤或先用 `dry_run:true` 预检 | 内层仍走完整管线；递归/observe/verify/task/stop/resume 被拒 |
 | `[visual_enhance_disabled]` | `observe`/`actions`/`ops`/`visual` | false | 不消费 | 显式请求 `ocr`/`annotate`/`verify_region`/`visual_expect`/`computer_popup` 时 `visualEnhance` 为 `off`；设为 `"auto"` 或改用普通观察/验证 | 默认 off 零 PowerShell spawn/零 helper |
 | `[pixel_probe_unavailable]` | `visual/pixel` | false（action 基线失败）/字段 `unavailable`（比较阶段） | 不消费 | 区域像素 helper 无法抓取/比较；动作前失败则本次未发送；动作后不可用不改动作回执成功，仅 `pixel_verification.status=unavailable` | 需要 `visualEnhance:"auto"` 与 `verify_region`；`undecidable` 是阈值中间带，也不是成功 |
 | `[popup_scan_unavailable]` | `visual/popup` | false | 不清空 | `computer_popup` 弹窗枚举不可用（非 Windows/脚本失败/helper 异常）；先确认 `visualEnhance:"auto"` 与目标 pid | 只读；可用现有 `screen_observe` 观察目标窗口 |
-| `[popup_capture_unavailable]` | `visual/popup` | false | 不清空 | 弹窗截图不可用（句柄失效/helper 失败）；重新 `list` 确认 hwnd 后重试一次 | 只读；不点击/不输入 |
+| `[popup_capture_unavailable]` | `visual/popup` | false | 不清空 | 弹窗截图不可用（句柄失效/helper 失败/hwnd 不属于目标 pid 或非可见顶层窗口，后者结构化 `hwnd_not_target`）；重新 `list` 确认 hwnd/pid 后重试一次 | 只读；不点击/不输入 |
 
 ### 2.2 策略与审批
 
@@ -151,7 +151,7 @@
 | `APP_ACCESS_REQUIRED` | `appHandle` 缺失/格式无效 | 先 `getApp(selector)` |
 | `APP_NOT_FOUND` / `APP_AMBIGUOUS` / `APP_LAUNCH_FAILED` | 应用解析/启动失败 | 用 pid/完整路径；先 `findApps` |
 | `WINDOW_NOT_FOUND` | 窗口不属于应用或已关闭 | 重新 `getWindows()` |
-| `POLICY_DENIED` | autonomy 策略拒绝（`selectText`/`show`/`scroll`/`paste` 等 direct native 重授权也走同一策略；guarded 审批失败可能带 `POLICY_APPROVAL_DENIED`/`POLICY_APPROVAL_UNAVAILABLE`/`POLICY_APPROVAL_TIMEOUT`） | 换应用/改配置；观察仍可用 |
+| `POLICY_DENIED` | autonomy/hostWindowGuard 拒绝（`selectText`/`show`/`scroll`/`paste` 等 direct native 授权携带 `pid/window_id` 并走同一策略；guarded 审批失败可能带 `POLICY_APPROVAL_DENIED`/`POLICY_APPROVAL_UNAVAILABLE`/`POLICY_APPROVAL_TIMEOUT`） | 换应用/改配置；观察仍可用 |
 | `POLICY_APPROVAL_TIMEOUT` | guarded 询问超时（`autonomy.approvalTimeoutMs`；不缓存、未发送） | 先观察/换方式，不要重复同一询问 |
 | `INPUT_CLEANUP_SUSPECT` | 全局输入安全锁存生效（上次 held/清理结果未确认，含 PTC direct native） | 检查桌面状态后 `computer_stop` → `computer_resume` 解锁；观察仍可用 |
 | `APPROVAL_DENIED` / `APPROVAL_UNAVAILABLE` | 兼容错误形状的审批拒绝/不可用 | 不要重复询问；交回主 Agent |
@@ -163,6 +163,21 @@
 | `OPERATION_FAILED` | 其他执行失败（含 `scroll_no_effect` 无移动、`scroll_partial` 部分轴/部分步进、`text_not_found`、重复点击抑制回执；`scroll_unverified` 则成功返回但 effect 未证明） | 按 message 与 `details.code`/`details.axisMoved`/`percentBefore/After` 处理 |
 
 滚动的细分原因在 `details.code`：`no_scroll_pattern` / `no_scroll_pattern_in_subtree` / `not_scrollable` / `point_not_in_target` / `no_element`（`CAPABILITY_UNAVAILABLE`）、`scroll_no_effect`/`scroll_partial`（`OPERATION_FAILED`）、`scroll_unverified`（成功返回 `dispatched:true, moved:null, effect:'unverified'`）。
+
+### 2.7 结构化可读码（视觉谓词 / 动作后置 / 弹窗 / 输入校验）
+
+以下不是方括号回执码，而是结果/错误对象中的 `code`/`details.code`/`unknownReason`，用于精确区分 fail-closed 语义：
+
+| 代码 | 来源 | 含义与下一步 |
+|---|---|---|
+| `INVALID_ARGUMENT` | 输入校验 / PTC / `visual_expect` / `computer_popup` | 参数形态/类型/范围无效（如 `expect`、`visual_expect` 阈值逆序、`verify_region` 区域越界、capture 缺 pid）；修正参数，不派发 |
+| `visual_enhance_disabled` | `verify_region`/`visual_expect` 等视觉门禁 | `visualEnhance` 为 `off`；改为 `"auto"` 或走非视觉路径；零 helper spawn |
+| `redaction_unavailable` | `visual_expect` OCR 文本谓词 | 无法取得敏感元素矩形/窗口原点做脱敏；结果为 `unavailable`，绝不对原始 OCR 文本匹配；检查元素树/密码扫描/快照窗口 |
+| `ocr_truncated` / `ocr_redacted` | `visual_expect` OCR 文本谓词 | OCR 行被截断或命中脱敏行导致无法断言未命中；结果为 `unknown`（`text_absent` 不得判 satisfied）；用更具体文本/窗口或人工确认 |
+| `baseline_captured` | `visual_expect region_changed` | 首次抓基线，或旧基线失效（`no_baseline`/`region_mismatch`/跨代/清理）后自动重抓；结果为 `unknown`，下一次验证再比较 |
+| `ocr_unavailable` | `visual_expect`/OCR helper | OCR 引擎不可用或返回失败；结果为 `unavailable`，不改用原始像素猜测文本 |
+| `hwnd_not_target` | `computer_popup capture` (`tools/popup-scan.ps1`) | hwnd 不存在/不可见/不属于 `TargetPid`/非顶层窗口；不截图、不调用 OCR 与 attachments；重新 `list(pid)` 选目标或改用可寻址窗口 `screen_observe` |
+> 相关结构化摘要（`readback`/`post_observe`/`verification`/`pixel_verification`/`batch` 步骤/`trajectory`）只含状态、长度、计数、白名单标量，不含密码、Document 正文、原始 `expect`/`observed` 或 OCR 原始行。
 
 ## 3. 驱动码
 

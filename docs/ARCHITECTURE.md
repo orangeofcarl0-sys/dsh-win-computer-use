@@ -3,7 +3,7 @@
 > 目的：说明模块边界、工具面、请求/观察/动作管线、快照与状态隔离、投递链、委派、持久 helper 与扩展不变量。
 > 读者：要改代码、做代码审查或排查行为的人。
 > 状态：当前实现｜最后核对 2026-12-17（0.9.0 已发布；含 dsh 0.3.0-rc.3 兼容/审批超时/输入锁存、C28、C23 探针与对比扩展；默认路径持久化与生命周期/状态隔离修复自 0.8.0 起；结构收敛阶段 0–4 已实施，阶段 3 中 `screenZoom` 仍保留在 `observe.js` 以共享降级链）。
-> 相关文档：[RUNTIME-PIPELINE](RUNTIME-PIPELINE.md) · [TOOLS](TOOLS.md) · [CONFIGURATION](CONFIGURATION.md) · [ERRORS](ERRORS.md) · [SECURITY](SECURITY.md) · [STRUCTURE-REVIEW](STRUCTURE-REVIEW.md) · [DESIGN-PRINCIPLES](DESIGN-PRINCIPLES.md) · [docs/README](README.md)。
+> 相关文档：[RUNTIME-PIPELINE](RUNTIME-PIPELINE.md) · [TOOLS](TOOLS.md) · [CONFIGURATION](CONFIGURATION.md) · [ERRORS](ERRORS.md) · [SECURITY](SECURITY.md) · [STRUCTURE-REVIEW](STRUCTURE-REVIEW.md) · [DESIGN-PRINCIPLES](DESIGN-PRINCIPLES.md) · [CAPABILITY-MAP](CAPABILITY-MAP.md) · [docs/README](README.md)。
 
 > **2026-12-17 未发布工作树增量**：新增 `lib/readback.js`（settle/observe_after/expect_effect/readback 共享后处理）、`lib/batch.js`（opt-in `computer_batch`）、`lib/pixelEffect.js` + `lib/visual/{ocr,pixel,popup,expect}.js`（默认 off 视觉增强）、`lib/hostWindow.js` + `lib/windowsFrame.js` + `lib/observe/frames.js`；`lib/runtimeState.js` 增加 `sessionGeneration`（apply/stop/resume 递增）与 per-Agent `frames/windowFrames/visualExpect`；`lib/pipeline.js` 在动作前后校验 generation 并在跨代时清快照；`lib/lifecycle.js` 的 `stopSidecarHelpers` 纳入 OCR/像素 helper；`lib/toolCatalog.js` 25 工具 / 6 组 23 隐藏（observe 2 / actions 10 / apps 3 / verify 2 / ops 5 / task 1）。
 
@@ -100,6 +100,7 @@ flowchart LR
 | `lib/snapshot.js` | `setSnapshot`、`resolveToken`、`resolveWindow`、`validateSnapshotId`、`markConsumed`、`markSuspect`、`freshnessGate`、`markInputUnconfirmed`/`getInputUnconfirmed`/`clearInputUnconfirmed`、`noteScreenshotSize`、`relativeFrame`/`relativeToPixels` | runtimeState |
 | `lib/loopGuard.js` | `checkRepeat`、`noteObserveChange`、`resetLoopGuard`：同窗口/目标/投递模式 5s 重复点击抑制；状态在 RuntimeState | human / runtimeState |
 | `lib/toolCatalog.js` | `TOOL_CATALOG`、`TOOL_NAMES`、`EXPAND_GROUPS`、`OPERATION_TOOLS`、`APP_ACTION_TOOLS`、`LOCKED_DENY_TOOLS`、`DRIVER_ACTION_TOOLS`：25 工具元数据单一来源 | — |
+| `lib/capabilityCatalog.js` | `CAPABILITIES`、`APPLICATION_CONDITIONS`、`APPLICATION_TASK_FAMILIES`、`resolveSurfaceQuery`、`routeToolsOf`、`capabilitySummary`：能力—应用面单一来源（纯数据；供 docs/测试/`computer_do` catalog/status） | toolCatalog（工具名） |
 | `lib/dispatcher.js` | `SURFACE_MODES`、`STABLE_TOOLS`、`HOT_TOOLS`、`PTC_ONLY_TOOLS`、`visibleToolsForMode`、`hiddenToolNames`、`hiddenToolsFor`、`expandToolsForGroups`、`resolveExpandGroups`、`catalogOf` | toolCatalog |
 | `lib/surface-expand.js` | `createExpandSurface`：expand per-Agent WeakMap 状态机、分组累加/幂等、AgentToolRegistry 同步、非 Agent 拒绝 | dispatcher |
 | `lib/task.js` | `runComputerTask`、`resetTaskCalls`、`DELEGATION_RECIPE`：子 agent 委派、能力降级、超时/预算（RuntimeState per-Agent）、结构化结果 | 宿主 subagents / runtimeState |
@@ -156,9 +157,9 @@ flowchart LR
 
 | 模式 | 初始可见 | 隐藏 | 说明 |
 |---|---|---:|---|
-| `dispatcher`（默认） | `computer_do`、`screen_observe` | 21 | 所有动作经 dispatcher 路由 |
-| `hybrid` | 上面 2 个 + `HOT_TOOLS` 5 个 | 16 | 热工具直接调用，长尾路由 |
-| `expand`（实验性，仅 0.3） | `computer_do`、`screen_observe` | 21 | `computer_do({action:"expand",groups?})` 按组追加为直接可见；per-Agent、只增不减、幂等、下一步生效 |
+| `dispatcher`（默认） | `computer_do`、`screen_observe` | 23 | 所有动作经 dispatcher 路由 |
+| `hybrid` | 上面 2 个 + `HOT_TOOLS` 5 个 | 18 | 热工具直接调用，长尾路由 |
+| `expand`（实验性，仅 0.3） | `computer_do`、`screen_observe` | 23 | `computer_do({action:"expand",groups?})` 按组追加为直接可见；per-Agent、只增不减、幂等、下一步生效 |
 
 `HOT_TOOLS = [computer_click, computer_type, computer_key, computer_scroll, computer_verify]`。`screen_zoom` 与 `computer_activate` 在三种模式下初始都隐藏。`catalogOf` 生成 `name(required,optional?)` 紧凑签名，最多 24 条。`PTC_ONLY_TOOLS = [computer_cua]` 被排除在可见/隐藏清单与 catalog 之外。
 
@@ -599,6 +600,7 @@ PTC 与 observe 共用同一模块：`lib/ptc/tool-core.js` 用 `scopeLookup` �
 6. 在 `tests/action-bounds.mjs` 加边界（无快照/窗口绑定/参数校验）；
 7. 更新 [TOOLS](TOOLS.md)、[ERRORS](ERRORS.md)（如有新码）、[CONFIGURATION](CONFIGURATION.md)（如有新键）、[AUTONOMY](AUTONOMY.md)（如涉及策略）、[CHANGELOG](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/CHANGELOG.md)；
 8. 跑 `npm test`（看退出码）、`npm run check`；有真机时跑 `verify-runtime.mjs`。
+9. 若新增/调整能力、应用路由或默认姿态分类，同步 `lib/capabilityCatalog.js` 与 [CAPABILITY-MAP](CAPABILITY-MAP.md)（校验：`tests/capability-catalog.test.mjs`）。
 
 新增持久 helper/transport：
 
@@ -633,8 +635,8 @@ PTC 与 observe 共用同一模块：`lib/ptc/tool-core.js` 用 `scopeLookup` �
 
 ## 16. 测试与证据
 
-- 离线：40 套、1374 项检查（2026-12-17 工作树；schema 52 场景；PTC 212 项；dynamic-surface 71 项；sidecar 20、runtime-state 17、driver.transport 21、posture 45、tools 29、policy 57、action-bounds 45、human.click 27、config.plumbing 38、background-input 72、native-dialogs 21；结构收敛与复审修复见 [STRUCTURE-REVIEW](STRUCTURE-REVIEW.md)）。分层、失败模式与新增测试方法见 [TESTING](TESTING.md)；驱动版本兼容层见 [DRIVER-SDK](DRIVER-SDK.md)；完整运行时链路见 [RUNTIME-PIPELINE](RUNTIME-PIPELINE.md)。
-- 语法/文档/打包：`npm run check` 通过（语法 112/112、docs:check 16、tasks 907）；`npm pack --dry-run --json` 125 文件（无 `tests/`、`evals/`）；`git diff --check` 通过。
+- 离线：41 套、1440 项检查（2026-12-17/18 工作树；schema 52 场景；PTC 212 项；capability-catalog 10 项；dynamic-surface 71 项；sidecar 20、runtime-state 17、driver.transport 21、posture 45、tools 29、policy 57、action-bounds 45、human.click 27、config.plumbing 38、background-input 72、native-dialogs 21；结构收敛与复审修复见 [STRUCTURE-REVIEW](STRUCTURE-REVIEW.md)）。分层、失败模式与新增测试方法见 [TESTING](TESTING.md)；驱动版本兼容层见 [DRIVER-SDK](DRIVER-SDK.md)；完整运行时链路见 [RUNTIME-PIPELINE](RUNTIME-PIPELINE.md)。
+- 语法/文档/打包：`npm run check` 通过（语法 113/113、docs:check 16、tasks 907）；`npm pack --dry-run --json` 127 文件（无 `tests/`、`evals/`）；`git diff --check` 通过。
 - 真机与发布门禁：2026-12-17 在 dsh 0.3.0-rc.3 上完成 0.9.0 发布前门禁（bump 提交 `99d4351`，EVIDENCE §69）：`verify-runtime` 18/18（MCP 与 CLI 各一次）、`live-action.e2e 3` 33/33、`probe-safety-runtime` 13/13、全量 oracle 40/41 + t13 SKIP、S4 16/17 + t13 SKIP、perf 72/72（default/ablation ×3）、离线 37 套/1273 项、pack 108 文件；此前 2026-12-16 rc.3 兼容与 C28 验证见 EVIDENCE §63/§64/§68；前序 rc.2 记录见 §51/§56/§57。
 - 对比基准（官方 CUA 来源与引用见 [CU-COMPARE](CU-COMPARE.md#11-官方-computer-use定义与引用)）：2026-12-17 dsh 0.3.0-rc.3 复跑插件 L1 17/17（51/51 轮）、官方 15/17（`background_click` WPF 已知限制 + `show_activate` 环境；45/51 轮），L2 双臂各 9/9，总 wall 701.4s→295.9s、总 token 1,999,793→684,179、steps 97→59、工具调用 88→50（EVIDENCE §66）；历史 2026-12-15 rc.2 二次复跑官方 15/17（用户 Notepad 前台）与 2026-12-15 前序干净环境官方 16/17 见 EVIDENCE §59/§53；历史 0.2.2-rc.1 headless 5 步（2 可见 / 21 隐藏，2026-11-12 当时为 20）。
 - 评测：`evals/` 41 条任务，S1 10 / S2 5 / S3 26 / S4 17（成员 58，可重叠）；oracle 双向验证；未覆盖项见 [evals/BLOCKED](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/evals/BLOCKED.md)。

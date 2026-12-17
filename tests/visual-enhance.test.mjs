@@ -32,6 +32,7 @@ export const stub = {
   snapSeq: 0,
   deliverCalls: [],
   verifyCalls: 0,
+  throwDeliver: null,
 }
 export async function cuaCall(tool, args = {}) {
   if (tool === 'check_permissions') return { elevated: false, integrity_level: 'Medium', uia: true, postmessage: true }
@@ -54,6 +55,11 @@ export async function cuaCall(tool, args = {}) {
   return { ok: true, effect: 'confirmed', delivery: { mode: 'background' } }
 }
 export async function cuaDeliver(tool, payload = {}) {
+  if (stub.throwDeliver) {
+    const msg = String(stub.throwDeliver)
+    stub.throwDeliver = null
+    throw new Error(msg)
+  }
   stub.deliverCalls.push({ tool, payload: { ...payload } })
   return { value: { ok: true, effect: 'confirmed', delivery: { mode: 'background' } }, note: '' }
 }
@@ -95,6 +101,7 @@ async function fresh(cfgExtra = {}, { imageCapable = true } = {}) {
     if (req.op === 'capture_before') return { ok: true, width: req.region.w, height: req.region.h }
     if (req.op === 'compare_after') return { ok: true, width: req.region.w, height: req.region.h, totalPixels: 2500, changedPixels: 100, bounds: { x: 1, y: 2, w: 10, h: 8 }, maxDelta: 90 }
     if (req.op === 'annotate') return { ok: true, pngBase64: PNG, width: 800, height: 600 }
+    if (req.op === 'discard_baseline') return { ok: true, token: req.token, discarded: true }
     return { ok: false, code: 'pixel_probe_unavailable', error: 'unknown op' }
   }
   pixelMod.__setPixelProbeForTests((req) => pixelImpl(req))
@@ -107,6 +114,7 @@ async function fresh(cfgExtra = {}, { imageCapable = true } = {}) {
   stub.snapSeq = 0
   stub.deliverCalls = []
   stub.verifyCalls = 0
+  stub.throwDeliver = null
   const services = imageCapable ? makeServices() : makeServices({ llm: null })
   const { ctx, exec } = makeCtx({
     services,
@@ -272,6 +280,29 @@ async function fresh(cfgExtra = {}, { imageCapable = true } = {}) {
   const badShape = await f.call('computer_click', { element: 0, verify_region: '1,2,3' })
   check('D7 verify_region 格式错误 → 派发前拒绝', badShape.ok === false && /verify_region/.test(badShape.result))
 
+  // D9：verify_region 早退释放基线（XAML 加速键失败走 guidance 返回，仍须 discard）
+  const early = await fresh()
+  early.call // keep reference
+  stub.throwDeliver = 'could not find a UIA AcceleratorKey'
+  const earlyKey = await early.call('computer_key', { key: 'ctrl+a', verify_region: '0,0,50,50' })
+  check('D9 verify_region 早退路径释放基线（discard_baseline，无泄漏）',
+    earlyKey.ok === false && hookCalls.pixel.join(',') === 'capture_before,discard_baseline'
+      && stub.deliverCalls.length === 0 && /UIA/.test(String(earlyKey.result)),
+    JSON.stringify({ calls: hookCalls.pixel, result: String(earlyKey.result).slice(0, 120) }))
+
+  // D10/D11：显式零阈值保留，逆序阈值拒绝
+  const zero = evaluatePixelStats({ totalPixels: 1000, changedPixels: 1, maxDelta: 1 }, { channelTolerance: 0, changedAt: 0.01, noiseAt: 0 })
+  check('D10 pixelEffect 显式零阈值保留（channelTolerance=0 / noiseAt=0）',
+    zero.channelTolerance === 0 && zero.noiseAt === 0 && zero.changedAt === 0.01 && zero.status === 'undecidable',
+    JSON.stringify({ channelTolerance: zero.channelTolerance, noiseAt: zero.noiseAt, changedAt: zero.changedAt, status: zero.status }))
+  const invCfg = await fresh()
+  const inverted = await invCfg.call('computer_verify', {
+    window_id: 7, pid: 42,
+    visual_expect: [{ type: 'region_changed', region: '0,0,10,10', changed_at: 0.001, noise_at: 0.5 }],
+  })
+  check('D11 逆序阈值被拒（noise_at > changed_at）',
+    inverted.ok === false && /阈值无效/.test(String(inverted.result)), String(inverted.result).slice(0, 130))
+
   const changed = evaluatePixelStats({ totalPixels: 10000, changedPixels: 50 }, PIXEL_DEFAULTS)
   const undecidable = evaluatePixelStats({ totalPixels: 10000, changedPixels: 10 }, PIXEL_DEFAULTS)
   const unchanged = evaluatePixelStats({ totalPixels: 10000, changedPixels: 0 }, PIXEL_DEFAULTS)
@@ -346,6 +377,92 @@ async function fresh(cfgExtra = {}, { imageCapable = true } = {}) {
   check('E10 expect/visual_expect 至少一个', neither.ok === false && /expect/.test(neither.result), String(neither.result).slice(0, 110))
 }
 
+// ── E2. visual_expect 脱敏 / 截断 / region 基线生命周期 ─────────────
+{
+  const { call } = await fresh()
+  ocrImpl = async () => ({
+    ok: true,
+    lines: [
+      { text: 'Visible Save', x: 20, y: 20, w: 80, h: 12 },
+      { text: 'DOC-SECRET', x: 20, y: 150, w: 100, h: 12 },
+      { text: 'PWD-SECRET', x: 20, y: 370, w: 100, h: 12 },
+    ],
+    width: 800, height: 600, source: 'winrt-ocr',
+  })
+  const vis = await call('computer_verify', { window_id: 7, pid: 42, visual_expect: [{ type: 'text_contains', text: 'visible' }] })
+  check('E11 脱敏后非敏感文本可匹配',
+    vis.ok === true && vis.status === 'satisfied' && vis.visual?.results?.[0]?.redacted === 2,
+    JSON.stringify(vis.visual))
+  const red = await call('computer_verify', { window_id: 7, pid: 42, visual_expect: [{ type: 'text_contains', text: 'DOC-SECRET' }] })
+  check('E12 脱敏文本不作为命中：未命中 + redacted → unknown(ocr_redacted)',
+    red.ok === false && red.status === 'unknown' && red.visual?.results?.[0]?.status === 'unknown'
+      && red.visual?.results?.[0]?.code === 'ocr_redacted',
+    JSON.stringify(red.visual))
+  const abs = await call('computer_verify', { window_id: 7, pid: 42, visual_expect: [{ type: 'text_absent', text: 'Anything' }] })
+  check('E13 存在脱敏行时 text_absent 未命中不判 satisfied → unknown',
+    abs.ok === false && abs.status === 'unknown' && abs.visual?.results?.[0]?.code === 'ocr_redacted',
+    JSON.stringify(abs.visual))
+
+  stub.elements = [{ element_index: 0, element_token: 'tok-doc', role: 'Document', label: 'Doc', value: 'body' }]
+  const unredacted = await call('computer_verify', { window_id: 7, pid: 42, visual_expect: [{ type: 'text_contains', text: 'Visible' }] })
+  check('E14 敏感元素无可用矩形 → redaction_unavailable（不匹配原始 OCR）',
+    unredacted.ok === false && unredacted.status === 'unavailable' && unredacted.visual?.results?.[0]?.code === 'redaction_unavailable',
+    JSON.stringify(unredacted.visual))
+
+  stub.elements = defaultElements()
+  ocrImpl = async () => ({
+    ok: true,
+    lines: [{ text: 'X'.repeat(250) + 'Needle', x: 20, y: 20, w: 80, h: 12 }],
+    width: 800, height: 600, source: 'winrt-ocr',
+  })
+  const tr = await call('computer_verify', { window_id: 7, pid: 42, visual_expect: [{ type: 'text_contains', text: 'Needle' }] })
+  check('E15 OCR 单行截断后未命中 → unknown(ocr_truncated) 且 truncated=true',
+    tr.ok === false && tr.status === 'unknown' && tr.visual?.results?.[0]?.code === 'ocr_truncated'
+      && tr.visual?.results?.[0]?.truncated === true,
+    JSON.stringify(tr.visual))
+  const trAbs = await call('computer_verify', { window_id: 7, pid: 42, visual_expect: [{ type: 'text_absent', text: 'Needle' }] })
+  check('E16 OCR 截断后 text_absent 不判 satisfied → unknown',
+    trAbs.ok === false && trAbs.status === 'unknown' && trAbs.visual?.results?.[0]?.code === 'ocr_truncated',
+    JSON.stringify(trAbs.visual))
+}
+
+{
+  const { call } = await fresh()
+  let mode = 'same'
+  let calls = []
+  pixelImpl = async (req) => {
+    hookCalls.pixel.push(req.op)
+    calls.push(req.op)
+    if (req.op === 'capture_before') return { ok: true, width: 100, height: 100 }
+    if (req.op === 'discard_baseline') return { ok: true, token: req.token, discarded: true }
+    if (req.op === 'compare_after') {
+      if (mode === 'no_baseline') { mode = 'same'; return { ok: false, code: 'no_baseline', error: 'lost' } }
+      if (mode === 'changed') return { ok: true, width: 100, height: 100, totalPixels: 10000, changedPixels: 500, bounds: { x: 1, y: 1, w: 5, h: 5 }, maxDelta: 120 }
+      return { ok: true, width: 100, height: 100, totalPixels: 10000, changedPixels: 0, bounds: null, maxDelta: 0 }
+    }
+    return { ok: false, code: 'pixel_probe_unavailable', error: 'x' }
+  }
+  const vcond = [{ type: 'region_changed', region: '10,10,100,100' }]
+  const r1 = await call('computer_verify', { window_id: 7, pid: 42, visual_expect: vcond })
+  check('E17 region_changed 首次基线 unknown', r1.status === 'unknown' && r1.visual?.results?.[0]?.code === 'baseline_captured', JSON.stringify(r1.visual))
+  mode = 'no_baseline'
+  calls = []
+  const r2 = await call('computer_verify', { window_id: 7, pid: 42, visual_expect: vcond })
+  check('E18 sidecar 丢基线（no_baseline）→ 清除旧条目并重抓 baseline',
+    r2.status === 'unknown' && r2.visual?.results?.[0]?.code === 'baseline_captured'
+      && calls.join(',') === 'compare_after,capture_before',
+    JSON.stringify({ calls, visual: r2.visual }))
+  calls = []
+  const r3 = await call('computer_verify', { window_id: 7, pid: 42, visual_expect: vcond })
+  check('E19 重抓后可继续比较', r3.status === 'unsatisfied' && calls[0] === 'compare_after', JSON.stringify({ calls, visual: r3.visual }))
+  await call('computer_stop', {})
+  await call('computer_resume', {})
+  calls = []
+  const r4 = await call('computer_verify', { window_id: 7, pid: 42, visual_expect: vcond })
+  check('E20 stop/resume 清理 region 基线并重抓', r4.status === 'unknown' && r4.visual?.results?.[0]?.code === 'baseline_captured'
+    && calls.join(',') === 'capture_before', JSON.stringify({ calls, visual: r4.visual }))
+}
+
 // ── F. computer_popup 只读弹窗 ────────────────────────────────────
 {
   const { call } = await fresh()
@@ -379,14 +496,31 @@ async function fresh(cfgExtra = {}, { imageCapable = true } = {}) {
   check('F2 list 回执通过输出 schema', issues.length === 0, issues.join(' | '))
 
   ocrImpl = async () => ({ ok: true, lines: [{ text: 'Are you sure?', x: 2, y: 2, w: 60, h: 12 }], width: 120, height: 80, source: 'winrt-ocr' })
+  scans.length = 0
   const cap = await call('computer_popup', { action: 'capture', hwnd: 70, ocr: true })
-  check('F3 capture 截图 + OCR + actionable 标记',
-    cap.ok === true && cap.popup?.actionable === true && cap.popup?.width === 120
-      && Boolean(cap.image?.attachmentId) && cap.ocr?.status === 'ok'
-      && cap.ocr.lines?.[0]?.text === 'Are you sure?' && /弹窗截图/.test(cap.result),
-    JSON.stringify({ popup: cap.popup, ocr: cap.ocr, hasImage: Boolean(cap.image) }))
+  check('F3 capture 同 pid 校验 + 仅返回 OCR 摘要（不回显原始行）',
+    cap.ok === true && cap.popup?.actionable === true && cap.popup?.width === 120 && cap.popup?.pid === 42
+      && Boolean(cap.image?.attachmentId) && cap.ocr?.status === 'ok' && cap.ocr?.lineCount === 1
+      && cap.ocr?.truncated === false && cap.ocr?.lines === undefined
+      && !/Are you sure/.test(String(cap.result)) && /OCR 摘要：1 行/.test(String(cap.result))
+      && scans[0]?.join(' ') === '-TargetPid 42 -Hwnd 70 -Capture',
+    JSON.stringify({ popup: cap.popup, ocr: cap.ocr, scans, hasImage: Boolean(cap.image) }))
   const issues2 = validateSchema(defOf('computer_popup').output.schema, cap)
   check('F4 capture 回执通过输出 schema', issues2.length === 0, issues2.join(' | '))
+  const ocrBefore = hookCalls.ocr
+  popupMod.__setPopupHooksForTests({
+    scan: async () => ({ status: 'ok', value: { ok: false, code: 'hwnd_not_target', error: 'hwnd does not belong to TargetPid' } }),
+    driverIds: async () => [],
+  })
+  const wrongTarget = await call('computer_popup', { action: 'capture', hwnd: 71, pid: 43, ocr: true })
+  check('F7 capture 跨 pid/非可见目标被 helper 拒绝：无 OCR/无附件',
+    wrongTarget.ok === false && /\[popup_capture_unavailable\]/.test(String(wrongTarget.result))
+      && /hwnd_not_target/.test(String(wrongTarget.result)) && wrongTarget.image === undefined
+      && wrongTarget.popup?.status === 'unavailable' && hookCalls.ocr === ocrBefore,
+    JSON.stringify({ result: String(wrongTarget.result).slice(0, 120), ocrCalls: hookCalls.ocr }))
+  const badPid = await call('computer_popup', { action: 'capture', hwnd: 70, pid: 0 })
+  check('F8 capture 缺有效 pid 时拒绝（或需显式 pid）',
+    badPid.ok === false && /pid/.test(String(badPid.result)), String(badPid.result).slice(0, 120))
 
   popupMod.__setPopupHooksForTests({
     scan: async () => ({ status: 'error', code: 'exit', error: 'boom' }),

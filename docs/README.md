@@ -16,6 +16,7 @@
 | 评测/基准 | [TESTING](TESTING.md) | [ENHANCEMENTS-AB](ENHANCEMENTS-AB.md) · [evals/README](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/evals/README.md) · [RETIRED](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/evals/RETIRED.md) · [BLOCKED](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/evals/BLOCKED.md) · [EVIDENCE](EVIDENCE.md) · [TRAJECTORY-ANALYSIS](TRAJECTORY-ANALYSIS.md) · [CU-COMPARE](CU-COMPARE.md) |
 | 研究/方案对比 | [CU-RESEARCH](CU-RESEARCH.md) · [CU-COMPARE](CU-COMPARE.md) | [TRAJECTORY-ANALYSIS](TRAJECTORY-ANALYSIS.md) · [ARCHITECTURE](ARCHITECTURE.md) |
 | 定方向/评审新功能/规划 LLM 活动 | [DESIGN-PRINCIPLES](DESIGN-PRINCIPLES.md) | [ARCHITECTURE](ARCHITECTURE.md) · [ENHANCEMENTS-AB](ENHANCEMENTS-AB.md) · [ROADMAP](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/ROADMAP.md) |
+| 查能力—应用面/按目标或任务选路线 | [CAPABILITY-MAP](CAPABILITY-MAP.md) | [DESIGN-PRINCIPLES](DESIGN-PRINCIPLES.md) · [TOOLS](TOOLS.md) · [WINDOWS](WINDOWS.md) |
 
 ## 2. 按任务查文档
 
@@ -42,6 +43,7 @@
 | 看某次运行/探针的原始结果 | [EVIDENCE](EVIDENCE.md) |
 | 看增强能力（OCR/像素/SoM/detail+bounded/batch）的真实模型 A/B 与耗时结果 | [ENHANCEMENTS-AB](ENHANCEMENTS-AB.md) |
 | 判断一个功能该不该加、默认该开还是关，或规划 LLM 的 CU 活动 | [DESIGN-PRINCIPLES](DESIGN-PRINCIPLES.md) |
+| 查某类应用/任务的能力路线、默认姿态与限制 | [CAPABILITY-MAP](CAPABILITY-MAP.md) |
 | 看模型在 t11/t12 等任务上的行为 | [TRAJECTORY-ANALYSIS](TRAJECTORY-ANALYSIS.md) |
 | 看 STORE 安装/启动/卸载证据 | [store-evidence](store-evidence.md) |
 | 看当前验证矩阵和未验证项 | [VERIFICATION](../VERIFICATION.md) |
@@ -65,9 +67,10 @@
 ### 改代码
 
 1. [DESIGN-PRINCIPLES](DESIGN-PRINCIPLES.md)：新增能力或改默认值前，先过功能准入与默认姿态闸门。
-2. [ARCHITECTURE](ARCHITECTURE.md)：模块、工具面、请求/观察管线、不变量。
-3. [RUNTIME-PIPELINE](RUNTIME-PIPELINE.md)：宿主到驱动的完整链路、日志、失败语义。
-4. [TESTING](TESTING.md)：先加离线测试，再跑真机；[MAINTAINING](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/MAINTAINING.md) 有硬知识和检查清单；改完文档跑 `npm run docs:check`。
+2. [CAPABILITY-MAP](CAPABILITY-MAP.md)：能力目录、条件类/任务族与路由；新增/调整能力或应用时同步 `lib/capabilityCatalog.js`。
+3. [ARCHITECTURE](ARCHITECTURE.md)：模块、工具面、请求/观察管线、不变量。
+4. [RUNTIME-PIPELINE](RUNTIME-PIPELINE.md)：宿主到驱动的完整链路、日志、失败语义。
+5. [TESTING](TESTING.md)：先加离线测试，再跑真机；[MAINTAINING](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/MAINTAINING.md) 有硬知识和检查清单；改完文档跑 `npm run docs:check`。
 
 ## 4. 文档状态与事实来源
 
@@ -77,6 +80,7 @@
 | **维护** | 环境、发布、路线、版本历史；部分文件不进入 npm 包 | [MAINTAINING](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/MAINTAINING.md)、[PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md)、[ROADMAP](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/ROADMAP.md)、[CHANGELOG](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/CHANGELOG.md) |
 | **历史证据** | 按日期追加，描述当时环境与结果，不代表当前行为 | [EVIDENCE](EVIDENCE.md)、[COMPATIBILITY-0.2.2](COMPATIBILITY-0.2.2.md)（别名页） |
 | **设计原则** | 规范性：好 CU 定义、目标活动、接口契约、功能准入、默认姿态与红线；不是运行证据 | [DESIGN-PRINCIPLES](DESIGN-PRINCIPLES.md) |
+| **能力—应用面** | 规范性分类 + 机器可读单一来源：24 能力 / 9 条件类 / 9 任务族、路由角色、默认姿态与限制；与 eval 分类并行 | [CAPABILITY-MAP](CAPABILITY-MAP.md) |
 | **研究分析** | 对模型行为、社区方案、内部结构的分析/规划；结论可能随版本变化 | [TRAJECTORY-ANALYSIS](TRAJECTORY-ANALYSIS.md)、[CU-RESEARCH](CU-RESEARCH.md)、[STRUCTURE-REVIEW](STRUCTURE-REVIEW.md)（审查与实施记录：阶段 0–4 已实施；2026-12-15 复审修复见 §11） |
 | **内部** | 评测/开发手册，不进入 npm 包 | [evals/README](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/evals/README.md) |
 | **评测报告** | 单次真实模型/耗时测量结果与限制；不作为默认配置承诺 | [ENHANCEMENTS-AB](ENHANCEMENTS-AB.md) |
@@ -95,6 +99,7 @@
 | 版本与发布状态 | [CHANGELOG](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/CHANGELOG.md) + `package.json` + npm/tag |
 | 官方 Computer Use 定义/版本/官方引用 | [CU-COMPARE](CU-COMPARE.md) §1.1 + [官方计算机操作子系统文档](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/subsystems/computer-use.zh.md)（外部权威来源） |
 | 测试/文档计数基线 | `tests/docs.facts.json`（`npm run check` 校验） |
+| 能力—应用分类与路由 | [CAPABILITY-MAP](CAPABILITY-MAP.md) + `lib/capabilityCatalog.js` |
 | 设计原则与功能准入（规范性） | [DESIGN-PRINCIPLES](DESIGN-PRINCIPLES.md) |
 
 ## 5. 术语表

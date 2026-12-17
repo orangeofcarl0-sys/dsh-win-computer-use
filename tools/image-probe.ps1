@@ -143,29 +143,40 @@ public static class DshImageProbe {
         $resp = @{ ok = $true; token = $token; width = $cap.w; height = $cap.h }
       } elseif ($op -eq 'compare_after') {
         $token = [string]$req.token
-        if (-not $frames.ContainsKey($token)) {
-          $resp = @{ ok = $false; code = 'no_baseline'; error = 'no baseline frame for token' }
-        } else {
-          $base = $frames[$token]
-          $cur = Capture-Region $req.hwnd $req.region
-          if ($cur.w -ne $base.w -or $cur.h -ne $base.h) {
-            $resp = @{ ok = $false; code = 'region_mismatch'; error = 'captured size changed' }
+        $keep = ($req.keep -eq $true)
+        try {
+          if (-not $frames.ContainsKey($token)) {
+            $resp = @{ ok = $false; code = 'no_baseline'; error = 'no baseline frame for token' }
           } else {
-            $tol = 8
-            if ($null -ne $req.channelTolerance) { $tol = [int]$req.channelTolerance }
-            $stats = [DshImageProbe]::Compare($base.bytes, $cur.bytes, [int]$cur.w, [int]$cur.h, $tol)
-            $bounds = $null
-            if ($stats.changedPixels -gt 0) {
-              $bounds = @{ x = [int]$stats.minX; y = [int]$stats.minY; w = [int]($stats.maxX - $stats.minX + 1); h = [int]($stats.maxY - $stats.minY + 1) }
+            $base = $frames[$token]
+            $cur = Capture-Region $req.hwnd $req.region
+            if ($cur.w -ne $base.w -or $cur.h -ne $base.h) {
+              $resp = @{ ok = $false; code = 'region_mismatch'; error = 'captured size changed' }
+            } else {
+              $tol = 8
+              if ($null -ne $req.channelTolerance) { $tol = [int]$req.channelTolerance }
+              $stats = [DshImageProbe]::Compare($base.bytes, $cur.bytes, [int]$cur.w, [int]$cur.h, $tol)
+              $bounds = $null
+              if ($stats.changedPixels -gt 0) {
+                $bounds = @{ x = [int]$stats.minX; y = [int]$stats.minY; w = [int]($stats.maxX - $stats.minX + 1); h = [int]($stats.maxY - $stats.minY + 1) }
+              }
+              $resp = @{
+                ok = $true; token = $token; width = [int]$cur.w; height = [int]$cur.h
+                changedPixels = [int]$stats.changedPixels; totalPixels = [int]$stats.totalPixels
+                maxDelta = [int]$stats.maxDelta; bounds = $bounds
+              }
             }
-            $resp = @{
-              ok = $true; token = $token; width = [int]$cur.w; height = [int]$cur.h
-              changedPixels = [int]$stats.changedPixels; totalPixels = [int]$stats.totalPixels
-              maxDelta = [int]$stats.maxDelta; bounds = $bounds
-            }
-            if (-not ($req.keep -eq $true)) { $frames.Remove($token) }
           }
+        } catch {
+          $resp = @{ ok = $false; code = 'image_probe_failed'; error = $_.Exception.Message }
+        } finally {
+          if (-not $keep) { $frames.Remove($token) }
         }
+      } elseif ($op -eq 'discard_baseline') {
+        $token = [string]$req.token
+        $had = $frames.ContainsKey($token)
+        if ($had) { $frames.Remove($token) }
+        $resp = @{ ok = $true; token = $token; discarded = $had }
       } elseif ($op -eq 'annotate') {
         $bytes = [Convert]::FromBase64String([string]$req.pngBase64)
         $ms = New-Object System.IO.MemoryStream(,$bytes)

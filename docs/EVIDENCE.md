@@ -1857,3 +1857,23 @@ L1 汇总：**本插件 17/17 PASS；官方 15/17 PASS**。官方两处失败分
 - 每臂 n=3、单一模型/路由（opencode-go/deepseek-v4.1-flash）、自建 WinForms fixture；wall 包含 dsh 启动与 fixture 设置之外的模型/工具时间，provider 网络间歇抖动已重试剔除 ENV；不能作为大规模统计结论。
 - 总结合论（本工作树/本测试条件）：**detail+max_nodes 有明确且可量化的 token/字符收益（字符 -71.6%、inputTokens -32.4%、billable -31.1%），准确率不变；computer_batch 显著降低模型轮次/工具调用/wall/总 prompt tokens（steps -50%、wall -36.9%、prompt -53.7%）且准确率不变；SoM 在本简单任务上无准确率增益反而大幅增加成本/耗时（billable +379%、wall +622%），维持默认 off，后续需优化标注可读性/适用场景再评估；OCR/annotate 热态增量约 +50ms / +90–144ms，像素 helper 热态约 30ms、冷启动约 1.1–1.4s。**
 - 未改变默认配置（`visualEnhance:off`/`batchMode:off`/`imageDedup:off`/`hostWindowGuard:auto`）；未 commit/push/tag/npm publish/部署。
+
+## 73. 2026-12-18 能力—应用面（数据 + 文档 + 运行时轻量暴露；未发布）
+
+- 目标：按 `docs/DESIGN-PRINCIPLES.md` 建立统一的“能力—应用面”：能力目录、条件类 × 任务族两层应用分类、路由角色与默认姿态/证据/限制；在 `computer_do` 的 `catalog`/`status` 做紧凑加性暴露，不新增工具、配置键或 action 枚举，不改默认行为。
+- 实现：新增纯数据单一来源 `lib/capabilityCatalog.js`（24 能力 / 9 条件类 / 9 任务族；`CAPABILITY_SURFACE_VERSION=1`）；新增权威文档 [docs/CAPABILITY-MAP.md](CAPABILITY-MAP.md)（能力目录、条件类/任务族总览与路由、两张能力×应用矩阵、默认姿态/证据缺口、catalog/status 用法与维护规则）；同步 TOOLS/WINDOWS/ARCHITECTURE/DESIGN-PRINCIPLES/docs.README/README/ROADMAP/VERIFICATION/store-evidence 等文档与旧 21/16 隐藏计数/工具清单漂移（同时修正 MAINTAINING 工具面行、docs.check 跳过 `.zcode` 本地规划目录）。
+- 运行时：`computer_do({action:"catalog"})` 无 query 时保持 23 隐藏工具签名与 `tools` 不变，仅追加一行能力/应用查询提示；能力/应用 ID 或别名精确查询返回路由视图（如 `canvas`/`dialog`/`office`/`ocr`），普通工具名查询仍走原 signature catalog；`computer_do({action:"status"}).diagnostics` 新增 `capabilitySurface` 摘要（版本、能力/条件/任务族计数与 ID 列表）。`computer_do` description 仅增加一小句 catalog query 提示；其余工具输出 schema、`ROUTED_DATA_SCHEMA`、可见面与默认配置未变。
+- 离线门禁（2026-12-18 工作树）：`npm test` exit 0，**41 套 / 1391 项 / 0 失败**（新增 `capability-catalog.test.mjs` 10 项、`dispatcher.test.mjs` E1–E6 6 项、`contracts.test.mjs` G1b 1 项；原 40 套回归）；`npm run check` exit 0（语法 **113/113** JS、`docs:check` 16 项、tasks 907 项）；`npm pack --dry-run --json` **127 文件**（新增 `lib/capabilityCatalog.js` 与 `docs/CAPABILITY-MAP.md`，无 tests/evals）；`git diff --check` exit 0。
+- 约束与未做：工具数 25 / dispatcher 2 可见 23 隐藏 / hybrid 7 可见 18 隐藏 / expand 分组 observe 2、actions 10、apps 3、verify 2、ops 5、task 1 全部不变；不新增配置键/默认值变更；无真机新操作或真实模型新实验；版本仍 0.9.0，未 commit/push/tag/npm publish/部署。
+
+## 74. 2026-12-18 缺陷审计修复（D1–D10 + hostWindowGuard 绕过；未发布）
+
+- 范围：按 `docs/DESIGN-PRINCIPLES.md` 与能力—应用面审计发现的 P0/P1 缺陷及宿主保护绕过；不新增工具、配置键或 action 枚举，不改变默认 off 姿态（`visualEnhance:off`/`batchMode:off`/`imageDedup:off`/`hostWindowGuard:auto`）与版本 0.9.0，未 commit/push/tag/npm publish/部署。
+- 视觉/隐私与基线：`lib/observe/format.js` 导出共享脱敏辅助；`visual_expect` OCR 文本谓词复用敏感矩形脱敏，敏感区域无法确定返回 `unavailable(redaction_unavailable)`，OCR 截断/脱敏未命中返回 `unknown(ocr_truncated|ocr_redacted)`（`text_absent` 不误判 satisfied）；`normalizeOcr` 透传单行/总截断；`region_changed` 基线记录 generation/pid/windowId/region/TTL 并设上限，`stop`/`resume`/代次变化清理，`no_baseline`/`region_mismatch` 丢弃并重抓返回 `unknown/baseline_captured`。
+- 弹窗：`computer_popup capture` 解析目标 pid（显式或快照），`tools/popup-scan.ps1` 截图前校验 `IsWindowVisible`、pid 归属与顶层窗口（`GetAncestor(GA_ROOT)`），失败返回 `hwnd_not_target` 且不截图/不 OCR；`capture+ocr` 仅输出 `{status,source,lineCount,truncated}` 摘要，不回显原始 OCR 行。
+- 动作后处理与像素：`tools/image-probe.ps1` 新增幂等 `discard_baseline`，`compare_after` 在 `keep:false` 时 try/finally 清理；`buildPostChecks` 子检查独立异常隔离，早退/拒绝由 `finally` 释放基线，XAML 回退路径合并后置检查；`runExpectEffect` 保留 `unavailable` 并仅输出安全结果字段；`pixelEffect` 保留合法零阈值，`visual_expect` 严格校验数值类型及 `noise_at <= changed_at`（逆序/非法返回 `INVALID_ARGUMENT`）。
+- 批处理/可观测性/错误：`computer_batch` dry-run 补齐后置参数与视觉门禁、元素存在性、relative/from_zoom 与 drag 边界校验，步骤回执仅含安全后置摘要；`trajectory` 落盘 `ACTION_META` 白名单标量、安全后置摘要与分布计数（不含原始正文/expect/observed）；`pipeline` 预派发校验错误标 `not_sent/never` 并保留具体 `code`，`parseExpect`/`parseRegionSpec` 抛 `INVALID_ARGUMENT`。
+- 宿主窗口保护：PTC `show`/`scroll`/`selectText`/`paste` 授权传递解析后的 `pid/windowId`（`authorizeNative` 快照补 `windowId`），拒绝路径零 native helper/零剪贴板写入；`hostWindowGuard` 显式目标工具按参数目标判定并用 `pidOfWindow` 解析 pid，不因无关快照误拦；`hover(real=true)` 无目标身份时保持无法判定边界。
+- 离线门禁（2026-12-18 工作树）：`npm test` exit 0，**41 套 / 1440 项 / 0 失败**（`visual-enhance` 39→54、`batch` 26→48、`contracts` 36→43、`trajectory` 20→24、`ptc` 212→213，共 +49）；`npm run check` exit 0（语法 **113/113** JS + `bash -n` 2 脚本、`docs:check` 16 项、tasks **907 项**）；`npm pack --dry-run --json` **127 文件**（无新增/入包测试或探针）；`git diff --check` exit 0。
+- 真机复核（当前桌面，自建 WinForms fixture，精确 HWND/PID 清理）：`node evals/probe-features-live.mjs` **17/17 通过**（fixture pid=8796，已确认进程退出；更新 `computer_popup capture+ocr` 预期为摘要且不回显原始行）；`node evals/probe-safety-runtime.mjs` **13/13 通过**（fixture pid=49968，已确认进程退出）。
+- 未做/保留：D11–D15（平台/几何补全、默认姿态证据、大规模分类面）仍作为已知限制登记在 `docs/CAPABILITY-MAP.md` 与 `lib/capabilityCatalog.js`；无真实模型新 A/B。

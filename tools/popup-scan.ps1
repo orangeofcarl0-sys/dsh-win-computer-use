@@ -25,6 +25,8 @@ public static class DshPopupScan {
   [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left; public int Top; public int Right; public int Bottom; }
   [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc cb, IntPtr lp);
   [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr h);
+  [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr h, uint gaFlags);
   [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowTextW(IntPtr h, StringBuilder sb, int max);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassNameW(IntPtr h, StringBuilder sb, int max);
@@ -95,7 +97,20 @@ public static class DshPopupScan {
   }
   if ($Capture) {
     if ($Hwnd -le 0) { @{ ok = $false; code = 'bad_hwnd'; error = 'Hwnd required' } | ConvertTo-Json -Compress; exit 0 }
-    $bmp = [DshPopupScan]::CaptureWindow([IntPtr]$Hwnd)
+    if ($TargetPid -le 0) { @{ ok = $false; code = 'bad_pid'; error = 'TargetPid required for capture' } | ConvertTo-Json -Compress; exit 0 }
+    $h = [IntPtr]$Hwnd
+    if (-not [DshPopupScan]::IsWindow($h) -or -not [DshPopupScan]::IsWindowVisible($h)) {
+      @{ ok = $false; code = 'hwnd_not_target'; error = 'hwnd not a visible window' } | ConvertTo-Json -Compress; exit 0
+    }
+    [uint32]$winPid = 0
+    [void][DshPopupScan]::GetWindowThreadProcessId($h, [ref]$winPid)
+    if ([int]$winPid -ne $TargetPid) {
+      @{ ok = $false; code = 'hwnd_not_target'; error = 'hwnd does not belong to TargetPid' } | ConvertTo-Json -Compress; exit 0
+    }
+    if ([DshPopupScan]::GetAncestor($h, 2).ToInt64() -ne $Hwnd) {
+      @{ ok = $false; code = 'hwnd_not_target'; error = 'hwnd is not a top-level window' } | ConvertTo-Json -Compress; exit 0
+    }
+    $bmp = [DshPopupScan]::CaptureWindow($h)
     try {
       $ms = New-Object System.IO.MemoryStream
       $bmp.Save($ms, [System.Drawing.Imaging.ImageFormat]::Png)

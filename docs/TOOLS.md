@@ -2,8 +2,8 @@
 
 > 目的：25 个工具的完整契约：参数、默认值、前置条件、行为、回执与错误、最小示例。
 > 读者：使用者、集成者、维护者。
-> 状态：当前实现（最后核对 2026-12-15；由 `npm run docs:check` 校验工具名与数量）。
-> 相关：[README](../README.md) · [CONFIGURATION](CONFIGURATION.md) · [ERRORS](ERRORS.md) · [ARCHITECTURE](ARCHITECTURE.md) · [PTC](PTC.md)。
+> 状态：当前实现（最后核对 2026-12-18；由 `npm run docs:check` 校验工具名与数量）。
+> 相关：[README](../README.md) · [CAPABILITY-MAP](CAPABILITY-MAP.md) · [CONFIGURATION](CONFIGURATION.md) · [ERRORS](ERRORS.md) · [ARCHITECTURE](ARCHITECTURE.md) · [PTC](PTC.md)。
 
 ## 1. 工具面
 
@@ -29,9 +29,11 @@
 { "action": "catalog", "query": "click" }
 ```
 
-- 列出**隐藏工具**的紧凑签名 `name(required,optional?)`；`query` 按名称/描述子串过滤（空白分词，任一命中）。
+- 列出**隐藏工具**的紧凑签名 `name(required,optional?)`；`query` 默认按名称/描述子串过滤（空白分词，任一命中）。
 - 最多 24 条（当前隐藏 23 个，24 是余量，不是 UI 限制）。
 - 返回 `tools` 为工具名数组；`result` 文本带签名与“直接可见”列表。
+- `query` 还支持按能力/应用 ID 或别名（如 `canvas`、`dialog`、`office`、`ocr`）查询：返回路由视图（首选/备选/条件/避免/未验证路线与相关隐藏工具签名）；普通工具名查询仍走签名列表，不被能力关键词劫持。
+- 无 `query` 时保持 23 个隐藏工具签名与 `tools` 不变，仅在结果末尾追加一行能力/应用查询提示；完整分类与路由见 [CAPABILITY-MAP](CAPABILITY-MAP.md)。
 
 ### 2.2 `call`
 
@@ -52,7 +54,7 @@
 { "action": "status" }
 ```
 
-返回当前模式、直接可见工具、隐藏数量与驱动状态行；`tools` 为隐藏工具名数组。`expand` 模式还返回 `groups`（已展开分组），文本以 `surface=expand` 开头。0.2.2 宿主上配置 `expand` 时降级为 `dispatcher`，`status` 文本会附降级提示。还会显示自治策略摘要、全局输入安全锁存（若有）、检测到的官方 CU provider 冲突提示（官方 `computerUse` provider = dsh 内置 Computer Use，来源见 [CU-COMPARE](CU-COMPARE.md#11-官方-computer-use定义与引用)；dsh 0.3.0-rc.3+ 默认开启时提示在 profile 设置 `ui-cua.enabled: false`）。
+返回当前模式、直接可见工具、隐藏数量与驱动状态行；`tools` 为隐藏工具名数组。`expand` 模式还返回 `groups`（已展开分组），文本以 `surface=expand` 开头。0.2.2 宿主上配置 `expand` 时降级为 `dispatcher`，`status` 文本会附降级提示。还会显示自治策略摘要、全局输入安全锁存（若有）、检测到的官方 CU provider 冲突提示（官方 `computerUse` provider = dsh 内置 Computer Use，来源见 [CU-COMPARE](CU-COMPARE.md#11-官方-computer-use定义与引用)；dsh 0.3.0-rc.3+ 默认开启时提示在 profile 设置 `ui-cua.enabled: false`）。 结构化 `diagnostics` 含 `capabilitySurface` 摘要（版本/能力数/条件类/任务族）。
 
 ### 2.4 `expand`（仅 `surfaceMode=expand`）
 
@@ -61,9 +63,9 @@
 ```
 
 - 仅 `expand` 模式的 `computer_do` schema 暴露 `action:"expand"` 与可选 `groups`（默认模式的 schema 仍是 `call`/`catalog`/`status`，不暴露二者）。
-- 分组（21 个隐藏工具互斥覆盖）：
-  - `observe`：`screen_zoom`
-  - `actions`：`computer_click`、`computer_double_click`、`computer_right_click`、`computer_type`、`computer_set_value`、`computer_key`、`computer_scroll`、`computer_drag`、`computer_wait`
+- 分组（23 个隐藏工具互斥覆盖）：
+  - `observe`：`screen_zoom`、`computer_popup`
+  - `actions`：`computer_click`、`computer_double_click`、`computer_right_click`、`computer_type`、`computer_set_value`、`computer_key`、`computer_scroll`、`computer_drag`、`computer_batch`、`computer_wait`
   - `apps`：`app_list`、`app_launch`、`computer_activate`
   - `verify`：`computer_verify`、`computer_wait_for`
   - `ops`：`computer_clipboard`、`computer_menu`、`computer_hover`、`computer_stop`、`computer_resume`
@@ -115,7 +117,7 @@
 - **帧元数据**：`native` 截图/zoom/整窗回退输出 `imageHash`（SHA-256）；附件 `image` 可带 `sha256/capturedWidth/capturedHeight/deliveredWidth/deliveredHeight`。`imageDedup:auto`（默认 off）时同 Agent/窗口/模式/裁剪的相同帧跳过重复附件并返回 `imageSkipped:true`（`force_image:true` 可强制重发）；与 AX 降噪正交。
 - **详情/有界**：`depth`/`max_nodes`/`detail` 只过滤展示与快照 `entries`，保留驱动原始编号；输出 `totalElementCount/shownElementCount/truncated/observeDetail`。降级判定基于未过滤原始树，截断不会被误判为空树。
 - **DWM 外框诊断（只读）**：`frame_info:true` 经 `tools/dwm-frame.ps1` 比较 `GetWindowRect` 与 `DwmGetWindowAttribute(DWMWA_EXTENDED_FRAME_BOUNDS)`，返回 `frameInfo`；按窗口缓存 30s，默认零 spawn；不改变驱动截图/点击默认坐标空间。
-- **可选视觉增强（默认 off）**：`visualEnhance:"auto"` 才允许 OCR/SoM/像素验证/视觉谓词/弹窗；失败或不可用返回结构化 `unavailable`，不伪装识别成功；默认 off 时显式请求返回 `[visual_enhance_disabled]` 且零 helper spawn。**宿主窗口保护**：`hostWindowGuard:"auto"`（默认）对可确定的宿主自身窗口/进程拒绝动作工具（`[host_window_protected]`，不消费快照、不调用驱动）；观察/验证/状态仍允许。
+- **可选视觉增强（默认 off）**：`visualEnhance:"auto"` 才允许 OCR/SoM/像素验证/视觉谓词/弹窗；失败或不可用返回结构化 `unavailable`，不伪装识别成功；默认 off 时显式请求返回 `[visual_enhance_disabled]` 且零 helper spawn。`visual_expect` 与 `computer_popup` 共用密码/Document 矩形脱敏；敏感区域无法确定、OCR 截断或脱敏未命中时 fail-closed（`unavailable`/`unknown`）；`computer_popup capture+ocr` 只返回摘要且 capture 校验目标 pid/可见顶层窗口。**宿主窗口保护**：`hostWindowGuard:"auto"`（默认）对可确定的宿主自身窗口/进程拒绝动作工具（`[host_window_protected]`，不消费快照、不调用驱动）；观察/验证/状态仍允许。
 
 输出：`ok`、`result`、`snapshotId`、`changedSinceLast`、`changes`、`window`/`elementCount`/`mode`/`elements` 等；`native` 还带 `image`。完整字段见 [ARCHITECTURE](ARCHITECTURE.md) §6。
 
@@ -255,9 +257,11 @@
 | `settle_ms` | integer | `0` | 0–2000：动作派发后等待再执行回读/复核/验证；不产生驱动调用，拒绝/未送达不等待 |
 | `observe_after` | boolean | `false` | 动作后抓一次无截图窗口状态并返回 `post_observe`（`changed/unchanged/structural/stale/unavailable/skipped`）；结构变化清快照；`[window_changed]` 表示窗口位置/尺寸变化并清快照 |
 | `expect_effect` | string/array | — | 动作后只读验证谓词（同 `computer_verify` 的 `expect`，1–8 条）；复用 `verify_state`，返回 `verification`；unknown/unsatisfied 不算动作成功，不重试动作 |
-| `verify_region` | string/object | — | 需 `visualEnhance:"auto"`；`"x,y,w,h"` 或 `{x,y,w,h}`（窗口截图像素）。派发前抓基线、动作后（settle 之后）重抓比较，返回 `pixel_verification`（`changed/unchanged/undecidable/unavailable`）；基线捕获失败/越界在派发前拒绝，比较不可用不改动作成功语义 |
+| `verify_region` | string/object | — | 需 `visualEnhance:"auto"`；`"x,y,w,h"` 或 `{x,y,w,h}`（窗口截图像素）。纯校验通过后派发前抓基线、动作后（settle 之后）重抓比较并释放基线，返回 `pixel_verification`（`changed/unchanged/undecidable/unavailable`）；基线捕获失败/越界在派发前拒绝，比较不可用不改动作成功语义；早退/拒绝/异常在 `finally` 丢弃基线（`discard_baseline`），XAML 回退路径合入同一批后置检查 |
 
 `type`/`set_value` 在未验证或投递不确定时仍会执行输入回读并返回结构化 `readback`（`status: verified/mismatch/unavailable/unchecked`，只含长度/原因，不返回正文/密码值）。默认路径仅在适用时增加结构化字段，不改变既有中文注记原文。
+
+动作后检查（区域比较、输入回读、`observe_after`、`expect_effect`）各自异常隔离，一个子检查失败不会跳过其余检查或泄漏区域基线；`expect_effect` 的结果只映射为安全字段 `{index,status,unknownReason}`，不把原始 `expect`/`observed` 放入动作回执。
 
 ### 4.8 `computer_wait`
 
@@ -300,12 +304,12 @@
 |---|---|---|---|
 | `snapshot_id` | string | **是** | 当前 Agent 快照 id；每步必须仍指向同一未消费/未失效快照 |
 | `steps` | array | **是** | 1–24 条 `{tool,args}`；仅允许 click 家族、type、set_value、key、scroll、drag、`computer_wait`；不接受 observe/verify/task/stop/resume/computer_do/computer_batch |
-| `dry_run` | boolean | 否 | 只做白名单/参数/快照/元素编号/坐标范围校验并返回计划；零驱动调用、零快照消费、零状态改变 |
+| `dry_run` | boolean | 否 | 完整校验白名单/参数/后置参数（`settle_ms`/`observe_after`/`expect_effect`/`verify_region` 及视觉门禁）/元素存在性/relative/from_zoom 互斥与坐标范围/drag 选项并返回计划；零驱动调用、零辅助进程、零快照消费、零状态改变 |
 | `allow_unverified` | boolean | 否 | 仅额外允许 `ok:true + effect:"unverifiable" + actionSent:true` 且快照仍有效；拒绝/未知/快照变化仍停 |
 
 - 每步调用完整包装后的隐藏工具，逐项经过 stop/输入锁存、未知参数、guard、策略、重复抑制、快照与回执；自动给支持 `snapshot_id` 的步骤注入同一 id。
 - 默认严格 fail-fast：任一步 `ok!==true`、`effect!==confirmed`、`actionSent!==true`、快照被清/替换/标记过期、generation 变化或宿主 abort 即停止，不重试非幂等动作。
-- 输出 `batch:{steps,completed,failed,stoppedAt,dryRun,allDone,...}`；`ok:true` 仅当所有步骤完成。
+- 输出 `batch:{steps,completed,failed,stoppedAt,dryRun,allDone,...}`；`ok:true` 仅当所有步骤完成。每个步骤项含 `index/tool/ok/effect/actionSent/dispatchStatus/retry/code` 与安全后置摘要（`readback` 只含状态/长度/exact，`post_observe` 只含状态/标志/staleKind，`verification` 只含状态/稳定/结果计数与状态分布，`pixel_verification` 只含状态/像素统计），不含原始 `expect`/`observed` 或正文。
 
 ## 5. 运营
 
@@ -317,7 +321,7 @@
 | `expect` | string | **是** | — | 1–8 条谓词 JSON（AND） |
 | `pid` | integer | 否 | 解析 | 目标 pid |
 | `include_screenshot` | boolean | 否 | `false` | 附最终截图作为证据，不参与判定 |
-| `visual_expect` | string/array | 否 | — | 可选视觉谓词（需 `visualEnhance:"auto"`；与 `expect` 至少提供一个）：`text_contains`/`text_absent`（WinRT OCR 当前窗口截图，默认忽略大小写）、`region_changed`（首次抓基线返回 unknown，之后比较 `changed/unchanged/undecidable/unavailable`）。结果在 `visual` 字段；unknown/unavailable 不算成功 |
+| `visual_expect` | string/array | 否 | — | 可选视觉谓词（需 `visualEnhance:"auto"`；与 `expect` 至少提供一个）：`text_contains`/`text_absent`（WinRT OCR 当前窗口截图，默认忽略大小写；与 observe 共用密码/Document 矩形脱敏，敏感区域无法确定返回 `unavailable/redaction_unavailable`，OCR 截断或脱敏未命中返回 `unknown`（`ocr_truncated`/`ocr_redacted`），不判 satisfied）、`region_changed`（首次抓基线返回 unknown；基线绑定代次/pid/window/区域/TTL，stop/resume/代次变化清理，`no_baseline`/`region_mismatch` 丢弃旧条目并重抓返回 `unknown/baseline_captured`；之后比较 `changed/unchanged/undecidable/unavailable`）。结果在 `visual` 字段；unknown/unavailable 不算成功 |
 
 `expect` 示例：
 
@@ -341,7 +345,7 @@
 | `pid` | integer | 否 | 解析 | 目标 pid |
 | `timeoutMs` | integer | 否 | `10000` | 总超时，1–60s |
 | `pollMs` | integer | 否 | `1000` | 轮询下限，最小 250ms |
-| `visual_expect` | string/array | 否 | — | 同 `computer_verify`；每次轮询重新求值，`region_changed` 首次轮询抓基线返回 unknown，下一次比较收敛 |
+| `visual_expect` | string/array | 否 | — | 同 `computer_verify`（共用 OCR 脱敏与截断/脱敏未命中 fail-closed；`region_changed` 基线随代次/清理失效并自动重抓）；每次轮询重新求值 |
 
 全部谓词满足即返回（含 `attempts`/`waitedMs`）；超时返回最后一次状态，`ok:false`，不伪装成功。每次验证本身是秒级 UIA 走查。
 
@@ -396,14 +400,15 @@
 
 | 参数 | 类型 | 必填 | 说明 |
 |---|---|---|---|
-| `action` | string | 否 | `list`（默认）枚举目标 pid 的可见顶层自有弹窗（排除指定主窗；返回 hwnd/title/className/owner/rect/actionable）；`capture` 截取指定 hwnd 的 PNG |
-| `pid` | integer | 否 | `list` 目标 pid（缺省当前快照 pid） |
+| `action` | string | 否 | `list`（默认）枚举目标 pid 的可见顶层自有弹窗（排除指定主窗；返回 hwnd/title/className/owner/rect/actionable）；`capture` 校验 hwnd 属于目标 pid 且为可见顶层窗口后截取 PNG |
+| `pid` | integer | 否 | 目标 pid（`list`/`capture` 缺省当前快照 pid；`capture` 无 pid 且无快照 pid 时拒绝） |
 | `exclude_window_id` / `window_id` | integer | 否 | `list` 排除窗口 id（默认当前快照窗口） |
 | `hwnd` | integer | capture 是 | `capture` 目标弹窗句柄 |
-| `ocr` | boolean | 否 | `capture` 时可对弹窗截图做 WinRT OCR |
+| `ocr` | boolean | 否 | `capture` 时可对弹窗截图做 WinRT OCR；只返回摘要 `{status,source,lineCount,truncated}`，不回显 OCR 原文行 |
 
 - `actionable=true`（驱动 `list_windows` 可寻址）时返回其 `window_id` 并提示先 `screen_observe(window_id=...)` 取正常快照后再动作；`actionable=false` 仅只读报告，不提供直接点击/输入。
-- 失败返回 `[popup_scan_unavailable]`/`[popup_capture_unavailable]`；输出图片块需宿主 attachments。
+- `capture+ocr` 输出 `ocr:{status,source,lineCount,truncated}` 摘要（不含 `lines`），`result` 只给行数/截断提示；完整脱敏文本经可寻址弹窗的 `screen_observe(window_id=..., ocr:true)` 获取。
+- 失败返回 `[popup_scan_unavailable]`/`[popup_capture_unavailable]`（跨 pid/隐藏/非顶层目标返回结构化 `hwnd_not_target`，不截图/不调用 OCR）；输出图片块需宿主 attachments。
 
 ## 6. 委派与入口
 
@@ -439,17 +444,13 @@
 
 ## 7. 选择指南
 
-| 场景 | 首选 | 备选/说明 |
-|---|---|---|
-| 原生应用、AX 树完整 | `element` 点击/输入 | 坐标点击只作兜底 |
-| Canvas/游戏/Electron 树空 | `screen_observe(mode:"native")` + 坐标/zoom | `vision` 用于主模型不支持图片时 |
-| 小字/图标定位 | `screen_zoom` + `from_zoom=true` | 不要让目标只占画面一小角；读文字用 native |
-| 多窗口同 pid | `window_id` | `window` 只接受 pid/标题子串 |
-| 长文本/特殊字符 | `computer_clipboard(write)` + `computer_key("ctrl+v")` | 组合键自动前台 |
-| 需要等待状态 | `computer_wait_for` | 不要盲等 `computer_wait` |
-| 需要确定性断言 | `computer_verify` | `unknown` 不算成功 |
-| 脏桌面多窗口切换 | `computer_activate` | 不要点任务栏/反复 Alt+Tab |
-| 多步高噪声任务 | `computer_task` | 结果仍需主 agent 复核 |
+按目标/框架条件与任务族选择能力路线见 [CAPABILITY-MAP](CAPABILITY-MAP.md)（条件类 × 任务族 × 25 工具能力目录；单一数据源 `lib/capabilityCatalog.js`，也可用 `computer_do({action:"catalog", query:"canvas"})` 等查询）。本节只保留工具级速查：
+
+- 原生 UIA 控件：先 `screen_observe(mode:"ax")`，动作优先 `element`，坐标兜底。
+- Canvas/自绘/树空：`screen_observe(mode:"native")` + `screen_zoom`/`from_zoom`；`vision` 用于主模型不支持图片时。
+- 长文本/特殊字符：`computer_clipboard(write)` + `computer_key("ctrl+v")`（组合键自动前台）。
+- 状态等待/确定性断言：`computer_wait_for` / `computer_verify`；`unknown` 不算成功。
+- 脏桌面切窗：`computer_activate`（不要点任务栏/反复 Alt+Tab）；多步高噪声任务：`computer_task`（结果仍需主 agent 复核）。
 
 ## 8. 常见反模式
 
