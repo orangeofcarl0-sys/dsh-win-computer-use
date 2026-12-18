@@ -2,7 +2,7 @@
 
 > 目的：说明如何用最低成本、可复现地验证每一层行为：离线单元/契约、真实驱动运行时、真桌面闭环、任务级 eval 与真机探针。
 > 读者：贡献者、维护者、评测者。
-> 状态：当前参考｜最后核对 2026-12-18（2026-12-17/18 工作树（0.9.0 后，未发布、未提交）：`npm test` **41 套 / 1440 项 / 0 失败**；`npm run check` 通过：语法 **113/113** + `docs:check` 16 项 + tasks 校验 **907 项**；`verify-runtime` MCP/CLI 各 **18/18**、`live-action` **33/33**、`probe-safety-runtime` **13/13**、`probe-features-live` **17/17**、S4 oracle **16/17** + 全量 **40/41**（均 + t13 SKIP）、perf **72/72**、host 探针 restart **12/12** / fork **10/10** / ptc **8/8** / rc3 **13/13**；0.9.0 发布门禁与对比记录保持历史（EVIDENCE §69/§66–§68）；详见 §11 与 [EVIDENCE §71](EVIDENCE.md)）。
+> 状态：当前参考｜最后核对 2026-12-18（2026-12-17/18 工作树（0.9.0 后，未发布、未提交）：`npm test` **41 套 / 1440 项 / 0 失败**；`npm run check` 通过：语法 **119/119** + `docs:check` 16 项 + tasks 校验 **907 项**；`evals/release-live.mjs` **81/81**（runtime 18、features 17、safety 13、notepad 33，EVIDENCE §75）、`verify-runtime` CLI **18/18**、`live-action` **33/33**、`probe-safety-runtime` **13/13**、`probe-features-live` **17/17**、全量 oracle **40/41** + t13 SKIP（阶段汇总 S4 **16/17** + t13 SKIP）、perf **72/72**、host 探针 restart **12/12** / fork **10/10** / ptc **8/8** / rc3 **13/13**；0.9.0 发布门禁与对比记录保持历史（EVIDENCE §69/§66–§68）；详见 §11 与 [EVIDENCE §71/§75](EVIDENCE.md)）。
 > 相关：[VERIFICATION](../VERIFICATION.md) · [EVIDENCE](EVIDENCE.md) · [WINDOWS](WINDOWS.md) · [DRIVER-SDK](DRIVER-SDK.md) · [docs/README](README.md) · [MAINTAINING](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/MAINTAINING.md) · [evals/README](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/evals/README.md)。
 
 ## 1. 原则
@@ -27,6 +27,7 @@
 | 真桌面动作闭环 | S1 | `node tests/live-action.e2e.mjs 3` | **33/33**（2026-12-16 C28 后复跑，EVIDENCE §64；前序 §63/§54/§57） | 真实输入/焦点/窗口选择/剪贴板/独立 UIA 回读/验证/等待 |
 | 新特性真机探针 | S1 | `node evals/probe-features-live.mjs` | **17/17 PASS**（2026-12-17 工作树，EVIDENCE §71；自建 WinForms fixture + owned popup，精确 HWND/PID 清理） | OCR/SoM 标注/`verify_region`/`region_changed`/`visual_expect`/`computer_popup`/`computer_batch`/`observe_after`/`expect_effect` 与默认 off 拒绝 |
 | 安全运行时 | S1/S4 | `node evals/probe-safety-runtime.mjs` | **13/13**（2026-12-17 工作树复跑，EVIDENCE §71；前序 §64/§63/§57） | 密码拒绝、TTL 过期、stop/resume 锁存、驱动错误恢复 |
+| 发布前真机聚合 | S1-S4 | `node evals/release-live.mjs` | **81/81**（2026-12-18 工作树，EVIDENCE §75） | 一次共享 fixture/插件进程：runtime 18 + features 17 + safety 13 + notepad 33；旧单命令保留兼容封装 |
 | 任务级 eval oracle | S1-S4 | `node evals/verify-oracles.mjs` / `--stage S4` | 全量 **40/41 PASS + t13 SKIP**（日志 `2026-12-16T15-13-09`）；S4 **16/17 PASS + t13 SKIP**（日志 `2026-12-16T15-04-26`；0 FAIL/ENV/dirty，2026-12-16 C28 后，EVIDENCE §64） | setup 必 ok → 空跑必失败 → simulate 必过 → cleanup 干净（AC2 双向验证） |
 | 评测任务运行 | S1-S4 | `node evals/headless-run.mjs --stage S1` | 41 条任务 | 多步任务收敛、步数/成本、模型行为（Web runner 已退役） |
 | 默认路径性能 | S1 | `node evals/probe-plugin-perf.mjs --profiles default,ablation --rounds 3` | 12 用例 × 配置 × 3 轮；C28 后最终 **72/72 PASS**（EVIDENCE §64；首轮高负载 71/72 记 ENV）；精确一次 oracle + 驱动调用分解；报告 `%TEMP%`，不进包 | 默认/消融/PTC 延迟、精确一次副作用、驱动调用次数 |
@@ -69,6 +70,7 @@
 | `probe-private-drag` | 历史记录 | 1 项 × 3 轮 | 真实插件 → helper → WinForms down/move/up 均读到修饰键，drop 后无卡键 |
 | `probe-ops` | 2026-11-21 | 13 PASS / 0 BLOCKED | click/double/right/key/hover/verify/wait_for/activate/app_list；`nativeMenus:auto` 对 SetMenu fixture 通过（fixture 自检 GetMenu/menu-count，专用 marker）。默认 BLOCKED 退出 0；严格验收加 `--strict-blocked` |
 | `probe-features-live` | 2026-12-17 工作树 | 17/17 PASS（EVIDENCE §71） | 自建 WinForms fixture + owned popup；OCR/SoM 标注/`verify_region`/`region_changed`/`visual_expect`/`computer_popup`/`computer_batch`/`observe_after`/`expect_effect` 与默认 off 拒绝 |
+| `release-live` | 2026-12-18 工作树 | **81/81** PASS（EVIDENCE §75） | 聚合 `verify-runtime`/`probe-safety-runtime`/`probe-features-live`/Notepad live-action 四 phase；单 fixture/进程/驱动会话与阶段间 reset；旧入口保留薄封装 |
 | `probe-enhancements-ab` | 2026-12-17 工作树 | 真实模型 A/B 完成（[ENHANCEMENTS-AB](ENHANCEMENTS-AB.md) / EVIDENCE §72） | OCR/像素/标注冷热耗时；SoM plain vs annotate 准确率/成本；tree full vs `detail:compact+max_nodes:32` 字符/token；batch sequential vs batch steps/wall/tokens（3 轮/臂，provider ENV 重试剔除） |
 | `probe-expand-host` | 2026-12-17 工作树 | restart 12/12、fork 10/10、ptc 8/8、rc3 13/13 PASS（EVIDENCE §71） | mock provider 临时宿主：expand observe 新增 2 工具（`screen_zoom`+`computer_popup`），初始 25 / 展开 27；toolHistory 重启/fork 投影、PTC 下一步绑定、Chat 预设与官方 provider 提示 |
 | `probe-launch` | 2026-11-20 | 7/7 | app_launch pid/window、子进程 IL 实测、驱动侧 alt+F4/关闭按钮、基线窗口保留 |
@@ -221,8 +223,11 @@ node evals/headless-run.mjs --tier smoke --timeout-min 10
 ## 5. 真桌面闭环
 
 ```bash
-node tests/live-action.e2e.mjs 3
+node evals/release-live.mjs
+# 兼容/单 phase 调试入口（仍可用）：node tests/live-action.e2e.mjs 3
 ```
+
+> `eval` 的 notepad phase 现承载原 live-action 流程（`tests/live-action.e2e.mjs` 保留兼容封装）；一次共享 fixture/插件进程，并复用同一 Notepad 窗口 3 轮。
 
 设计要点：
 
@@ -380,7 +385,7 @@ node evals/headless-run.mjs --tasks t15 --repeats 5 --timeout-min 20 --patch eva
 5. `package-manifest`：若新增发布文件/依赖/权限，更新断言、`docs/store-evidence.md` 清单与 `packFiles`；
 6. `docs/TOOLS.md` / `docs/CONFIGURATION.md` / `docs/ERRORS.md`：同步契约；跑 `npm run check`；
 7. 新增/移动评测任务：更新 `stages` 元数据与 `tests/tasks.check.mjs`；跑 `node evals/verify-oracles.mjs --tasks <id>`；
-8. 真机：`verify-runtime`（只读）、必要的 `live-action.e2e` / `probe-safety-runtime` / 对应探针；
+8. 真机：`node evals/release-live.mjs`（聚合 runtime/features/safety/notepad）；需要单 phase 调试时用 `verify-runtime` / `live-action.e2e` / `probe-safety-runtime` / `probe-features-live` 兼容入口或对应探针；
 9. 持久进程/状态改动：补 `sidecar.test` / `driver.transport` / `runtime-state` 的代际、deadline 或隔离断言。
 
 改工具描述/参数时，建议在**仓库外**跑一次性工具面 JSON dump（描述/参数/输出 schema/render/execute arity），改前存基线、改后 diff；工具面是模型看到的全部接口，漂移即回归。
@@ -412,17 +417,19 @@ node evals/headless-run.mjs --tasks t15 --repeats 5 --timeout-min 20 --patch eva
 
 ## 11. 当前基线（2026-12-18）与历史索引
 
-### 11.1 最近一次完整通过基线（2026-12-17/18 工作树，0.9.0 后未发布；离线部分见 EVIDENCE §71；0.9.0 发布前门禁见 EVIDENCE §69）
+### 11.1 最近一次完整通过基线（2026-12-17/18 工作树，0.9.0 后未发布；离线/能力/缺陷修复见 EVIDENCE §71/§73/§74，发布前聚合见 EVIDENCE §75；0.9.0 发布前门禁见 EVIDENCE §69）
 
 | 项 | 当前值 |
 |---|---|
 | 工具/配置 | 25 个工具（dispatcher 2 可见 / 23 隐藏；hybrid 7 可见 / 18 隐藏）；38 个 Config 键 |
 | 离线 | `npm test` **41 套 / 1440 项 / 0 失败**（2026-12-18 当前工作树；断言数以本次实际输出为准） |
-| 检查/语法 | `npm run check` 通过：语法 **113/113** JS + `bash -n` 两脚本 + `docs:check` 16 项 + tasks 校验 **907 项** |
+| 检查/语法 | `npm run check` 通过：语法 **119/119** JS + `bash -n` 两脚本 + `docs:check` 16 项 + tasks 校验 **907 项** |
 | 运行时 | dsh 0.3.0-rc.3：`verify-runtime` **18/18**（默认 MCP）；`CUA_DRIVER_TRANSPORT=cli` **18/18** |
+| 发布前聚合 live | `node evals/release-live.mjs` **81/81**（runtime 18 / features 17 / safety 13 / notepad 33；EVIDENCE §75）；旧单入口兼容封装保留 |
 | 真桌面/安全 | `live-action.e2e.mjs 3` **33/33**；`probe-safety-runtime` **13/13** |
+| 聚合/清理 | 单 fixture `closed=true`、精确 HWND/PID；Notepad 残留唯一标题标签按脚本提示人工 Ctrl+W（不按进程名杀） |
 | 打包 | `npm pack --dry-run --json` **127 文件**（无 tests/evals/node_modules） |
-| oracle | 全量 **40/41 PASS + t13 SKIP**；S4 **16/17 PASS + t13 SKIP**；0 FAIL/ENV/dirty（2026-12-16 rc.3，EVIDENCE §63） |
+| oracle | 全量单次 **40/41 PASS + t13 SKIP**（阶段汇总输出 S4 **16/17 PASS + t13 SKIP**）；0 FAIL/ENV/dirty；日志 `evals/verify-runs/2026-12-18T08-41-16`（gitignored，EVIDENCE §75） |
 | 评测参数化/像素 | p01-p03 AC2 **3/3**；t21/t22/a11y01 variants **9/9** |
 | 对比复验（2026-12-17 dsh 0.3.0-rc.3 复跑，EVIDENCE §66） | 插件 L1 **17/17** PASS（51/51 轮）；官方 **15/17**（WPF `background_click` 已知限制 + `show_activate` 环境；45/51 轮）；L2 两臂各 **9/9** PASS（总 wall 701.4s→295.9s、总 token 1,999,793→684,179、steps 97→59、calls 88→50）；历史 rc.2 数据见 EVIDENCE §53/§59 与附录 B |
 | 复杂综合任务对比（2026-12-17 扩展，EVIDENCE §67） | 两臂各 **9/9** PASS（workflow/formflow/dualwin × 3 轮）；总 wall 1,410.6s→616.4s（−56.3%）、总 token 4,333,116→1,786,522（−58.8%）、steps 153→122、calls 144→113；24 个 fixture 全部精确关闭 | 路由 `opencode-go/deepseek-v4.1-flash`；自建 WPF 夹具（form 新夹具 + 双窗口），非 Office/浏览器任务 |

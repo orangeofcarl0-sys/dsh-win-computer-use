@@ -19,6 +19,12 @@ const libFiles = readdirSync(join(root, 'lib'), { recursive: true })
 const extraFiles = [
   'evals/headless-run.mjs',
   'evals/verify-oracles.mjs',
+  'evals/release-live.mjs',
+  'evals/lib/release-fixture.mjs',
+  'evals/lib/release-phases/runtime.mjs',
+  'evals/lib/release-phases/safety.mjs',
+  'evals/lib/release-phases/features.mjs',
+  'evals/lib/release-phases/notepad.mjs',
   'evals/lib/form-server.mjs',
   'evals/lib/host-probe.mjs',
   'evals/lib/cu-compare-fixture.mjs',

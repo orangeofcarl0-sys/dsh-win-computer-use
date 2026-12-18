@@ -258,6 +258,20 @@ for (const { id, variant } of work) {
   results.push(rec)
 }
 
+// 阶段子汇总：全量运行一次即可同时得到 S4 等阶段的结果，发布门禁无需重复跑 S4。
+const stageSummary = {}
+for (const stage of [...new Set(results.flatMap((r) => r.stages || []))].sort()) {
+  const rows = results.filter((r) => (r.stages || []).includes(stage))
+  const counts = { total: rows.length, pass: 0, skip: 0, fail: 0, env: 0 }
+  for (const r of rows) {
+    if (r.status === 'PASS') counts.pass++
+    else if (r.status === 'SKIP') counts.skip++
+    else if (r.status === 'ENV') counts.env++
+    else counts.fail++
+  }
+  stageSummary[stage] = counts
+}
+
 let trJson = { ok: true, skipped: true }
 if (needsTabState) {
   const tr = await runPsArgs(TABSTATE, ['restore'], 60000)
@@ -273,11 +287,19 @@ try {
     startedAt: STAMP, stage: stageArg || null, stageFilter,
     isolation: isolationFilter || 'mixed',
     variants: variantsRequested,
-    tabState: { backup: tbJson, restore: trJson }, results,
+    tabState: { backup: tbJson, restore: trJson }, stageSummary, results,
   }, null, 2))
 } catch { /* 忽略 */ }
 
 const pass = results.filter((r) => r.status === 'PASS').length
 console.log(`\nverify-oracles: ${pass}/${work.length} PASS${envs ? ` + ${envs} ENV` : ''}${failed ? ` (${failed} FAIL)` : ''} tasks=${ORACLE_IDS.length} variants=${variantsRequested} stage=${stageArg || 'all'}`)
+const stageParts = Object.entries(stageSummary).map(([stage, c]) => {
+  const bits = [`${c.pass}/${c.total} PASS`]
+  if (c.skip) bits.push(`+ ${c.skip} SKIP`)
+  if (c.env) bits.push(`+ ${c.env} ENV`)
+  if (c.fail) bits.push(`+ ${c.fail} FAIL`)
+  return `${stage}: ${bits.join(' ')}`
+})
+if (stageParts.length) console.log(`阶段汇总: ${stageParts.join('; ')}`)
 console.log(`logs -> ${LOG_DIR}`)
 process.exit(failed ? 1 : 0)

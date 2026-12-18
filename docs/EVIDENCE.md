@@ -1,7 +1,7 @@
 # EVIDENCE — 按日期归档的运行证据
 
 > 目的：保存逐轮步数、探针结果、一次性结论与失败样本；**不描述当前实现**。当前行为见 [README](../README.md) 与各参考文档。
-> 状态：历史证据（append-only；最后追加 2026-12-17；最新编号见文末 §70）。
+> 状态：历史证据（append-only；最后追加 2026-12-18；最新编号见文末 §75）。
 > 相关：[VERIFICATION](../VERIFICATION.md)（当前矩阵）· [TESTING](TESTING.md)（测试方法）· [TRAJECTORY-ANALYSIS](TRAJECTORY-ANALYSIS.md)（模型行为分析）· [CU-COMPARE](CU-COMPARE.md)（对比实测汇总）。
 > 读法：按倒序日期时间线阅读；每条记录保留运行时的环境、版本与原始数字。文档漂移修复或后续版本推翻旧结论时，在本文件追加新日期节并在当前参考文档更新，不回溯改写旧结果。
 
@@ -1877,3 +1877,14 @@ L1 汇总：**本插件 17/17 PASS；官方 15/17 PASS**。官方两处失败分
 - 离线门禁（2026-12-18 工作树）：`npm test` exit 0，**41 套 / 1440 项 / 0 失败**（`visual-enhance` 39→54、`batch` 26→48、`contracts` 36→43、`trajectory` 20→24、`ptc` 212→213，共 +49）；`npm run check` exit 0（语法 **113/113** JS + `bash -n` 2 脚本、`docs:check` 16 项、tasks **907 项**）；`npm pack --dry-run --json` **127 文件**（无新增/入包测试或探针）；`git diff --check` exit 0。
 - 真机复核（当前桌面，自建 WinForms fixture，精确 HWND/PID 清理）：`node evals/probe-features-live.mjs` **17/17 通过**（fixture pid=8796，已确认进程退出；更新 `computer_popup capture+ocr` 预期为摘要且不回显原始行）；`node evals/probe-safety-runtime.mjs` **13/13 通过**（fixture pid=49968，已确认进程退出）。
 - 未做/保留：D11–D15（平台/几何补全、默认姿态证据、大规模分类面）仍作为已知限制登记在 `docs/CAPABILITY-MAP.md` 与 `lib/capabilityCatalog.js`；无真实模型新 A/B。
+
+## 75. 2026-12-18 发布前真机测试聚合与 oracle 去重（未发布）
+
+- 目标：把发布前真机无模型门禁从多次独立启动脚本/窗口聚合为一次共享多动作流程，消除 S4 与全量的重复执行；不新增产品工具、配置键或 action，不改变默认 off 姿态/版本 0.9.0，不 commit/push/tag/npm publish/部署。
+- 实现：新增 `evals/lib/release-fixture.mjs`（WinForms 主窗 + owned popup，融合安全密码/点击见证与特性 OCR/标注/像素/弹窗控件；状态与控制文件 reset 协议；精确 HWND/PID 清理与 180s 自关闭定时器）；新增 `evals/release-live.mjs` 与 `evals/lib/release-phases/{runtime,safety,features,notepad}.mjs`（一次加载/配置插件与驱动进程、共享 fixture 窗口、phase 间 reset；`--phases`/`--rounds`/`--out`）；`verify-runtime.mjs` 重构为可导出 `runVerifyRuntime` 且保持 npm 包内独立 CLI 18 项；`evals/probe-safety-runtime.mjs`/`evals/probe-features-live.mjs`/`tests/live-action.e2e.mjs` 保留为兼容封装；`evals/verify-oracles.mjs` 全量一次输出 `阶段汇总` 并写入 `summary.json`，发布门禁不再重复跑 `--stage S4`（按任务步骤由 400 次 PowerShell 调用降为 284 次，省 116 次 S4 重复调用）。
+- 离线门禁（2026-12-18 工作树）：`npm test` exit 0，**41 套 / 1440 项 / 0 失败**；`npm run check` exit 0（语法 **119/119** JS + `bash -n` 2 脚本、`docs:check` 16 项、tasks 907 项）；`npm pack --dry-run --json` **127 文件**（evals 不入包）；`git diff --check` exit 0。
+- 兼容入口真机复核：`node verify-runtime.mjs` **18/18**；`CUA_DRIVER_TRANSPORT=cli node verify-runtime.mjs` **18/18**；`node evals/probe-safety-runtime.mjs` **13/13**；`node evals/probe-features-live.mjs` **17/17**；`node tests/live-action.e2e.mjs 3` **33/33 步**（临时自建窗口/精确 PID 清理；Notepad 残留标签按脚本提示人工处理，不按进程名杀）。
+- 聚合入口真机复核：`node evals/release-live.mjs --out .dsh-test/release-report.json` exit 0，**81/81 通过**（durationMs=49517）：runtime **18/18**（2804ms）、features **17/17**（7726ms）、safety **13/13**（5216ms）、notepad **33/33**（29831ms）；共享 fixture `S4-RELEASE-mxsr5hltxl80` pid=2552，`fixture cleanup: closed=true forcedExactPid=false mainHwnd=50659618 popupHwnd=104142350`；Notepad 残留唯一标题标签 `LIVE-E2E-104358.txt` 由精确 PID 清理，未按进程名杀；临时 report 文件已删除。`--phases runtime,features,safety` 子集此前复核 **48/48**。
+- oracle：`node evals/verify-oracles.mjs` 全量单次 exit 0，**40/41 PASS + t13 SKIP**（0 FAIL/ENV/dirty）；`阶段汇总`: S1 10/10 PASS、S2 5/5 PASS、S3 25/26 PASS + 1 SKIP、S4 **16/17 PASS + 1 SKIP**；日志 `evals/verify-runs/2026-12-18T08-41-16`（gitignored）。
+- 约束：未改变产品默认配置/工具面/包清单/版本；`evals/` 仍不入 npm 包；文档已同步（PUBLISH §3 复合门禁、VERIFICATION/TESTING/MAINTAINING/evals README、CHANGELOG 未发布节）。
+- 耗时对比（同机实测）：旧四命令基线（从 `79c1aa0` 临时导出脚本运行后已删除）verify-runtime **7.715s** + safety **11.689s** + features **11.946s** + live-action **30.323s** = **61.673s**；新聚合 `release-live` **49.517s**（−12.156s / **−19.7%**）。oracle 全量单次 284 步合计 **781.664s（13.03min）**，其中 S4 子集 116 步 **417.663s（6.96min，53.4%）**；旧的 S4+全量重复门禁估算 **1199.327s（19.99min）** → 单次 **781.664s**，省 **417.663s（6.96min，−34.8%）**。以上仅统计真机 live 与 oracle 这两块，不含离线/perf/host 探针。

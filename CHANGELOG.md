@@ -6,7 +6,7 @@
 
 ## 未发布（2026-12-17/18 工作树）
 
-> 状态：**未发布**（版本号仍 0.9.0，未 commit/push/tag/npm publish/部署）；在 0.9.0 之后分阶段吸收 8 个 CU 竞品中与零审批/单快照/cua-driver-only 语义兼容的能力，并完成内部缺陷审计修复。以下计数为 2026-12-18 工作树实际：离线 41 套 / 1440 项 / 0 失败、语法 113/113、docs:check 16、tasks 907、pack 127 文件；详见 [VERIFICATION](VERIFICATION.md) §1.8 与 [EVIDENCE](docs/EVIDENCE.md) §71–§74。
+> 状态：**未发布**（版本号仍 0.9.0，未 commit/push/tag/npm publish/部署）；在 0.9.0 之后分阶段吸收 8 个 CU 竞品中与零审批/单快照/cua-driver-only 语义兼容的能力，并完成内部缺陷审计修复。以下计数为 2026-12-18 工作树实际：离线 41 套 / 1440 项 / 0 失败、语法 119/119、docs:check 16、tasks 907、pack 127 文件；详见 [VERIFICATION](VERIFICATION.md) §1.8 与 [EVIDENCE](docs/EVIDENCE.md) §71–§75。
 
 ### Added
 
@@ -32,7 +32,8 @@
 - 测试/文档：新增 49 项离线断言（visual-enhance +15、batch +22、contracts +7、trajectory +4、ptc +1），离线 41 套 / **1440** 项；同步 `CAPABILITY-MAP`、`TOOLS`、`ERRORS`（结构化可读码 2.7）、`AUTONOMY`/`SECURITY`、`TESTING`、`VERIFICATION`、`store-evidence`、`probe-features-live` 预期与事实计数；不新增工具/配置键/action 枚举，默认 off 姿态与版本 0.9.0 不变。
 
 ### Changed
-- 评测报告：新增 [docs/ENHANCEMENTS-AB.md](docs/ENHANCEMENTS-AB.md)（OCR/像素/SoM 冷热耗时、SoM 准确率/成本、detail+max_nodes token 降幅、computer_batch 轮次/wall time 的真实模型 A/B，n=3/臂；详见 EVIDENCE §72）；`evals/probe-enhancements-ab.mjs` 已登记语法检查（113/113）；不改变默认配置。
+- 发布前测试聚合：新增 `evals/release-live.mjs`（runtime 18 + features 17 + safety 13 + notepad 33 = 81 项）与共享 `evals/lib/release-fixture.mjs`（WinForms 主窗+owned popup+reset 控制文件）；`verify-runtime.mjs` 重构为可导出的 `runVerifyRuntime`（仍随 npm 包独立运行），`probe-safety-runtime`/`probe-features-live`/`tests/live-action.e2e` 保留为兼容封装；`verify-oracles` 全量一次输出 `阶段汇总`（S4 不再重复跑）；新增 6 个 eval JS 纳入语法检查（119/119）；同步 `PUBLISH`/`VERIFICATION`/`TESTING`/`MAINTAINING`/`evals/README` 与 EVIDENCE §75。
+- 评测报告：新增 [docs/ENHANCEMENTS-AB.md](docs/ENHANCEMENTS-AB.md)（OCR/像素/SoM 冷热耗时、SoM 准确率/成本、detail+max_nodes token 降幅、computer_batch 轮次/wall time 的真实模型 A/B，n=3/臂；详见 EVIDENCE §72）；`evals/probe-enhancements-ab.mjs` 已登记语法检查（119/119）；不改变默认配置。
 
 - 工具面：25 工具（dispatcher 2 可见/23 隐藏；hybrid 7 可见/18 隐藏；expand 分组 observe 2 / actions 10 / apps 3 / verify 2 / ops 5 / task 1）；`computer_do` catalog 动态显示隐藏数。
 - `refreshSnapshotState` 复核发现窗口位置/尺寸变化时改为清空快照并返回 `window_changed`（不再用变化后的 bounds 复用旧快照）；K5 兼容测试同步新契约。

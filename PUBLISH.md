@@ -43,30 +43,32 @@
 git status --short
 git diff --check
 
-# 1. 语法 + 安装脚本 + 文档/任务一致性（语法 100/100、docs:check 16 项、tasks 校验 907 项）
+# 1. 语法 + 安装脚本 + 文档/任务一致性（语法 119/119、docs:check 16 项、tasks 校验 907 项）
 npm run check; echo "check=$?"
 
-# 2. 离线测试（37 套 / 1273 项；&& 串联，必须看 $?）
+# 2. 离线测试（41 套 / 1440 项；&& 串联，必须看 $?）
 npm test; echo "test=$?"
 
-# 3. 真驱动运行时（只读观察；默认 MCP 18/18，CLI 回退也 18/18）
-node verify-runtime.mjs
+# 3. 真机发布聚合门禁（一次共享 fixture/进程：runtime 18 + features 17 + safety 13 + notepad 33 = 81/81）
+node evals/release-live.mjs
+#    兼容/单 phase 调试入口（旧命令仍可用）：
+#    node verify-runtime.mjs
+#    node tests/live-action.e2e.mjs 3
+#    node evals/probe-safety-runtime.mjs
+#    node evals/probe-features-live.mjs
+
+# 4. CLI transport 回退（18/18；默认 MCP 已在 release-live 的 runtime phase 覆盖）
 CUA_DRIVER_TRANSPORT=cli node verify-runtime.mjs
 
-# 4. 真桌面动作闭环（33/33；会打开临时记事本，按精确 HWND 清理并复核 0 残留）
-node tests/live-action.e2e.mjs 3
-
-# 5. 安全运行时（13/13）
-node evals/probe-safety-runtime.mjs
-
-# 6. eval oracle 双向验证（S4 dirty 组 16/17 PASS + t13 SKIP；全阶段 41 任务 40/41 PASS + t13 SKIP）
-node evals/verify-oracles.mjs --stage S4
+# 5. eval oracle 双向验证（全量 41 任务一次运行，输出现 S4 阶段汇总：16/17 PASS + t13 SKIP；全量 40/41 PASS + t13 SKIP）
 node evals/verify-oracles.mjs
+#    仅调试单阶段时才单独跑，不用于发布门禁重复执行：
+#    node evals/verify-oracles.mjs --stage S4
 
-# 7. 默认路径优化复验（只写 $TEMP%，不进仓库；精确一次 oracle + 驱动调用分解）
+# 6. 默认路径优化复验（只写 $TEMP%，不进仓库；精确一次 oracle + 驱动调用分解）
 node evals/probe-plugin-perf.mjs --profiles default,ablation --rounds 3 --out "$TEMP/cu-plugin-perf.json"
 
-# 8. 打包面（当前 108 文件；确认没有 node_modules/.dsh-test/tests/evals）
+# 7. 打包面（当前 127 文件；确认没有 node_modules/.dsh-test/tests/evals）
 npm pack --dry-run --json
 ```
 
@@ -79,7 +81,7 @@ npm run check; echo "check=$?"
 node -e "const f=require('./tests/docs.facts.json'); console.log(f)"
 ```
 
-当前受检基线（2026-12-17 工作树，dsh 0.3.0-rc.3 已升级并验证）：工具 23（dispatcher 2/21、hybrid 7/16）、配置 34、离线 37 套/**1273** 项、`npm run check` 通过（语法 100/100、`docs:check` 16 项、tasks 校验 907 项）、pack 108 文件；真机门禁：`verify-runtime` 18/18 MCP+CLI、`probe-safety-runtime` 13/13、`live-action` 33/33、全量 oracle 40/41 + t13 SKIP、S4 16/17 + t13 SKIP、host restart 12/12 / fork 10/10 / ptc 8/8 / rc3 13/13、C28 perf 最终 72/72（default/ablation ×3；首轮高负载 71/72 记 ENV）；C28/C23 改动已提交推送 `4b87562`（未发版）；2026-12-17 在 dsh 0.3.0-rc.3 上重跑 L1/L2 对比（插件 L1 17/17、官方 15/17，L2 双臂 9/9，EVIDENCE §66）并扩展复杂综合任务 workflow/formflow/dualwin（双臂各 9/9 PASS，总 wall 1,410.6s→616.4s、总 token 4,333,116→1,786,522，EVIDENCE §67）；对比文档与复杂任务夹具/探针扩展已随 `c04e50f` 提交推送；发布前按 §3 复跑。任何计数变化先改 `tests/docs.facts.json` 与源头，再同步文档。
+当前受检基线（2026-12-18 工作树，dsh 0.3.0-rc.3 已升级并验证）：工具 25（dispatcher 2 可见/23 隐藏、hybrid 7 可见/18 隐藏）、配置 38、离线 41 套/**1440** 项、`npm run check` 通过（语法 119/119、`docs:check` 16 项、tasks 校验 907 项）、pack 127 文件；真机门禁：`evals/release-live.mjs` **81/81**（runtime 18/18、features 17/17、safety 13/13、notepad 33/33，EVIDENCE §75）、`CUA_DRIVER_TRANSPORT=cli node verify-runtime.mjs` 18/18、全量 oracle 40/41 + t13 SKIP（阶段汇总 S4 16/17 + t13 SKIP）、perf 72/72（default/ablation ×3）、host restart 12/12 / fork 10/10 / ptc 8/8 / rc3 13/13；能力—应用面与缺陷修复见 EVIDENCE §73/§74，发布前测试聚合见 EVIDENCE §75；发布前按 §3 复跑。任何计数变化先改 `tests/docs.facts.json` 与源头，再同步文档。
 
 ### 3.1 最近一次工作树门禁重跑（2026-12-15，EVIDENCE §59）
 

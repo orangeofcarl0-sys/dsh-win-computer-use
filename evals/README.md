@@ -2,7 +2,7 @@
 
 > 目的：定义 S1-S4 测试阶段、41 条任务、oracle 与 AC2 契约、runner、verdict 语义、variant/dirty 规则、目录结构与探针入口；逐轮运行结果只追加到 [docs/EVIDENCE.md](../docs/EVIDENCE.md)。
 > 读者：维护者、评测者。`evals/` **不进入 npm 发布包**。
-> 状态：内部开发手册｜最后核对 2026-12-18（当前任务集：S1 10 / S2 5 / S3 26 / S4 17，成员合计 **58**，唯一任务 **41**；离线 `npm test` 41 套 / 1440 项，`npm run check` 通过（语法 113/113、`docs:check` 16 项、tasks 校验 907 项），pack 127 文件；oracle 全量 40/41 PASS + t13 SKIP、S4 16/17 PASS + t13 SKIP；2026-12-17 对比重跑插件 L1 17/17、官方 15/17、L2 双臂 9/9；复杂综合任务 workflow/formflow/dualwin 双臂各 9/9 PASS（总 wall 1,410.6s→616.4s、总 token 4,333,116→1,786,522），EVIDENCE §66/§67）。
+> 状态：内部开发手册｜最后核对 2026-12-18（当前任务集：S1 10 / S2 5 / S3 26 / S4 17，成员合计 **58**，唯一任务 **41**；离线 `npm test` 41 套 / 1440 项，`npm run check` 通过（语法 119/119、`docs:check` 16 项、tasks 校验 907 项），pack 127 文件；oracle 全量 40/41 PASS + t13 SKIP、阶段汇总 S4 16/17 PASS + t13 SKIP；发布前真机聚合 `release-live` 81/81（runtime/features/safety/notepad，EVIDENCE §75）；2026-12-17 对比重跑插件 L1 17/17、官方 15/17、L2 双臂 9/9；复杂综合任务 workflow/formflow/dualwin 双臂各 9/9 PASS（总 wall 1,410.6s→616.4s、总 token 4,333,116→1,786,522），EVIDENCE §66/§67）。
 > 相关：[docs/TESTING.md](../docs/TESTING.md) · [docs/EVIDENCE.md](../docs/EVIDENCE.md) · [docs/CU-COMPARE.md](../docs/CU-COMPARE.md) · [docs/DYNAMIC-SURFACE.md](../docs/DYNAMIC-SURFACE.md) · [docs/TRAJECTORY-ANALYSIS.md](../docs/TRAJECTORY-ANALYSIS.md) · [docs/WINDOWS.md](../docs/WINDOWS.md) · [COVERAGE.md](COVERAGE.md) · [RETIRED.md](RETIRED.md) · [BLOCKED.md](BLOCKED.md)。
 
 > **命名说明（2026-11-19）**：本文的 S1-S4 是**测试阶段**：S1 基础功能、S2 像素定位、S3 覆盖面任务集、S4 Dirty 能力任务集。旧文档里的 `S4` 指 0.5.4 的整套评测系统，已全局改称 `eval`；旧 `S2` 是像素定位修订，`S3a`/`S3b` 是视觉断言/观察者工作流，均改为描述性名称。`S4_*` 环境变量、`~/.dsh/s4-evals/` 与 `S4 Bar` 等 fixture 字符串是冻结兼容名，不代表新阶段。
@@ -11,7 +11,7 @@
 
 | 阶段 | 定义 | 非任务层 | 任务成员 |
 |---|---|---|---|
-| **S1 基础功能** | 单应用、确定性终态、基本 UI 原语 | 离线 37 套 / 1273 项；`verify-runtime` 18/18；`live-action.e2e` 33 步；`probe-winui-keys` | t01/t03/t04/t05/t06/t07/t09/t10/t21/wa2（10） |
+| **S1 基础功能** | 单应用、确定性终态、基本 UI 原语 | 离线 41 套 / 1440 项；`release-live` 81/81；`verify-runtime` 18/18；`live-action.e2e` 33 步；`probe-winui-keys` | t01/t03/t04/t05/t06/t07/t09/t10/t21/wa2（10） |
 | **S2 像素定位** | 坐标、像素、拖拽、zoom/from_zoom | `observe.coords`、`human.click`、`action-bounds` 坐标用例；`probe-from-zoom`/`probe-modifier`/`probe-private-drag`/`probe-driver-shape`/`probe-native-freshness` | t11 / dpi01 / p01 / p02 / p03（5） |
 | **S3 覆盖面任务集** | 多应用/文件/Office/浏览器/委派/导航/对话框/恢复/安全契约 | `probe-uia-text`、`probe-common-dialogs`、`probe-wpf-dialog`、`probe-cross-il` | t12–t20、t22、t23、w01/w02/sec01–sec04/rec01–rec03/combo01/combo02/b01/term01/a11y01/x1（26） |
 | **S4 Dirty 能力任务集** | 脏桌面下的任务收敛、焦点、用户状态保留与清理 | `probe-combo-foreground`、`probe-modal-*` | t11–t18/t23/sec01–sec04/combo01/combo02/rec02/rec03（17） |
@@ -111,7 +111,7 @@ evals/
 - **官方 CUA 对照**：`probe-cu-compare.mjs`（L1 无模型 17 用例 ×2 臂 ×3 轮矩阵）、`probe-cu-compare-model.mjs`（L2 同宿主同模型默认三任务端点；2026-12-17 扩展复杂综合任务 `workflow`/`formflow`/`dualwin`，支持 `form` WPF 夹具与多夹具双窗口）、`lib/cu-compare-*.mjs` 公共底座。结果见 [docs/CU-COMPARE.md](../docs/CU-COMPARE.md)。
 - **输入/手势/菜单/窗口**：`probe-winui-keys`、`probe-from-zoom`、`probe-modifier`、`probe-private-drag`、`probe-modifier-drop`（含 `--excel`）、`probe-combo-foreground`、`probe-native-button`、`probe-ops`、`probe-launch`、`probe-scroll`。
 - **模态/观察/对话框**：`probe-modal-timeout`、`probe-modal-escapes`、`probe-native-dialog`、`probe-common-dialogs`、`probe-gesture-truth`、`probe-wpf-dialog`、`probe-chromium-dialogs`、`probe-uia-patterns`（配套 `.ps1`）、`probe-uia-text`、`probe-driver-shape`、`probe-native-freshness`。
-- **安全/后台/平台/系统**：`probe-safety-runtime`、`probe-features-live`（真机 OCR/SoM/像素/弹窗/visual_expect/batch/readback；自建 WinForms fixture + owned popup，精确 HWND/PID 清理）、`probe-enhancements-ab`（真实模型 A/B：OCR/像素/标注耗时、SoM 准确率/成本、detail/max_nodes token 降幅、computer_batch 轮次/wall；报告 `%TEMP%`；汇总见 [docs/ENHANCEMENTS-AB.md](../docs/ENHANCEMENTS-AB.md)）、`probe-cross-il`、`probe-background-input`（`--elevated`）、`probe-b2-elevated`、`probe-display`、`probe-win-gaps`、`probe-platform`。
+- **安全/后台/平台/系统**：`evals/release-live.mjs`（发布前真机聚合入口：runtime 18 + features 17 + safety 13 + notepad 33 = 81 项，一次共享 release-fixture/插件进程/驱动会话，阶段间控制文件 reset；旧 `probe-safety-runtime`、`probe-features-live`、`tests/live-action.e2e.mjs`、`verify-runtime.mjs` 保留兼容入口/单 phase 调试；自有窗口按精确 HWND/PID 清理）、`probe-safety-runtime`、`probe-features-live`（真机 OCR/SoM/像素/弹窗/visual_expect/batch/readback；自建 WinForms fixture + owned popup，精确 HWND/PID 清理）、`probe-enhancements-ab`（真实模型 A/B：OCR/像素/标注耗时、SoM 准确率/成本、detail/max_nodes token 降幅、computer_batch 轮次/wall；报告 `%TEMP%`；汇总见 [docs/ENHANCEMENTS-AB.md](../docs/ENHANCEMENTS-AB.md)）、`probe-cross-il`、`probe-background-input`（`--elevated`）、`probe-b2-elevated`、`probe-display`、`probe-win-gaps`、`probe-platform`。
 - **UI 探索/诊断（非门禁）**：`probe-approval`、`probe-compat`、`probe-footer`、`probe-inspect`、`probe-menu`/`probe-menu2`、`probe-picker`/`probe-picker2`、`probe-newsession*`/`probe-session`、`probe-rows`、`probe-rounds`、`probe-send`、`probe-t01`、`probe-turn`、`probe-ui`、`probe-vision`、`probe-model` 等历史/诊断脚本；维护时不要把它们加入发布包或 `npm test`。
 
 - 任务沙箱：`%USERPROFILE%\.dsh\s4-evals\<taskId>\`（历史命名，冻结）。
@@ -209,8 +209,12 @@ node evals/headless-run.mjs --tasks t01 --repeats 3 --timeout-min 10
 # 参数化：声明 variants 的任务跑 1..N；未声明任务只跑 variant 1
 node evals/headless-run.mjs --tasks t21,t22,a11y01 --variants 3 --timeout-min 10
 
+node evals/release-live.mjs
+node evals/release-live.mjs --phases runtime,safety,features
+node evals/release-live.mjs --phases notepad --rounds 3 --out "$TEMP/release-live.json"
+
 node evals/verify-oracles.mjs
-node evals/verify-oracles.mjs --stage S4
+node evals/verify-oracles.mjs --stage S4  # 仅单阶段调试；发布门禁用全量输出的阶段汇总
 node evals/verify-oracles.mjs --tasks t11,t15
 node evals/verify-oracles.mjs --tasks t21,t22,a11y01 --variants 3
 
@@ -311,9 +315,9 @@ node evals/ab-summary.mjs --dir evals/headless-runs/ab --tasks t01,t05
 **当前基线（2026-12-16，当前工作树）**：
 
 - 任务集 **41** 条：S1 10 / S2 5 / S3 26 / S4 17（成员合计 58，唯一任务 41）；`node tests/tasks.check.mjs` 通过。
-- `verify-oracles` 全量 **40/41 PASS + t13 SKIP**（0 FAIL/ENV/dirty；2026-12-16 C28 后日志 `2026-12-16T15-13-09`）；`--stage S4` **16/17 PASS + t13 SKIP**（0 FAIL/ENV/dirty；日志 `2026-12-16T15-04-26`）。
+- `verify-oracles` 全量 **40/41 PASS + t13 SKIP**（0 FAIL/ENV/dirty；全量一次输出 `阶段汇总`，S4 为 **16/17 PASS + t13 SKIP**；2026-12-18 工作树，EVIDENCE §75）；`--stage S4` 仅保留单阶段调试。
 - p01-p03 AC2 **3/3 PASS**；t21/t22/a11y01 variants **9/9 PASS**（2026-11-21 记录）；compare 复验插件 17 项全 PASS、官方 16/17、L2 visual 两臂各 3/3（2026-12-15，EVIDENCE §53）。
-- 离线 `npm test` **37 套 / 1273 项**；`npm run check` 通过（语法 **100/100**、`docs:check` **16 项**、tasks 校验 **907 项**）；pack **108 文件**；`verify-runtime` CLI 18/18；默认 MCP 2026-12-17 补跑 18/18（先前 DOSBox 窗口 12/18 ENV 已关闭，EVIDENCE §68）；`live-action.e2e.mjs 3` **33/33**；`probe-safety-runtime` **13/13**。逐项证据与历史索引见 [docs/TESTING.md](../docs/TESTING.md) §11 与 [docs/EVIDENCE.md](../docs/EVIDENCE.md) §63/§64/§65/§68。
+- 离线 `npm test` **41 套 / 1440 项**；`npm run check` 通过（语法 **119/119**、`docs:check` **16 项**、tasks 校验 **907 项**）；pack **127 文件**；`evals/release-live.mjs` **81/81**（runtime 18、features 17、safety 13、notepad 33，EVIDENCE §75）；`CUA_DRIVER_TRANSPORT=cli node verify-runtime.mjs` **18/18**；`live-action.e2e.mjs 3` **33/33**；`probe-safety-runtime` **13/13**。逐项证据与历史索引见 [docs/TESTING.md](../docs/TESTING.md) §11 与 [docs/EVIDENCE.md](../docs/EVIDENCE.md) §74/§75。
 - **2026-12-17 探针状态**：`probe-expand-host` rc.3 restart **12/12**、fork **10/10**、ptc **8/8**、rc3 **13/13**，0.2.2-rc.5 降级 **8/8**（2026-12-16，EVIDENCE §63）；`probe-ptc-live` paste/inputgap 各 **8/8**（2026-12-15）；`probe-cache-ab` 2026-12-15 opencode 3×3 **9/9 pass**（回退路由，保持 opt-in），2026-12-16 官方 `deepseek-flash` 1 轮 smoke 因 `QUOTA: Insufficient Balance` ENV（EVIDENCE §65）；`probe-plugin-perf` C28 后复跑与调用分解见 EVIDENCE §64（报告只写 `%TEMP%`）；`probe-cu-compare` / `probe-cu-compare-model` 2026-12-17 dsh 0.3.0-rc.3 复跑插件 L1 17/17、官方 15/17（WPF `background_click` 已知限制 + `show_activate` 环境）、L2 默认三任务双臂 9/9；复杂综合任务 workflow/formflow/dualwin 双臂各 9/9（总 wall 1,410.6s→616.4s、总 token 4,333,116→1,786,522；24 fixture 全关），EVIDENCE §66/§67（详见 [CU-COMPARE](../docs/CU-COMPARE.md) §2–§3.1）。
 
 **政策**：

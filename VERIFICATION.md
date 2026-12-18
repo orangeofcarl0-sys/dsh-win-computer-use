@@ -2,7 +2,7 @@
 
 > 目的：把“声称支持”变成可复现的当前证据；区分最近一次重跑、完整通过基线、条件/历史验证与未验证项，逐轮原始记录见 [docs/EVIDENCE.md](docs/EVIDENCE.md)。
 > 读者：使用者、集成者、维护者、安全审查者、评测者。
-> 状态：当前参考｜最后核对 2026-12-18（`v0.9.0` 已发布；**2026-12-17/18 工作树（未发布、未提交）** 离线 **41 套 / 1440 项 / 0 失败**、语法 **113/113**、docs:check 16、tasks 907、pack **127 文件**；本轮真机复跑：`verify-runtime` MCP/CLI 各 18/18、`live-action` 33/33、`probe-safety-runtime` 13/13、S4 oracle 16/17 + t13 SKIP、全量 oracle 40/41 + t13 SKIP、新特性真机探针 17/17、perf 72/72、host 探针 restart 12/12 / fork 10/10 / ptc 8/8 / rc3 13/13；详见 §1.8 与 [EVIDENCE §71/§73/§74](docs/EVIDENCE.md)；0.9.0 发布历史见 §1.7 与 EVIDENCE §69）。
+> 状态：当前参考｜最后核对 2026-12-18（`v0.9.0` 已发布；**2026-12-17/18 工作树（未发布、未提交）** 离线 **41 套 / 1440 项 / 0 失败**、语法 **119/119**、docs:check 16、tasks 907、pack **127 文件**；本轮真机复跑：`evals/release-live.mjs` **81/81**（一次共享 fixture/插件进程，EVIDENCE §75）、`verify-runtime` CLI 18/18、`live-action` 33/33、`probe-safety-runtime` 13/13、全量 oracle 40/41 + t13 SKIP（阶段汇总 S4 16/17 + t13 SKIP）、新特性真机探针 17/17、perf 72/72、host 探针 restart 12/12 / fork 10/10 / ptc 8/8 / rc3 13/13；详见 §1.8 与 [EVIDENCE §71/§73/§74/§75](docs/EVIDENCE.md)；0.9.0 发布历史见 §1.7 与 EVIDENCE §69）。
 > 相关：[docs/TESTING.md](docs/TESTING.md) · [docs/EVIDENCE.md](docs/EVIDENCE.md) · [docs/CU-COMPARE.md](docs/CU-COMPARE.md) · [docs/WINDOWS.md](docs/WINDOWS.md) · [docs/DRIVER-SDK.md](docs/DRIVER-SDK.md) · [MAINTAINING](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/MAINTAINING.md) · [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md) · [evals/README](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/evals/README.md)。
 
 ## 1. 当前基线、最近重跑与环境
@@ -46,7 +46,7 @@
 | 默认路径优化（未发布工作树） | ✅ 默认路径中位 `ax_full` 4,543→762ms、`element_actions` 16,564→2,955ms、`coordinate_click` 14,351→1,541ms、`ptc_paste` 24,002→5,021ms；本轮复跑 72/72 PASS（default 中位 `ax_full` 741.9ms 等，见 §59） | Windows 11 / cua-driver 0.52.13 | `probe-plugin-perf.mjs`；[EVIDENCE §56](docs/EVIDENCE.md)、[EVIDENCE §59](docs/EVIDENCE.md)、[docs/CU-COMPARE.md](docs/CU-COMPARE.md) §5/§2–§3 |
 | 持久进程/状态隔离复审修复（未发布工作树） | ✅ sidecar/MCP 代际与 stop/队列 deadline、lifecycle 清理、`lastClickTarget` 入 RuntimeState、移除 `lastActive`、request-scope 中性化与死代码清理；离线 37/1234、语法 100/100、pack 108、runtime MCP/CLI 18/18、safety 13/13、live 33/33 | Windows 11 / cua-driver 0.52.13 | [EVIDENCE §57](docs/EVIDENCE.md) |
 
-> `1273`（当前工作树离线）/`1240`（0.8.0 发布前基线）、`18/18`、`108 文件`、`100/100`、`16 项`、`907 项` 与当前门禁输出对齐；逐轮原始日志（`evals/verify-runs/`、`evals/headless-runs/`、`%TEMP%` 报告）不入库。
+> 当前工作树基线为离线 `1440` 项、语法 `119/119`、pack `127` 文件；历史基线 `1273`（0.9.0 发布前）/`1240`（0.8.0 发布前）、`18/18`、`108 文件`、`100/100`、`16 项`、`907 项` 保持历史口径，与各自轮次记录对齐；逐轮原始日志（`evals/verify-runs/`、`evals/headless-runs/`、`%TEMP%` 报告）不入库。
 
 ### 1.3 2026-12-16 dsh 0.3.0-rc.3 真机与全量验证（未发布工作树）
 
@@ -131,14 +131,15 @@
 | 项 | 本轮结果 | 说明 |
 |---|---|---|
 | 离线测试 | ✅ `npm test` **41 套 / 1440 项 / 0 失败**（2026-12-17/18 工作树） | 能力—应用面：`capability-catalog.test.mjs` 10、`dispatcher.test.mjs` +6、`contracts.test.mjs` +1；缺陷修复（D1–D10）：`visual-enhance` 39→54（+15）、`batch` 26→48（+22）、`contracts` +7、`trajectory` 20→24（+4）、`ptc` 212→213（+1），合计 +49；41 套全部通过 |
-| 检查/语法 | ✅ `npm run check` 通过：语法 **113/113** JS + `bash -n` 2 脚本 + `docs:check` 16 项 + tasks 校验 **907 项** | 新增 11 个 lib JS（batch/hostWindow/readback/pixelEffect/windowsFrame/observe frames/visual 4 个、capabilityCatalog） |
+| 检查/语法 | ✅ `npm run check` 通过：语法 **119/119** JS + `bash -n` 2 脚本 + `docs:check` 16 项 + tasks 校验 **907 项** | 新增 11 个 lib JS + 6 个 evals 发布聚合 JS（release-live/release-fixture/4 phase） |
 | 打包 | ✅ `npm pack --dry-run --json` **127 文件**（无 tests/evals/node_modules） | 新增 5 个只读/可选 `tools/*.ps1`、11 个 lib 模块、docs/DESIGN-PRINCIPLES.md 与 docs/CAPABILITY-MAP.md；`package.json` 权限 commands 同步 |
 | 设计原则 | ✅ 新增 [docs/DESIGN-PRINCIPLES.md](docs/DESIGN-PRINCIPLES.md)，同步 docs/README、README、ARCHITECTURE、ROADMAP §8/§9 与 ENHANCEMENTS-AB | 规范性文档；不改变默认行为、工具/配置/错误码 |
 | 能力—应用面 | ✅ 新增 [docs/CAPABILITY-MAP.md](docs/CAPABILITY-MAP.md)（24 能力 / 9 条件类 / 9 任务族）与 `lib/capabilityCatalog.js`；`computer_do` catalog 支持能力/应用查询、status diagnostics 加 `capabilitySurface` | 新套件 `capability-catalog.test.mjs` 10 项、dispatcher +6、contracts +1；不新增工具/配置/action，默认行为不变 |
 | 缺陷审计修复（D1–D10） | ✅ 视觉 OCR 共享脱敏/截断 fail-closed、`computer_popup` pid/可见顶层校验+OCR 摘要、region_changed 基线代次/TTL/清理/重抓、像素零阈值与逆序拒绝、`verify_region` discard/fallback 后置合并/子检查隔离、`expect_effect` 安全结果、batch dry-run 完整校验+安全步骤摘要、trajectory 白名单结构化/计数、pipeline 错误 meta not_sent、hostWindowGuard 显式目标与 PTC 授权 | 离线 +49 项（visual-enhance +15、batch +22、contracts +7、trajectory +4、ptc +1）；默认 off/25 工具/38 配置键/action 枚举不变；详见 EVIDENCE §74 |
+| 发布前真机聚合 | ✅ `evals/release-live.mjs` **81/81**（runtime 18/18、features 17/17、safety 13/13、notepad 33/33；共享 release-fixture/插件进程/驱动会话，fixture cleanup closed=true；EVIDENCE §75） | 旧 `verify-runtime.mjs`/`probe-safety-runtime`/`probe-features-live`/`live-action.e2e` 保留兼容封装；oracle 全量一次输出 S4 阶段汇总；详见 EVIDENCE §75 |
 | 真机运行时 | ✅ `verify-runtime` **18/18**（默认 MCP）与 `CUA_DRIVER_TRANSPORT=cli` **18/18** | exit 0；测试窗口 `T3 Code (Beta).exe` pid=58004 window_id=199872；cua-driver 0.52.13 |
 | 真桌面/安全 | ✅ `live-action.e2e.mjs 3` **33/33**；`probe-safety-runtime` **13/13**（2026-12-18 复跑 13/13，EVIDENCE §74） | exit 0；live 目标窗口按精确 HWND（2559784/2363098，pid 35264）UIA `WindowPattern.Close` 清理并复核无 Notepad 残留；运行前无用户 Notepad |
-| eval oracle | ✅ S4 **16/17 PASS + t13 SKIP**；全量 **40/41 PASS + t13 SKIP** | exit 0；0 FAIL/ENV/dirty；日志 `evals/verify-runs/2026-12-17T10-27-22` 与 `2026-12-17T10-57-50`（gitignored） |
+| eval oracle | ✅ 全量单次 **40/41 PASS + t13 SKIP**（阶段汇总 S4 **16/17 PASS + t13 SKIP**） | exit 0；0 FAIL/ENV/dirty；日志 `evals/verify-runs/2026-12-18T08-41-16`（gitignored）；发布门禁不再重复跑 `--stage S4`；详见 EVIDENCE §75 |
 | 新特性真机探针 | ✅ `evals/probe-features-live.mjs` **17/17 PASS**（2026-12-18 复跑，EVIDENCE §74；初跑 §71） | 自建 WinForms 主窗+owned popup，精确 HWND/PID 清理（复跑 fixture pid=8796 已退出）；OCR/SoM 标注/`verify_region`/`region_changed`/`visual_expect`/`computer_popup`（capture 仅 OCR 摘要）/`computer_batch`/`observe_after`/`expect_effect`/默认 off 拒绝 |
 | 默认路径性能 | ✅ `probe-plugin-perf --profiles default,ablation --rounds 3` **72/72 PASS** | `runs=72 failures=0 cleanupFailures=0 clipboardRestoreFailures=0`；报告 `%TEMP%/cu-plugin-perf-features-2026-12-17.json` |
 | host 探针（mock provider） | ✅ restart **12/12**、fork **10/10**、ptc **8/8**、rc3 **13/13**（EVIDENCE §71） | 临时 `DSH_HOME`/profile；expand observe 现新增 2 工具（`screen_zoom`+`computer_popup`），初始可见工具数 25 / 展开后 27 |
@@ -287,12 +288,11 @@ opencode / deepseek-v4.1-flash，重复请求同一前缀：
 npm install
 npm run check; echo "check=$?"
 npm test; echo "test=$?"
-node verify-runtime.mjs
+node evals/release-live.mjs
 CUA_DRIVER_TRANSPORT=cli node verify-runtime.mjs
-node tests/live-action.e2e.mjs 3
-node evals/probe-safety-runtime.mjs
+# 兼容/单 phase 调试：node verify-runtime.mjs | node tests/live-action.e2e.mjs 3 | node evals/probe-safety-runtime.mjs | node evals/probe-features-live.mjs
 node evals/verify-oracles.mjs
-node evals/verify-oracles.mjs --stage S4
+# 仅单阶段调试：node evals/verify-oracles.mjs --stage S4（发布门禁用全量输出的阶段汇总，不重复跑）
 npm pack --dry-run --json
 
 # dsh 0.2.2+ 真机加载（headless 默认禁用 credentials；overlay 需启用）
@@ -314,16 +314,17 @@ node evals/probe-ptc-live.mjs --case inputgap
 
 判据：
 
-- `npm test` 退出码 0，且最后每套都打印“全部通过”；总数 **1273**（2026-12-16 当前工作树；0.8.0 发布前为 1240；各套断言数见 [docs/TESTING.md](docs/TESTING.md) §3.1；EVIDENCE §63）。
-- `npm run check` 退出码 0：语法 **100/100**（100 JS + 2 bash `-n`）+ `docs:check` 16 项 + tasks 校验 **907 项**（S1-S4 阶段、脚本、AC2、variant、coverage 引用）。
+- `npm test` 退出码 0，且最后每套都打印“全部通过”；总数 **1440**（2026-12-18 当前工作树；历史 1273/1240 保持历史口径；各套断言数见 [docs/TESTING.md](docs/TESTING.md) §3.1；EVIDENCE §74）。
+- `npm run check` 退出码 0：语法 **119/119** JS（含 6 个 evals 发布聚合 JS）+ 2 bash `-n` + `docs:check` 16 项 + tasks 校验 **907 项**（S1-S4 阶段、脚本、AC2、variant、coverage 引用）。
+- `release-live` 输出 **81/81 通过**（runtime 18、features 17、safety 13、notepad 33）；共享 fixture 按精确 HWND/PID 清理；notepad 残留标签按脚本报告人工关闭。
 - `verify-runtime` 输出 `结果：18/18 通过`；默认 MCP 与 `CUA_DRIVER_TRANSPORT=cli` 都必须通过。
 - `live-action` 输出 **33/33**（会打开临时记事本窗口；按精确 HWND 清理，不按进程名杀，残留需如实报告）。
 - `probe-safety-runtime` 输出 **13/13**。
-- `verify-oracles` 全量 **40/41 PASS + t13 SKIP**；S4 **16/17 PASS + t13 SKIP**；SKIP 不是 PASS，dirty/ENV 不计入 pass。若桌面有用户 Notepad 运行，默认门禁会因 TabState 保护拒绝备份（exit 2）；不要关闭用户窗口，保存后重跑。`--isolation dirty` 的替代结果用于定位，不冒充默认/全量门禁通过（§1.1、EVIDENCE §59）。
+- `verify-oracles` 全量 **40/41 PASS + t13 SKIP**，输出 `阶段汇总` 中 S4 为 **16/17 PASS + t13 SKIP**；SKIP 不是 PASS，dirty/ENV 不计入 pass。若桌面有用户 Notepad 运行，默认门禁会因 TabState 保护拒绝备份（exit 2）；不要关闭用户窗口，保存后重跑。`--isolation dirty` 的替代结果用于定位，不冒充默认/全量门禁通过（§1.1、EVIDENCE §59）。
 - 对比/性能探针：2026-12-17 dsh 0.3.0-rc.3 复跑插件 L1 17/17（51/51 轮）、官方 15/17（WPF `background_click` 已知限制 + `show_activate` 环境）；L2 默认三任务两臂均 9/9、无 ENV/timeout，插件 wall/token/steps/calls 更低；复杂综合任务扩展（workflow/formflow/dualwin）两臂各 9/9 PASS，总 wall 1,410.6s→616.4s、总 token 4,333,116→1,786,522、steps 153→122、calls 144→113（EVIDENCE §67）；perf **72/72 PASS**、cleanupFailures=0。详见 [docs/CU-COMPARE.md](docs/CU-COMPARE.md) §2–§5 与 EVIDENCE §66/§67（历史 rc.2 轮次见 §53/§59）。
 - 阶段成员：S1 10 / S2 5 / S3 26 / S4 17（成员合计 58，唯一 41）；`node tests/tasks.check.mjs` 必须通过。
-- `npm pack --dry-run --json` 的文件数与 `tests/docs.facts.json` / [docs/store-evidence.md](docs/store-evidence.md) 一致（当前 **108 文件**）。
-- headless 探针的 `status` 返回 `dispatcher` / 2 可见 / 21 隐藏（`expand` 仅在 dsh 0.3 上显式设 `surfaceMode: expand` 并核对；0.2.2 会显示降级提示）。
+- `npm pack --dry-run --json` 的文件数与 `tests/docs.facts.json` / [docs/store-evidence.md](docs/store-evidence.md) 一致（当前 **127 文件**）。
+- headless 探针的 `status` 返回 `dispatcher` / 2 可见 / 23 隐藏（`expand` 仅在 dsh 0.3 上显式设 `surfaceMode: expand` 并核对；0.2.2 会显示降级提示）。
 - 若 `verify-oracles` 的 PowerShell 报 `Add-Type` 找不到 `C:\Windows\TEMP\*.cs`，先设 `TEMP`/`TMP` 到 `%LOCALAPPDATA%\Temp`。
 
 ## 7. 证据约定

@@ -2,7 +2,7 @@
 
 > 目的：提供 DSH STORE 审查所需的一次性 profile 安装、启动、卸载证据、权限面与可复现步骤。
 > 读者：DSH STORE 审查者、部署维护者、安全审查者。
-> 状态：当前参考｜最后核对 2026-12-18（包名 `dsh-win-computer-use`；npm 最新发布 `0.9.0`，tag `v0.9.0`；0.9.0 后未发布工作树新增回执/验证/generation fence/观察帧/宿主窗口保护/opt-in batch/可选视觉增强、设计原则与能力—应用面，并完成 D1–D10 缺陷审计修复（OCR 共享脱敏/截断 fail-closed、弹窗校验与摘要、region 基线生命周期、verify_region 清理、batch dry-run/步骤摘要、trajectory 结构化、错误 meta、hostWindowGuard/PTC 授权），版本仍 0.9.0，未 commit/push/tag/发布；当前离线基线 41 套 / 1440 项、语法 113/113、pack 127 文件）。
+> 状态：当前参考｜最后核对 2026-12-18（包名 `dsh-win-computer-use`；npm 最新发布 `0.9.0`，tag `v0.9.0`；0.9.0 后未发布工作树新增回执/验证/generation fence/观察帧/宿主窗口保护/opt-in batch/可选视觉增强、设计原则与能力—应用面，并完成 D1–D10 缺陷审计修复（OCR 共享脱敏/截断 fail-closed、弹窗校验与摘要、region 基线生命周期、verify_region 清理、batch dry-run/步骤摘要、trajectory 结构化、错误 meta、hostWindowGuard/PTC 授权），版本仍 0.9.0，未 commit/push/tag/发布；当前离线基线 41 套 / 1440 项、语法 119/119、pack 127 文件；发布前真机聚合 `evals/release-live.mjs` 81/81（EVIDENCE §75））。
 > 相关：[PERMISSIONS](../PERMISSIONS.md) · [VERIFICATION](../VERIFICATION.md) · [INSTALL](INSTALL.md) · [docs/README](README.md) · [docs/EVIDENCE](EVIDENCE.md) · [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md) · [MAINTAINING](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/MAINTAINING.md).
 
 ## 1. 一次性 profile 步骤（在 DSH 宿主执行）
@@ -40,7 +40,7 @@ rm -rf "$DSH_HOME"
 
 | 检查 | 命令 | 结果 |
 |---|---|---|
-| 语法 + 安装脚本 + 文档/任务一致性 | `npm run check` | 通过：语法 **113/113** JS + `bash -n install.sh uninstall.sh` + `docs:check` 16 项 + tasks 校验 **907 项** |
+| 语法 + 安装脚本 + 文档/任务一致性 | `npm run check` | 通过：语法 **119/119** JS + `bash -n install.sh uninstall.sh` + `docs:check` 16 项 + tasks 校验 **907 项** |
 | 入口可加载 | `node -e "import('./index.js')"` | 成功（导出 `name` / `inject` / `Config` / `apply` / `toolDefinitions`） |
 | 离线测试 | `npm test; echo $?` | **41 套 / 1440 ✅ / 0 ❌**（2026-12-17/18 工作树） |
 | dsh 真机加载（历史） | `dsh --profile headless --patch <overlay> ...` | 2026-11-12 当时 dsh 0.2.2-rc.1、1 轮 5 步、2 个可见、20 个隐藏（历史，EVIDENCE §26.1）；真实 `screen_observe` + dispatcher 路由 |
@@ -50,7 +50,7 @@ rm -rf "$DSH_HOME"
 | 安全护栏 | `guard()` / `wrap()` / `policy` | 凭据硬保护、无快照/过期拒绝、`allowedApps`、极危注记、stop/resume 锁存；`autonomy` 的 blocked/sensitive/locked/guarded 策略 |
 | 权限声明 | `PERMISSIONS.md` + `package.json dsh.permissions` | spawn 固定 argv、`shell:false`；核心无网络；可选 GLM 外呼如实声明；无 npm install/postinstall/prepare；插件运行时由 `lib/lifecycle.js` + `ctx.effect` 清理持久 helper |
 | 文档/任务一致性 | `npm run check` | 工具/配置/错误码/链接/计数/标题结构 + S1-S4 阶段/脚本/AC2/coverage |
-| 当前工作树真机复核 | `verify-runtime` / `live-action.e2e.mjs 3` / `probe-safety-runtime` / `verify-oracles` | **18/18**（MCP 与 `CUA_DRIVER_TRANSPORT=cli` 各一次）；**33/33**；**13/13**；全量 oracle **40/41 PASS + t13 SKIP**（S4 **16/17 PASS + t13 SKIP**，0 FAIL/ENV/dirty）（EVIDENCE §50/§56/§57） |
+| 当前工作树真机复核 | `node evals/release-live.mjs`（聚合 runtime/features/safety/notepad）/ `CUA_DRIVER_TRANSPORT=cli node verify-runtime.mjs` / `verify-oracles` | `release-live` **81/81**（runtime 18、features 17、safety 13、notepad 33；共享 fixture/进程，EVIDENCE §75）；CLI runtime **18/18**；全量 oracle **40/41 PASS + t13 SKIP**（阶段汇总 S4 **16/17 PASS + t13 SKIP**，0 FAIL/ENV/dirty）（EVIDENCE §75/§63） |
 | 打包面 | `npm pack --dry-run --json` | **127 文件**，清单见 §4，无 `tests/`/`evals/`/`node_modules/` |
 
 ## 3. STORE 信号与权限边界
@@ -221,7 +221,7 @@ CUA_DRIVER_TRANSPORT=cli node verify-runtime.mjs
 ## 6. 已知限制与版本/部署状态
 
 - **npm**：已发布 `dsh-win-computer-use@0.9.0`（2026-12-17；tag `v0.9.0`）；`dsh-market`/`dsh plugin add dsh-win-computer-use` 的 npm tarball 安装路径可用（需宿主支持）。发布包为 **108 文件**（含 `lib/lifecycle.js`、`lib/request-scope.js` 等）。
-- **当前分支/工作树**：0.9.0 已发布（tag `v0.9.0`）；0.9.0 后未发布工作树含回执/验证/generation/opt-in batch/可选视觉增强、设计原则与能力—应用面及 D1–D10 缺陷审计修复（41 套 / 1440 项、语法 113/113、docs:check 16、pack 127 文件）；改动未 commit/push/tag/publish；dsh 0.3.0-rc.3 真机/发布前门禁见 EVIDENCE §63/§64/§65/§68/§69；2026-12-17 对比测试重跑与复杂综合任务扩展见 EVIDENCE §66/§67；能力—应用面与缺陷修复见 EVIDENCE §73/§74。
+- **当前分支/工作树**：0.9.0 已发布（tag `v0.9.0`）；0.9.0 后未发布工作树含回执/验证/generation/opt-in batch/可选视觉增强、设计原则与能力—应用面及 D1–D10 缺陷审计修复（41 套 / 1440 项、语法 119/119、docs:check 16、pack 127 文件）；改动未 commit/push/tag/publish；dsh 0.3.0-rc.3 真机/发布前门禁见 EVIDENCE §63/§64/§65/§68/§69；2026-12-17 对比测试重跑与复杂综合任务扩展见 EVIDENCE §66/§67；能力—应用面与缺陷修复见 EVIDENCE §73/§74；发布前真机聚合与 oracle 去重见 EVIDENCE §75。
 - **web profile 部署**：已安装 `dsh-win-computer-use@0.9.0`（备份 `dsh-win-computer-use.0.8.0-kept`；更早 0.7.0/0.6.0 备份保留；旧 `dsh-computer-use` 0.5.6 已移除，`dsh-computer-use.0.5.5-kept` 保留）并已重启 dsh web（3080 监听，未认证返回 401）；`--dump-config` 含插件块，重启日志无本插件加载错误；会话内工具冒烟待用户侧执行。
 - **headless profile**：默认禁用 `credentials`；不启用 overlay 会报 `MISSING_CREDENTIAL`，不是插件加载错误。2026-11-12 当时已在 dsh 0.2.2-rc.1 上完成真机加载与 5 步只读调用（当时 2 个可见、20 个隐藏，EVIDENCE §26.1）。
 - **平台**：Windows 深度实测；macOS 仅在 0.1–0.2 有基础路径记录、近期未回归；Linux 不在承诺范围。不要把“安装成功”当成“平台已验收”。

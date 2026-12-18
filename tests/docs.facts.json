@@ -10,7 +10,7 @@
   "taskFamilyCount": 9,
   "offlineSuites": 41,
   "offlineChecks": 1440,
-  "syntaxFiles": 113,
+  "syntaxFiles": 119,
   "runtimeChecks": 18,
   "packFiles": 127,
   "evalTasks": 41,
@@ -25,5 +25,5 @@
   "nodeMin": "22.18.0",
   "driverBaseline": "0.23.2",
   "driverCanary": "0.52.13",
-  "lastVerified": "2026-12-16"
+  "lastVerified": "2026-12-18"
 }

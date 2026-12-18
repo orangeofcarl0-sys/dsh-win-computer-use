@@ -198,7 +198,7 @@ node evals/probe-uia-patterns.mjs --pid 4242 --window-id 77 --max 300 --json
 | 范围 | 当前状态 |
 |---|---|
 | 离线 PTC | `tests/ptc.test.mjs` 212 项：门控/preset、协议校验、快照生命周期、动作映射、show/scroll/performAction/selectText/paste、selectText 策略重授权/sensitive/guarded/locked 与密码保护（F2d–F2i）、guarded 超时与全局输入锁存（F2f2/F2f3）、缺口与选项错误矩阵、facade、策略/stop 继承、请求作用域与持久 UIA sidecar 生命周期 |
-| 离线基线 | 41 套 / 1440 项（2026-12-18 工作树）；`npm run check` 通过（语法 113/113、docs:check 16、tasks 907）；`npm pack --dry-run --json` 127 文件 |
+| 离线基线 | 41 套 / 1440 项（2026-12-18 工作树）；`npm run check` 通过（语法 119/119、docs:check 16、tasks 907）；`npm pack --dry-run --json` 127 文件 |
 | 真机基线 | `node verify-runtime.mjs` 18/18；`node evals/probe-safety-runtime.mjs` 13/13；`node tests/live-action.e2e.mjs 3` 33/33 |
 | 真机 PTC | 自建 WPF fixture + 真实驱动：selectText（[EVIDENCE](EVIDENCE.md) §42）；paste 8/8、inputGap 8/8（§47）；WPF scroll 7/7 与 0.2.2 headless `run_code` 38/38、Web 四阶段 25/25（§38） |
 | 宿主集成 | dsh 0.3.0-rc.1/rc.2 mock host 的 PTC `run_code` 下一步 SDK 绑定 8/8（[EVIDENCE](EVIDENCE.md) §47/§51）；0.2.2 门控与降级见 §47 |

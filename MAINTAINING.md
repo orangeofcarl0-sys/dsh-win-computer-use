@@ -65,7 +65,7 @@ cua-driver autostart kick
 ### 2.2 dsh 升级 / 回退
 
 - 兼容基线以 `tests/docs.facts.json`、`docs/COMPATIBILITY.md` 与 `package.json` 的 `peerDependencies`/`engines` 为准；devDependency 固定实测版本（当前 `@deepseek-ai/dsh-tools 0.3.0-rc.3`、`schemastery 3.20.1`）。
-- 升级后至少跑：`npm test`、`npm run check`、`verify-runtime`、`live-action.e2e.mjs 3`、`node evals/probe-expand-host.mjs --mode restart|fork|ptc`（dsh 0.3）；0.2.2 降级路径需在隔离临时安装上跑 `--mode downgrade`。
+- 升级后至少跑：`npm test`、`npm run check`、`node evals/release-live.mjs`（聚合 runtime/features/safety/notepad；兼容入口 `verify-runtime`/`live-action.e2e`/`probe-safety-runtime` 仍可用）、`CUA_DRIVER_TRANSPORT=cli node verify-runtime.mjs`、`node evals/probe-expand-host.mjs --mode restart|fork|ptc`（dsh 0.3）；0.2.2 降级路径需在隔离临时安装上跑 `--mode downgrade`。
 - 0.3 的 `AgentToolRegistry`/`ctx.tools.include`/`toolHistory` 与 0.2.2 的 `{ when }` 门控都要保留兼容；内置官方 CUA 的迁移（`ui-cua.enabled`/profile 迁移）与本插件无 API 交叉。
 - dsh 0.3.0-rc.3 已发布并升级：官方 `ui-cua`/`offerSkill` 默认开启、first-use/`approvalTimeoutMs`、Windows held-input 修复、Chat 预设仅 `web_search`/`web_fetch`；本插件兼容/吸收与真机/全量验证见 ROADMAP C29、EVIDENCE §63（含持久 MCP/sidecar 空闲 unref/在途 ref 修复 rc.3 headless 自然退出）；注意同时启用两套官方/本插件共享桌面，以及 Chat 模式会过滤本插件工具。
 
@@ -141,6 +141,7 @@ cua-driver autostart kick
 - `npm run check` 现在包含 `tests/syntax.check.mjs` + `tests/docs.check.mjs` + `tests/tasks.check.mjs`；文档漂移、任务计数/AC2/coverage 引用漂移都会以 file:line 报错。
 - 新增测试文件（lib/模块或 evals 探针）要同步 `tests/syntax.check.mjs` 的 `extraFiles`（如适用）与 `tests/docs.facts.json` 的 `syntaxFiles`。
 - 对比/性能探针若创建持久 MCP transport，结束时必须 `stopDefaultTransport()`，否则 Node 命令会被子进程挂住。
+- 发布前真机聚合入口是 `evals/release-live.mjs`（共享 release-fixture + 单一插件/驱动进程，阶段间控制文件 reset；`--phases`/`--rounds`/`--out`）；旧 `verify-runtime.mjs`、`evals/probe-safety-runtime.mjs`、`evals/probe-features-live.mjs`、`tests/live-action.e2e.mjs` 保留兼容封装。`verify-oracles` 全量运行自动输出 `阶段汇总`（含 S4），发布门禁不再重复跑 `--stage S4`。
 
 ### 3.9 记事本清理
 
@@ -255,7 +256,7 @@ cua-driver autostart kick
 - [ ] 是否改了权限面（spawn/网络/env/文件）？`PERMISSIONS.md` + `package.json dsh.permissions` + `docs/store-evidence.md` 是否同步？
 - [ ] 是否新增/修改持久子进程、MCP transport、sidecar 或跨调用状态？`lib/lifecycle.js`、停止/重启/队列 deadline、per-Agent `RuntimeState` 与 `sidecar.test`/`driver.transport`/`runtime-state` 断言是否覆盖？是否验证无残留 helper/MCP 进程？
 - [ ] 是否改了 dsh 版本/注册/expand/PTC 门控？0.2.2 与 0.3 路径是否都验证（含 `probe-expand-host` 与 0.2.2 降级）？
-- [ ] `npm test; echo $?`、`npm run check`、`verify-runtime`（MCP 与 CLI）、必要的 `live-action`/探针是否全绿？
+- [ ] `npm test; echo $?`、`npm run check`、`node evals/release-live.mjs`（或单 phase 兼容入口）、`CUA_DRIVER_TRANSPORT=cli node verify-runtime.mjs`、全量 `node evals/verify-oracles.mjs`（看阶段汇总 S4）是否全绿？
 - [ ] 测试窗口是否按标题/HWND 清理、没有按进程名杀？
 - [ ] 真值/实验产物是否仍在工作区/`%TEMP%`，没有进仓库？
 - [ ] 发布状态是否写清楚：已发布 = 0.9.0（tag/npm/web profile）；后续工作树改动未发布前不得当作 0.9.0 已发布内容？
