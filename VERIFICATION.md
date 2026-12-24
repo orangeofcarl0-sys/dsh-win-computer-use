@@ -2,13 +2,13 @@
 
 > 目的：把“声称支持”变成可复现的当前证据；区分最近一次重跑、完整通过基线、条件/历史验证与未验证项，逐轮原始记录见 [docs/EVIDENCE.md](docs/EVIDENCE.md)。
 > 读者：使用者、集成者、维护者、安全审查者、评测者。
-> 状态：当前参考｜最后核对 2026-12-24（`v0.9.0` 已发布；**2026-12-24 工作树（未发布、未提交）** 离线 **42 套 / 1507 项 / 0 失败**、语法 **123/123**、docs:check 16、tasks 907、pack **129 文件**；2026-12-24 本机 dsh 升级 **`0.4.0-alpha.1`** 后完成差异审计、作用链路核对与基础测试：`release-live` **81/81**、CLI `verify-runtime` **18/18**、host 探针 restart **12/12** / fork **10/10** / ptc **8/8** / rc3 **13/13** / task **6/6**，并完成 `autonomy.systemInput`/严格前置失败、PTC `normalized`/`moveBy`、Windows 键名规范化、provider alpha 提示与外部输入干扰探针 3 轮（**63 PASS / 0 FAIL**，合成输入）；并完成官方 CU alpha.1 对比复跑（L1 插件 **17/17**、官方 **15/17**；L2 默认三任务插件 **9/9**、官方 **8/9+1 ENV**；综合任务见 §1.11 与 [EVIDENCE §79](docs/EVIDENCE.md)）；0.9.0 后未发布工作树与 rc.5 历史记录见 §1.8/§1.9/§1.10/§1.11 与 [EVIDENCE §71–§79](docs/EVIDENCE.md)；0.9.0 发布历史见 §1.7 与 EVIDENCE §69）。
+> 状态：当前参考｜最后核对 2026-12-24（npm `latest` 正式版 `v0.9.0`；**dev 预发布 `0.10.0-dev.0`**（tag `v0.10.0-dev.0`、npm dist-tag `dev`）对应 dsh `0.4.0-alpha.1`，仅 dsh rc 版本发布正式版；离线 **42 套 / 1507 项 / 0 失败**、语法 **123/123**、docs:check 16、tasks 907、pack **129 文件**；2026-12-24 本机 dsh 升级 **`0.4.0-alpha.1`** 后完成差异审计、作用链路核对与基础测试：`release-live` **81/81**、CLI `verify-runtime` **18/18**、host 探针 restart **12/12** / fork **10/10** / ptc **8/8** / rc3 **13/13** / task **6/6**，并完成 `autonomy.systemInput`/严格前置失败、PTC `normalized`/`moveBy`、Windows 键名规范化、provider alpha 提示与外部输入干扰探针 3 轮（**63 PASS / 0 FAIL**，合成输入）；并完成官方 CU alpha.1 对比复跑（L1 插件 **17/17**、官方 **15/17**；L2 默认三任务插件 **9/9**、官方 **8/9+1 ENV**；综合任务见 §1.11 与 [EVIDENCE §79](docs/EVIDENCE.md)）；dev 发布门禁见 §1.12/EVIDENCE §80；0.9.0 后历史与 rc.5 记录见 §1.8/§1.9/§1.10/§1.11 与 [EVIDENCE §71–§79](docs/EVIDENCE.md)；0.9.0 发布历史见 §1.7 与 EVIDENCE §69）。
 > 相关：[docs/TESTING.md](docs/TESTING.md) · [docs/EVIDENCE.md](docs/EVIDENCE.md) · [docs/CU-COMPARE.md](docs/CU-COMPARE.md) · [docs/WINDOWS.md](docs/WINDOWS.md) · [docs/DRIVER-SDK.md](docs/DRIVER-SDK.md) · [MAINTAINING](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/MAINTAINING.md) · [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md) · [evals/README](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/evals/README.md)。
 
 ## 1. 当前基线、最近重跑与环境
 
-- **代码/发布状态**：`dsh-win-computer-use@0.9.0` 已发布（tag `v0.9.0`，`package.json`/`package-lock.json` 均为 0.9.0）；`main` 已推送。0.9.0 包含 dsh 0.3.0-rc.3 兼容、审批超时、全局输入安全锁存与清理加固、C28 残余延迟优化、C23 探针与对比扩展。
-- **部署状态**：全局 dsh 已于 2026-12-24 升级到 **`0.4.0-alpha.1`**；现有 web profile 中的已安装 `dsh-win-computer-use@0.9.0` 是旧副本（`engines.dsh` 仍为旧范围，宿主 `--dump-config` 报 incompatible 并跳过），本轮未修改用户 `~/.dsh`/web profile；工作树迁移在临时隔离 `DSH_HOME`/profile 中验证，部署时需重新安装本工作树包并重启。
+- **代码/发布状态**：npm `latest` 正式版为 `dsh-win-computer-use@0.9.0`（tag `v0.9.0`）；`main` 与 npm `dev` 预发布为 **`0.10.0-dev.0`**（tag `v0.10.0-dev.0`，对应 dsh `0.4.0-alpha.1`，版本准备提交 `e0d5f5f`），包含 0.9.0 后能力、D1–D10 修复、dsh 0.4 alpha 迁移、官方 CU 0.4 吸收与对比复跑；按策略正式版仅在 dsh rc 版本发布。
+- **部署状态**：全局 dsh 已于 2026-12-24 升级到 **`0.4.0-alpha.1`**；现有 web profile 中的 `dsh-win-computer-use@0.9.0` 是旧副本（`engines.dsh` 仍为旧范围，宿主 `--dump-config` 报 incompatible 并跳过），本轮未修改用户 `~/.dsh`/web profile；`0.10.0-dev.0` 未部署 web profile；正式版/部署需另行授权。
 - **环境**：Windows 11 x64 · 双物理屏 150%+100% · cua-driver **0.23.2 基线 + 0.52.13 canary**（当前宿主实测 0.52.13）· dsh 兼容范围 **`>=0.2.2-rc.1 <0.4.0-0 || >=0.4.0-alpha.1 <0.5.0-0`**（0.2.2/0.3 路径保留）/ 宿主 **0.4.0-alpha.1** · Node 22+。
 - **测试方法**：详见 [docs/TESTING.md](docs/TESTING.md)；Windows 专项见 [docs/WINDOWS.md](docs/WINDOWS.md)；驱动层见 [docs/DRIVER-SDK.md](docs/DRIVER-SDK.md)。
 
@@ -136,7 +136,7 @@
 | 设计原则 | ✅ 新增 [docs/DESIGN-PRINCIPLES.md](docs/DESIGN-PRINCIPLES.md)，同步 docs/README、README、ARCHITECTURE、ROADMAP §8/§9 与 ENHANCEMENTS-AB | 规范性文档；不改变默认行为、工具/配置/错误码 |
 | 能力—应用面 | ✅ 新增 [docs/CAPABILITY-MAP.md](docs/CAPABILITY-MAP.md)（24 能力 / 9 条件类 / 9 任务族）与 `lib/capabilityCatalog.js`；`computer_do` catalog 支持能力/应用查询、status diagnostics 加 `capabilitySurface` | 新套件 `capability-catalog.test.mjs` 10 项、dispatcher +6、contracts +1；不新增工具/配置/action，默认行为不变 |
 | 缺陷审计修复（D1–D10） | ✅ 视觉 OCR 共享脱敏/截断 fail-closed、`computer_popup` pid/可见顶层校验+OCR 摘要、region_changed 基线代次/TTL/清理/重抓、像素零阈值与逆序拒绝、`verify_region` discard/fallback 后置合并/子检查隔离、`expect_effect` 安全结果、batch dry-run 完整校验+安全步骤摘要、trajectory 白名单结构化/计数、pipeline 错误 meta not_sent、hostWindowGuard 显式目标与 PTC 授权 | 离线 +49 项（visual-enhance +15、batch +22、contracts +7、trajectory +4、ptc +1）；默认 off/25 工具/38 配置键/action 枚举不变；详见 EVIDENCE §74 |
-| 发布前真机聚合 | ✅ `evals/release-live.mjs` **81/81**（runtime 18/18、features 17/17、safety 13/13、notepad 33/33；共享 release-fixture/插件进程/驱动会话，fixture cleanup closed=true；EVIDENCE §75） | 旧 `verify-runtime.mjs`/`probe-safety-runtime`/`probe-features-live`/`live-action.e2e` 保留兼容封装；oracle 全量一次输出 S4 阶段汇总；详见 EVIDENCE §75 |
+| 发布前真机聚合 | ✅ `evals/release-live.mjs` **81/81**（runtime 18/18、features 17 项全过、safety 13/13、notepad 33/33；共享 release-fixture/插件进程/驱动会话，fixture cleanup closed=true；EVIDENCE §75） | 旧 `verify-runtime.mjs`/`probe-safety-runtime`/`probe-features-live`/`live-action.e2e` 保留兼容封装；oracle 全量一次输出 S4 阶段汇总；详见 EVIDENCE §75 |
 | 真机运行时 | ✅ `verify-runtime` **18/18**（默认 MCP）与 `CUA_DRIVER_TRANSPORT=cli` **18/18** | exit 0；测试窗口 `T3 Code (Beta).exe` pid=58004 window_id=199872；cua-driver 0.52.13 |
 | 真桌面/安全 | ✅ `live-action.e2e.mjs 3` **33/33**；`probe-safety-runtime` **13/13**（2026-12-18 复跑 13/13，EVIDENCE §74） | exit 0；live 目标窗口按精确 HWND（2559784/2363098，pid 35264）UIA `WindowPattern.Close` 清理并复核无 Notepad 残留；运行前无用户 Notepad |
 | eval oracle | ✅ 全量单次 **40/41 PASS + t13 SKIP**（阶段汇总 S4 **16/17 PASS + t13 SKIP**） | exit 0；0 FAIL/ENV/dirty；日志 `evals/verify-runs/2026-12-18T08-41-16`（gitignored）；发布门禁不再重复跑 `--stage S4`；详见 EVIDENCE §75 |
@@ -193,6 +193,19 @@
 | 综合任务（workflow/formflow/dualwin ×3 轮） | 官方 **5/9 PASS + 4 FAIL**（workflow 0/3 三次 `selected=""`；formflow 3/3；dualwin 2/3 r3 窗口 A `submits=2`）；插件 **8/9 PASS + 1 FAIL**（workflow 2/3 r1 `clicks=2`；formflow 3/3；dualwin 3/3）；24 fixture 全关（`closed=true forcedExactPid=0`）；官方 wall 1,499.7s→插件 660.1s、总 token 4,285,588→1,795,728；报告 `%TEMP%/cu-compare-l2-complex-alpha-2026-12-24.json` | 2026-12-24T14:02:05Z–14:39:10Z，18 次运行，exit 0；两臂 0 ENV/timeout；详见 EVIDENCE §79、CU-COMPARE §0.4 |
 | 边界 | 未重跑官方 API 主路由（`deepseek-flash`/`deepseek-v4-pro`，历史 QUOTA）、`probe-plugin-perf` 72、全量 oracle、Web PTC 探针、真实模型 A/B；官方 `background_click` WPF 0/3 为已知限制、`show_activate` 0/3 为 ZCode 前台锁环境；L1 ENV 不冒充 PASS | 详见 EVIDENCE §79、CU-COMPARE §0 |
 
+### 1.12 2026-12-24 0.10.0-dev.0 dev 预发布门禁（对应 dsh 0.4.0-alpha.1）
+
+> 按用户 2026-12-24 决策：dsh alpha 对应 **dev 预发布**（npm dist-tag `dev`），**仅在 dsh rc 版本发布正式版**（更新 `latest` 并执行 §3 全量门禁）。版本准备提交 `e0d5f5f` 干净工作树上执行；报告/日志只写 `%TEMP%`，详见 EVIDENCE §80 与 [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md) §3.5。
+
+| 门禁 | 结果 | 说明 |
+|---|---|---|
+| `npm run check` | ✅ 语法 **123/123**、`docs:check` 16 项、tasks **907** 项 | exit 0 |
+| `npm test` | ✅ **42 套 / 1507 项 / 0 失败** | exit 0 |
+| `npm pack --dry-run --json` | ✅ `version=0.10.0-dev.0`，**129 文件**，无 tests/evals/node_modules | 发布包面不变 |
+| `evals/release-live.mjs` | ✅ **81/81**（runtime 18/18 4067ms、features 17 项全过 10260ms、safety 13/13 5784ms、notepad 33/33 40398ms） | fixture `closed=true forcedExactPid=false`；Notepad 测试标签按精确 PID 34392 关闭，复核无残留 |
+| CLI `verify-runtime.mjs` | ✅ **18/18** | `CUA_DRIVER_TRANSPORT=cli` |
+| 正式版全量门禁（oracle 41 / perf 72 等） | ⏳ 未在 dev 阶段重跑 | 按策略留待 dsh rc 正式版发布；不把未跑写成通过 |
+
 ## 2. 当前验证矩阵（功能与契约）
 
 | 验证面 | 当前结果 | 平台 | 证据 |
@@ -211,7 +224,7 @@
 | 原生对话框/菜单/按钮兜底 | `nativeDialogs:auto` 标准 `#32770` 9/9、常见对话框 6/6；`nativeMenus:auto`（默认 off）离线 18 项 + SetMenu fixture 通过；`nativeButtonTrigger:auto`（默认 off）离线 12 项 + 自建探针 4/4 | Windows 11 / 0.52.13 | [docs/TESTING.md](docs/TESTING.md) §2.3/§3.1、[EVIDENCE](docs/EVIDENCE.md) |
 | 实验性后台输入（默认 off） | 默认 `probe-background-input` 14 PASS / 1 BLOCKED；`--elevated` 14 PASS / 0 BLOCKED；B0/B1/B3、`cursor-clip`、`syntheticPointer:promote`、严格 B2（UAC 125ms）真机通过；离线 **72 项**（含清理字段/锁存映射） | Windows 11 / 0.52.13 | [docs/BACKGROUND-INPUT.md](docs/BACKGROUND-INPUT.md)、[docs/TESTING.md](docs/TESTING.md) §2.3 |
 | 官方 CU 对比（alpha.1 2026-12-24） | 插件 L1 **17/17**（51/51 轮）、官方 **15/17**（`background_click` WPF + `show_activate` 环境；`input_gap` 1 ENV）；L2 默认三任务插件 **9/9**、官方 **8/9+1 ENV**（form r1 超时，10 分钟复查 1/1）；综合任务见 §1.11 | Windows 11 / dsh 0.4.0-alpha.1 / 0.52.13 / opencode-go | [EVIDENCE §79](docs/EVIDENCE.md)、[CU-COMPARE](docs/CU-COMPARE.md) §0 |
-| 发布与部署面 | npm 已发布 `0.9.0`（tag `v0.9.0`）；web profile 已安装 0.9.0 并重启（3080 监听）；会话内冒烟待用户侧执行 | — | `npm view dsh-win-computer-use version`、[PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md) §10 |
+| 发布与部署面 | npm `latest` 正式版 `0.9.0`（tag `v0.9.0`）；dev 预发布 **`0.10.0-dev.0`**（tag `v0.10.0-dev.0`、dist-tag `dev`，对应 dsh 0.4.0-alpha.1）；web profile 仍安装 0.9.0 并重启（3080 监听），dev 未部署；正式版仅在 dsh rc 版本发布 | — | `npm view dsh-win-computer-use version dist-tags`、[PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md) §10 |
 
 ### 2.1 安全与审计相关实现要点
 
@@ -317,7 +330,7 @@ opencode / deepseek-v4.1-flash，重复请求同一前缀：
 | 项 | 状态 | 原因/影响 | 下一步 |
 |---|---|---|---|
 | web profile 会话内冒烟 | **待用户侧执行** | 0.9.0 已安装并重启（3080 监听、`--dump-config` 含插件块、无加载错误），但会话内 `computer_do status`/观察未在重启后验证 | 用户侧会话执行 `computer_do(action="status")`（期望 dispatcher / 2 可见 / 21 隐藏）与一次 `screen_observe` |
-| 当前工作树提交/发布 | **0.9.0 已发布（工作树干净）** | `v0.9.0` 已 tag/npm publish/部署；发布前门禁与记录见 EVIDENCE §69/§70 与 PUBLISH §10 | 后续改动按 [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md) 做新版本 bump、干净提交门禁并取得用户“发布”授权 |
+| 当前工作树提交/发布 | **0.10.0-dev.0 dev 预发布（工作树干净）** | `v0.10.0-dev.0` 已 tag/push/npm `dev`；dev 门禁见 §1.12/EVIDENCE §80；`latest` 保持 0.9.0；web profile 未部署；正式版全量门禁（oracle/perf 等）留待 dsh rc | 按 [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md) 做正式版 bump/全量门禁并取得发布授权 |
 | macOS 近期回归 | 未做 | 近期测试都在 Windows；macOS 证据多为 0.1–0.2 时期 | 有 macOS 环境时跑离线 + `verify-runtime` 并更新承诺矩阵 |
 | Linux | 未验证 | 桌面/accessibility 栈差异大；仅 Ubuntu CI 跑 check/test | 不在当前承诺范围 |
 | cua-driver 0.53 | 预期 | 只按发布说明预留 `screenshot_frame` 与 fixtures；未真机 | 有 0.53 时跑 `probe-driver-shape` + 全量探针并更新兼容矩阵 |
@@ -387,4 +400,4 @@ node evals/probe-ptc-live.mjs --case inputgap
 - **平台分列**：安全承诺按平台实测；`unverified` 不写成 `supported`；macOS 仅历史基础路径，Linux 不在承诺范围。
 - **失败也记录**：超时、环境态失败、驱动缺陷都写进 EVIDENCE；修复后保留根因与守门测试。
 - **失败样本不是通过率承诺**：长任务仍有高方差；单次 pass 不等于稳定；n=3 只作方向性结果。
-- **版本与发布边界**：`tag`/npm/部署状态以 npm registry、Git 与 [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md) 发布记录为准；当前发布版本为 0.9.0，后续未发布改动不得当作 0.9.0 已发布内容。
+- **版本与发布边界**：`tag`/npm/部署状态以 npm registry、Git 与 [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md) 发布记录为准；当前 npm `latest` 正式版为 `0.9.0`，dev 预发布为 `0.10.0-dev.0`（dist-tag `dev`，对应 dsh 0.4.0-alpha.1）；正式版仅在 dsh rc 版本发布，未发布改动不得当作已发布内容。

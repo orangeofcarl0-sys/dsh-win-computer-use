@@ -2,7 +2,7 @@
 
 > 目的：一张表看清 Node、dsh、驱动、OS、模型的“已实测/支持/预期/未验证”状态，以及驱动兼容层与传输形态的边界。
 > 读者：部署者、集成者、升级审查者、维护者。
-> 状态：当前实现｜最后核对 2026-12-24（npm `0.9.0` 已发布（tag `v0.9.0`）；2026-12-24 工作树已迁移到 dsh **0.4.0-alpha.1** 并完成差异审计与基础验证（EVIDENCE §77）；0.9.0 的 rc.3 兼容/审批超时/输入锁存/C28/C23 与 rc.5 历史核对见 EVIDENCE §63–§76）。
+> 状态：当前实现｜最后核对 2026-12-24（npm `latest` 正式版 `0.9.0`；dev 预发布 **`0.10.0-dev.0`** 对应 dsh **`0.4.0-alpha.1`**；2026-12-24 完成 alpha.1 迁移、基础验证与官方 CU 对比复跑（EVIDENCE §77–§79）；正式版仅在 dsh rc 版本发布；0.9.0 的 rc.3 兼容/C28/C23 与 rc.5 历史核对见 EVIDENCE §63–§76）。
 > 相关文档：[DRIVER-SDK](DRIVER-SDK.md) · [INSTALL](INSTALL.md) · [WINDOWS](WINDOWS.md) · [PTC](PTC.md) · [DYNAMIC-SURFACE](DYNAMIC-SURFACE.md) · [VERIFICATION](../VERIFICATION.md) · [EVIDENCE](EVIDENCE.md)。
 
 ## 1. 支持级别

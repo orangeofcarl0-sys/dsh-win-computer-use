@@ -42,6 +42,11 @@
 - `refreshSnapshotState` 复核发现窗口位置/尺寸变化时改为清空快照并返回 `window_changed`（不再用变化后的 bounds 复用旧快照）；K5 兼容测试同步新契约。
 - 默认行为保持：`visualEnhance:off`、`batchMode:off`、`imageDedup:off`、`hostWindowGuard:auto` 下无新增 sidecar spawn（host guard 在测试/Node 非 Electron 环境仅 process-only），既有注记/错误码语义保留。
 
+### 发布（dev 预发布，2026-12-24）
+
+- 按用户 2026-12-24 授权将 `feat/cu-04-alpha-absorption` 合并到 `main`，版本 bump 为 `0.10.0-dev.0`（版本准备提交 `e0d5f5f`）；dev 预发布门禁：`npm run check` 通过（语法 123/123、docs:check 16、tasks 907）、`npm test` 42 套 / 1507 项 / 0 失败、`npm pack --dry-run --json` 129 文件（无 tests/evals）、`release-live` 81/81（runtime 18、features 17、safety 13、notepad 33）、CLI `verify-runtime` 18/18；正式版全量门禁（oracle 41、perf 72 等）留待 dsh rc 版本发布时执行。
+- 发布方式：注解 tag `v0.10.0-dev.0` + `npm publish --access public --tag dev`；`latest` 保持 `0.9.0`，不移动正式版通道；web profile 未部署 dev；报告/日志仅写 `%TEMP%`（EVIDENCE §80）。
+
 ## 0.9.0 (2026-12-17)
 
 **主题**：dsh 0.3.0-rc.3 官方 CU 更新兼容、guarded 审批超时、全局输入安全锁存与清理语义加固、C28 残余延迟优化、C23 主路由探针，以及复杂综合任务对比与夹具扩展；不改公开工具名/参数 schema/顶层配置键/默认工具面。

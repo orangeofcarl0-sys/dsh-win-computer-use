@@ -2,7 +2,7 @@
 
 > 目的：说明如何用最低成本、可复现地验证每一层行为：离线单元/契约、真实驱动运行时、真桌面闭环、任务级 eval 与真机探针。
 > 读者：贡献者、维护者、评测者。
-> 状态：当前参考｜最后核对 2026-12-24（**2026-12-24 工作树（0.9.0 后，未发布、未提交）**：`npm test` **42 套 / 1507 项 / 0 失败**；`npm run check` 通过：语法 **123/123** + `docs:check` 16 项 + tasks 校验 **907 项**；`evals/release-live.mjs` **81/81**（runtime 18、features 17、safety 13、notepad 33，EVIDENCE §77）、`verify-runtime` CLI **18/18**、host 探针 restart **12/12** / fork **10/10** / ptc **8/8** / rc3 **13/13** / task **6/6**；**2026-12-24 本机 dsh 升级 `0.4.0-alpha.1` 后完成迁移与基础验证**，并完成 `autonomy.systemInput`/严格前置失败、PTC `normalized`/`moveBy`、Windows 键名规范化、provider alpha 提示与外部输入干扰探针（3 轮合成输入，EVIDENCE §78）；2026-12-24 完成官方 CU alpha.1 对比复跑（L1 插件 17/17、官方 15/17；L2 默认三任务插件 9/9、官方 8/9+1 ENV；综合任务见 EVIDENCE §79）；0.9.0 发布门禁、oracle/perf 与 rc.5 历史核对（离线 41/1440、§75/§76）保留；详见 §11 与 [EVIDENCE §69–§79](EVIDENCE.md)）。
+> 状态：当前参考｜最后核对 2026-12-24（**2026-12-24 工作树（0.10.0-dev.0 dev 预发布，对应 dsh 0.4.0-alpha.1）**：`npm test` **42 套 / 1507 项 / 0 失败**；`npm run check` 通过：语法 **123/123** + `docs:check` 16 项 + tasks 校验 **907 项**；`evals/release-live.mjs` **81/81**（runtime 18、features 17、safety 13、notepad 33，EVIDENCE §77）、`verify-runtime` CLI **18/18**、host 探针 restart **12/12** / fork **10/10** / ptc **8/8** / rc3 **13/13** / task **6/6**；**2026-12-24 本机 dsh 升级 `0.4.0-alpha.1` 后完成迁移与基础验证**，并完成 `autonomy.systemInput`/严格前置失败、PTC `normalized`/`moveBy`、Windows 键名规范化、provider alpha 提示与外部输入干扰探针（3 轮合成输入，EVIDENCE §78）；2026-12-24 完成官方 CU alpha.1 对比复跑（L1 插件 17/17、官方 15/17；L2 默认三任务插件 9/9、官方 8/9+1 ENV；综合任务见 EVIDENCE §79）；0.9.0 发布门禁、oracle/perf 与 rc.5 历史核对（离线 41/1440、§75/§76）保留；详见 §11 与 [EVIDENCE §69–§79](EVIDENCE.md)）。
 > 相关：[VERIFICATION](../VERIFICATION.md) · [EVIDENCE](EVIDENCE.md) · [WINDOWS](WINDOWS.md) · [DRIVER-SDK](DRIVER-SDK.md) · [docs/README](README.md) · [MAINTAINING](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/MAINTAINING.md) · [evals/README](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/evals/README.md)。
 
 ## 1. 原则
@@ -415,11 +415,11 @@ node evals/headless-run.mjs --tasks t15 --repeats 5 --timeout-min 20 --patch eva
 - **Linux**：仅 Ubuntu CI 跑 `npm run check` / `npm test`；`probe-platform.mjs` 在非 Windows 只报 BLOCKED。无 Linux 任务套件，`verify-runtime` 可选；Linux 不作为发布门禁，文档不写“已支持”。
 - **Windows 专项**：`probe-display` 已记录 2 屏/混合 DPI；`dpi01` AC2 已过，真实模型跨屏点击 2026-11-22 PASS（历史样本）；`probe-common-dialogs` 对 Open/Save/Font/Color/Print 标准 `#32770` 6/6 PASS；`probe-wpf-dialog` WPF 模态 7/7 PASS；`probe-gesture-truth` private PASS、driver 中间 move BLOCKED；Chromium file chooser/print preview 仍 BLOCKED；虚拟桌面无驱动原语且 `win` 组合键 fail-closed → BLOCKED；UAC/安装器、Protected View、IME、Electron、Settings、VLC 仍在 [evals/BLOCKED](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/evals/BLOCKED.md)。
 - **真实模型缓存/成本**：`expand` 的 opencode 回退路由 3×3 已完成；2026-12-16 `probe-cache-ab.mjs` 已支持 official 多模型/轻重任务/wire 捕获；官方 `deepseek-flash` 1 轮 light smoke 因 `QUOTA: Insufficient Balance` 在首个请求处 ENV（EVIDENCE §65），`deepseek-v4-pro` 对照未测；默认仍 `dispatcher`、`expand` opt-in。
-- **当前版本/分支**：0.9.0 已发布（tag `v0.9.0`）；离线 1273、PTC 212；2026-12-17 对比测试重跑插件 L1 17/17、官方 15/17、L2 双臂 9/9，复杂综合任务 workflow/formflow/dualwin 双臂各 9/9（总 wall 1,410.6s→616.4s、总 token 4,333,116→1,786,522）；发布前门禁见 EVIDENCE §69；见 EVIDENCE §63/§64/§65/§66/§67/§69。
+- **当前版本/分支**：`main` / dev 预发布 `0.10.0-dev.0`（tag `v0.10.0-dev.0`，对应 dsh 0.4.0-alpha.1）；正式 latest `0.9.0`（tag `v0.9.0`）；离线 1507、PTC 232；2026-12-17 对比测试重跑插件 L1 17/17、官方 15/17、L2 双臂 9/9，复杂综合任务 workflow/formflow/dualwin 双臂各 9/9（总 wall 1,410.6s→616.4s、总 token 4,333,116→1,786,522）；发布前门禁见 EVIDENCE §69；见 EVIDENCE §63/§64/§65/§66/§67/§69。
 
 ## 11. 当前基线（2026-12-24）与历史索引
 
-### 11.1 最近一次完整通过基线（2026-12-24 工作树，0.9.0 后未发布；systemInput/严格失败/PTC normalized/键名规范化/外部输入探针见 EVIDENCE §78；官方 CU alpha.1 对比复跑见 EVIDENCE §79；2026-12-24 dsh 0.4.0-alpha.1 迁移与基础验证见 EVIDENCE §77；离线/能力/缺陷修复与 rc.5 历史见 EVIDENCE §71–§76；0.9.0 发布前门禁见 EVIDENCE §69）
+### 11.1 最近一次完整通过基线（2026-12-24 工作树，0.10.0-dev.0 dev 预发布；systemInput/严格失败/PTC normalized/键名规范化/外部输入探针见 EVIDENCE §78；官方 CU alpha.1 对比复跑见 EVIDENCE §79；2026-12-24 dsh 0.4.0-alpha.1 迁移与基础验证见 EVIDENCE §77；离线/能力/缺陷修复与 rc.5 历史见 EVIDENCE §71–§76；0.9.0 发布前门禁见 EVIDENCE §69）
 
 | 项 | 当前值 |
 |---|---|
@@ -438,7 +438,7 @@ node evals/headless-run.mjs --tasks t15 --repeats 5 --timeout-min 20 --patch eva
 | 上一轮对比（2026-12-17 dsh 0.3.0-rc.3，历史） | 插件 L1 17/17、官方 15/17；L2 两臂各 9/9（wall 701.4s→295.9s、token 1,999,793→684,179）；rc.2 历史见 EVIDENCE §53/§59 | [EVIDENCE](EVIDENCE.md) §66、[CU-COMPARE](CU-COMPARE.md) §2–§4 |
 | 复杂综合任务对比（2026-12-24 alpha.1 复跑，EVIDENCE §79） | 官方 **5/9 PASS + 4 FAIL**（workflow 0/3 均 `selected=""`；formflow 3/3；dualwin 2/3 r3 `submits=2`）；插件 **8/9 PASS + 1 FAIL**（workflow 2/3 r1 `clicks=2`；formflow 3/3；dualwin 3/3）；总 wall 1,499.7s→660.1s、总 token 4,285,588→1,795,728；24 fixture 全关 | 路由 `opencode-go/deepseek-v4.1-flash`；自建 WPF 夹具（form 新夹具 + 双窗口）；n=3 脏桌面，非 Office/浏览器任务 |
 | 复杂综合任务对比（2026-12-17 rc.3 扩展，EVIDENCE §67，历史） | 两臂各 **9/9** PASS；总 wall 1,410.6s→616.4s（−56.3%）、总 token 4,333,116→1,786,522（−58.8%）、steps 153→122、calls 144→113；24 个 fixture 全部精确关闭 | 路由 `opencode-go/deepseek-v4.1-flash`；自建 WPF 夹具 |
-| 版本/部署 | npm `dsh-win-computer-use@0.9.0`（tag `v0.9.0`）；全局 dsh 已升级 `0.4.0-alpha.1`；现有 web profile 安装的旧 0.9.0 副本因旧 engines 被跳过，本轮未改用户 profile，部署需重装当前工作树包并重启 |
+| 版本/部署 | npm `latest` 正式版 `0.9.0`；dev 预发布 `0.10.0-dev.0`（tag `v0.10.0-dev.0`，dist-tag `dev`，对应 dsh 0.4.0-alpha.1）；全局 dsh 已升级 `0.4.0-alpha.1`；现有 web profile 旧 0.9.0 副本因旧 engines 被跳过，dev 未部署；正式版仅在 dsh rc 版本发布 |
 
 ### 11.2 前序当前工作树门禁重跑（2026-12-15，EVIDENCE §59；历史）
 

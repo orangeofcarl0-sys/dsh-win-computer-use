@@ -2,7 +2,7 @@
 
 > 目的：按“读者要做什么”组织全部文档，并明确每篇文档描述的是**当前实现**、**历史证据**还是**研究分析**。
 > 读者：使用者、集成者、维护者、安全审查者、评测者。
-> 状态：当前索引（最后核对 2026-12-24；0.9.0 已发布（tag `v0.9.0`、npm 0.9.0）；2026-12-24 工作树迁移到 dsh 0.4.0-alpha.1 并完成基础验证，现有 web profile 的旧 0.9.0 副本因旧 engines 被跳过，部署需重装工作树包）；由 `npm run docs:check` 校验关键事实与链接。
+> 状态：当前索引（最后核对 2026-12-24；npm `latest` 正式版 `0.9.0`（tag `v0.9.0`）；dev 预发布 **`0.10.0-dev.0`**（tag `v0.10.0-dev.0`、npm dist-tag `dev`）对应 dsh **`0.4.0-alpha.1`**，正式版仅在 dsh rc 版本发布；现有 web profile 的旧 0.9.0 副本因旧 engines 被跳过，dev 未部署）；由 `npm run docs:check` 校验关键事实与链接。
 
 ## 1. 先看这里
 
@@ -49,7 +49,7 @@
 | 看模型在 t11/t12 等任务上的行为 | [TRAJECTORY-ANALYSIS](TRAJECTORY-ANALYSIS.md) |
 | 看 STORE 安装/启动/卸载证据 | [store-evidence](store-evidence.md) |
 | 看当前验证矩阵和未验证项 | [VERIFICATION](../VERIFICATION.md) |
-| 看版本历史与未发布改动 | [CHANGELOG](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/CHANGELOG.md) |
+| 看版本历史与 dev/发布记录 | [CHANGELOG](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/CHANGELOG.md) |
 | 看长期方向、已否决方案与决策记录 | [ROADMAP](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/ROADMAP.md) |
 
 ## 3. 三条阅读路径

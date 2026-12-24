@@ -2,7 +2,7 @@
 
 > 目的：提供 DSH STORE 审查所需的一次性 profile 安装、启动、卸载证据、权限面与可复现步骤。
 > 读者：DSH STORE 审查者、部署维护者、安全审查者。
-> 状态：当前参考｜最后核对 2026-12-24（包名 `dsh-win-computer-use`；npm 最新发布 `0.9.0`，tag `v0.9.0`；0.9.0 后未发布工作树新增回执/验证/generation fence/观察帧/宿主窗口保护/opt-in batch/可选视觉增强、设计原则与能力—应用面、D1–D10 缺陷审计修复，并完成 dsh `0.4.0-alpha.1` 兼容迁移（版本仍 0.9.0，未 commit/push/tag/发布）；当前离线基线 42 套 / 1507 项、语法 123/123、pack 129 文件；发布前真机聚合 `evals/release-live.mjs` 81/81（EVIDENCE §75/§77）；2026-12-24 本机 dsh 升级 `0.4.0-alpha.1` 后基础验证通过（离线 41/1443、release-live 81/81、CLI runtime 18/18、host 探针 restart 12/12 / fork 10/10 / ptc 8/8 / rc3 13/13 / task 6/6，EVIDENCE §77）；随后完成 `autonomy.systemInput`/严格前置失败、PTC `normalized`/`moveBy` 诊断、Windows 键名规范化、provider alpha 提示与外部输入干扰探针（离线 42/1507、check 123/123、pack 129、release-live 81/81、CLI 18/18、host 探针全过、外部输入探针 3 轮，EVIDENCE §78））。
+> 状态：当前参考｜最后核对 2026-12-24（包名 `dsh-win-computer-use`；npm `latest` 正式版 `0.9.0`，tag `v0.9.0`；dev 预发布 **`0.10.0-dev.0`**，tag `v0.10.0-dev.0`，npm dist-tag `dev`，对应 dsh **`0.4.0-alpha.1`**；0.9.0 后新增回执/验证/generation fence/观察帧/宿主窗口保护/opt-in batch/可选视觉增强、设计原则与能力—应用面、D1–D10 修复、alpha.1 迁移与官方 CU 0.4 吸收；当前离线基线 42 套 / 1507 项、语法 123/123、pack 129 文件；dev 门禁 `release-live` 81/81、CLI runtime 18/18，报告 `%TEMP%`，EVIDENCE §80；正式版仅在 dsh rc 版本发布）。
 > 相关：[PERMISSIONS](../PERMISSIONS.md) · [VERIFICATION](../VERIFICATION.md) · [INSTALL](INSTALL.md) · [docs/README](README.md) · [docs/EVIDENCE](EVIDENCE.md) · [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md) · [MAINTAINING](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/MAINTAINING.md).
 
 ## 1. 一次性 profile 步骤（在 DSH 宿主执行）
@@ -34,7 +34,7 @@ dsh plugin --profile cu-demo remove dsh-win-computer-use
 rm -rf "$DSH_HOME"
 ```
 
-> npm 已发布 **`dsh-win-computer-use@0.9.0`**（tag `v0.9.0`，发布提交见 [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md) §10）；可用 `npm view dsh-win-computer-use version` 与 `dist-tags` 复核。发布步骤与历史发布记录见 [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md) §7/§10。
+> npm **`latest` 正式版**为 **`dsh-win-computer-use@0.9.0`**（tag `v0.9.0`）；**dev 预发布**为 **`dsh-win-computer-use@0.10.0-dev.0`**（tag `v0.10.0-dev.0`，dist-tag `dev`，对应 dsh 0.4.0-alpha.1）；可用 `npm view dsh-win-computer-use version dist-tags` 复核。发布步骤与历史发布记录见 [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md) §7/§10。
 
 ## 2. 证据（离线等价 + 真机加载）
 
@@ -223,8 +223,8 @@ CUA_DRIVER_TRANSPORT=cli node verify-runtime.mjs
 
 ## 6. 已知限制与版本/部署状态
 
-- **npm**：已发布 `dsh-win-computer-use@0.9.0`（2026-12-17；tag `v0.9.0`）；`dsh-market`/`dsh plugin add dsh-win-computer-use` 的 npm tarball 安装路径可用（需宿主支持）。当前发布包清单为 **129 文件**（含 `lib/lifecycle.js`、`lib/request-scope.js`、`lib/keyChord.js`、`lib/systemInput.js` 等）。
-- **当前分支/工作树**：0.9.0 已发布（tag `v0.9.0`）；0.9.0 后未发布工作树含回执/验证/generation/opt-in batch/可选视觉增强、设计原则与能力—应用面、D1–D10 缺陷审计修复、dsh 0.4.0-alpha.1 兼容迁移与 systemInput/严格失败/PTC normalized/键名规范化/外部输入探针（42 套 / 1507 项、语法 123/123、docs:check 16、pack 129 文件）；改动未 commit/push/tag/publish；dsh 0.3.0-rc.3 真机/发布前门禁见 EVIDENCE §63/§64/§65/§68/§69；2026-12-17 对比测试重跑与复杂综合任务扩展见 EVIDENCE §66/§67；能力—应用面与缺陷修复见 EVIDENCE §73/§74；发布前真机聚合与 oracle 去重见 EVIDENCE §75；2026-12-24 本机 dsh 升级 0.4.0-alpha.1 差异审计、迁移与基础测试见 EVIDENCE §77；systemInput/严格失败/PTC normalized/键名规范化/外部输入探针见 EVIDENCE §78（devDependencies 已同步 dsh-tools 0.4.0-alpha.1 / schemastery 3.20.2-alpha.3；rc.5 历史见 §76）。
+- **npm**：`latest` 正式版 `dsh-win-computer-use@0.9.0`（tag `v0.9.0`）；dev 预发布 `dsh-win-computer-use@0.10.0-dev.0`（2026-12-24；tag `v0.10.0-dev.0`；dist-tag `dev`；对应 dsh 0.4.0-alpha.1）；正式版仅在 dsh rc 版本发布。`dsh-market`/`dsh plugin add dsh-win-computer-use` 的 npm tarball 安装路径可用（需宿主支持）。当前发布包清单为 **129 文件**（含 `lib/lifecycle.js`、`lib/request-scope.js`、`lib/keyChord.js`、`lib/systemInput.js` 等）。
+- **当前分支/工作树**：`main` 已合并 0.10.0-dev.0（dev 预发布，对应 dsh 0.4.0-alpha.1；版本准备提交 `e0d5f5f`）；含回执/验证/generation/opt-in batch/可选视觉增强、设计原则与能力—应用面、D1–D10 缺陷审计修复、dsh 0.4.0-alpha.1 兼容迁移与 systemInput/严格失败/PTC normalized/键名规范化/外部输入探针/官方 CU 对比复跑（42 套 / 1507 项、语法 123/123、docs:check 16、pack 129 文件；EVIDENCE §73–§80）；工作树干净；正式版仅待 dsh rc。
 - **web profile 部署**：全局 dsh 已升级 `0.4.0-alpha.1`；web profile 安装的旧 `dsh-win-computer-use@0.9.0` 副本因旧 `engines.dsh` 被宿主 `--dump-config` 跳过（备份 `dsh-win-computer-use.0.8.0-kept` 等保留；旧 `dsh-computer-use` 0.5.6 已移除）；本轮未修改用户 profile，部署时需重装当前工作树包并重启；会话内工具冒烟待用户侧执行。
 - **headless profile**：默认禁用 `credentials`；不启用 overlay 会报 `MISSING_CREDENTIAL`，不是插件加载错误。2026-11-12 当时已在 dsh 0.2.2-rc.1 上完成真机加载与 5 步只读调用（当时 2 个可见、20 个隐藏，EVIDENCE §26.1）。
 - **平台**：Windows 深度实测；macOS 仅在 0.1–0.2 有基础路径记录、近期未回归；Linux 不在承诺范围。不要把“安装成功”当成“平台已验收”。

@@ -2,10 +2,10 @@
 
 > 目的：规范版本口径、发布前门禁、tag/npm 发布、web profile 部署、回滚与发布记录，避免把工作树或未发布改动当成已发布版本。
 > 读者：本仓库维护者、部署者。
-> 状态：维护｜最后核对 2026-12-24（`v0.9.0` 已发布；`main` 含 0.9.0 及其后未发布工作树；2026-12-24 本机 dsh 升级 0.4.0-alpha.1 的迁移与基础验证见 EVIDENCE §77（rc.5 历史见 §76）；发布前门禁见 §3.4/EVIDENCE §69/§75；工作树含未提交的 alpha.1 基线迁移；历史 0.8.0/0.7.0/二次复跑记录见 §3.1–§3.3）。
+> 状态：维护｜最后核对 2026-12-24（最新正式版 `v0.9.0`，npm `latest`；当前 `main` 与 dev 通道为 **`v0.10.0-dev.0`**，对应 dsh `0.4.0-alpha.1`，npm dist-tag `dev`；按用户 2026-12-24 决策：dsh alpha 阶段发布 dev 预发布，**仅在 dsh rc 版本发布正式版**；dev 门禁见 §3.5/EVIDENCE §80，正式版仍需 §3 全量门禁与用户发布授权；历史 0.8.0/0.7.0/二次复跑记录见 §3.1–§3.3）。
 > 相关：[CHANGELOG](CHANGELOG.md) · [VERIFICATION](VERIFICATION.md) · [MAINTAINING](MAINTAINING.md) · [ROADMAP](ROADMAP.md) · [docs/README](docs/README.md) · [docs/EVIDENCE](docs/EVIDENCE.md)。
 
-> **授权规则**：push / tag / npm publish / 部署切换**只在用户明确说“发布”时执行**；本地提交自主。发布物是**干净提交 + 注解 tag**，不是工作区。`v0.9.0` 已按用户明确“发布”授权完成 tag/npm publish/部署；后续改动在另行授权前不得 tag/npm publish/部署。
+> **授权规则**：push / tag / npm publish / 部署切换**只在用户明确说“发布”时执行**；本地提交自主。发布物是**干净提交 + 注解 tag**，不是工作区。`v0.9.0` 已按用户明确“发布”授权完成 tag/npm publish/部署；`v0.10.0-dev.0` 已按用户 2026-12-24 授权合并并发布 dev 预发布（tag/npm dist-tag `dev`），未部署 web profile；后续改动在另行授权前不得 tag/npm publish/部署。
 
 ## 1. 当前状态
 
@@ -13,11 +13,12 @@
 |---|---|
 | 仓库 | `https://github.com/orangeofcarl0-sys/dsh-win-computer-use`（public，MIT） |
 | 默认分支 | `main`（单分支；旧 `v0.3` 已合并/删除） |
-| 最新发布 tag | `v0.9.0`（注解 tag，指向 0.9.0 发布提交） |
+| 最新正式版 tag | `v0.9.0`（注解 tag，指向 0.9.0 发布提交；npm `latest`） |
+| 最新 dev 预发布 tag | **`v0.10.0-dev.0`**（注解 tag，对应 dsh `0.4.0-alpha.1`；npm dist-tag `dev`） |
 | `main` HEAD | 以 `git log -1` 为准；不要写死提交号 |
-| `package.json` version | `0.9.0`（已发布；与 tag `v0.9.0` 一致） |
-| npm | 已发布 `dsh-win-computer-use@0.9.0`（latest）；`npm view dsh-win-computer-use version dist-tags` 复核 |
-| 当前工作树（committed HEAD） | **已发布 + 未提交工作树**：0.9.0 已 tag/push/npm publish 并部署 web profile；`main` 已含 0.9.0 后未发布能力/修复提交，当前工作树另有 2026-12-24 dsh 0.4.0-alpha.1 兼容迁移（未 commit/push/tag/publish）；以 `git status`/`git log -1` 为准 |
+| `package.json` version | `0.10.0-dev.0`（dev 预发布；与 tag `v0.10.0-dev.0` 一致）；正式版 `0.9.0` 仍为 `latest` |
+| npm | `dsh-win-computer-use@0.9.0`（latest）；`dsh-win-computer-use@0.10.0-dev.0`（dev，对应 dsh 0.4.0-alpha.1）；`npm view dsh-win-computer-use version dist-tags` 复核 |
+| 当前工作树（committed HEAD） | **干净**：0.9.0 正式版已发布并部署；`0.10.0-dev.0` 已合并到 `main`、tag/push 并发布 npm `dev`（对应 dsh 0.4.0-alpha.1）；未部署 web profile；以 `git status`/`git log -1` 为准 |
 | 部署 | 全局 dsh 已升级 `0.4.0-alpha.1`；web profile 安装的 `dsh-win-computer-use@0.9.0` 旧副本因旧 `engines.dsh` 被宿主跳过（备份 `dsh-win-computer-use.0.8.0-kept` 等保留）；本轮未修改用户 profile，部署需重装工作树包并重启；会话内冒烟待用户侧执行 |
 | 派生 | 由 [988hj7tczd-oss/dsh-computer-use](https://github.com/988hj7tczd-oss/dsh-computer-use) @ `07477f4`（MIT）派生，独立维护 |
 
@@ -25,11 +26,12 @@
 
 | 项 | 约定 |
 |---|---|
-| 版本号 | `package.json` / `package-lock.json` 的 `version` = tag 名去掉 `v`；当前两者均为 `0.9.0` |
-| 新版本 bump | 0.9.0 后工作树要发布时必须先确定新版本号并同步 bump `package.json`、`package-lock.json`、`CHANGELOG.md`（以及涉及版本状态的 `README`/`ROADMAP`/`PUBLISH`/`MAINTAINING`）；**不要在未 bump 时打 tag 或发布** |
-| CHANGELOG | 顶部为最新一节；当前顶部是 `## 0.9.0 (2026-12-17)`（保留 0.7.0 及更早已发布记录与“当时快照”说明） |
-| tag | **注解 tag**：`git tag -a v<新版本> -m "<新版本>：<发布说明首行>"`；tag 必须指向发布提交 |
-| 分支 | 只推 `main`；不再维护发布分支 |
+| 版本号 | `package.json` / `package-lock.json` 的 `version` = tag 名去掉 `v`；当前为 `0.10.0-dev.0`（dev 预发布；正式版 latest 仍 `0.9.0`） |
+| 发行通道/版本策略 | **dsh alpha → dev 预发布**：版本形如 `0.10.0-dev.N`，npm dist-tag `dev`，不移动 `latest`；**仅当 dsh 进入 rc 版本后发布正式版**（无 prerelease 后缀、更新 `latest`、执行 §3 全量门禁） |
+| 新版本 bump | 发布前必须先确定新版本号（dev 预发布或正式版）并同步 bump `package.json`、`package-lock.json`、`CHANGELOG.md`（以及涉及版本状态的 `README`/`ROADMAP`/`PUBLISH`/`MAINTAINING`/`VERIFICATION`）；**不要在未 bump 时打 tag 或发布** |
+| CHANGELOG | 顶部为最新一节；当前顶部是 `## 0.10.0-dev.0 (2026-12-24)`（dev 预发布），其下保留 `## 0.9.0 (2026-12-17)` 及更早已发布记录与“当时快照”说明 |
+| tag | **注解 tag**：`git tag -a v<新版本> -m "<新版本>：<发布说明首行>"`；tag 必须指向发布提交；dev 预发布同样使用注解 tag `v0.10.0-dev.N` |
+| 分支 | 只推 `main`（发布分支合并后删除）；不再维护发布分支 |
 | 发布物 | 提交 + 注解 tag + npm tarball；不是工作区，也不包含 `tests/`、`evals/`、`node_modules/` |
 | 授权 | push / tag / npm publish / 部署切换只在用户明说“发布”时执行 |
 | main 状态 | `main` 可领先 npm；发布前必须重新核对 `package.json`、CHANGELOG、tag 与 npm latest，不能把工作树或 main 上未发布的功能当成已发布 |
@@ -81,7 +83,7 @@ npm run check; echo "check=$?"
 node -e "const f=require('./tests/docs.facts.json'); console.log(f)"
 ```
 
-当前受检基线（2026-12-24 工作树，dsh 0.4.0-alpha.1 已升级并完成迁移与基础验证）：工具 25（dispatcher 2 可见/23 隐藏、hybrid 7 可见/18 隐藏）、配置 38（含嵌套 `autonomy.systemInput`，不增顶层键）、离线 42 套/**1507** 项、`npm run check` 通过（语法 123/123、`docs:check` 16 项、tasks 校验 907 项）、pack 129 文件；alpha.1 基础真机：`evals/release-live.mjs` **81/81**（runtime 18/18、features 17/17、safety 13/13、notepad 33/33）、`CUA_DRIVER_TRANSPORT=cli node verify-runtime.mjs` 18/18、host restart 12/12 / fork 10/10 / ptc 8/8 / rc3 13/13 / task 6/6（EVIDENCE §77）；systemInput/严格失败/PTC normalized/键名规范化与外部输入探针 3 轮见 EVIDENCE §78；全量 oracle 40/41 + t13 SKIP（阶段汇总 S4 16/17 + t13 SKIP）、perf 72/72（default/ablation ×3）最近记录为 dsh 0.3.0-rc.3 发布前门禁（EVIDENCE §75）；能力—应用面与缺陷修复见 EVIDENCE §73/§74，rc.5 历史见 §76；发布前按 §3 复跑。任何计数变化先改 `tests/docs.facts.json` 与源头，再同步文档。
+当前受检基线（2026-12-24 工作树，dsh 0.4.0-alpha.1 已升级并完成迁移与基础验证）：工具 25（dispatcher 2 可见/23 隐藏、hybrid 7 可见/18 隐藏）、配置 38（含嵌套 `autonomy.systemInput`，不增顶层键）、离线 42 套/**1507** 项、`npm run check` 通过（语法 123/123、`docs:check` 16 项、tasks 校验 907 项）、pack 129 文件；alpha.1 基础真机：`evals/release-live.mjs` **81/81**（runtime 18/18、features 17 项全过、safety 13/13、notepad 33/33）、`CUA_DRIVER_TRANSPORT=cli node verify-runtime.mjs` 18/18、host restart 12/12 / fork 10/10 / ptc 8/8 / rc3 13/13 / task 6/6（EVIDENCE §77）；systemInput/严格失败/PTC normalized/键名规范化与外部输入探针 3 轮见 EVIDENCE §78；全量 oracle 40/41 + t13 SKIP（阶段汇总 S4 16/17 + t13 SKIP）、perf 72/72（default/ablation ×3）最近记录为 dsh 0.3.0-rc.3 发布前门禁（EVIDENCE §75）；能力—应用面与缺陷修复见 EVIDENCE §73/§74，rc.5 历史见 §76；发布前按 §3 复跑。任何计数变化先改 `tests/docs.facts.json` 与源头，再同步文档。
 
 ### 3.1 最近一次工作树门禁重跑（2026-12-15，EVIDENCE §59）
 
@@ -137,6 +139,20 @@ node -e "const f=require('./tests/docs.facts.json'); console.log(f)"
 | `probe-plugin-perf` default,ablation ×3 | 72/72 PASS，cleanupFailures=0、fixture 72/72 关闭、forced=0、剪贴板 6/6 | ✅ |
 | 打包面 | 108 文件，无 tests/evals/node_modules | ✅ |
 
+### 3.5 0.10.0-dev.0 dev 预发布门禁（2026-12-24，EVIDENCE §80）
+
+> 在版本准备提交 `e0d5f5f` 之后、发布记录提交之前执行（干净工作树；报告/日志只写 `%TEMP%`）。按用户 2026-12-24 决策，**dsh alpha 阶段只发布 dev pre-release**；正式版（latest）全量门禁（含 `verify-oracles` 与 `probe-plugin-perf` 等 §3 全部项目）在 **dsh 进入 rc 版本** 时执行。
+
+| 门禁 | 结果 | 判定 |
+|---|---|---|
+| `npm run check` | 语法 **123/123**、`docs:check` 16 项、tasks **907** 项 | ✅ |
+| `npm test` | **42 套 / 1507 项 / 0 失败** | ✅ |
+| `npm pack --dry-run --json` | `version=0.10.0-dev.0`，**129 文件**，无 `tests/`/`evals/`/`node_modules/` | ✅ |
+| `release-live` | **81/81**（runtime 18/18 4067ms、features 17 项全过 10260ms、safety 13/13 5784ms、notepad 33/33 40398ms）；fixture `closed=true forcedExactPid=false` | ✅ |
+| CLI `verify-runtime` | **18/18**（`CUA_DRIVER_TRANSPORT=cli`） | ✅ |
+| 清理 | Notepad 残留测试标签 `LIVE-E2E-606204.txt` 按精确 PID 34392 `CloseMainWindow()` 关闭，复核无 Notepad 残留（未按进程名杀） | ✅ |
+| 正式版全量门禁（oracle 41 / perf 72 等） | 未在 dev 阶段重跑；按策略留待 dsh rc 正式版发布 | ⏳ 延期 |
+
 历史上真正抓出过问题的检查：
 
 - **schema 严格校验**：抓过输出 schema 缺口、结构化拒绝误报成功；
@@ -184,7 +200,7 @@ git log --oneline -1
 
 | 项 | 命令/动作 |
 |---|---|
-| npm | `npm publish --access public`（需 2FA/token；见 §7）；发布后 `npm view dsh-win-computer-use version dist-tags` 复核（registry 异步传播时短暂 404 属正常，稍后重查 registry，不要误判为发布失败） |
+| npm | 正式版：`npm publish --access public`；**dev 预发布**：`npm publish --access public --tag dev`（需 2FA/token；见 §7）；发布后 `npm view dsh-win-computer-use version dist-tags` 复核 `latest`/`dev` 未串线（registry 异步传播时短暂 404 属正常，稍后重查 registry，不要误判为发布失败） |
 | GitHub Release | 可选；tag 已含说明 |
 | 部署 | 按 §6 重新安装/链接并重启 |
 | 公告 | 更新 README 版本徽章/状态段、GitHub description/topics |
@@ -202,8 +218,10 @@ git log --oneline -1
 #    （旧名 dsh-computer-use 请确认是否仍被 profile 启用；不要同时启用两个 id）
 
 # 2. 安装新版本（任选其一）
-#    A. npm 发布包（需宿主支持；当前为 0.9.0）：
+#    A. npm 发布包（需宿主支持；正式 latest 为 0.9.0，dev 预发布为 @dev / 0.10.0-dev.0）：
 #       dsh plugin --profile web add dsh-win-computer-use@0.9.0
+#       # dsh 0.4 alpha 对应 dev 预发布（不移动 latest）：
+#       # dsh plugin --profile web add dsh-win-computer-use@0.10.0-dev.0
 #    B. 源码安装（链接仓库；会得到工作树而不是 npm 0.9.0）：
 #       DSH_HOME=<path/to/dsh-home> ./install.sh
 #    C. 手动 junction/拷贝 + 确认 cordis.patch.yml insert 块
@@ -229,12 +247,13 @@ dsh --profile web --dump-config | grep dsh-win-computer-use
 
 ## 7. npm 发布
 
-> dsh-market 优先走 npm tarball；`dsh plugin add <包名>` 从 npm 解析。`dsh-win-computer-use@0.9.0` 已于 2026-12-17 发布（**108 文件**）；下一次发布必须走新版本 bump + §3 门禁。
+> dsh-market 优先走 npm tarball；`dsh plugin add <包名>` 从 npm 解析。`dsh-win-computer-use@0.9.0` 为正式 latest（2026-12-17，历史 108 文件）；**`dsh-win-computer-use@0.10.0-dev.0` 为对应 dsh 0.4.0-alpha.1 的 dev 预发布（dist-tag `dev`，129 文件）**。后续正式版仅在 dsh rc 版本发布；下一次发布必须走新版本 bump + 对应门禁。
 
 ```bash
-npm pack --dry-run --json        # 先看实际文件清单（以输出为准；当前 108 文件）
+npm pack --dry-run --json        # 先看实际文件清单（以输出为准；当前 129 文件）
 npm login                        # 按实际账号登录
-npm publish --access public      # 需要 2FA/token
+npm publish --access public      # 正式版（更新 latest）
+npm publish --access public --tag dev   # dev 预发布（dsh alpha 对应；不移动 latest）
 npm view dsh-win-computer-use version dist-tags
 ```
 
@@ -269,6 +288,7 @@ dsh plugin --profile web add dsh-win-computer-use@<新版本>
 
 | 版本 | 日期 | 提交 | 主题与当时门禁 |
 |---|---|---|---|
+| v0.10.0-dev.0 | 2026-12-24 | `e0d5f5f`（版本准备；发布记录见 tag） | dsh `0.4.0-alpha.1` 对应 dev 预发布（dist-tag `dev`；`latest` 保持 0.9.0）：合并官方 CU 0.4 吸收（systemInput/严格失败/PTC normalized/键名规范化/外部输入探针）、alpha.1 迁移与对比复跑；dev 门禁 check 907（语法 123/123、docs 16）、test 42/1507、pack 129、release-live 81/81、CLI runtime 18/18；Notepad 残留按精确 PID 34392 关闭无残留；正式版全量门禁（oracle/perf）按策略待 dsh rc；报告 `%TEMP%`、EVIDENCE §80；未部署 web profile |
 | v0.9.0 | 2026-12-17 | `cab2d14` | dsh 0.3.0-rc.3 兼容/审批超时/输入锁存、C28 残余延迟优化、C23 主路由探针与复杂任务对比扩展；发布前门禁 check 907、test 37/1273、pack 108、runtime 18/18（MCP+CLI）、live 33/33、safety 13/13、oracle 40/41（S4 16/17）、perf 72/72；npm 已发布 `dsh-win-computer-use@0.9.0`（latest，108 文件）；web profile 已安装 0.9.0 并重启（备份 `dsh-win-computer-use.0.8.0-kept`，3080 监听/401）；发布记录见 EVIDENCE §70 |
 | v0.8.0 | 2026-12-15 | `c04401b` | 默认路径持久 MCP/PowerShell sidecar 优化 + 生命周期/状态隔离修复 + A22 修复 + 文档/对比统计；发布前门禁 check 907、test 37/1240、pack 108、runtime 18/18（MCP+CLI）、live 33/33、safety 13/13、oracle 40/41（S4 16/17）、perf 72/72；web profile 已安装 0.8.0 并重启（备份 `dsh-win-computer-use.0.7.0-kept`） |
 | v0.7.0 | 2026-12-15 | `7ef6827` | dsh 0.3 兼容 + 官方 CUA 兼容面 + P1–P5 对比修复；发布前当时 18/18、live 33/33、oracle 40/41（S4 16/17）、离线 1205、pack 106；web profile 已安装并重启（备份 `dsh-win-computer-use.0.6.0-kept`） |

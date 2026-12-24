@@ -2,7 +2,7 @@
 
 > 目的：让维护者在干净工作区重新开始时，凭本文件 + 仓库内文档获得足够上下文；集中记录项目状态、环境、硬知识、工作约定、部署现实与文档维护规则。
 > 读者：本仓库维护者。
-> 状态：维护｜最后核对 2026-12-24（npm `dsh-win-computer-use@0.9.0` 已发布，tag `v0.9.0`；0.9.0 含 dsh 0.3.0-rc.3 兼容/审批超时/输入锁存、C28、C23 探针与复杂任务夹具扩展；2026-12-24 工作树完成 dsh 0.4.0-alpha.1 迁移与基础验证（EVIDENCE §77）；发布前门禁见 EVIDENCE §69/§75）。
+> 状态：维护｜最后核对 2026-12-24（npm `latest` 正式版 `dsh-win-computer-use@0.9.0`，tag `v0.9.0`；dev 预发布 **`0.10.0-dev.0`**，tag `v0.10.0-dev.0` / npm dist-tag `dev`，对应 dsh `0.4.0-alpha.1`；仅 dsh rc 版本发布正式版；dev 门禁见 EVIDENCE §80；工作树干净；发布前正式门禁见 EVIDENCE §69/§75）。
 > 相关：[docs/README](docs/README.md)（唯一文档索引与事实来源）· [CHANGELOG](CHANGELOG.md) · [docs/EVIDENCE](docs/EVIDENCE.md) · [docs/TESTING](docs/TESTING.md) · [VERIFICATION](VERIFICATION.md) · [PUBLISH](PUBLISH.md) · [ROADMAP](ROADMAP.md)。
 
 ## 1. 项目状态
@@ -10,7 +10,8 @@
 - **名称**：`dsh-win-computer-use`（原名 `dsh-computer-use`，2026-11-10 更名）。
 - **定位**：Windows-first Computer Use 插件，DeepSeek Harness（dsh）的桌面操作层；个人项目，MIT。
 - **仓库**：`github.com/orangeofcarl0-sys/dsh-win-computer-use`，默认分支 `main`；由 `988hj7tczd-oss/dsh-computer-use` @ `07477f4`（MIT）派生并独立维护。
-- **当前已发布版本**：`v0.9.0`（2026-12-17；npm `dsh-win-computer-use@0.9.0`，注解 tag `v0.9.0`；`package.json`/`package-lock.json` 均为 0.9.0）。0.9.0 内容：dsh 0.3.0-rc.3 官方 CU 兼容、`autonomy.approvalTimeoutMs`、全局输入安全锁存与清理语义、C28 残余延迟优化、C23 主路由探针，以及 2026-12-17 对比测试重跑与复杂综合任务对比扩展。
+- **当前正式版（latest）**：`v0.9.0`（2026-12-17；npm `dsh-win-computer-use@0.9.0`，注解 tag `v0.9.0`）。0.9.0 内容：dsh 0.3.0-rc.3 官方 CU 兼容、`autonomy.approvalTimeoutMs`、全局输入安全锁存与清理语义、C28 残余延迟优化、C23 主路由探针，以及 2026-12-17 对比测试重跑与复杂综合任务对比扩展。
+- **当前 dev 预发布**：`v0.10.0-dev.0`（2026-12-24；版本准备提交 `e0d5f5f`；注解 tag `v0.10.0-dev.0`；npm dist-tag `dev`；对应 dsh `0.4.0-alpha.1`）。内容：合并 `005d2c9`（官方 CU 0.4 吸收、systemInput/严格失败/PTC normalized/键名规范化/外部输入探针、alpha.1 迁移与对比复跑）及 0.9.0 后未发布能力；dev 门禁 `check` 907、`test` 42/1507、`pack` 129、`release-live` 81/81、CLI `verify-runtime` 18/18（EVIDENCE §80）；`latest` 保持 0.9.0，正式版仅在 dsh rc 版本发布；未部署 web profile。
 - **上一发布版本**：`v0.8.0`（2026-12-15；tag `v0.8.0` 指向 `c04401b`；发布后记录 `76c8db0`）。0.8.0 内容：默认路径持久 MCP/PowerShell sidecar 优化、生命周期/状态隔离复审修复、A22 `selectText` 策略与密码硬化、文档体系重写与对比统计。
 - **0.9.0 发布内容（当前工作树干净，位于 `v0.9.0`）**：
   - dsh 0.3.0-rc.3 兼容/加固：官方 provider 冲突提示与关闭指引；`autonomy.approvalTimeoutMs`（`ASK_TIMED_OUT` fail-closed 不缓存）；全局输入安全锁存与清理语义（privateDrag/background-input/nativeDialogs）；持久 MCP/sidecar 空闲 unref/在途 ref。
@@ -176,7 +177,7 @@ cua-driver autostart kick
 2. **结构直接简洁，严禁兼容层**；重构零行为变化需机械验证（parity/JSON diff）。唯一的兼容层是 `lib/driver/`（驱动版本差异），不要为业务动作写第二套语义。
 3. **测量驱动**：方案先实验；被数据否决的果断放弃（SoM、双原点、坐标三假设、动态工具面）。不要凭直觉复活。
 4. **权限面诚实**：PERMISSIONS / summary / 矩阵与实现一致；条件性网络不能写成“无网络”。
-5. **发布 gated**：push/tag/npm/部署切换只在用户明确授权时执行；本地提交自主；0.9.0 已按用户明确“发布”授权完成 tag/npm publish/部署。
+5. **发布 gated**：push/tag/npm/部署切换只在用户明确授权时执行；本地提交自主；0.9.0 正式版已按用户明确“发布”授权完成 tag/npm publish/部署；0.10.0-dev.0 按用户 2026-12-24 授权合并并发布 dev 预发布（tag/npm `dev`），未部署；正式版仅在 dsh rc 版本发布。
 6. **文档中文**；提交信息中文一句话（版本 + 主题）；LF/CRLF 警告忽略。
 7. **真值/实验产物不进仓库**：报告、探针、截图、`dsv4fv-exp/` 一律工作区/`%TEMP%`；仓库只进脚本与文档。
 8. **测试窗口用完即清**：探针自带超时自关 + 脚本末尾清理 + 复核残留；清理按**标题/HWND**匹配，绝不按进程名。

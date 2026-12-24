@@ -2,7 +2,7 @@
 
 > 目的：记录项目方向、已交付摘要、当前优先级、冻结实验、驱动/评测现状、明确不做与决策记录；作为路线讨论的可追溯入口，而不是承诺清单。
 > 读者：维护者、贡献者、使用者、评测者。
-> 状态：维护｜最后核对 2026-12-24（`v0.9.0` 已发布，tag `v0.9.0`；含 dsh 0.3.0-rc.3 兼容/审批超时/输入锁存、C28、C23 探针与 2026-12-17 对比文档/复杂任务夹具扩展；2026-12-24 本机 dsh 升级 0.4.0-alpha.1 完成大版本迁移与基础测试（[EVIDENCE §77](docs/EVIDENCE.md)；rc.5 历史见 §76）；官方 CU 0.4 吸收与后续改进计划已拍板并完成阶段 1–4 实施（systemInput/严格前置失败/PTC normalized/key 规范化/外部输入探针，[EVIDENCE §78](docs/EVIDENCE.md)；详见 [IMPROVEMENT-PLAN](IMPROVEMENT-PLAN.md)）；发布前门禁见 [EVIDENCE §69](docs/EVIDENCE.md)）。
+> 状态：维护｜最后核对 2026-12-24（npm `latest` 正式版 `v0.9.0`；dev 预发布 **`0.10.0-dev.0`**（tag `v0.10.0-dev.0`、dist-tag `dev`）对应 dsh `0.4.0-alpha.1`，仅 dsh rc 版本发布正式版；2026-12-24 完成 alpha.1 迁移、官方 CU 0.4 吸收与对比复跑（[EVIDENCE §77–§79](docs/EVIDENCE.md)）；dev 门禁见 [EVIDENCE §80](docs/EVIDENCE.md)；正式版门禁见 [EVIDENCE §69](docs/EVIDENCE.md)）。
 > 相关：[CHANGELOG](CHANGELOG.md) · [docs/EVIDENCE](docs/EVIDENCE.md) · [docs/README](docs/README.md) · [docs/DYNAMIC-SURFACE](docs/DYNAMIC-SURFACE.md) · [docs/STRUCTURE-REVIEW](docs/STRUCTURE-REVIEW.md) · [docs/CU-COMPARE](docs/CU-COMPARE.md) · [VERIFICATION](VERIFICATION.md) · [PUBLISH](PUBLISH.md)。
 
 > 这是个人项目路线图。**触发条件**决定何时解冻；没有触发条件的事项不排期。历史细节见 [CHANGELOG](CHANGELOG.md) 与 [docs/EVIDENCE](docs/EVIDENCE.md)，当前事实以 [VERIFICATION](VERIFICATION.md) 与 `tests/docs.facts.json` 为准。
@@ -11,6 +11,7 @@
 
 | 版本 | 主题 | 关键结果 |
 |---|---|---|
+| 0.10.0-dev.0 | dsh 0.4.0-alpha.1 对应 dev 预发布：官方 CU 0.4 吸收 + systemInput/严格失败/PTC normalized/键名规范化/对比复跑 | 2026-12-24 发布（tag `v0.10.0-dev.0`，dist-tag `dev`，版本准备提交 `e0d5f5f`；`latest` 保持 0.9.0）；合并 `005d2c9`；dev 门禁 check 907、test 42/1507、pack 129、release-live 81/81、CLI runtime 18/18；正式版（oracle/perf 全量门禁）按策略留待 dsh rc；未部署 web profile；详见 [PUBLISH](PUBLISH.md) §3.5/§10 与 [EVIDENCE](docs/EVIDENCE.md) §80 |
 | 0.9.0 | dsh 0.3.0-rc.3 兼容 + 审批超时/输入锁存 + C28 + 复杂任务对比扩展 | 2026-12-17 发布（tag `v0.9.0`，`cab2d14`）；dsh 0.3.0-rc.3 兼容、`autonomy.approvalTimeoutMs`、全局输入安全锁存与清理语义、C28 残余延迟优化、C23 主路由探针、对比测试重跑与 workflow/formflow/dualwin 复杂任务夹具扩展；发布前门禁 check 907、test 37/1273、pack 108、runtime 18/18（MCP+CLI）、live 33/33、safety 13/13、oracle 40/41（S4 16/17）、perf 72/72（EVIDENCE §69）。 |
 | 0.8.0 | 默认路径持久化 + 生命周期/状态隔离修复 + A22 修复 + 文档/对比统计 | 2026-12-15 发布（tag `v0.8.0`）；MCP 持久 transport、密码扫描持久 sidecar、PTC 请求作用域、sidecar/MCP 代际与 deadline、`lib/lifecycle.js`/`ctx.effect`/privateDrag/`computer_stop` 停 MCP、`lastClickTarget` 入 `RuntimeState`、`selectText` 策略重授权与密码硬化、文档体系重写与 CU-COMPARE 最新数据/总体统计；发布前门禁结果见 [VERIFICATION](VERIFICATION.md) §1.1 与 [docs/EVIDENCE](docs/EVIDENCE.md) §61 |
 | 0.7.0 | dsh 0.3 兼容 + 官方 CUA 兼容面 + P1–P5 对比修复 + opt-in `expand` | 2026-12-15 发布（tag `v0.7.0`，提交 `7ef6827`）；PTC 回执 `actionSent/retry`、`useSystemInput`、`launchApp`、`getActionSchema`、`holdMs`、`paste`、`selectText`、`showDiff`、`aumid:/path:` 身份、`inputGap`；`surfaceMode=expand`（仅 dsh 0.3、默认仍 dispatcher）；发布前门禁 18/18、live 33/33、oracle 40/41（S4 16/17，当时口径），发布时离线 1205 项、pack 106 文件（当时值）；官方 CUA 对比见 [docs/EVIDENCE](docs/EVIDENCE.md) 附录 A（插件 17 项全 PASS、官方 16/17；EVIDENCE §53） |
@@ -27,7 +28,7 @@
 | 0.5.0 | 工具改进包 | verify / wait_for / clipboard / menu / hover / stop / resume；12→19 工具 |
 | 0.4.x | 无感自治 + zoom | 删除审批网关；三级投递链；`screen_zoom` 定位原语；虚拟光标主题 |
 
-## 2. 当前优先（0.9.0 发布后）
+## 2. 当前优先（0.10.0-dev.0 后）
 
 | # | 事项 | 状态 | 说明 |
 |---|---|---|---|

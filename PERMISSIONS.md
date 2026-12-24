@@ -2,7 +2,7 @@
 
 > 目的：声明插件在运行时**实际**使用的权限面（spawn、命令、网络、环境变量、文件、凭据与持久进程生命周期），作为 DSH STORE 与人工审查依据。
 > 读者：安全审查者、部署者、集成者、维护者。
-> 状态：当前实现｜最后核对 2026-12-24（npm `0.9.0` 已发布；0.9.0 后未发布工作树含 5 个只读/可选 helper、D1–D10 修复与 dsh 0.4.0-alpha.1 兼容迁移；均默认零 spawn 或 opt-in，权限面未新增）。
+> 状态：当前实现｜最后核对 2026-12-24（npm `latest` 正式版 `0.9.0`；dev 预发布 `0.10.0-dev.0` 对应 dsh 0.4.0-alpha.1；0.9.0 后新增 5 个只读/可选 helper、D1–D10 修复、alpha 迁移与 systemInput/PTC normalized 等；均默认零 spawn 或 opt-in，权限面未新增）。
 > 相关文档：[docs/SECURITY.md](docs/SECURITY.md)（威胁模型）· [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)（模块与生命周期）· [docs/DRIVER-SDK.md](docs/DRIVER-SDK.md)（驱动传输）· [docs/WINDOWS.md](docs/WINDOWS.md)（Windows helper）· [docs/store-evidence.md](docs/store-evidence.md)（STORE 安装/启动/卸载证据）。
 
 变更任何 spawn、网络、环境变量、文件访问或安全承诺时，必须同步更新本文件与 `package.json` 的 `dsh.permissions`，并补测试与 `npm run check`。
