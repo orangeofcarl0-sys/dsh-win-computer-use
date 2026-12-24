@@ -1,12 +1,12 @@
 # Changelog
 
-> **版本状态（2026-12-24）**：`v0.9.0` 已发布并推送 npm（`dsh-win-computer-use@0.9.0`，tag `v0.9.0`）；其上有**未发布工作树**（见下方“未发布”节，版本号仍 0.9.0，未提交/未发布）。`main` 0.9.0 包含 dsh 0.3.0-rc.3 官方 CU 兼容、guarded 审批超时、全局输入安全锁存与清理加固、C28 残余延迟优化、C23 主路由探针与复杂综合任务对比扩展。上一发布为 `v0.8.0`（`c04401b`），再前为 `v0.7.0`（`7ef6827`）。兼容范围 **`>=0.2.2-rc.1 <0.4.0-0 || >=0.4.0-alpha.1 <0.5.0-0`**，当前实测基线为 **0.4.0-alpha.1**（0.3.0-rc.5/rc.3/rc.2 为前序历史基线）。web profile 安装的 0.9.0 旧副本在 0.4.0-alpha.1 下因旧 engines 被跳过（本轮未改用户 profile；部署需重装工作树包）。
+> **版本状态（2026-12-24）**：npm `latest` 正式版为 `dsh-win-computer-use@0.9.0`（tag `v0.9.0`）；当前 `main` 为 **`0.10.0-dev.0`** dev 预发布（tag `v0.10.0-dev.0`，npm dist-tag 为 `dev`，对应 dsh **`0.4.0-alpha.1`**）；按版本策略仅在 dsh 进入 rc 版本后发布正式版（latest）。0.10.0-dev.0 包含 0.9.0 后未发布能力（回执/验证/generation fence/观察帧/宿主窗口保护/opt-in batch/可选视觉增强、能力—应用面与设计原则、D1–D10 缺陷审计、dsh 0.4 alpha 迁移、官方 CU 0.4 吸收与对比复跑、systemInput/严格失败/PTC normalized/键名规范化/外部输入探针）。上一发布为 `v0.8.0`（`c04401b`），再前为 `v0.7.0`（`7ef6827`）。兼容范围 **`>=0.2.2-rc.1 <0.4.0-0 || >=0.4.0-alpha.1 <0.5.0-0`**，当前实测基线为 **0.4.0-alpha.1**（0.3.0-rc.5/rc.3/rc.2 为前序历史基线）。web profile 安装的 0.9.0 旧副本在 0.4.0-alpha.1 下因旧 engines 被跳过（本轮未改用户 profile；dev 版本未部署；正式版/部署需另行授权）。
 > 各版本条目内的测试/文件计数是**当时快照**；当前值以 `tests/docs.facts.json` 与 [VERIFICATION](VERIFICATION.md) 为准。
 > 逐轮步数、探针输出与失败样本见 [docs/EVIDENCE.md](docs/EVIDENCE.md)；当前契约见 [docs/TOOLS.md](docs/TOOLS.md)、[docs/CONFIGURATION.md](docs/CONFIGURATION.md)、[docs/ERRORS.md](docs/ERRORS.md)。
 
-## 未发布（2026-12-17/18 与 2026-12-24 工作树）
+## 0.10.0-dev.0 (2026-12-24)
 
-> 状态：**未发布**（版本号仍 0.9.0，未 commit/push/tag/npm publish/部署）；在 0.9.0 之后分阶段吸收 8 个 CU 竞品中与零审批/单快照/cua-driver-only 语义兼容的能力，并完成内部缺陷审计修复。当前计数（2026-12-24 工作树，dsh 0.4.0-alpha.1 迁移与官方 CU 0.4 吸收后）：离线 42 套 / 1507 项 / 0 失败、语法 123/123、docs:check 16、tasks 907、pack 129 文件；2026-12-24 本机 dsh 升级 0.4.0-alpha.1 后完成大版本差异审计、迁移与基础测试（离线 41/1443、release-live 81/81、CLI runtime 18/18、host 探针 12/12 / 10/10 / 8/8 / 13/13 / task 6/6）；随后完成 `autonomy.systemInput`/严格前置失败、PTC `normalized`/`moveBy`、Windows 键名规范化、provider alpha 提示与外部输入干扰探针 3 轮（63 PASS/0 FAIL，合成输入；离线 42/1507、check 123/123、pack 129）；rc.5 历史核对（离线 41/1440）见 §76；详见 [VERIFICATION](VERIFICATION.md) §1.8/§1.9/§1.10 与 [EVIDENCE](docs/EVIDENCE.md) §71–§78。
+> 状态：**dev 预发布 0.10.0-dev.0（2026-12-24）**（版本号 0.10.0-dev.0；对应 dsh 0.4.0-alpha.1；npm dist-tag `dev`，`latest` 保持 0.9.0；正式版仅在 dsh rc 版本发布；未改用户 web profile）。在 0.9.0 之后分阶段吸收 8 个 CU 竞品中与零审批/单快照/cua-driver-only 语义兼容的能力，并完成内部缺陷审计修复。当前计数（2026-12-24 工作树，dsh 0.4.0-alpha.1 迁移与官方 CU 0.4 吸收后）：离线 42 套 / 1507 项 / 0 失败、语法 123/123、docs:check 16、tasks 907、pack 129 文件；2026-12-24 本机 dsh 升级 0.4.0-alpha.1 后完成大版本差异审计、迁移与基础测试（离线 41/1443、release-live 81/81、CLI runtime 18/18、host 探针 12/12 / 10/10 / 8/8 / 13/13 / task 6/6）；随后完成 `autonomy.systemInput`/严格前置失败、PTC `normalized`/`moveBy`、Windows 键名规范化、provider alpha 提示与外部输入干扰探针 3 轮（63 PASS/0 FAIL，合成输入；离线 42/1507、check 123/123、pack 129）；并完成 dsh 0.4.0-alpha.1 官方 CU 对比复跑（EVIDENCE §79）；rc.5 历史核对（离线 41/1440）见 §76；详见 [VERIFICATION](VERIFICATION.md) §1.8/§1.9/§1.10/§1.11 与 [EVIDENCE](docs/EVIDENCE.md) §71–§79。
 
 ### Added
 
