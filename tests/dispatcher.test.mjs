@@ -141,8 +141,9 @@ function session(mode) {
   check('A17 全程 tools 列表未变化', s.reg.size === 2, `reg=${s.reg.size}`)
 
   const doDesc = s.reg.get('computer_do').description || ''
-  check('A18 computer_do 描述含通用快照前置', /query 只读且会清除旧快照/.test(doDesc)
-    && /snapshot_id/.test(doDesc), doDesc.slice(0, 160))
+  check('A18 computer_do 描述含通用快照前置与干扰层级', /query 只读且会清除旧快照/.test(doDesc)
+    && /snapshot_id/.test(doDesc)
+    && /干扰层级.*先观察.*后台.*deliveryMode=auto.*foreground=true/.test(doDesc), doDesc.slice(0, 200))
 }
 
 // ── B. hybrid ───────────────────────────────────────────────────────

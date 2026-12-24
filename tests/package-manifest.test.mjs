@@ -1,7 +1,7 @@
 /**
  * 包清单契约测试（P0-6，2026-11-09）。
  *
- * 背景：宿主 dsh 已是 0.3.0-rc.2，自带 dsh-tools 0.3.0-rc.2 / schemastery 3.20.0；
+ * 背景：宿主 dsh 已是 0.4.0-alpha.1，自带 dsh-tools 0.4.0-alpha.1 / schemastery 3.20.2-alpha.3；
  * 旧清单把 dsh-tools 固定 0.1.1-rc.2 且放在 dependencies，干净 checkout 无法复现测试。
  * 本测试锁定：宿主包只走 peerDependencies（由宿主提供），devDependencies 固定实测版本，
  * dsh 兼容下限、发布文件清单与权限声明不被误删。
@@ -35,8 +35,8 @@ check('宿主包没有出现在 dependencies', () => {
   assert.equal(Object.keys(deps).filter((k) => k.startsWith('@deepseek-ai/')).length, 0, JSON.stringify(deps))
 })
 
-check('dsh-tools 走 peerDependencies 且覆盖 0.2.2-rc.1 ~ 0.3', () => {
-  assert.equal(pkg.peerDependencies?.['@deepseek-ai/dsh-tools'], '>=0.2.2-rc.1 <0.4.0-0')
+check('dsh-tools 走 peerDependencies 且覆盖 0.2.2-rc.1 ~ 0.4 alpha', () => {
+  assert.equal(pkg.peerDependencies?.['@deepseek-ai/dsh-tools'], '>=0.2.2-rc.1 <0.4.0-0 || >=0.4.0-alpha.1 <0.5.0-0')
 })
 
 check('schemastery 走 peerDependencies 且基线为 3.19.0', () => {
@@ -44,13 +44,13 @@ check('schemastery 走 peerDependencies 且基线为 3.19.0', () => {
 })
 
 check('devDependencies 固定实测宿主版本', () => {
-  assert.equal(pkg.devDependencies?.['@deepseek-ai/dsh-tools'], '0.3.0-rc.3')
-  assert.equal(pkg.devDependencies?.['@deepseek-ai/schemastery'], '3.20.1')
+  assert.equal(pkg.devDependencies?.['@deepseek-ai/dsh-tools'], '0.4.0-alpha.1')
+  assert.equal(pkg.devDependencies?.['@deepseek-ai/schemastery'], '3.20.2-alpha.3')
 })
 
-check('dsh 兼容基线（0.2.2-rc.1 ~ 0.4.0-0）', () => {
-  assert.equal(pkg.engines?.dsh, '>=0.2.2-rc.1 <0.4.0-0')
-  assert.equal(pkg.dsh?.compatibility?.dsh, '>=0.2.2-rc.1 <0.4.0-0')
+check('dsh 兼容基线（0.2.2-rc.1 ~ 0.3 与 0.4.0-alpha.1 ~ 0.4）', () => {
+  assert.equal(pkg.engines?.dsh, '>=0.2.2-rc.1 <0.4.0-0 || >=0.4.0-alpha.1 <0.5.0-0')
+  assert.equal(pkg.dsh?.compatibility?.dsh, '>=0.2.2-rc.1 <0.4.0-0 || >=0.4.0-alpha.1 <0.5.0-0')
 })
 
 check('发布文件清单包含运行必需项与文档入口', () => {

@@ -2,7 +2,7 @@
 
 > 目的：说明 `ptcBridge` 的当前实现：`computer_cua` 协议子集、`connectCua` 对象层、能力矩阵、缺口诊断、只读探针与验证边界。
 > 读者：在 PTC / `run_code` 中使用对象层的集成者、维护 `lib/ptc/*` 的维护者、审计能力边界的评测者。
-> 状态：当前实现（最后核对 2026-12-15；由 `npm run docs:check` 校验对象桥接/能力诊断/探针/非 provider 定位与 PTC 方法状态）。
+> 状态：当前实现（最后核对 2026-12-24；由 `npm run docs:check` 校验对象桥接/能力诊断/探针/非 provider 定位与 PTC 方法状态）。
 > 相关：[TOOLS](TOOLS.md) · [CONFIGURATION](CONFIGURATION.md) · [AUTONOMY](AUTONOMY.md) · [ERRORS](ERRORS.md) · [COMPATIBILITY](COMPATIBILITY.md) · [ARCHITECTURE](ARCHITECTURE.md) · [EVIDENCE](EVIDENCE.md)。
 
 > **2026-12-17 未发布工作树增量**：`ptcBridge:on` 时工具定义为 25 + `computer_cua` = 26；新增的隐藏工具（`computer_batch`/`computer_popup`）与观察/动作新参数/输出不改变 PTC 对象方法矩阵；PTC 原生动作仍经 `authorizeAction` 共用 `hostWindowGuard` 与 `autonomy`；PTC 动作回执元数据保持 `actionSent`/`dispatchStatus`/`retry`/`effect` 等稳定字段（跨代 `[generation_stale]` 映射同现有操作失败/策略拒绝语义）。
@@ -68,7 +68,7 @@ var shot = await win.getScreenshot({ emit: false });
 
 | raw 方法 | 对象层 | 说明 |
 |---|---|---|
-| `getCapabilities` | `cua.getCapabilities()` | 平台/权限/`methods`/`methodSupport`/`systemPointer`/`systemInput`/`driver` |
+| `getCapabilities` | `cua.getCapabilities()` | 平台/权限/`methods`/`methodSupport`/`systemPointer`/`systemInput`（反映 `autonomy.realPointer`/`systemInput`）/`systemInputMode`（`foreground`/`approval`/`disabled`）/`systemInputPolicy`（`auto`/`ask`/`deny`）/`driver` |
 | `listApps` | `cua.listApps()` | 仅运行中应用 |
 | `findApps` | `cua.findApps(query)` | 运行中 + 已安装 |
 | `getApp` | `cua.getApp(selector)` | 精确 name/pid/bundle/path；stopped 可 `app_launch` |
@@ -83,10 +83,10 @@ var shot = await win.getScreenshot({ emit: false });
 | `selectText` | `surface.selectText(id, text, opts)` | UIA TextPattern 查找并 Select；支持 `prefix`/`suffix`/`selectionType`（`text`/`cursor_before`/`cursor_after`）；按 `computer_key` 走同一 `autonomy` 重授权；密码控件拒绝（`password_protected`）；无 pattern/找不到文本时诊断 |
 | `paste` | `surface.paste(text, opts)` | text-only：先授权目标应用，再写剪贴板 + Ctrl+V；覆盖且不恢复，回执 `clipboardOverwritten:true` |
 | `typeText` | `surface.typeText(text)` | 无快照时自动观察绑定窗口；`useSystemInput:true` 映射前台 |
-| `pressKey` | `surface.pressKey(key, mods, opts)` | `control→ctrl`、`option→alt`；`command/fn` 选项诊断；组合键由 `computer_key` 处理 |
-| `mouseMove` | `window.mouseMove(target)` | 默认虚拟覆盖层（`hoverRoute:'virtual-overlay'`，`effect:'unverified'`）；`useSystemPointer`/`useSystemInput` 映射真实指针路径 |
-| `click` | `window.click(target, opts)` | 左/右/双击；relative/modifier/holdMs/useSystemInput 透传；middle、holdMs+双击、右键双击等选项会诊断 |
-| `drag` | `window.drag(from, to, opts)` | 坐标/relative/button/modifier/useSystemInput；无元素源 |
+| `pressKey` | `surface.pressKey(key, mods, opts)` | `control→ctrl`、`option→alt`；`command/fn` 选项诊断；组合键由 `computer_key` 处理；键名按共享 Windows 词表归一（`enter`→`return`、`esc`→`escape`、`page_up`→`pageup`、`arrowup`→`up`；`delete` 保持删除；未知键 `INVALID_ARGUMENT`） |
+| `mouseMove` | `window.mouseMove(target)` | 默认虚拟覆盖层（`hoverRoute:'virtual-overlay'`，`effect:'unverified'`）；`useSystemPointer`/`useSystemInput` 映射真实指针路径；`normalized:true` 映射内部 `relative`；`moveBy:true` 返回 `CAPABILITY_OPTION_UNAVAILABLE`（驱动无原生相对位移能力） |
+| `click` | `window.click(target, opts)` | 左/右/双击；`relative` 与官方风格别名 `normalized`/modifier/holdMs/useSystemInput 透传；`normalized` 与 `relative:true`/`elementId` 互斥且坐标须 0–999 整数；middle、holdMs+双击、右键双击等选项会诊断 |
+| `drag` | `window.drag(from, to, opts)` | 坐标/relative/`normalized`/button/modifier/useSystemInput；无元素源 |
 | `screenshot` | `window.getScreenshot()` | base64 + attachment + bytes/像素尺寸；capture-only 不替换 AX token |
 | `show` | `app/window.show()` | Win32 `SW_SHOWNOACTIVATE` 非激活恢复；返回 `windowId`/`foregroundChanged`/`effect`/`warningCode` |
 | `scroll` | `window.scroll(opts)` | UIA `ScrollPattern` 点滚动；返回 `moved/percentBefore/percentAfter/axisMoved` 等；无可用 pattern 时输出缺口错误与替代路径 |
@@ -96,7 +96,9 @@ var shot = await win.getScreenshot({ emit: false });
 
 - 所有输入动作经现有隐藏工具执行，因此 `autonomy`、`computer_stop` 锁存、重复点击抑制、UIPI/投递阶梯、密码保护全部继承。输入类 hidden 工具与 direct native 动作在 guard/policy/driver 前还检查全局输入安全锁存（`INPUT_CLEANUP_SUSPECT`）；guarded 询问遵循 `autonomy.approvalTimeoutMs`（超时 fail-closed，`POLICY_APPROVAL_TIMEOUT`，不缓存）。
 - `show`、`scroll`、`paste`、`selectText` 是 direct native 动作，在桥接层使用同一 `evaluatePolicy` 重新授权（`show` 套 `computer_activate` 规则、`scroll` 套 `computer_scroll` 规则、`paste` 与 `selectText` 套 `computer_key` 规则；`paste` 在写剪贴板前授权，`selectText` 在调用 helper 前授权）。`selectText` 还拒绝 `is_password` 元素/密码候选控件（`CAPABILITY_UNAVAILABLE`，`details.code=password_protected`），helper 侧跳过 `UIA IsPassword` 候选。
-- `typeText`/`pressKey`/`click`/`drag` 的 `useSystemInput:true` 映射为前台投递；`mouseMove` 的 `useSystemPointer` 或 `useSystemInput` 映射为 `computer_hover(real=true)`，因此受 `autonomy.realPointer`、子 Agent 真实指针限制与 guarded 询问约束；缺少 `screenOrigin` 时返回缺口错误。
+- `typeText`/`pressKey`/`click`/`drag` 的 `useSystemInput:true` 映射为前台投递；`mouseMove` 的 `useSystemPointer` 或 `useSystemInput` 映射为 `computer_hover(real=true)`，因此受 `autonomy.realPointer`、`autonomy.systemInput`、子 Agent 真实指针/系统输入限制与 guarded/ask 询问约束；`paste` 的 Ctrl+V 组合键同样受 `systemInput` 约束；缺少 `screenOrigin` 时返回缺口错误。
+- `normalized` 是官方 `0.4.0-alpha.1` 风格别名，只存在于 PTC 对象层：`normalized:true` 映射到插件内部 `relative:true`（0–999 窗口千分比），`normalized:false`/省略为截图像素；`normalized` 与 `relative:true` 或 `elementId` 同时出现、或比例坐标非 0–999 整数时返回 `INVALID_ARGUMENT`；`click`/`drag`/`scroll`/`mouseMove` 均支持。
+- `moveBy` 只做诊断：`mouseMove({moveBy:true})` 返回 `CAPABILITY_OPTION_UNAVAILABLE`（`details.option='moveBy'`，替代路径：绝对坐标或 `normalized:true`），不调用 `move_cursor`/绝对坐标近似。
 - `click.holdMs` 在驱动 `clickHold=false`（0.52.13）时返回 `CAPABILITY_OPTION_UNAVAILABLE`，不会静默降级为普通点击。
 - `getCapabilities` 的 `methodSupport` 为非官方扩展字段；官方 `connectCua`/bridge（见[官方 CUA 核心包](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/computer-use/cua/README.zh.md)）解析时会忽略它。facade 用它解释缺口。
 
@@ -126,12 +128,13 @@ var shot = await win.getScreenshot({ emit: false });
 - `getState.maxDepth` / `getState.includeMenus` / `getState.details`
 - `pressKey`/`click`/`drag` 的 `command`/`fn` 修饰键，或不支持的修饰键
 - `paste.format: 'html'`（当前 text-only）
+- `mouseMove.moveBy: true`（当前驱动无原生相对位移/鼠标捕获能力；不近似实现）
 
 ## 6. 快照与坐标
 
 - 每个 Agent 单快照（`RuntimeState` per-Agent 隔离，`AsyncLocalStorage` 绑定）：同一 Agent 内任何新的 `getAccessibilityTree()`（含其它窗口）替换当前 `snapshotId`；不同 Agent/子 Agent 快照互不影响；无上下文只读 `defaultRuntime`。
 - 元素 ID 必须带 snapshot 前缀；旧 ID 或不属于当前快照的元素 → `STALE_SNAPSHOT`。
-- 坐标默认为窗口截图原图像素（`coordinateSpace:'screenshot-pixels'`）；`relative:true` 使用 0–999 千分比。
+- 坐标默认为窗口截图原图像素（`coordinateSpace:'screenshot-pixels'`）；`relative:true`（或官方风格别名 `normalized:true`）使用 0–999 千分比；`normalized:false`/省略为像素坐标。
 - 元素中心坐标来自当前观察；没有 frame/bounds 时不能可靠坐标操作。
 - 应用级 AX 不支持：`app.getAccessibilityTree()` 会选择该应用的一个窗口（可见窗口按 z 序优先，否则第一个窗口）。
 - `getScreenshot()` 使用 capture-only 读取，不替换 AX token；会更新 relative 的截图尺寸基准。
@@ -184,24 +187,25 @@ node evals/probe-uia-patterns.mjs --pid 4242 --window-id 77 --max 300 --json
 ## 9. 安全、生命周期与边界
 
 - `ptcBridge` 默认 `off`；普通 Agent 的工具面/prompt 不变。`on` 时只对 PTC preset 生效（standalone 无 `agentPresets` 时全局注册）。
-- `computer_cua` 不直接调驱动做输入；输入经现有工具与 `guard/policy/stop/repeat`。`show`/`scroll`/`paste`/`selectText` 的 native 路径重新走策略；`selectText` 另拒绝密码元素/候选（`password_protected`）。
-- 子 Agent 默认不能移动真实指针；`useSystemPointer`/`useSystemInput` 的真实指针路径仍受 `autonomy.realPointer` 与子 Agent 限制约束。
+- `computer_cua` 不直接调驱动做输入；输入经现有工具与 `guard/policy/stop/repeat`。`show`/`scroll`/`paste`/`selectText` 的 native 路径重新走策略；`selectText` 另拒绝密码元素/候选（`password_protected`）。`show`/`scroll`(UIA)/`selectText`(UIA) 不属于 `autonomy.systemInput` 范围；`paste`/组合键与 `useSystemInput` 路径受其约束。
+- 子 Agent 默认不能移动真实指针；`useSystemPointer`/`useSystemInput` 的真实指针路径仍受 `autonomy.realPointer`/`autonomy.systemInput` 与子 Agent 限制约束。
+- 内层工具与 direct native 的全局输入安全锁存统一映射为 `INPUT_CLEANUP_SUSPECT`；系统输入严格前置激活失败映射为 `SYSTEM_INPUT_ACTIVATION_FAILED`（`details` 保留 `actionSent:false`/`dispatchStatus:'not_sent'`/`retry:'reobserve'`）。
 - 截图经 attachments 限额检查；render 不输出 base64。
 - 没有新增可执行文件；`show` 复用 `tools/background-input.ps1`；`scroll`/`selectText` 使用持久 sidecar `tools/uia-scroll.ps1` / `tools/uia-text.ps1`（固定 argv、`shell:false`、按行 JSON 请求/响应、same-pid 校验、单请求超时重置、空闲退出）。`apply` / `computer_stop` / 卸载通过 `lib/lifecycle.js` 停止 UIA/密码/privateDrag sidecar 与 MCP transport。
 - 请求作用域：`lib/request-scope.js` 是中性 `AsyncLocalStorage` 模块，PTC 与 observe 共用；同一次请求内惰性复用 `apps`/`windows` Promise，`getState`/自动观察可预取窗口列表；不跨调用保留，不新增工具参数/schema。
 - 快照直通：`typeText`/`pressKey`/`mouseMove`/`click`（坐标）/`drag`/`scroll`/`paste`/`activate`/`show` 在显式 `windowId` 与当前 per-Agent 新鲜快照匹配 pid/window 时直接复用快照窗口与应用身份，跳过重复 `list_apps`/`list_windows`；无快照/不匹配/策略身份不足时回退原解析路径，保留 `WINDOW_NOT_FOUND`/`STALE_SNAPSHOT`/`POLICY_DENIED` 语义，不引入跨调用缓存（C20b）。
 - 不是官方 provider：不注册 `computerUse`，不提供 `cuaAccess`/权限页/持久授权；官方 provider 与本插件可同时检测到桌面时 `status` 会提示只启用一套。
-- 已知限制：单快照（per-Agent）、无应用级 AX、缺口方法不冒充、`sendKeyEvent` 不可用、`paste` 覆盖剪贴板、`performAction` 窄子集。
+- 已知限制：单快照（per-Agent）、无应用级 AX、缺口方法不冒充、`sendKeyEvent` 不可用、`paste` 覆盖剪贴板、`performAction` 窄子集、`moveBy` 不可用（仅诊断）。
 
 ## 10. 验证与证据
 
 | 范围 | 当前状态 |
 |---|---|
-| 离线 PTC | `tests/ptc.test.mjs` 212 项：门控/preset、协议校验、快照生命周期、动作映射、show/scroll/performAction/selectText/paste、selectText 策略重授权/sensitive/guarded/locked 与密码保护（F2d–F2i）、guarded 超时与全局输入锁存（F2f2/F2f3）、缺口与选项错误矩阵、facade、策略/stop 继承、请求作用域与持久 UIA sidecar 生命周期 |
-| 离线基线 | 41 套 / 1440 项（2026-12-18 工作树）；`npm run check` 通过（语法 119/119、docs:check 16、tasks 907）；`npm pack --dry-run --json` 127 文件 |
+| 离线 PTC | `tests/ptc.test.mjs` 232 项：门控/preset、协议校验、快照生命周期、动作映射、show/scroll/performAction/selectText/paste、selectText 策略重授权/sensitive/guarded/locked 与密码保护（F2d–F2i）、guarded 超时与全局输入锁存（F2f2/F2f3）、`systemInput` deny/ask 与 capabilities（F2j–F2o）、`normalized` 别名/互斥/越界、`moveBy` 诊断、键名规范化、`INPUT_CLEANUP_SUSPECT` 映射与 facade 透传（F3a–F3m）、缺口与选项错误矩阵、facade、策略/stop 继承、请求作用域与持久 UIA sidecar 生命周期 |
+| 离线基线 | 42 套 / 1507 项（2026-12-24 工作树；历史 1440）；`npm run check` 通过（语法 123/123、docs:check 16、tasks 907）；`npm pack --dry-run --json` 129 文件 |
 | 真机基线 | `node verify-runtime.mjs` 18/18；`node evals/probe-safety-runtime.mjs` 13/13；`node tests/live-action.e2e.mjs 3` 33/33 |
 | 真机 PTC | 自建 WPF fixture + 真实驱动：selectText（[EVIDENCE](EVIDENCE.md) §42）；paste 8/8、inputGap 8/8（§47）；WPF scroll 7/7 与 0.2.2 headless `run_code` 38/38、Web 四阶段 25/25（§38） |
-| 宿主集成 | dsh 0.3.0-rc.1/rc.2 mock host 的 PTC `run_code` 下一步 SDK 绑定 8/8（[EVIDENCE](EVIDENCE.md) §47/§51）；0.2.2 门控与降级见 §47 |
+| 宿主集成 | dsh 0.3.0-rc.1/rc.2/rc.3/rc.5 与 0.4.0-alpha.1 mock host 的 PTC `run_code` 下一步 SDK 绑定 8/8（[EVIDENCE](EVIDENCE.md) §47/§51/§63/§76/§77）；0.2.2 门控与降级见 §47 |
 | 边界 | 真实模型端点上的 0.3 `run_code` 动作未在 rc.2 复跑；不把门控/离线当真实模型动作 pass；`expand` 的缓存结论仅见 [DYNAMIC-SURFACE](DYNAMIC-SURFACE.md) §5.3 |
 
 常用检查命令：

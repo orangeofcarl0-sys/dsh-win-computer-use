@@ -6,11 +6,12 @@
  *   fork     临时 Web profile 展开一轮 → session/fork → 子会话请求；检查 fork 后投影
  *   ptc      临时 Web profile（ptcBridge:on + expand）→ PTC rollout run_code 下一步 SDK 绑定
  *   rc3      dsh 0.3.0-rc.3+：Chat 预设仅 web_search/web_fetch；官方 provider 默认开启 status 冲突提示；ui-cua.enabled:false 后无提示且 hybrid/标准面可用
+ *   task     computer_task 真实 subagents.startActivation 委派与 dsh 0.4 alpha 最终文本 JSON 解析
  *
  * 仅使用临时 DSH_HOME/profile、当前工作树 junction 与本地 127.0.0.1 mock provider；
  * 不读取真实凭据、不触碰 ~/.dsh、不访问外网；临时目录/进程在 finally 清理。
  *
- * 用法：node evals/probe-expand-host.mjs --mode restart|fork|ptc|rc3|downgrade [--dsh-bin <path>]
+ * 用法：node evals/probe-expand-host.mjs --mode restart|fork|ptc|rc3|task|downgrade [--dsh-bin <path>]
  * 退出：0 PASS，1 FAIL，2 ENV/BLOCKED。
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -124,9 +125,10 @@ async function restartMode() {
   note('restart run1 event summary', run1.events.map((e) => ({ type: e.type, status: e.status, result: typeof e.result === 'string' ? e.result.slice(0, 180) : undefined, text: typeof e.text === 'string' ? e.text.slice(0, 120) : undefined, tool: e.tool })))
   check('restart process1 exit 0', run1.code === 0, `code=${run1.code} stderr=${run1.stderr.slice(0, 200)}`)
   check('restart sessionId captured', Boolean(sessionId), sessionId || run1.stdout.slice(0, 300))
-  check('restart initial agent tool count 25', agentCalls[0]?.toolCount === 25, agentCalls[0])
-  check('restart second agent tool request has 27 incl screen_zoom/computer_popup',
-    agentCalls[1]?.toolCount === 27 && agentCalls[1]?.names?.includes('screen_zoom') && agentCalls[1]?.names?.includes('computer_popup'), agentCalls[1])
+  const initialTools = VERSION.startsWith('0.4.') ? 24 : 25
+  check(`restart initial agent tool count ${initialTools}`, agentCalls[0]?.toolCount === initialTools, agentCalls[0])
+  check(`restart second agent tool request has ${initialTools + 2} incl screen_zoom/computer_popup`,
+    agentCalls[1]?.toolCount === initialTools + 2 && agentCalls[1]?.names?.includes('screen_zoom') && agentCalls[1]?.names?.includes('computer_popup'), agentCalls[1])
   check('restart expand tool result received', /已展开分组|observe|screen_zoom/.test(run1Text), run1Text.slice(0, 300))
 
   const hist1 = readJsonl(toolHistoryPath)
@@ -590,6 +592,76 @@ async function rc3Mode() {
   }
 }
 
+async function taskMode() {
+  const agentCalls = []
+  const mock = await startMockModelServer((body) => {
+    if (!isAgentRequest(body)) return { text: 'AUX' }
+    const n = agentCalls.length
+    const names = body.tools.map((t) => t?.function?.name || t?.name)
+    agentCalls.push({
+      n,
+      toolCount: names.length,
+      names,
+      lastRole: body.messages?.at(-1)?.role || null,
+    })
+    if (n === 0) {
+      return {
+        tool_calls: [{
+          name: 'computer_do',
+          arguments: {
+            action: 'call',
+            tool: 'computer_task',
+            args: { goal: '完成 alpha 子任务', success_criteria: '最终只输出 JSON' },
+          },
+        }],
+      }
+    }
+    if (n === 1) {
+      return {
+        text: JSON.stringify({
+          ok: true,
+          summary: 'alpha 子任务完成',
+          evidence: ['mock-child-evidence'],
+        }),
+      }
+    }
+    return { text: 'TASK-PARENT-DONE' }
+  })
+  const host = createTempHost({
+    bundles: ['@deepseek-ai/dsh-headless'],
+    mockBaseURL: mock.baseURL,
+    credentials: true,
+    pluginConfig: {
+      surfaceMode: 'dispatcher', ttlMs: 60000, maxElements: 120,
+      passwordScan: 'off', deliveryMode: 'auto', taskTimeoutMin: 5,
+    },
+  })
+  try {
+    const run = await runHeadless({ dshBin: DSH_BIN, host, task: 'delegate via computer_task then finish' })
+    const text = resultTextFromEvents(run.events)
+    const toolResults = toolResultsFromEvents(run.events)
+    const taskResult = toolResults.find((r) => /computer_task/.test(r.text)) || null
+    check('task process exit 0', run.code === 0, { code: run.code, stderr: run.stderr.slice(0, 300) })
+    check('task parent initial request exposes computer_do', agentCalls[0]?.names?.includes('computer_do') === true,
+      { toolCount: agentCalls[0]?.toolCount })
+    check('task real host spawns child request via subagents.startActivation', agentCalls.length === 3,
+      { requests: agentCalls.map((c) => ({ n: c.n, toolCount: c.toolCount, lastRole: c.lastRole })) })
+    check('task absent outputSchema still returns parsed structured result',
+      Boolean(taskResult) && taskResult.isError === false
+        && /computer_task 完成/.test(taskResult.text) && /alpha 子任务完成/.test(taskResult.text),
+      taskResult?.text || text.slice(0, 300))
+    check('task receipt states parsed from output without host schema validation',
+      Boolean(taskResult) && /未经宿主 schema 校验/.test(taskResult.text)
+        && /mock-child-evidence/.test(taskResult.text) && /同级的能力/.test(taskResult.text),
+      taskResult?.text?.slice(0, 300) || '')
+    check('task parent final answer present', /TASK-PARENT-DONE/.test(text), text.slice(-200))
+    note('task child tool surface count', agentCalls[1]?.toolCount ?? null)
+  } finally {
+    await mock.close()
+    host.cleanup()
+  }
+}
+
 async function downgradeMode() {
   const agentCalls = []
   const mock = await startMockModelServer((body) => {
@@ -650,6 +722,7 @@ try {
   else if (MODE === 'fork') await forkMode()
   else if (MODE === 'ptc') await ptcMode()
   else if (MODE === 'rc3') await rc3Mode()
+  else if (MODE === 'task') await taskMode()
   else if (MODE === 'downgrade') await downgradeMode()
   else throw new Error(`unknown mode: ${MODE}`)
 } catch (err) {

@@ -18,7 +18,8 @@ export interface CuaCapabilities {
   appLevelAccessibility: boolean
   systemPointer: boolean
   systemInput: boolean
-  systemInputMode?: 'foreground'
+  systemInputMode?: 'foreground' | 'approval' | 'disabled'
+  systemInputPolicy?: 'auto' | 'ask' | 'deny'
   keyboard: Array<'app' | 'window'>
   sessionLocked: boolean | null
   methods: string[]
@@ -85,7 +86,11 @@ export interface CuaAxOptions extends CuaObservationOptions {
   showDiff?: boolean
   disableDiffing?: boolean
 }
-export interface CuaCoordinateOptions { relative?: boolean }
+export interface CuaCoordinateOptions {
+  relative?: boolean
+  /** 官方风格别名：true = 0–999 千分比（映射到插件内部 relative:true）；与 relative:true 互斥。 */
+  normalized?: boolean
+}
 export interface CuaClickOptions extends CuaCoordinateOptions {
   mouseButton?: 'left' | 'right' | 'middle'
   clickCount?: 1 | 2
@@ -143,7 +148,7 @@ export interface CuaWindow extends CuaSurface {
   readonly windowId: number
   getScreenshot(options?: CuaObservationOptions): Promise<CuaScreenshot>
   mouseMove(target: string | readonly [number, number],
-    options?: CuaCoordinateOptions & { useSystemPointer?: boolean; useSystemInput?: boolean }): Promise<CuaHoverResult>
+    options?: CuaCoordinateOptions & { moveBy?: boolean; useSystemPointer?: boolean; useSystemInput?: boolean }): Promise<CuaHoverResult>
   click(target: string | readonly [number, number], options?: CuaClickOptions): Promise<CuaActionResult>
   scroll(options: CuaScrollOptions): Promise<CuaScrollResult>
   drag(from: readonly [number, number], to: readonly [number, number],

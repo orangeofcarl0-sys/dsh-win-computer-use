@@ -2,7 +2,7 @@
 
 > 目的：把 dsh 宿主、插件工具面、观察/动作管线、cua-driver 传输、PowerShell sidecar、会话日志与 eval 串成一张可诊断的图。
 > 读者：排障者、集成者、维护者。
-> 状态：当前实现｜最后核对 2026-12-17（适用 dsh 0.2.2-rc.1 ~ 0.3.0-rc.3；Windows 优先；rc.3 兼容、C28 与 C23 已提交推送 `4b87562`（未发版）；2026-12-17 对比重跑见 EVIDENCE §66）。
+> 状态：当前实现｜最后核对 2026-12-24（适用 dsh 0.2.2-rc.1 与 0.3/0.4 alpha；Windows 优先；0.4.0-alpha.1 迁移与基础验证见 EVIDENCE §77；rc.5 历史见 §76；rc.3 兼容、C28 与 C23 已提交推送 `4b87562`（未发版）；2026-12-17 对比重跑见 EVIDENCE §66）。
 > 相关文档：[ARCHITECTURE](ARCHITECTURE.md) · [WINDOWS](WINDOWS.md) · [DRIVER-SDK](DRIVER-SDK.md) · [TESTING](TESTING.md) · [ERRORS](ERRORS.md) · [VERIFICATION](../VERIFICATION.md) · [EVIDENCE](EVIDENCE.md)。
 
 > **2026-12-17 未发布工作树增量**：`apply`/`computer_stop`/`computer_resume` 递增会话 generation，`runGuarded`/`cuaCall`/`cuaDeliver`/`foreground`/`snapshot` 在派发与状态提交前校验，跨代返回 `[generation_stale]` 并清快照；动作后可选 `settle_ms`/`observe_after`/`expect_effect`/`verify_region` 经 `lib/readback.js` 顺序执行；`computer_batch`（`batchMode:on`）逐步骤调用包装后的隐藏工具并检查快照/generation；`visualEnhance:auto` 时 OCR/像素/弹窗 helper 懒启动并在 `lib/lifecycle.js` 清理；默认 off/auto 路径下新增 helper 零 spawn。
@@ -57,7 +57,7 @@ eval（S1-S4）:
 
 ### 2.2 工具注册与 dispatcher
 
-- `dispatcher`：全局注册 `computer_do` + `screen_observe`（隐藏 23）。`hybrid`：再加 click/type/key/scroll/verify（隐藏 18）。`expand`（仅 dsh 0.3）：初始同 `dispatcher`，`computer_do({action:"expand", groups?})` 按组把隐藏工具追加进当前 Agent 的可见集（只增不减、幂等、下一步生效），插件重载回到折叠态。
+- `dispatcher`：全局注册 `computer_do` + `screen_observe`（隐藏 23）。`hybrid`：再加 click/type/key/scroll/verify（隐藏 18）。`expand`（dsh 0.3+）：初始同 `dispatcher`，`computer_do({action:"expand", groups?})` 按组把隐藏工具追加进当前 Agent 的可见集（只增不减、幂等、下一步生效），插件重载回到折叠态。
 - 隐藏工具只存在于 `computer_do` 的闭包；`computer_do({action:'call'})` 直接调用包装后的 `def.execute`，绕过宿主 output schema/timeout/post-execute，透传 `ok/result/image/data`，但内层仍执行 `wrap` 的锁存/未知参数/guard/policy/repeat/`settleAction`。
 - `computer_do` 自身在 pipeline 中 `gateName=null`（stop 期间仍可进入以便 `computer_resume` 解锁）；它不是策略/动作的执行体，被路由的内层工具在各自的 `wrap` 中重新判定。
 - 宿主把插件返回的 `{ok:false}` 仍看作成功的 tool result（`isError` 不置位）；只有参数/输出 schema 错误是 host error。**失败语义必须由回执文字自己承担**。
@@ -382,9 +382,9 @@ cleanup -> setup -> dsh headless -> oracle -> cleanup
 
 | 检查 | 当前结果（2026-12-18 工作树） | 命令/证据 |
 |---|---|---|
-| 离线测试 | 41 套 / 1440 项（2026-12-17/18 工作树） | `npm test; echo $?`；[EVIDENCE §63](EVIDENCE.md) |
-| 语法/文档/任务一致性 | `npm run check` 通过（语法 119/119、docs:check 16、tasks 907） | `npm run check` |
-| 打包面 | 127 文件（无 `tests/`/`evals/`） | `npm pack --dry-run --json`；[store-evidence](store-evidence.md) |
+| 离线测试 | 41 套 / 1443 项（2026-12-24 工作树；历史 1440） | `npm test; echo $?`；[EVIDENCE §77](EVIDENCE.md) |
+| 语法/文档/任务一致性 | `npm run check` 通过（语法 123/123、docs:check 16、tasks 907） | `npm run check` |
+| 打包面 | 129 文件（无 `tests/`/`evals/`） | `npm pack --dry-run --json`；[store-evidence](store-evidence.md) |
 | 真驱动运行时 | 18/18（MCP 与 `CUA_DRIVER_TRANSPORT=cli` 各 18/18） | `node verify-runtime.mjs`；[EVIDENCE §56/§57](EVIDENCE.md) |
 | 安全运行时探针 | 13/13 | `node evals/probe-safety-runtime.mjs`；[EVIDENCE §57](EVIDENCE.md) |
 | 真桌面动作闭环 | 33/33（3 轮） | `node tests/live-action.e2e.mjs 3`；[EVIDENCE §57](EVIDENCE.md) |

@@ -2,7 +2,7 @@
 
 > 目的：提供 DSH STORE 审查所需的一次性 profile 安装、启动、卸载证据、权限面与可复现步骤。
 > 读者：DSH STORE 审查者、部署维护者、安全审查者。
-> 状态：当前参考｜最后核对 2026-12-18（包名 `dsh-win-computer-use`；npm 最新发布 `0.9.0`，tag `v0.9.0`；0.9.0 后未发布工作树新增回执/验证/generation fence/观察帧/宿主窗口保护/opt-in batch/可选视觉增强、设计原则与能力—应用面，并完成 D1–D10 缺陷审计修复（OCR 共享脱敏/截断 fail-closed、弹窗校验与摘要、region 基线生命周期、verify_region 清理、batch dry-run/步骤摘要、trajectory 结构化、错误 meta、hostWindowGuard/PTC 授权），版本仍 0.9.0，未 commit/push/tag/发布；当前离线基线 41 套 / 1440 项、语法 119/119、pack 127 文件；发布前真机聚合 `evals/release-live.mjs` 81/81（EVIDENCE §75））。
+> 状态：当前参考｜最后核对 2026-12-24（包名 `dsh-win-computer-use`；npm 最新发布 `0.9.0`，tag `v0.9.0`；0.9.0 后未发布工作树新增回执/验证/generation fence/观察帧/宿主窗口保护/opt-in batch/可选视觉增强、设计原则与能力—应用面、D1–D10 缺陷审计修复，并完成 dsh `0.4.0-alpha.1` 兼容迁移（版本仍 0.9.0，未 commit/push/tag/发布）；当前离线基线 42 套 / 1507 项、语法 123/123、pack 129 文件；发布前真机聚合 `evals/release-live.mjs` 81/81（EVIDENCE §75/§77）；2026-12-24 本机 dsh 升级 `0.4.0-alpha.1` 后基础验证通过（离线 41/1443、release-live 81/81、CLI runtime 18/18、host 探针 restart 12/12 / fork 10/10 / ptc 8/8 / rc3 13/13 / task 6/6，EVIDENCE §77）；随后完成 `autonomy.systemInput`/严格前置失败、PTC `normalized`/`moveBy` 诊断、Windows 键名规范化、provider alpha 提示与外部输入干扰探针（离线 42/1507、check 123/123、pack 129、release-live 81/81、CLI 18/18、host 探针全过、外部输入探针 3 轮，EVIDENCE §78））。
 > 相关：[PERMISSIONS](../PERMISSIONS.md) · [VERIFICATION](../VERIFICATION.md) · [INSTALL](INSTALL.md) · [docs/README](README.md) · [docs/EVIDENCE](EVIDENCE.md) · [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md) · [MAINTAINING](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/MAINTAINING.md).
 
 ## 1. 一次性 profile 步骤（在 DSH 宿主执行）
@@ -40,25 +40,26 @@ rm -rf "$DSH_HOME"
 
 | 检查 | 命令 | 结果 |
 |---|---|---|
-| 语法 + 安装脚本 + 文档/任务一致性 | `npm run check` | 通过：语法 **119/119** JS + `bash -n install.sh uninstall.sh` + `docs:check` 16 项 + tasks 校验 **907 项** |
+| 语法 + 安装脚本 + 文档/任务一致性 | `npm run check` | 通过：语法 **123/123** JS + `bash -n install.sh uninstall.sh` + `docs:check` 16 项 + tasks 校验 **907 项** |
 | 入口可加载 | `node -e "import('./index.js')"` | 成功（导出 `name` / `inject` / `Config` / `apply` / `toolDefinitions`） |
-| 离线测试 | `npm test; echo $?` | **41 套 / 1440 ✅ / 0 ❌**（2026-12-17/18 工作树） |
+| 离线测试 | `npm test; echo $?` | **42 套 / 1507 ✅ / 0 ❌**（2026-12-24 工作树；历史 1440） |
 | dsh 真机加载（历史） | `dsh --profile headless --patch <overlay> ...` | 2026-11-12 当时 dsh 0.2.2-rc.1、1 轮 5 步、2 个可见、20 个隐藏（历史，EVIDENCE §26.1）；真实 `screen_observe` + dispatcher 路由 |
-| dsh 0.3 真机加载 | `dsh --profile web --patch <overlay> ...` | 2026-12-12（0.3.0-rc.1）：Standard 35 工具（含 `computer_do`/`screen_observe`）、无 `computer_cua`/`run_code`；PTC `run_code` + `computer_cua` 工具声明。2026-12-15 升级 0.3.0-rc.2 后基础门禁/`verify-runtime`/`live-action`/host 探针复跑通过（EVIDENCE §51）；2026-12-16 升级 0.3.0-rc.3 后离线 37/1273（C28 后）、`verify-runtime` 18/18（MCP+CLI）、`live-action` 33/33、`probe-safety-runtime` 13/13、host 探针 restart 12/12/fork 10/10/ptc 8/8/rc3 13/13、全量 oracle 40/41 + t13 SKIP、S4 16/17 + t13 SKIP 通过（EVIDENCE §63/§64）；临时 mock host 补验 `expand` 的 toolHistory 重启/fork、PTC `run_code` 下一步 SDK（EVIDENCE §47） |
+| dsh 0.3 真机加载 | `dsh --profile web --patch <overlay> ...` | 2026-12-12（0.3.0-rc.1）：Standard 35 工具（含 `computer_do`/`screen_observe`）、无 `computer_cua`/`run_code`；PTC `run_code` + `computer_cua` 工具声明。2026-12-15 升级 0.3.0-rc.2 后基础门禁/`verify-runtime`/`live-action`/host 探针复跑通过（EVIDENCE §51）；2026-12-16 升级 0.3.0-rc.3 后离线 37/1273（C28 后）、`verify-runtime` 18/18（MCP+CLI）、`live-action` 33/33、`probe-safety-runtime` 13/13、host 探针 restart 12/12/fork 10/10/ptc 8/8/rc3 13/13、全量 oracle 40/41 + t13 SKIP、S4 16/17 + t13 SKIP 通过（EVIDENCE §63/§64）；2026-12-24 升级 0.4.0-alpha.1 后离线 41/1443、`release-live` 81/81、CLI `verify-runtime` 18/18、host 探针 12/12/10/10/8/8/13/13/6/6 通过（EVIDENCE §77）；rc.5 历史 41/1440 记录见 §76；临时 mock host 补验 `expand` 的 toolHistory 重启/fork、PTC `run_code` 下一步 SDK（EVIDENCE §47） |
+| 2026-12-24 系统输入/PTC/键名/外部输入工作树 | `npm test` / `npm run check` / `evals/probe-external-input.mjs --rounds 3` / `evals/release-live.mjs` / `verify-runtime` | 离线 **42 套 / 1507 项 / 0 失败**、`npm run check` 通过（语法 **123/123**、docs:check 16、tasks 907）、pack **129 文件**；`autonomy.systemInput`（auto/ask/deny 嵌套子键，默认 auto）与严格前置失败 `SYSTEM_INPUT_ACTIVATION_FAILED`、PTC `normalized` 别名/`moveBy` 诊断、Windows 键名规范化、provider alpha 提示；`release-live` **81/81**、CLI `verify-runtime` **18/18**、host 探针全过、`probe-external-input --rounds 3` **63 PASS / 0 FAIL**（EVIDENCE §78） |
 | 工具定义面 | `toolDefinitions()`（测试/诊断） | **25 个**：`computer_do` / `screen_observe` / `screen_zoom` / `computer_popup` / click / double / right / type / set_value / key / scroll / drag / `computer_batch` / wait / verify / wait_for / clipboard / menu / hover / stop / resume / app_list / app_launch / computer_activate / computer_task；`ptcBridge:on` 时 +`computer_cua`（仅 PTC preset） |
 | 默认注册面 | `apply()` + 假注册表 | `dispatcher` 只注册 `computer_do` + `screen_observe`；隐藏 23 个经 dispatcher 路由；`hybrid` 注册 7 个（2 + 5 热工具） |
 | 安全护栏 | `guard()` / `wrap()` / `policy` | 凭据硬保护、无快照/过期拒绝、`allowedApps`、极危注记、stop/resume 锁存；`autonomy` 的 blocked/sensitive/locked/guarded 策略 |
 | 权限声明 | `PERMISSIONS.md` + `package.json dsh.permissions` | spawn 固定 argv、`shell:false`；核心无网络；可选 GLM 外呼如实声明；无 npm install/postinstall/prepare；插件运行时由 `lib/lifecycle.js` + `ctx.effect` 清理持久 helper |
 | 文档/任务一致性 | `npm run check` | 工具/配置/错误码/链接/计数/标题结构 + S1-S4 阶段/脚本/AC2/coverage |
-| 当前工作树真机复核 | `node evals/release-live.mjs`（聚合 runtime/features/safety/notepad）/ `CUA_DRIVER_TRANSPORT=cli node verify-runtime.mjs` / `verify-oracles` | `release-live` **81/81**（runtime 18、features 17、safety 13、notepad 33；共享 fixture/进程，EVIDENCE §75）；CLI runtime **18/18**；全量 oracle **40/41 PASS + t13 SKIP**（阶段汇总 S4 **16/17 PASS + t13 SKIP**，0 FAIL/ENV/dirty）（EVIDENCE §75/§63） |
-| 打包面 | `npm pack --dry-run --json` | **127 文件**，清单见 §4，无 `tests/`/`evals/`/`node_modules/` |
+| 当前工作树真机复核 | `node evals/release-live.mjs`（聚合 runtime/features/safety/notepad）/ `CUA_DRIVER_TRANSPORT=cli node verify-runtime.mjs` / `verify-oracles` | `release-live` **81/81**（runtime 18、features 17、safety 13、notepad 33；共享 fixture/进程，EVIDENCE §75；2026-12-24 dsh 0.4.0-alpha.1 基础复跑 **81/81**，EVIDENCE §77；rc.5 §76）；CLI runtime **18/18**（alpha.1 2026-12-24 复跑 **18/18**）；全量 oracle **40/41 PASS + t13 SKIP**（阶段汇总 S4 **16/17 PASS + t13 SKIP**，0 FAIL/ENV/dirty，最近记录 rc.3 EVIDENCE §75/§63） |
+| 打包面 | `npm pack --dry-run --json` | **129 文件**，清单见 §4，无 `tests/`/`evals/`/`node_modules/` |
 
 ## 3. STORE 信号与权限边界
 
 | 信号 | 响应 |
 |---|---|
 | 规范仓库 | `package.json` `repository` → `git+https://github.com/orangeofcarl0-sys/dsh-win-computer-use.git` |
-| Node 兼容性 | `engines.node >= 22.18.0` + `dsh.compatibility.node`；dsh 兼容范围 `>=0.2.2-rc.1 <0.4.0-0`（基线 `0.3.0-rc.3`） |
+| Node 兼容性 | `engines.node >= 22.18.0` + `dsh.compatibility.node`；dsh 兼容范围 `>=0.2.2-rc.1 <0.4.0-0 \|\| >=0.4.0-alpha.1 <0.5.0-0`（基线 `0.4.0-alpha.1`） |
 | 供应链 | 运行时 peer 依赖仅 `@deepseek-ai/dsh-tools` + `@deepseek-ai/schemastery`（宿主提供）；无第三方 runtime/optional 依赖；devDependencies 只用于测试与构建校验 |
 | 文件权限 | 有 `spawn`（`cua-driver`；Windows 按需 `powershell.exe` 跑 UIA 密码扫描/滚动/文本/私有拖拽/原生对话框/菜单/Button/实验后台输入）——插件核心能力；`writePaths: []`，默认无用户文件读写；轨迹开启时写指定 JSONL；仅 `existsSync` 探测驱动；`Add-Type` 临时编译在用户 `TEMP` |
 | 命令权限 | 固定 argv、`shell:false`：Windows 0.52+ 优先 `cua-driver mcp --socket <pipe>`（持久 stdio JSON-RPC；初始化失败/旧驱动回退固定 argv `call`；`CUA_DRIVER_TRANSPORT=cli` 可强制 CLI）；`powershell.exe -File` 运行 `tools/uia-password-scan.ps1`（持久 JSON-lines sidecar，只读）、`tools/uia-scroll.ps1` / `tools/uia-text.ps1`（PTC scroll/selectText，持久 sidecar，同 pid/point 校验）、`tools/private-drag.ps1`（按需私有 SendInput 拖拽）、`tools/native-dialog.ps1`（标准 `#32770` 扫描 + `BM_CLICK`，按需）、`tools/native-menu.ps1`（经典 HMENU 解析 + `WM_COMMAND`，默认 off）、`tools/native-button.ps1`（标准 Button 唯一匹配 + `BM_CLICK`，默认 off）、`tools/background-input.ps1`（实验 B0/B1/B2/B3 与 PTC show，默认 off） |
@@ -69,7 +70,7 @@ rm -rf "$DSH_HOME"
 
 ## 4. 打包内容
 
-> 本节以 `npm pack --dry-run --json` 的实际输出为准；当前基线为 **127 文件**。新增/删除发布文件后必须同步本清单、`tests/docs.facts.json`（`packFiles`）与 `tests/package-manifest.test.mjs`。
+> 本节以 `npm pack --dry-run --json` 的实际输出为准；当前基线为 **129 文件**。新增/删除发布文件后必须同步本清单、`tests/docs.facts.json`（`packFiles`）与 `tests/package-manifest.test.mjs`。
 
 ```text
 LICENSE
@@ -129,6 +130,7 @@ lib/guard.js
 lib/human.js
 lib/hostWindow.js
 lib/inputGap.js
+lib/keyChord.js
 lib/keyFallback.js
 lib/lifecycle.js
 lib/loopGuard.js
@@ -166,6 +168,7 @@ lib/runtimeState.js
 lib/sidecar.js
 lib/snapshot.js
 lib/surface-expand.js
+lib/systemInput.js
 lib/task.js
 lib/tool-defs/actions.js
 lib/tool-defs/meta.js
@@ -220,9 +223,9 @@ CUA_DRIVER_TRANSPORT=cli node verify-runtime.mjs
 
 ## 6. 已知限制与版本/部署状态
 
-- **npm**：已发布 `dsh-win-computer-use@0.9.0`（2026-12-17；tag `v0.9.0`）；`dsh-market`/`dsh plugin add dsh-win-computer-use` 的 npm tarball 安装路径可用（需宿主支持）。发布包为 **108 文件**（含 `lib/lifecycle.js`、`lib/request-scope.js` 等）。
-- **当前分支/工作树**：0.9.0 已发布（tag `v0.9.0`）；0.9.0 后未发布工作树含回执/验证/generation/opt-in batch/可选视觉增强、设计原则与能力—应用面及 D1–D10 缺陷审计修复（41 套 / 1440 项、语法 119/119、docs:check 16、pack 127 文件）；改动未 commit/push/tag/publish；dsh 0.3.0-rc.3 真机/发布前门禁见 EVIDENCE §63/§64/§65/§68/§69；2026-12-17 对比测试重跑与复杂综合任务扩展见 EVIDENCE §66/§67；能力—应用面与缺陷修复见 EVIDENCE §73/§74；发布前真机聚合与 oracle 去重见 EVIDENCE §75。
-- **web profile 部署**：已安装 `dsh-win-computer-use@0.9.0`（备份 `dsh-win-computer-use.0.8.0-kept`；更早 0.7.0/0.6.0 备份保留；旧 `dsh-computer-use` 0.5.6 已移除，`dsh-computer-use.0.5.5-kept` 保留）并已重启 dsh web（3080 监听，未认证返回 401）；`--dump-config` 含插件块，重启日志无本插件加载错误；会话内工具冒烟待用户侧执行。
+- **npm**：已发布 `dsh-win-computer-use@0.9.0`（2026-12-17；tag `v0.9.0`）；`dsh-market`/`dsh plugin add dsh-win-computer-use` 的 npm tarball 安装路径可用（需宿主支持）。当前发布包清单为 **129 文件**（含 `lib/lifecycle.js`、`lib/request-scope.js`、`lib/keyChord.js`、`lib/systemInput.js` 等）。
+- **当前分支/工作树**：0.9.0 已发布（tag `v0.9.0`）；0.9.0 后未发布工作树含回执/验证/generation/opt-in batch/可选视觉增强、设计原则与能力—应用面、D1–D10 缺陷审计修复、dsh 0.4.0-alpha.1 兼容迁移与 systemInput/严格失败/PTC normalized/键名规范化/外部输入探针（42 套 / 1507 项、语法 123/123、docs:check 16、pack 129 文件）；改动未 commit/push/tag/publish；dsh 0.3.0-rc.3 真机/发布前门禁见 EVIDENCE §63/§64/§65/§68/§69；2026-12-17 对比测试重跑与复杂综合任务扩展见 EVIDENCE §66/§67；能力—应用面与缺陷修复见 EVIDENCE §73/§74；发布前真机聚合与 oracle 去重见 EVIDENCE §75；2026-12-24 本机 dsh 升级 0.4.0-alpha.1 差异审计、迁移与基础测试见 EVIDENCE §77；systemInput/严格失败/PTC normalized/键名规范化/外部输入探针见 EVIDENCE §78（devDependencies 已同步 dsh-tools 0.4.0-alpha.1 / schemastery 3.20.2-alpha.3；rc.5 历史见 §76）。
+- **web profile 部署**：全局 dsh 已升级 `0.4.0-alpha.1`；web profile 安装的旧 `dsh-win-computer-use@0.9.0` 副本因旧 `engines.dsh` 被宿主 `--dump-config` 跳过（备份 `dsh-win-computer-use.0.8.0-kept` 等保留；旧 `dsh-computer-use` 0.5.6 已移除）；本轮未修改用户 profile，部署时需重装当前工作树包并重启；会话内工具冒烟待用户侧执行。
 - **headless profile**：默认禁用 `credentials`；不启用 overlay 会报 `MISSING_CREDENTIAL`，不是插件加载错误。2026-11-12 当时已在 dsh 0.2.2-rc.1 上完成真机加载与 5 步只读调用（当时 2 个可见、20 个隐藏，EVIDENCE §26.1）。
 - **平台**：Windows 深度实测；macOS 仅在 0.1–0.2 有基础路径记录、近期未回归；Linux 不在承诺范围。不要把“安装成功”当成“平台已验收”。
 - **驱动版本**：`0.23.2` 基线、`0.52.13` canary 已实测；`0.53` 仅按发布说明预留 `screenshot_frame`、未真机验证。

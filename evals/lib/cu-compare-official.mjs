@@ -1,5 +1,5 @@
 /**
- * cu-compare-official.mjs —— 官方 dsh 0.3.0-rc.2 Computer Use 的无模型对照客户端。
+ * cu-compare-official.mjs —— 官方 dsh Computer Use 的无模型对照客户端（0.3/0.4 alpha 实测）。
  *
  * 通过临时隔离 DSH_HOME 启动官方 `dsh --profile cua-mcp`（MCP stdio），调用
  * cua_get_api_reference / cua_run_code，驱动真实 dsh-cua + dsh-cua-windows helper。

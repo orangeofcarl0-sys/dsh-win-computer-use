@@ -59,6 +59,9 @@
 | `[policy_locked_no_allowlist]` | `policy` | false | 不消费 | locked 需要非空 `allowedApps`；否则观察仍可用、操作全拒绝 | 配置 fail-closed |
 | `[policy_not_allowlisted]` | `policy` | false | 不消费 | 应用不在 `allowedApps` 或无法确认目标应用；换应用或改配置 | 白名单模式 |
 | `[policy_real_pointer_denied]` | `policy` | false | 不消费 | `realPointer=deny`；改用虚拟悬停/点击 | 共享机器建议 |
+| `[policy_system_input_denied]` | `policy` | false | 不消费 | `autonomy.systemInput=deny` 拒绝显式前台/组合键/修饰键/真实指针/私有或锚定输入，或禁止 `deliveryMode=auto` 自动 L2/L3 升级；后台 UIA/PostMessage/B0、只读与窗口激活仍可用 | 调整策略或改用后台/控件路径 |
+| `[policy_subagent_system_input]` | `policy` | false | 不消费 | 子 Agent 不能在 `systemInput=ask` 下申请系统输入；交回主 Agent 或改用后台路径 | 委派边界 |
+| `[system_input_activation_failed]` | `foreground`/`pipeline` | false | 保留 | 已批准/允许的系统输入动作在严格前置激活目标窗口失败且尚未发送输入（`ACTION_META.code=SYSTEM_INPUT_ACTIVATION_FAILED`，`actionSent:false`，`dispatchStatus:not_sent`，`retry:reobserve`）；先确认目标窗口/前台状态，再重新 `screen_observe` 后重试 | 检查窗口是否存在/可激活 |
 | `[policy_subagent_pointer]` | `policy` | false | 不消费 | 子 Agent 不能移动/申请真实指针；交回主 Agent | 委派边界 |
 | `[policy_subagent_app]` | `policy` | false | 不消费 | 子 Agent 不能申请敏感应用权限；交回主 Agent | 委派边界 |
 | `[policy_delegation_denied]` | `policy`/`task` | false | 不消费 | locked/`delegation=deny`/子 Agent 不能委派；改为内联操作 | 委派预算/策略 |
@@ -72,6 +75,7 @@
 | 代码 | 含义与下一步 |
 |---|---|
 | `[native_dialog_unsupported]` | 当前快照来自原生 Win32 对话框（`native-dialog`），只支持 `computer_click(element=编号)` 单次左键；键盘/输入/滚动/坐标/拖拽请重新观察普通窗口或走 UIA 路径 |
+| `[invalid_key]` | `computer_key` 的键名不在驱动词表/无歧义别名内（`actionSent:false`/`not_sent`，元数据 `code=INVALID_ARGUMENT`）；改用 `return`/`tab`/`escape`/`space`/`backspace`/`delete`/方向/`pageup`/`pagedown`/`f1-f12`/字母/数字；`enter`→`return`、`esc`→`escape`、`page_up`→`pageup`、`arrowup`→`up`；Windows 上 `delete`/`del` 保持前向删除，不映射为 `backspace` |
 | `[click_hold_unavailable]` | 驱动不接受 `hold_ms`（0.52.13 `clickHold=false`）；本次未发送普通点击。去掉 `hold_ms`，或升级到支持显式按住的驱动；PTC 映射为 `CAPABILITY_OPTION_UNAVAILABLE` |
 | `[attachments_unavailable]` | PTC 截图需要宿主 attachments 服务；调整组合或改用 `getAccessibilityTree()` |
 | `[screenshot_unavailable]` | 驱动没有返回窗口截图；确认窗口可见后重新 `screenshot()` 或观察 |
@@ -142,7 +146,7 @@
 
 | 代码 | 含义 | 模型/程序下一步 |
 |---|---|---|
-| `INVALID_ARGUMENT` | 参数形态/范围无效（未知键、缺少必填、坐标越界、错误相对坐标） | 按方法参数表修正；不要重试相同 payload |
+| `INVALID_ARGUMENT` | 参数形态/范围无效（未知键、缺少必填、坐标越界、错误相对坐标、`normalized` 与 `relative:true`/`elementId` 冲突或非 0–999 整数、未知 `key`） | 按方法参数表修正；不要重试相同 payload |
 | `OBSERVE_REQUIRED` | 没有快照 | 先 `getAccessibilityTree()` |
 | `STALE_SNAPSHOT` | 快照过期/被替换/元素不在快照/相对坐标不可用 | 重新观察；不要复用旧元素 ID |
 | `SCREENSHOT_REQUIRED` | 需要同窗口截图上下文 | 先 `screenshot()` 或重新观察 |
@@ -151,13 +155,14 @@
 | `APP_ACCESS_REQUIRED` | `appHandle` 缺失/格式无效 | 先 `getApp(selector)` |
 | `APP_NOT_FOUND` / `APP_AMBIGUOUS` / `APP_LAUNCH_FAILED` | 应用解析/启动失败 | 用 pid/完整路径；先 `findApps` |
 | `WINDOW_NOT_FOUND` | 窗口不属于应用或已关闭 | 重新 `getWindows()` |
-| `POLICY_DENIED` | autonomy/hostWindowGuard 拒绝（`selectText`/`show`/`scroll`/`paste` 等 direct native 授权携带 `pid/window_id` 并走同一策略；guarded 审批失败可能带 `POLICY_APPROVAL_DENIED`/`POLICY_APPROVAL_UNAVAILABLE`/`POLICY_APPROVAL_TIMEOUT`） | 换应用/改配置；观察仍可用 |
+| `POLICY_DENIED` | autonomy/hostWindowGuard 拒绝（`selectText`/`show`/`scroll`/`paste` 等 direct native 授权携带 `pid/window_id` 并走同一策略；`systemInput=deny/ask`、`policy_system_input_denied`/`policy_subagent_system_input` 与内层策略拒绝经回执映射亦为此码；guarded 审批失败可能带 `POLICY_APPROVAL_DENIED`/`POLICY_APPROVAL_UNAVAILABLE`/`POLICY_APPROVAL_TIMEOUT`） | 换应用/改配置；观察仍可用 |
 | `POLICY_APPROVAL_TIMEOUT` | guarded 询问超时（`autonomy.approvalTimeoutMs`；不缓存、未发送） | 先观察/换方式，不要重复同一询问 |
-| `INPUT_CLEANUP_SUSPECT` | 全局输入安全锁存生效（上次 held/清理结果未确认，含 PTC direct native） | 检查桌面状态后 `computer_stop` → `computer_resume` 解锁；观察仍可用 |
+| `SYSTEM_INPUT_ACTIVATION_FAILED` | 系统输入严格前置激活失败且未发送（`details.actionSent:false`、`dispatchStatus:'not_sent'`、`retry:'reobserve'`）；已批准缓存与快照保留 | 确认目标窗口/前台后重新 `getState()` 再试；不要连续重试 |
+| `INPUT_CLEANUP_SUSPECT` | 全局输入安全锁存生效（上次 held/清理结果未确认，含 PTC direct native 与经 `computer_cua` 的内层工具） | 检查桌面状态后 `computer_stop` → `computer_resume` 解锁；观察仍可用 |
 | `APPROVAL_DENIED` / `APPROVAL_UNAVAILABLE` | 兼容错误形状的审批拒绝/不可用 | 不要重复询问；交回主 Agent |
 | `OPERATION_LOCKED` | `computer_stop` 锁存 | 用户明示继续后 `computer_resume` |
 | `CAPABILITY_UNAVAILABLE` | 缺口方法/目标能力缺失：`sendKeyEvent`；`performAction` 未映射 action；`scroll` 无可用 UIA ScrollPattern；`selectText` 无 TextPattern/密码元素（`details.code=password_protected`）；`show` 不可用等 | 看 `details.alternatives`/`availableActions`/`details.code`；不要用坐标点击/输入猜 |
-| `CAPABILITY_OPTION_UNAVAILABLE` | 选项不支持（middle、holdMs+双击、右键双击、驱动 clickHold=false 的 holdMs、html paste、getState details/maxDepth/includeMenus、不支持修饰键、缺窗口原点等） | 去掉该选项或用替代路径 |
+| `CAPABILITY_OPTION_UNAVAILABLE` | 选项不支持（middle、holdMs+双击、右键双击、驱动 clickHold=false 的 holdMs、html paste、getState details/maxDepth/includeMenus、不支持修饰键、缺窗口原点、`mouseMove.moveBy` 无原生相对位移能力） | 去掉该选项或用替代路径（`moveBy` 改用绝对坐标或 `normalized:true`） |
 | `USER_ACTIVE` | `inputGapMs>0` 时最近键鼠输入仍活跃 | 先停止键鼠/等待；不要连续重试 |
 | `DELIVERY_FAILED` / `OPERATION_TIMEOUT` | 输入未送达/结果未知 | 不要重复；先重新观察 |
 | `OPERATION_FAILED` | 其他执行失败（含 `scroll_no_effect` 无移动、`scroll_partial` 部分轴/部分步进、`text_not_found`、重复点击抑制回执；`scroll_unverified` 则成功返回但 effect 未证明） | 按 message 与 `details.code`/`details.axisMoved`/`percentBefore/After` 处理 |

@@ -340,6 +340,46 @@ check('K36: win+r fail-closed + 指向 app_launch', r.ok === false
   && /win\/super\/meta/.test(r.result || '') && /app_launch/.test(r.result || '')
   && stub.presses.length === 0 && stub.deliveries.length === 0, r.result)
 
+// 24. Windows 键名规范化：无歧义别名 → 驱动词表；delete 不映射为 backspace；未知键 fail-closed
+reset('ok')
+call = await fresh({ xamlKeyFallback: 'off' })
+const aliasCases = [
+  ['enter', 'press_key', 'return'],
+  ['esc', 'press_key', 'escape'],
+  ['page_up', 'press_key', 'pageup'],
+  ['arrowup', 'press_key', 'up'],
+  ['space', 'press_key', 'space'],
+  ['del', 'press_key', 'delete'],
+  ['delete', 'press_key', 'delete'],
+]
+let aliasOk = true
+const aliasDetail = []
+for (const [raw, expectedTool, expectedKey] of aliasCases) {
+  stub.resetAll()
+  const rr = await call('computer_key', { key: raw })
+  const d = stub.deliveries.at(-1)
+  const ok = rr.ok === true && d?.tool === expectedTool && d?.key === expectedKey
+  if (!ok) aliasOk = false
+  aliasDetail.push(`${raw}->${d?.key}`)
+}
+check('K37: 键名别名规范化为驱动词表（enter/esc/page_up/arrowup/del）', aliasOk, aliasDetail.join(','))
+stub.resetAll()
+const comboEnter = await call('computer_key', { key: 'ctrl+enter' })
+check('K38: 组合键键名同样归一（ctrl+enter → ctrl+return）',
+  comboEnter.ok === true && JSON.stringify(stub.deliveries.at(-1)?.keys) === JSON.stringify(['ctrl', 'return']),
+  JSON.stringify(stub.deliveries.at(-1)))
+stub.resetAll()
+const badKey = await call('computer_key', { key: 'bogus_key' })
+check('K39: 未知键返回 [invalid_key] 且零派发',
+  badKey.ok === false && /\[invalid_key\]/.test(String(badKey.result || ''))
+    && /可用：return/.test(String(badKey.result || '')) && stub.deliveries.length === 0,
+  String(badKey.result || '').slice(0, 140))
+stub.resetAll()
+const winAlias = await call('computer_key', { key: 'win+r' })
+check('K40: win 组合键仍保持原 fail-closed 语义',
+  winAlias.ok === false && /win\/super\/meta/.test(String(winAlias.result || '')) && stub.deliveries.length === 0,
+  String(winAlias.result || '').slice(0, 100))
+
 delete process.env.CUA_KEY_MODE
 cleanupWork(work)
 process.exit(checkState.failures > 0 ? 1 : 0)

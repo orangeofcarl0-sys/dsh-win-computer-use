@@ -2,7 +2,7 @@
 
 > 目的：按“读者要做什么”组织全部文档，并明确每篇文档描述的是**当前实现**、**历史证据**还是**研究分析**。
 > 读者：使用者、集成者、维护者、安全审查者、评测者。
-> 状态：当前索引（最后核对 2026-12-17；对应 0.9.0 已发布（tag `v0.9.0`、npm 0.9.0、web profile 0.9.0））；由 `npm run docs:check` 校验关键事实与链接。
+> 状态：当前索引（最后核对 2026-12-24；0.9.0 已发布（tag `v0.9.0`、npm 0.9.0）；2026-12-24 工作树迁移到 dsh 0.4.0-alpha.1 并完成基础验证，现有 web profile 的旧 0.9.0 副本因旧 engines 被跳过，部署需重装工作树包）；由 `npm run docs:check` 校验关键事实与链接。
 
 ## 1. 先看这里
 
@@ -15,6 +15,7 @@
 | 维护/发布 | [MAINTAINING](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/MAINTAINING.md) | [ARCHITECTURE](ARCHITECTURE.md) · [TESTING](TESTING.md) · [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md) |
 | 评测/基准 | [TESTING](TESTING.md) | [ENHANCEMENTS-AB](ENHANCEMENTS-AB.md) · [evals/README](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/evals/README.md) · [RETIRED](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/evals/RETIRED.md) · [BLOCKED](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/evals/BLOCKED.md) · [EVIDENCE](EVIDENCE.md) · [TRAJECTORY-ANALYSIS](TRAJECTORY-ANALYSIS.md) · [CU-COMPARE](CU-COMPARE.md) |
 | 研究/方案对比 | [CU-RESEARCH](CU-RESEARCH.md) · [CU-COMPARE](CU-COMPARE.md) | [TRAJECTORY-ANALYSIS](TRAJECTORY-ANALYSIS.md) · [ARCHITECTURE](ARCHITECTURE.md) |
+| 查看官方 CU 0.4 吸收与后续改进计划（已拍板、待实施） | [IMPROVEMENT-PLAN](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/IMPROVEMENT-PLAN.md) | [AUTONOMY](AUTONOMY.md) · [PTC](PTC.md) · [ROADMAP](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/ROADMAP.md) |
 | 定方向/评审新功能/规划 LLM 活动 | [DESIGN-PRINCIPLES](DESIGN-PRINCIPLES.md) | [ARCHITECTURE](ARCHITECTURE.md) · [ENHANCEMENTS-AB](ENHANCEMENTS-AB.md) · [ROADMAP](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/ROADMAP.md) |
 | 查能力—应用面/按目标或任务选路线 | [CAPABILITY-MAP](CAPABILITY-MAP.md) | [DESIGN-PRINCIPLES](DESIGN-PRINCIPLES.md) · [TOOLS](TOOLS.md) · [WINDOWS](WINDOWS.md) |
 
@@ -43,6 +44,7 @@
 | 看某次运行/探针的原始结果 | [EVIDENCE](EVIDENCE.md) |
 | 看增强能力（OCR/像素/SoM/detail+bounded/batch）的真实模型 A/B 与耗时结果 | [ENHANCEMENTS-AB](ENHANCEMENTS-AB.md) |
 | 判断一个功能该不该加、默认该开还是关，或规划 LLM 的 CU 活动 | [DESIGN-PRINCIPLES](DESIGN-PRINCIPLES.md) |
+| 查看官方 CU 0.4 影响、三个已拍板设计点与后续改进计划 | [IMPROVEMENT-PLAN](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/IMPROVEMENT-PLAN.md) |
 | 查某类应用/任务的能力路线、默认姿态与限制 | [CAPABILITY-MAP](CAPABILITY-MAP.md) |
 | 看模型在 t11/t12 等任务上的行为 | [TRAJECTORY-ANALYSIS](TRAJECTORY-ANALYSIS.md) |
 | 看 STORE 安装/启动/卸载证据 | [store-evidence](store-evidence.md) |
@@ -81,7 +83,7 @@
 | **历史证据** | 按日期追加，描述当时环境与结果，不代表当前行为 | [EVIDENCE](EVIDENCE.md)、[COMPATIBILITY-0.2.2](COMPATIBILITY-0.2.2.md)（别名页） |
 | **设计原则** | 规范性：好 CU 定义、目标活动、接口契约、功能准入、默认姿态与红线；不是运行证据 | [DESIGN-PRINCIPLES](DESIGN-PRINCIPLES.md) |
 | **能力—应用面** | 规范性分类 + 机器可读单一来源：24 能力 / 9 条件类 / 9 任务族、路由角色、默认姿态与限制；与 eval 分类并行 | [CAPABILITY-MAP](CAPABILITY-MAP.md) |
-| **研究分析** | 对模型行为、社区方案、内部结构的分析/规划；结论可能随版本变化 | [TRAJECTORY-ANALYSIS](TRAJECTORY-ANALYSIS.md)、[CU-RESEARCH](CU-RESEARCH.md)、[STRUCTURE-REVIEW](STRUCTURE-REVIEW.md)（审查与实施记录：阶段 0–4 已实施；2026-12-15 复审修复见 §11） |
+| **研究分析** | 对模型行为、社区方案、内部结构的分析/规划；结论可能随版本变化 | [TRAJECTORY-ANALYSIS](TRAJECTORY-ANALYSIS.md)、[CU-RESEARCH](CU-RESEARCH.md)、[STRUCTURE-REVIEW](STRUCTURE-REVIEW.md)（审查与实施记录：阶段 0–4 已实施；2026-12-15 复审修复见 §11）、[IMPROVEMENT-PLAN](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/IMPROVEMENT-PLAN.md)（官方 CU 0.4 吸收计划：已拍板，待实施） |
 | **内部** | 评测/开发手册，不进入 npm 包 | [evals/README](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/evals/README.md) |
 | **评测报告** | 单次真实模型/耗时测量结果与限制；不作为默认配置承诺 | [ENHANCEMENTS-AB](ENHANCEMENTS-AB.md) |
 
@@ -161,7 +163,7 @@ S1-S4 现在表示**测试阶段**：S1 基础功能、S2 像素定位、S3 覆�
 
 ```bash
 npm run docs:check    # 工具/配置/错误码覆盖、链接、过期数字、标题结构
-npm run check         # 语法 119/119 + 文档/任务一致性
+npm run check         # 语法 123/123 + 文档/任务一致性
 ```
 
 改工具、配置键、错误码、权限面或发布文件时，按 [MAINTAINING](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/MAINTAINING.md) 的检查清单同步文档，并更新 `tests/docs.facts.json`。历史证据只追加、不改写；若历史结论被新版本推翻，在新日期节说明并更新当前参考文档，而不是回溯修改旧日期记录。

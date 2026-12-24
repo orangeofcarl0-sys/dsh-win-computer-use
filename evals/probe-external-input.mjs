@@ -1,0 +1,637 @@
+/**
+ * probe-external-input.mjs —— 测试专用外部输入干扰评测（不进 npm 包）。
+ *
+ * 使用合成输入（SendInput 相对移动，独立子进程）覆盖：
+ *  1. inputGapMs：外部输入打断前台动作 → USER_ACTIVE 零派发；静默后重试成功且副作用恰好一次；
+ *     观察（getState/screen_observe）不清除输入空闲计时；后台动作不受 inputGap 影响。
+ *  2. 后台输入 B0–B3：外部光标运动期间 B1/B2/B3 失败关闭（desktop_busy）；
+ *     静默后 B0/B1/B3 与 B2 可用路径验证光标/窗口/BlockInput 还原与不移动光标；
+ *  3. 前台恢复/焦点干扰：目标在后台时 foreground 前置只点击一次并尽力恢复原前台；
+ *     目标已关闭时严格前置失败 → SYSTEM_INPUT_ACTIVATION_FAILED / not_sent；
+ *  4. 多实例/会话隔离：两插件实例各自快照不串扰；stop 锁存不能被路由绕过；
+ *     全局 inputCleanupSuspect 对两实例生效，stop→resume 后解除。
+ *
+ * 只清理本探针自建的精确 HWND/PID；不按进程名杀，不触碰用户窗口；
+ * 报告写入 %TEMP%（或 --out），不写入仓库。合成输入不作为真实用户证据。
+ */
+import { spawn, spawnSync } from 'node:child_process'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { setTimeout as delay } from 'node:timers/promises'
+import { startReleaseFixture } from './lib/release-fixture.mjs'
+import { createPluginAdapter } from './lib/cu-compare-plugin.mjs'
+import {
+  getInputIdleMs, injectHarmlessInput, getForegroundWindow, windowAction, getWindowInfo,
+  waitInputIdle, startCursorMotion, waitMotionReady, getCursorPoint, PS,
+} from './lib/external-input.mjs'
+import { createBackgroundInputClient } from '../lib/backgroundInput.js'
+import * as runtimeMod from '../lib/runtimeState.js'
+import { stopPersistentHelpers } from '../lib/lifecycle.js'
+
+const ROOT = dirname(dirname(fileURLToPath(import.meta.url)))
+const argv = process.argv.slice(2)
+const val = (name, dflt = '') => {
+  const i = argv.indexOf(`--${name}`)
+  return i >= 0 && argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : dflt
+}
+const ROUNDS = Math.max(1, Number(val('rounds', '3')) || 3)
+const STAMP = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)
+const REPORT_PATH = resolve(val('out', join(tmpdir(), `dsh-external-input-${STAMP}.json`)))
+const KEEP_WORK = argv.includes('--keep-work')
+
+const results = []
+const cleanupLog = { fixtures: [], backgroundApps: [], motions: [] }
+let failed = 0
+let blocked = 0
+let envCount = 0
+
+function record(name, status, detail = '', data = undefined) {
+  const st = status === true ? 'PASS' : status === false ? 'FAIL' : status
+  results.push({ name, status: st, detail: String(detail || '').slice(0, 400), ...(data === undefined ? {} : { data }) })
+  if (st === 'FAIL') failed++
+  if (st === 'BLOCKED') blocked++
+  if (st === 'ENV') envCount++
+  const icon = st === 'PASS' ? '✅' : st === 'BLOCKED' ? '⛔' : st === 'ENV' ? '⚠️' : '❌'
+  console.log(`${icon} ${name}${detail ? ` — ${String(detail).slice(0, 220)}` : ''}`)
+}
+const errText = (r) => {
+  if (!r) return ''
+  if (r.ok) return ''
+  return [r.error?.code, r.error?.message, JSON.stringify(r.error?.details || {})].filter(Boolean).join(' | ')
+}
+const resText = (r) => {
+  if (!r) return ''
+  if (r.ok === false) return errText(r)
+  return `${r.value?.result || ''} ${JSON.stringify(r.value || {})}`
+}
+
+async function closeFixture(fx, label = '') {
+  if (!fx) return null
+  const r = await fx.close()
+  cleanupLog.fixtures.push({ label, title: fx.title, ...r })
+  if (!r.closed || r.forcedExactPid) {
+    console.log(`fixture cleanup${label ? ` [${label}]` : ''}: closed=${r.closed} forcedExactPid=${r.forcedExactPid} hwnd=${r.mainHwnd}`)
+  }
+  return r
+}
+
+// ── 插件 PTC 目标定位辅助 ──────────────────────────────────────────────
+function parseClickFromState(value) {
+  const snapId = value?.snapshotId
+  if (!snapId) return null
+  const els = Array.isArray(value.elements) ? value.elements : []
+  let entry = els.find((e) => String(e.label || e.name || '') === 'Click')
+    || els.find((e) => /Click/i.test(String(e.label || e.name || '')))
+  let index = entry ? Number(entry.index ?? entry.element_index) : undefined
+  if (!Number.isInteger(index)) {
+    const tree = String(value.tree || '')
+    const m = tree.match(/\[(\d+)\][^\n]*\bClick\b/i) || tree.match(/\[element_index\s+(\d+)\][^\n]*\bClick\b/i)
+    if (m) index = Number(m[1])
+  }
+  if (!Number.isInteger(index)) return null
+  return { snapshotId: String(snapId), elementId: `${snapId}:${index}`, index }
+}
+
+async function observeClickTarget(plugin, fx) {
+  const r = await plugin.cua('getState', {
+    appHandle: `pid:${fx.state.pid}`,
+    windowId: fx.state.hwnd,
+    maxElements: 200,
+    disableDiffing: true,
+  })
+  if (!r.ok) throw new Error(`getState failed: ${errText(r)}`)
+  const target = parseClickFromState(r.value)
+  if (!target) throw new Error(`click element not found in tree: ${String(r.value?.tree || '').slice(0, 240)}`)
+  return { target, state: r.value, raw: r }
+}
+
+function clickTarget(plugin, fx, target, { foreground = false } = {}) {
+  return plugin.cua('click', {
+    appHandle: `pid:${fx.state.pid}`,
+    snapshotId: target.snapshotId,
+    elementId: target.elementId,
+    ...(foreground ? { useSystemInput: true } : {}),
+  })
+}
+
+// ── 场景 1：inputGapMs + observe 不计入 ────────────────────────────────
+async function runInputGap(round) {
+  const tag = `r${round}`
+  const fx = await startReleaseFixture()
+  const plugin = await createPluginAdapter({
+    inputGapMs: 8000,
+    deliveryMode: 'background',
+    autonomy: { systemInput: 'auto' },
+    actionGuard: 'off',
+    supersession: 'off',
+    observeDedup: 'off',
+    cursorMotion: 'off',
+  }, { rootDir: ROOT, label: `ext-gap-${round}` })
+  try {
+    const GAP = 8000
+    // A. 注入输入后立即前台点击 → USER_ACTIVE、零派发
+    {
+      await fx.reset()
+      const { target } = await observeClickTarget(plugin, fx)
+      const inj = injectHarmlessInput()
+      const idleAfterInj = getInputIdleMs()
+      if (!inj.ok || idleAfterInj === null || idleAfterInj >= GAP - 2500) {
+        record(`${tag}/input_gap 打断前台动作 → USER_ACTIVE 零派发`, 'ENV',
+          `inject 后空闲无法保证仍 < gap-2s（inj=${inj.ok} idleAfterInj=${idleAfterInj}）`)
+      } else {
+        const r = await clickTarget(plugin, fx, target, { foreground: true })
+        const st = fx.readState()
+        const text = resText(r)
+        const rejected = r.ok === false && (/USER_ACTIVE/.test(text) || r.error?.code === 'USER_ACTIVE')
+        const ok = rejected && Number(st?.safetyClicks) === 0
+        record(`${tag}/input_gap 打断前台动作 → USER_ACTIVE 零派发`, ok ? 'PASS' : 'FAIL',
+          JSON.stringify({ inject: inj.ok, idleAfterInj, code: r.error?.code, clicks: st?.safetyClicks, text: text.slice(0, 160) }),
+          { idleAfterInj, error: r.error || null, safetyClicks: st?.safetyClicks })
+      }
+    }
+
+    // B. 等待静默超过 gap 后重试一次成功且副作用恰好一次
+    {
+      const quiet = await waitInputIdle(GAP + 200, 30000)
+      if (!quiet.ok) {
+        record(`${tag}/input_gap 静默后重试一次成功且只点一次`, 'ENV', `idle timeout (idle=${quiet.idle})`)
+      } else {
+        const { target } = await observeClickTarget(plugin, fx)
+        const r = await clickTarget(plugin, fx, target, { foreground: true })
+        const st = fx.readState()
+        const ok = r.ok === true && Number(st?.safetyClicks) === 1
+        record(`${tag}/input_gap 静默后重试一次成功且只点一次`, ok ? 'PASS' : 'FAIL',
+          JSON.stringify({ quietIdle: quiet.idle, ok: r.ok, code: r.error?.code, clicks: st?.safetyClicks, result: String(r.value?.result || '').slice(0, 120) }),
+          { safetyClicks: st?.safetyClicks, error: r.error || null })
+      }
+    }
+
+    // C. 观察不清除输入空闲：注入 → getState/screen_observe → 立即前台点击仍被拒
+    {
+      const quiet = await waitInputIdle(GAP + 200, 30000)
+      await fx.reset()
+      if (!quiet.ok) {
+        record(`${tag}/input_gap observe 不清除输入空闲`, 'ENV', `idle timeout (idle=${quiet.idle})`)
+      } else {
+        const inj = injectHarmlessInput()
+        const obs = await observeClickTarget(plugin, fx)
+        const idleAtClick = getInputIdleMs()
+        if (idleAtClick === null || idleAtClick >= GAP - 2500) {
+          record(`${tag}/input_gap observe 不清除输入空闲`, 'ENV',
+            `observe 耗时已接近 gap，无法区分（idleAtClick=${idleAtClick}）`)
+        } else {
+          const r = await clickTarget(plugin, fx, obs.target, { foreground: true })
+          const st = fx.readState()
+          const ok = inj.ok && r.ok === false && /USER_ACTIVE/.test(resText(r)) && Number(st?.safetyClicks) === 0
+          record(`${tag}/input_gap observe 不清除输入空闲`, ok ? 'PASS' : 'FAIL',
+            JSON.stringify({ idleAtClick, code: r.error?.code, clicks: st?.safetyClicks }),
+            { idleAtClick })
+        }
+      }
+    }
+
+    // D. 后台动作不受外部输入影响（inputGap 仅覆盖可能系统输入/前台路径）
+    {
+      await fx.reset()
+      const { target } = await observeClickTarget(plugin, fx)
+      const inj = injectHarmlessInput()
+      const idleBefore = getInputIdleMs()
+      const r = await clickTarget(plugin, fx, target, { foreground: false })
+      const st = fx.readState()
+      const ok = inj.ok && r.ok === true && Number(st?.safetyClicks) === 1
+      record(`${tag}/input_gap 后台动作不受外部输入影响`, ok ? 'PASS' : 'FAIL',
+        JSON.stringify({ idleBefore, ok: r.ok, code: r.error?.code, clicks: st?.safetyClicks }),
+        { idleBefore })
+    }
+  } finally {
+    await closeFixture(fx, `input-gap-${tag}`)
+  }
+}
+
+// ── 场景 2：后台输入 B0–B3 外部干扰 ───────────────────────────────────
+function readLog(file) {
+  try { return readFileSync(file, 'utf8') } catch { return '' }
+}
+
+async function waitCursorStill(client, hwnd, pid, tries = 3) {
+  for (let t = 0; t < tries; t += 1) {
+    let prev = null
+    let still = true
+    for (let i = 0; i < 5; i += 1) {
+      const p = await client.probe({ hwnd, pid })
+      if (!p || p.ok !== true) return false
+      if (prev) {
+        const d = Math.abs(Number(p.cursor?.x) - prev.x) + Math.abs(Number(p.cursor?.y) - prev.y)
+        if (d > 2) { still = false; break }
+      }
+      prev = { x: Number(p.cursor?.x), y: Number(p.cursor?.y) }
+      await delay(100)
+    }
+    if (still) return true
+    await delay(500)
+  }
+  return false
+}
+
+async function waitQuietDesktop(client, hwnd, pid) {
+  const idle = await waitInputIdle(700, 10000)
+  if (!idle.ok) return false
+  return await waitCursorStill(client, hwnd, pid, 3)
+}
+
+async function stopBackgroundApp(app, state, tempDir) {
+  try { writeFileSync(state.stopFile, '1') } catch { /* ignore */ }
+  await delay(1200)
+  if (app && app.exitCode === null) {
+    const check = spawn(PS, ['-NoProfile', '-NonInteractive', '-Command',
+      `$p=Get-CimInstance Win32_Process -Filter "ProcessId=${app.pid}" | Select-Object -First 1; if ($p) { $p.CommandLine } else { '' }`], { windowsHide: true })
+    let cmd = ''
+    check.stdout.on('data', (d) => { cmd += d })
+    await new Promise((resolveCheck) => check.on('close', resolveCheck))
+    if (String(cmd).includes('background-input-app.ps1') || String(cmd).includes(tempDir)) {
+      try { app.kill() } catch { /* ignore */ }
+    }
+  }
+  cleanupLog.backgroundApps.push({ pid: app?.pid || 0, closed: !app || app.exitCode !== null })
+}
+
+async function runBackgroundInput(round) {
+  if (process.platform !== 'win32') {
+    record(`r${round}/background-input 环境`, 'BLOCKED', '非 Windows；B0–B3 不适用')
+    return
+  }
+  const tag = `r${round}`
+  const tempDir = mkdtempSync(join(tmpdir(), 'dsh-ext-bg-'))
+  let app = null
+  let state = null
+  let client = null
+  try {
+    const appPs1 = readFileSync(join(ROOT, 'evals', 'lib', 'background-input-app.ps1'), 'utf8')
+    const appPath = join(tempDir, 'background-input-app.ps1')
+    const stateFile = join(tempDir, 'state.json')
+    const logFile = join(tempDir, 'events.log')
+    const coverFile = join(tempDir, 'cover.txt')
+    const stopFile = join(tempDir, 'stop.txt')
+    writeFileSync(appPath, appPs1, 'utf8')
+    app = spawn(PS, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', appPath,
+      '-StateFile', stateFile, '-LogFile', logFile, '-CoverFile', coverFile, '-StopFile', stopFile], {
+      windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
+    })
+    for (let i = 0; i < 80 && !existsSync(stateFile); i += 1) await delay(150)
+    if (!existsSync(stateFile)) throw new Error('background-input-app did not start')
+    state = JSON.parse(readFileSync(stateFile, 'utf8'))
+    state.logFile = logFile
+    state.wndLog = `${logFile}.wnd`
+    state.stopFile = stopFile
+    client = createBackgroundInputClient()
+    if (!client.available) throw new Error('background-input helper unavailable')
+    const m = await client.probe({ hwnd: state.message, pid: state.pid })
+    if (!m || m.ok !== true) throw new Error(`probe message failed: ${JSON.stringify(m)}`)
+    const btn = { x: m.clientOrigin.x + 50, y: m.clientOrigin.y + 50 }
+    const p = await client.probe({ hwnd: state.pointer, pid: state.pid })
+    if (!p || p.ok !== true) throw new Error(`probe pointer failed: ${JSON.stringify(p)}`)
+    const pointerPoint = { x: p.clientOrigin.x + Math.floor(p.clientRect.width / 2), y: p.clientOrigin.y + Math.floor(p.clientRect.height / 2) }
+
+    const runBusyCase = async (name, callFn) => {
+      await waitCursorStill(client, state.message, state.pid)
+      const motion = startCursorMotion({ durationMs: 3000, step: 8, workDir: tempDir })
+      const ready = await waitMotionReady(motion)
+      await delay(60)
+      let res
+      try {
+        res = await callFn()
+      } catch (err) {
+        res = { ok: false, code: 'exception', error: String(err?.message || err) }
+      }
+      motion.stop()
+      const motionDone = await motion.done
+      cleanupLog.motions.push({ name, code: motionDone.code, restored: /restored=/.test(motionDone.out), out: motionDone.out.slice(0, 80) })
+      const code = String(res?.code || '')
+      const rejected = ready && res && res.ok === false && res.delivered !== true
+        && /desktop_busy|cursor_changed/.test(code)
+      record(`${tag}/${name} 外部输入期间失败关闭`, rejected ? 'PASS' : (ready ? 'FAIL' : 'ENV'),
+        JSON.stringify({ code, delivered: res?.delivered, error: String(res?.error || '').slice(0, 100), motion: motionDone.out }),
+        { response: res || null })
+    }
+
+    // B0 基线 + 干扰下仍投递（不依赖光标静止）
+    writeFileSync(state.wndLog, '')
+    const b0Base = await client.postMouse({ hwnd: state.message, pid: state.pid, x: btn.x, y: btn.y, button: 'left', count: 1 })
+    await delay(300)
+    record(`${tag}/B0 基线投递`, b0Base?.ok === true && /MOUSEDOWN/.test(readLog(state.wndLog)) ? 'PASS' : 'FAIL',
+      JSON.stringify({ ok: b0Base?.ok, code: b0Base?.code }), { response: b0Base || null })
+
+    // 连续外部运动期间 B1/B2/B3 均失败关闭
+    await runBusyCase('B1 synthetic', () => client.syntheticClick({ hwnd: state.pointer, pid: state.pid, x: pointerPoint.x, y: pointerPoint.y }))
+    await runBusyCase('B2 cursor', () => client.cursorClick({ hwnd: state.message, pid: state.pid, x: btn.x, y: btn.y, anchor: 'block' }))
+    await runBusyCase('B3 window', () => client.windowClick({ hwnd: state.message, pid: state.pid, clientX: 50, clientY: 50 }))
+
+    // 外部运动期间 B0 仍可投递（不移动光标/不抢焦点）
+    {
+      await waitCursorStill(client, state.message, state.pid)
+      writeFileSync(state.wndLog, '')
+      const motion = startCursorMotion({ durationMs: 3000, step: 8, workDir: tempDir })
+      const motionReady = await waitMotionReady(motion)
+      await delay(60)
+      const res = await client.postMouse({ hwnd: state.message, pid: state.pid, x: btn.x, y: btn.y, button: 'left', count: 1 })
+      motion.stop()
+      await motion.done
+      await delay(250)
+      const log = readLog(state.wndLog)
+      const ok = res?.ok === true && /MOUSEDOWN/.test(log) && res?.side_effects?.cursorMoved !== true
+      record(`${tag}/B0 外部输入期间仍投递（不移动光标）`, ok ? 'PASS' : (motionReady ? 'FAIL' : 'ENV'),
+        JSON.stringify({ ok: res?.ok, code: res?.code, cursorMoved: res?.side_effects?.cursorMoved, motionReady, log: log.slice(-60) }),
+        { response: res || null })
+    }
+
+    // 静默后成功路径：B3 窗口锚定还原 + B2 cursor-clip 兜底 + B1 不移动光标
+    {
+      let res = null
+      let restored = false
+      let before = null
+      let after = null
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        if (!(await waitQuietDesktop(client, state.message, state.pid))) { await delay(600); continue }
+        before = await client.probe({ hwnd: state.message, pid: state.pid })
+        writeFileSync(state.wndLog, '')
+        res = await client.windowClick({ hwnd: state.message, pid: state.pid, clientX: 50, clientY: 50 })
+        await delay(300)
+        after = await client.probe({ hwnd: state.message, pid: state.pid })
+        restored = Boolean(before && after
+          && before.windowRect.left === after.windowRect.left && before.windowRect.top === after.windowRect.top)
+        if (res?.ok === true || res?.code !== 'desktop_busy') break
+      }
+      const ok = res?.ok === true && res.windowRestored === true && restored && /MOUSEDOWN/.test(readLog(state.wndLog))
+      record(`${tag}/B3 静默后成功并还原窗口`, !res ? 'ENV' : ok ? 'PASS' : (res.code === 'desktop_busy' ? 'ENV' : 'FAIL'),
+        JSON.stringify({ ok: res?.ok, code: res?.code, windowRestored: res?.windowRestored, restored }), { response: res || null })
+    }
+    {
+      let before = null
+      let after = null
+      let res = null
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        if (!(await waitQuietDesktop(client, state.message, state.pid))) { await delay(600); continue }
+        before = await client.probe({ hwnd: state.message, pid: state.pid })
+        writeFileSync(state.wndLog, '')
+        res = await client.cursorClick({ hwnd: state.message, pid: state.pid, x: btn.x, y: btn.y, anchor: 'block' })
+        if (res?.ok !== true && String(res?.code || '') === 'block_input_failed') {
+          res = await client.cursorClick({ hwnd: state.message, pid: state.pid, x: btn.x, y: btn.y, anchor: 'clip' })
+        }
+        await delay(300)
+        after = await client.probe({ hwnd: state.message, pid: state.pid })
+        if (res?.ok === true || res?.code !== 'desktop_busy') break
+      }
+      const drift = before && after ? Math.abs(after.cursor.x - before.cursor.x) + Math.abs(after.cursor.y - before.cursor.y) : 999
+      if (res?.ok === true) {
+        const fields = {
+          cursorRestored: res.cursorRestored,
+          inputUnblocked: res.inputUnblocked,
+          clipRestored: res.clipRestored,
+        }
+        const ok = /MOUSEDOWN/.test(readLog(state.wndLog))
+          && fields.cursorRestored !== false && fields.inputUnblocked !== false && fields.clipRestored !== false
+          && drift <= 5
+        record(`${tag}/B2 静默后成功与光标/BlockInput 还原字段`, ok ? 'PASS' : 'FAIL',
+          JSON.stringify({ ...fields, drift, method: res.delivery?.mode }), { response: res })
+      } else {
+        record(`${tag}/B2 静默后成功与光标/BlockInput 还原字段`,
+          !res ? 'ENV' : String(res.code || '') === 'desktop_busy' ? 'ENV'
+            : ['block_input_failed', 'clip_anchor_failed', 'clip_cursor'].includes(String(res?.code || '')) ? 'BLOCKED' : 'FAIL',
+          JSON.stringify({ code: res?.code, error: String(res?.error || '').slice(0, 120) }), { response: res || null })
+      }
+    }
+    {
+      let before = null
+      let after = null
+      let res = null
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        if (!(await waitQuietDesktop(client, state.pointer, state.pid))) { await delay(600); continue }
+        before = await client.probe({ hwnd: state.pointer, pid: state.pid })
+        res = await client.syntheticClick({ hwnd: state.pointer, pid: state.pid, x: pointerPoint.x, y: pointerPoint.y })
+        await delay(200)
+        after = await client.probe({ hwnd: state.pointer, pid: state.pid })
+        if (res?.ok === true || res?.code !== 'desktop_busy') break
+      }
+      if (res?.ok === true) {
+        const drift = before && after ? Math.abs(after.cursor.x - before.cursor.x) + Math.abs(after.cursor.y - before.cursor.y) : 999
+        const helperDrift = Number(res.cursorDrift)
+        const ok = res.side_effects?.cursorMoved !== true && (Number.isFinite(helperDrift) ? helperDrift <= 2 : drift <= 5)
+          && res.side_effects?.foregroundChanged !== true
+        record(`${tag}/B1 静默后成功且不移动光标/前台`, ok ? 'PASS' : 'FAIL',
+          JSON.stringify({ helperDrift, drift, side: res.side_effects }), { response: res })
+      } else {
+        record(`${tag}/B1 静默后成功且不移动光标/前台`,
+          !res ? 'ENV' : String(res.code || '') === 'desktop_busy' ? 'ENV'
+            : ['synthetic_unavailable', 'secure_desktop', 'uipi'].includes(String(res?.code || '')) ? 'BLOCKED' : 'FAIL',
+          JSON.stringify({ code: res?.code, error: String(res?.error || '').slice(0, 120) }), { response: res || null })
+      }
+    }
+  } catch (err) {
+    record(`${tag}/background-input 探针异常`, 'ENV', String(err?.message || err).slice(0, 240))
+  } finally {
+    try { if (client) await client.stop() } catch { /* ignore */ }
+    if (app && state) await stopBackgroundApp(app, state, tempDir).catch(() => undefined)
+    if (!KEEP_WORK) { try { rmSync(tempDir, { recursive: true, force: true }) } catch { /* ignore */ } }
+  }
+}
+
+// ── 场景 3：前台恢复/焦点干扰 + 严格前置失败 ──────────────────────────
+async function runForeground(round) {
+  const tag = `r${round}`
+  const initialFg = getForegroundWindow()
+  const fxA = await startReleaseFixture()
+  const fxB = await startReleaseFixture()
+  const fxClosed = await startReleaseFixture()
+  const plugin = await createPluginAdapter({
+    inputGapMs: 0,
+    deliveryMode: 'auto',
+    autonomy: { systemInput: 'auto' },
+    actionGuard: 'off',
+    supersession: 'off',
+    observeDedup: 'off',
+    cursorMotion: 'off',
+  }, { rootDir: ROOT, label: `ext-fg-${round}` })
+  try {
+    // 目标 A 在后台、B 在前台：foreground 点击应只点一次并尽力恢复 B
+    await fxB.reset()
+    const { target } = await observeClickTarget(plugin, fxA)
+    const hasB = Boolean(fxB.state.hwnd)
+    let fgSet = false
+    if (hasB) {
+      for (let i = 0; i < 4 && !fgSet; i += 1) {
+        windowAction(fxB.state.hwnd, 'restore')
+        await delay(180)
+        fgSet = Number(getForegroundWindow()) === Number(fxB.state.hwnd)
+      }
+    }
+    if (!fgSet) {
+      record(`${tag}/foreground 目标前置与恢复`, 'ENV', `无法把自建 fixture B 设为前台（fg=${getForegroundWindow()} B=${fxB.state.hwnd}）`)
+    } else {
+      const fgBefore = getForegroundWindow()
+      // 用直调工具读取完整回执（含原前台恢复注记）；PTC 返回仅稳定动作元数据。
+      const r = await plugin.callTool('computer_click', {
+        element: target.index,
+        snapshot_id: target.snapshotId,
+        foreground: true,
+      })
+      await delay(250)
+      const st = fxA.readState()
+      const fgAfter = getForegroundWindow()
+      const text = String(r.value?.result || resText(r))
+      const bPopup = Number(fxB.state.popupHwnd) || 0
+      const match = Number(fgAfter) === Number(fxB.state.hwnd) ? 'main'
+        : bPopup && Number(fgAfter) === bPopup ? 'popup'
+          : initialFg && Number(fgAfter) === Number(initialFg) ? 'initial'
+            : 'other'
+      const restored = match === 'main' || match === 'popup'
+      const honestFail = !restored && /恢复未确认|未恢复|foreground_restored=false|原前台未恢复|原前台即目标窗口/.test(text)
+      const claimedRestored = /已恢复原前台窗口|原前台即目标窗口/.test(text)
+      const ok = r.ok === true && Number(st?.safetyClicks) === 1 && (restored || honestFail)
+        && !(claimedRestored && match === 'other' && !honestFail)
+      record(`${tag}/foreground 目标在后台只点一次并恢复/如实报告原前台`, ok ? 'PASS' : 'FAIL',
+        JSON.stringify({ ok: r.ok, clicks: st?.safetyClicks, fgBefore, fgAfter, bHwnd: fxB.state.hwnd, bPopup, initialFg, match, restored, honestFail, result: text.slice(0, 500) }),
+        { fgAfter, bHwnd: fxB.state.hwnd, bPopup, initialFg, match, error: r.error || null, result: text.slice(0, 800) })
+    }
+
+    // 目标窗口已关闭：严格前置激活失败 → SYSTEM_INPUT_ACTIVATION_FAILED / not_sent
+    {
+      const { target } = await observeClickTarget(plugin, fxClosed)
+      const closed = await closeFixture(fxClosed, `fg-closed-${tag}`)
+      if (!closed?.closed) {
+        record(`${tag}/foreground 严格前置激活失败`, 'ENV', 'fixture 未能关闭')
+      } else {
+        const r = await clickTarget(plugin, fxClosed, target, { foreground: true })
+        const detail = r.error?.details || {}
+        const text = resText(r)
+        const code = r.error?.code || ''
+        const ok = r.ok === false && (code === 'SYSTEM_INPUT_ACTIVATION_FAILED' || /system_input_activation_failed/.test(text))
+          && (detail.actionSent === false || /not_sent/.test(JSON.stringify(detail)))
+        record(`${tag}/foreground 严格前置失败 → SYSTEM_INPUT_ACTIVATION_FAILED/not_sent`, ok ? 'PASS' : 'FAIL',
+          JSON.stringify({ code, actionSent: detail.actionSent, dispatchStatus: detail.dispatchStatus, retry: detail.retry, text: text.slice(0, 120) }),
+          { error: r.error || null })
+      }
+    }
+  } finally {
+    await closeFixture(fxA, `fg-a-${tag}`)
+    await closeFixture(fxB, `fg-b-${tag}`)
+    try { await fxClosed.close() } catch { /* already closed */ }
+    // 恢复探针开始前的用户前台窗口（仅精确 HWND，不做任何输入/关闭）
+    if (initialFg) {
+      try {
+        const info = getWindowInfo(initialFg)
+        if (info?.window === true) windowAction(initialFg, 'restore')
+      } catch { /* ignore */ }
+    }
+  }
+}
+
+// ── 场景 4：多实例/会话隔离 + stop 锁存 + 全局输入锁存 ────────────────
+async function runIsolation(round) {
+  const tag = `r${round}`
+  const fx1 = await startReleaseFixture()
+  const fx2 = await startReleaseFixture()
+  const p1 = await createPluginAdapter({ autonomy: { systemInput: 'auto' }, actionGuard: 'off', supersession: 'off', observeDedup: 'off', cursorMotion: 'off' }, { rootDir: ROOT, label: `ext-iso1-${round}` })
+  const p2 = await createPluginAdapter({ autonomy: { systemInput: 'auto' }, actionGuard: 'off', supersession: 'off', observeDedup: 'off', cursorMotion: 'off' }, { rootDir: ROOT, label: `ext-iso2-${round}` })
+  try {
+    const t1 = await observeClickTarget(p1, fx1)
+    const t2 = await observeClickTarget(p2, fx2)
+    const r1 = await clickTarget(p1, fx1, t1.target, { foreground: false })
+    let s1 = fx1.readState()
+    let s2 = fx2.readState()
+    record(`${tag}/isolation 实例1 点击只影响 fixture1`, r1.ok === true && Number(s1?.safetyClicks) === 1 && Number(s2?.safetyClicks) === 0 ? 'PASS' : 'FAIL',
+      JSON.stringify({ ok: r1.ok, fx1: s1?.safetyClicks, fx2: s2?.safetyClicks, error: r1.error || null }))
+    const r2 = await clickTarget(p2, fx2, t2.target, { foreground: false })
+    s1 = fx1.readState(); s2 = fx2.readState()
+    record(`${tag}/isolation 实例2 点击只影响 fixture2`, r2.ok === true && Number(s1?.safetyClicks) === 1 && Number(s2?.safetyClicks) === 1 ? 'PASS' : 'FAIL',
+      JSON.stringify({ ok: r2.ok, fx1: s1?.safetyClicks, fx2: s2?.safetyClicks, error: r2.error || null }))
+
+    // 跨实例快照/pid 不串挠：p2 用 p1 的快照 → 拒绝且无副作用
+    const cross = await p2.cua('click', {
+      appHandle: `pid:${fx1.state.pid}`,
+      snapshotId: t1.target.snapshotId,
+      elementId: t1.target.elementId,
+    })
+    s1 = fx1.readState()
+    record(`${tag}/isolation 跨实例快照被拒且零副作用`,
+      cross.ok === false && Number(s1?.safetyClicks) === 1,
+      JSON.stringify({ code: cross.error?.code, text: String(cross.error?.message || '').slice(0, 120), fx1: s1?.safetyClicks }))
+
+    // stop 锁存：p1 直接/PTC 路径都被拒；resume 后才能恢复
+    const stopRes = await p1.callTool('computer_stop', {})
+    const lockedClick = await clickTarget(p1, fx1, t1.target, { foreground: false })
+    const lockedObs = await p1.cua('getState', { appHandle: `pid:${fx1.state.pid}`, windowId: fx1.state.hwnd })
+    record(`${tag}/isolation stop 锁存覆盖动作与观察（不可绕过）`,
+      stopRes.ok === true && lockedClick.ok === false && /锁存|停止|OPERATION_LOCKED/.test(errText(lockedClick))
+        && lockedObs.ok === false && /锁存|停止|OPERATION_LOCKED/.test(errText(lockedObs)),
+      JSON.stringify({ stop: stopRes.ok, click: lockedClick.error?.code, obs: lockedObs.error?.code }))
+    const resumeRes = await p1.callTool('computer_resume', {})
+    record(`${tag}/isolation resume 解锁并清快照`, resumeRes.ok === true, JSON.stringify({ ok: resumeRes.ok, error: resumeRes.error || null }))
+
+    // 全局输入安全锁存：两实例都被拒；observe 允许；stop→resume 解除
+    runtimeMod.markInputCleanupSuspect({ source: 'external-input-probe', code: 'injected_latch', reason: 'isolation probe' })
+    const t1b = await observeClickTarget(p1, fx1)
+    const t2b = await observeClickTarget(p2, fx2)
+    const blocked2 = await clickTarget(p2, fx2, t2b.target, { foreground: false })
+    const s2b = fx2.readState()
+    const blocked1 = await clickTarget(p1, fx1, t1b.target, { foreground: false })
+    record(`${tag}/isolation 全局输入锁存阻止两实例输入且允许观察`,
+      Number(s2b?.safetyClicks) === 1
+        && blocked2.ok === false && /INPUT_CLEANUP_SUSPECT|input_cleanup_suspect/.test(errText(blocked2))
+        && blocked1.ok === false && /INPUT_CLEANUP_SUSPECT|input_cleanup_suspect/.test(errText(blocked1)),
+      JSON.stringify({ p2: blocked2.error?.code || String(blocked2.error?.message || '').slice(0, 120), p1: blocked1.error?.code || String(blocked1.error?.message || '').slice(0, 120), fx2: s2b?.safetyClicks }))
+    const s2Unlock = await p2.callTool('computer_stop', {})
+    const rUnlock = await p2.callTool('computer_resume', {})
+    runtimeMod.clearInputCleanupSuspect()
+    const t2c = await observeClickTarget(p2, fx2)
+    const afterUnlock = await clickTarget(p2, fx2, t2c.target, { foreground: false })
+    const s2c = fx2.readState()
+    record(`${tag}/isolation stop→resume 解除全局锁存后恢复输入`,
+      s2Unlock.ok === true && rUnlock.ok === true && afterUnlock.ok === true && Number(s2c?.safetyClicks) === 2,
+      JSON.stringify({ stop: s2Unlock.ok, resume: rUnlock.ok, click: afterUnlock.ok, fx2: s2c?.safetyClicks }))
+  } catch (err) {
+    record(`${tag}/isolation 探针异常`, 'ENV', String(err?.message || err).slice(0, 240))
+  } finally {
+    runtimeMod.clearInputCleanupSuspect()
+    await closeFixture(fx1, `iso1-${tag}`)
+    await closeFixture(fx2, `iso2-${tag}`)
+  }
+}
+
+// ── 主循环 ────────────────────────────────────────────────────────────
+const startedAt = new Date().toISOString()
+const startedMs = Date.now()
+console.log(`probe-external-input: rounds=${ROUNDS} (synthetic input only; not real-user evidence)`)
+for (let round = 1; round <= ROUNDS; round += 1) {
+  console.log(`\n── external-input round ${round}/${ROUNDS} ──`)
+  try { await runInputGap(round) } catch (err) { record(`r${round}/input_gap 场景异常`, 'ENV', String(err?.message || err).slice(0, 240)) }
+  try { await runBackgroundInput(round) } catch (err) { record(`r${round}/background-input 场景异常`, 'ENV', String(err?.message || err).slice(0, 240)) }
+  try { await runForeground(round) } catch (err) { record(`r${round}/foreground 场景异常`, 'ENV', String(err?.message || err).slice(0, 240)) }
+  try { await runIsolation(round) } catch (err) { record(`r${round}/isolation 场景异常`, 'ENV', String(err?.message || err).slice(0, 240)) }
+  // 轮间清理持久 helper/transport，避免跨轮残留
+  try { stopPersistentHelpers('external-input round complete') } catch { /* ignore */ }
+}
+
+const passCount = results.filter((r) => r.status === 'PASS').length
+const report = {
+  title: 'external-input',
+  kind: 'synthetic-external-input',
+  note: '合成外部输入干扰评测，不作为真实用户证据',
+  startedAt,
+  finishedAt: new Date().toISOString(),
+  durationMs: Date.now() - startedMs,
+  rounds: ROUNDS,
+  summary: { pass: passCount, blocked, env: envCount, fail: failed, total: results.length },
+  results,
+  cleanup: cleanupLog,
+}
+try {
+  writeFileSync(REPORT_PATH, JSON.stringify(report, null, 2), 'utf8')
+  console.log(`report -> ${REPORT_PATH}`)
+} catch (err) {
+  console.log(`report write failed: ${err?.message || err}`)
+}
+try { stopPersistentHelpers('external-input probe complete') } catch { /* ignore */ }
+console.log(`\n${passCount} PASS / ${blocked} BLOCKED / ${envCount} ENV / ${failed} FAIL`)
+process.exit(failed > 0 ? 1 : 0)

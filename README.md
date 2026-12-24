@@ -116,7 +116,7 @@ screen_observe ──► 快照（默认 TTL 60s）──► 动作（element �
 |---|---|---|---|
 | `dispatcher`（默认） | `computer_do` + `screen_observe` | 23 | `computer_do({action:'call', tool, args})` |
 | `hybrid` | 2 + `computer_click` / `computer_type` / `computer_key` / `computer_scroll` / `computer_verify` | 18 | 热工具直接调用；长尾经 dispatcher |
-| `expand`（实验性，仅 dsh 0.3） | 初始同 `dispatcher` | 23 | `computer_do({action:'expand', groups?})` 按组追加为直接可见（per-Agent、只增不减、幂等、下一条模型请求生效） |
+| `expand`（实验性，dsh 0.3+） | 初始同 `dispatcher` | 23 | `computer_do({action:'expand', groups?})` 按组追加为直接可见（per-Agent、只增不减、幂等、下一条模型请求生效） |
 
 `computer_do` 的动作：
 
@@ -155,7 +155,7 @@ screen_observe ──► 快照（默认 TTL 60s）──► 动作（element �
 | macOS | — | ◻ 未验证 |
 | Linux | — | ◻ 未验证 |
 | Node.js | `>=22.18.0` | ✅ |
-| dsh | `>=0.2.2-rc.1 <0.4.0-0` | ✅ 基线 `0.3.0-rc.3`（0.2.2 路径保留） |
+| dsh | `>=0.2.2-rc.1 <0.4.0-0 \|\| >=0.4.0-alpha.1 <0.5.0-0` | ✅ 基线 `0.4.0-alpha.1`（0.2.2/0.3 路径保留） |
 | cua-driver | `0.23.2` 基线 / `0.52.13` canary | ✅ 两者均实测；`0.53` 预期未验证 |
 | 模型 | 工具调用；native/zoom 需 image | ✅ |
 

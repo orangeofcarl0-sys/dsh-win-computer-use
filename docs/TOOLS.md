@@ -2,7 +2,7 @@
 
 > 目的：25 个工具的完整契约：参数、默认值、前置条件、行为、回执与错误、最小示例。
 > 读者：使用者、集成者、维护者。
-> 状态：当前实现（最后核对 2026-12-18；由 `npm run docs:check` 校验工具名与数量）。
+> 状态：当前实现（最后核对 2026-12-24；由 `npm run docs:check` 校验工具名与数量）。
 > 相关：[README](../README.md) · [CAPABILITY-MAP](CAPABILITY-MAP.md) · [CONFIGURATION](CONFIGURATION.md) · [ERRORS](ERRORS.md) · [ARCHITECTURE](ARCHITECTURE.md) · [PTC](PTC.md)。
 
 ## 1. 工具面
@@ -15,7 +15,7 @@
 |---|---|---:|---|
 | `dispatcher`（默认） | `computer_do`、`screen_observe` | 23 | `computer_do({action:"call", tool, args})` |
 | `hybrid` | 上面 2 个 + `computer_click`、`computer_type`、`computer_key`、`computer_scroll`、`computer_verify` | 18 | 热工具直接调用；长尾经 dispatcher |
-| `expand`（实验性，仅 dsh 0.3） | `computer_do`、`screen_observe` | 23 | 初始经 dispatcher；`computer_do({action:"expand", groups?})` 按组追加为直接可见（只增不减、幂等、下一步生效） |
+| `expand`（实验性，dsh 0.3+） | `computer_do`、`screen_observe` | 23 | 初始经 dispatcher；`computer_do({action:"expand", groups?})` 按组追加为直接可见（只增不减、幂等、下一步生效） |
 
 - `screen_zoom` 与 `computer_activate` 在**三种模式下初始都隐藏**；`dispatcher` 下连 `computer_click` 也隐藏。
 - `dispatcher`/`hybrid` 的工具列表在 `apply()` 时一次性注册，会话内不变（prompt cache 设计约束）；`expand` 是 opt-in 的实验面：按 Agent 展开后工具面变化从下一条模型请求起生效，默认不启用。设计、分组、限制与实测状态见 [DYNAMIC-SURFACE](DYNAMIC-SURFACE.md)。
@@ -148,7 +148,7 @@
 | `element` | integer | 否 | — | 观察编号；与 `x/y` 二选一，优先 |
 | `x` / `y` | integer | 否 | — | 窗口截图坐标；必须成对 |
 | `snapshot_id` | string | 否 | — | 证据基线；与当前快照不一致则 `[snapshot_mismatch]` |
-| `foreground` | boolean | 否 | `false` | 强制前台投递；更慢，且会短暂切换焦点 |
+| `foreground` | boolean | 否 | `false` | 强制前台投递；更慢，且会短暂切换焦点；受 `autonomy.systemInput` 约束（deny 拒绝、ask 会话级批准） |
 | `from_zoom` | boolean | 否 | `false` | 坐标来自 `screen_zoom` 图；与 `element` 互斥 |
 | `relative` | boolean | 否 | `false` | `x/y` 为窗口宽高 0–999 千分比；与 `from_zoom`/`element` 互斥；需要快照带截图尺寸 |
 | `modifier` | string[] | 否 | — | `ctrl`/`shift`/`alt`/`win`；Ctrl+click 多选等 |
@@ -158,7 +158,8 @@
 行为：
 
 - `element` 走 `element_token`，支持后台/隐藏窗口，不受 DPI 混合影响；像素路径 best-effort。
-- `relative: true` 把 `x/y` 当作窗口宽高的 0–999 整数千分比，按快照截图尺寸换算并 clamp；适合只看到缩放预览/无法可靠估像素时。与 `from_zoom`、`element` 互斥。
+- `relative: true` 把 `x/y` 当作窗口宽高的 0–999 整数千分比，按快照截图尺寸换算并 clamp；适合只看到缩放预览/无法可靠估像素时。与 `from_zoom`、`element` 互斥。`computer_drag` 与 `computer_hover(real=false)` 同样支持。
+- 投递与干扰层级：先 `screen_observe` → 优先后台 UIA/PostMessage → 后台不可用时由 `deliveryMode=auto` 前台升级 → 最后才显式 `foreground=true`/真实指针/系统输入。`autonomy.systemInput=deny` 拒绝显式/隐式系统输入但允许后台路径；严格前置激活失败且未发送时返回 `[system_input_activation_failed]`（`actionSent:false`、`not_sent`、`reobserve`），保留快照与批准缓存。
 - `native-dialog` 快照的按钮是 **Win32 原生控件**：只支持 `computer_click(element=编号)` 单次左键（`BM_CLICK`，异步/未验证）；坐标点击、type/key/scroll/drag、double/right、modifier/count>1/from_zoom 一律拒绝。点击后先 `screen_observe` 确认对话框是否关闭；不要重复点击或自动选择 Yes/No。
 - 实验性兜底通道（后台输入/原生 Button，默认 off）统一见 §4.2。
 - 坐标点击按快照条目中心 24px 内取最近元素，回执回显目标（编号/角色/标签/当前值；密码值隐藏）。
@@ -211,7 +212,8 @@
 | `snapshot_id` | string | 否 | — | 证据基线 |
 | `foreground` | boolean | 否 | `false` | 前台投递 |
 
-- 普通按键默认后台 PostMessage；带修饰键的组合键**一律自动前台注入并恢复原前台**（后台 synthetic 不更新 OS 修饰键状态，`Ctrl+V` 可能只落 `v`）。实验性 `backgroundInput:auto` 下，无交互 UIA 目标的普通键可走 B0 `WM_KEYDOWN/UP`；组合键仍一律前台。
+- 普通按键默认后台 PostMessage；带修饰键的组合键**一律自动前台注入并恢复原前台**（后台 synthetic 不更新 OS 修饰键状态，`Ctrl+V` 可能只落 `v`）。实验性 `backgroundInput:auto` 下，无交互 UIA 目标的普通键可走 B0 `WM_KEYDOWN/UP`；组合键仍一律前台。组合键与显式前台受 `autonomy.systemInput` 约束。
+- 键名规范化（Windows）：大小写不敏感、去空白；无歧义别名归一为驱动词表名称：`enter`→`return`、`esc`→`escape`、`page_up`/`pgup`→`pageup`、`page_down`/`pgdn`→`pagedown`、`arrowup`→`up`（`arrowdown/arrowleft/arrowright` 同理）、`back`→`backspace`、`del`→`delete`；`delete`/`del` 是 Windows 前向删除，**不**映射为 `backspace`。可用键：`return`、`tab`、`escape`、`space`、`backspace`、`delete`、`insert`、`home`、`end`、`pageup`、`pagedown`、`up/down/left/right`、`f1`–`f12`、字母或数字。若键名不在词表内，返回 `[invalid_key]`（`actionSent:false`/`not_sent`，元数据 `code=INVALID_ARGUMENT`）并列出可用键，不再盲发；`win`/`super`/`meta` 组合键仍保持原 fail-closed 语义。
 - 绑定快照窗口；不要传 `pid`/`window_id`。
 - XAML/WinUI 组合键可能因 UIA 加速器超时或 `could not find a UIA AcceleratorKey` 失败；回执给“点菜单栏项 → 点菜单项”的指引。`xamlKeyFallback: auto` 可实验性自动完成，默认 `off`。
 - `ctrl+a` 在 WinUI 对话框/无菜单栏窗口可能不可用；替换预填字段优先 `computer_set_value`，而不是 `ctrl+a` 后 `type`。
@@ -384,7 +386,7 @@
 | `real` | boolean | 否 | `false` | `true` 移动真实 OS 指针 |
 | `relative` | boolean | 否 | `false` | 默认覆盖层模式下 `x/y` 为窗口 0–999 千分比；`real=true` 不支持 |
 
-实验性：默认只移动虚拟覆盖层；WinForms 按钮 MouseEnter 已在 probe-ops 窄验证，工具提示/悬停菜单是否触发仍取决于应用。
+实验性：默认只移动虚拟覆盖层；WinForms 按钮 MouseEnter 已在 probe-ops 窄验证，工具提示/悬停菜单是否触发仍取决于应用。`real=true` 属于系统输入：受 `autonomy.realPointer`（子 Agent 默认拒绝/guarded 询问）与 `autonomy.systemInput`（`deny` 拒绝、`ask` 会话级批准）约束；`systemInput=deny` 时虚拟悬停仍可用。
 
 ### 5.6 `computer_stop`
 
@@ -504,14 +506,14 @@
 
 ### 11.2 核心方法
 
-- `getCapabilities`：平台、权限、`methods`、`methodSupport`（缺口状态/替代路径）、`systemInput/systemPointer`。
+- `getCapabilities`：平台、权限、`methods`、`methodSupport`（缺口状态/替代路径）、`systemInput/systemPointer`（反映 `autonomy.systemInput`/`realPointer`）、`systemInputMode`（`foreground`/`approval`/`disabled`）、`systemInputPolicy`（`auto`/`ask`/`deny`）。
 - `listApps` / `findApps` / `getApp` / `launchApp`：运行中/已安装应用；`getApp` 返回 `appHandle: pid:<n>`；`launchApp` 显式启动并同时传递 `name`/`bundle_id`/`launch_path` 身份。
 - `listWindows` / `getState`：窗口 bounds、AX 树文本、`snapshotId`、`elements`、`changes`。
 - `listActions` / `getActionSchema` / `invoke` / `setValue`：元素动作；元素 ID 必须是 `<snapshotId>:<index>`。
 - `typeText` / `pressKey`：无匹配快照时自动观察绑定窗口；`useSystemInput:true` 映射前台。
 - `selectText`：UIA `TextPattern` 查找并 Select；按 `computer_key` 走同一 `autonomy` 重授权，策略拒绝不调用 helper；拒绝密码元素/候选（`CAPABILITY_UNAVAILABLE`，`details.code=password_protected`）；无 pattern/找不到文本或 helper 不可用时诊断。
 - `paste`：text-only；写剪贴板 + Ctrl+V，覆盖且不恢复，回执 `clipboardOverwritten:true`。
-- `mouseMove` / `click` / `drag`：默认虚拟覆盖层；`useSystemInput:true` 映射真实指针（mouseMove）或前台（动作），`relative`/modifier/holdMs 透传。
+- `mouseMove` / `click` / `drag`：默认虚拟覆盖层；`useSystemInput:true` 映射真实指针（mouseMove）或前台（动作），`relative`/modifier/holdMs 透传；官方 `0.4.0-alpha.1` 风格的 `normalized:true` 在 PTC 对象层映射为内部 `relative:true`（`normalized:false`/省略为像素；与 `relative:true`/`elementId` 互斥，坐标须 0–999 整数），`scroll` 同样支持；`mouseMove({moveBy:true})` 返回 `CAPABILITY_OPTION_UNAVAILABLE` 与替代路径，不近似实现。`paste` 的 Ctrl+V 与组合键走同一 `autonomy.systemInput` 策略。
 - `screenshot`：返回 `data` base64 + `attachment` + 像素尺寸；render 输出模型图片块。
 - `show`：Win32 `SW_SHOWNOACTIVATE` 非激活恢复；返回 `windowId`/`foregroundChanged`。
 - `scroll`：UIA `ScrollPattern` 点滚动；无 pattern/不可滚返回 `CAPABILITY_UNAVAILABLE` + `computer_scroll`/PageDown 替代。
@@ -523,7 +525,8 @@
 - 动作回执带 `actionSent`、`dispatchStatus`（accepted/possibly_sent/not_sent）、`retry`（reobserve/retry/never）、`effect`/`delivery`；`dispatched:true` 不等于效果发生。
 - 缺口方法：`sendKeyEvent` 返回 `CAPABILITY_UNAVAILABLE`，`details` 带 `method/status/reason/alternatives/probe`。
 - `performAction` 的未映射 action、`scroll` 的无 ScrollPattern 目标、`selectText` 的 `text_pattern_missing` 也返回 `CAPABILITY_UNAVAILABLE`（带 `availableActions`/替代）。
-- 选项缺口：`CAPABILITY_OPTION_UNAVAILABLE`（middle click、`holdMs`+双击、html paste、`details` 等）。
+- 选项缺口：`CAPABILITY_OPTION_UNAVAILABLE`（middle click、`holdMs`+双击、html paste、`details`、`mouseMove.moveBy:true` 等）。
+- 新错误映射：`normalized`/`elementId`/`relative` 冲突、越界比例坐标、未知键 → `INVALID_ARGUMENT`；`systemInput=deny/ask` 拒绝 → `POLICY_DENIED`；严格前置激活失败 → `SYSTEM_INPUT_ACTIVATION_FAILED`（`details.actionSent:false`/`dispatchStatus:'not_sent'`/`retry:'reobserve'`）；全局输入锁存 → `INPUT_CLEANUP_SUSPECT`。
 - `inputGapMs>0` 且最近键鼠仍活跃：`USER_ACTIVE`，本次未发送。
 - 快照/策略/stop 错误：`OBSERVE_REQUIRED`、`STALE_SNAPSHOT`、`POLICY_DENIED`、`OPERATION_LOCKED`。
 
@@ -531,6 +534,6 @@
 
 - 不注册 `computerUse` provider，不提供 `cuaAccess`/权限页。
 - 单 Agent 单快照：同一 Agent 内切换应用/窗口后旧元素 ID 失效；不同 Agent 隔离。
-- `show`/`scroll`/`paste`/`selectText` 是 direct native 动作，使用同一 `autonomy` 策略重新授权（`show` 套 `computer_activate`，`scroll` 套 `computer_scroll`，`paste` 与 `selectText` 按 `computer_key`）；`selectText` 还拒绝密码元素/候选（`CAPABILITY_UNAVAILABLE`，`details.code=password_protected`）。`show` 失败/仍最小化时如实报告，`scroll` 无 pattern 时诊断。
+- `show`/`scroll`/`paste`/`selectText` 是 direct native 动作，使用同一 `autonomy` 策略重新授权（`show` 套 `computer_activate`，`scroll` 套 `computer_scroll`，`paste` 与 `selectText` 按 `computer_key`）；`selectText` 还拒绝密码元素/候选（`CAPABILITY_UNAVAILABLE`，`details.code=password_protected`）。`show` 失败/仍最小化时如实报告，`scroll` 无 pattern 时诊断。`show`/UIA `scroll`/`selectText` 不属于 `autonomy.systemInput` 范围（`paste` 的 Ctrl+V 属于）。
 - `sendKeyEvent` 不近似；`performAction` 仅窄子集；`paste` 覆盖剪贴板且 text-only。
 - 所有动作仍受 `autonomy`、stop 锁存、重复抑制与 Windows 投递阶梯约束。

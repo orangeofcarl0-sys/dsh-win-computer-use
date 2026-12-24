@@ -1156,6 +1156,247 @@ function errorCode(result) {
   })
 }
 
+// ── F2j. systemInput 策略继承（deny / ask）───────────────────────────
+{
+  const denySession = session({ ptcBridge: 'on', autonomy: { systemInput: 'deny' } })
+  await cuaCall(denySession, 'getState', { appHandle: 'pid:4242', windowId: 77 })
+  const capsDeny = await cuaCall(denySession, 'getCapabilities')
+  check('F2j capabilities 反映 systemInput=deny',
+    capsDeny.systemInput === false && capsDeny.systemPointer === false
+      && capsDeny.systemInputMode === 'disabled' && capsDeny.systemInputPolicy === 'deny',
+    JSON.stringify({ systemInput: capsDeny.systemInput, systemPointer: capsDeny.systemPointer, mode: capsDeny.systemInputMode }))
+  const before = (globalThis.__ptcCalls || []).length
+  const sysClick = await cuaCall(denySession, 'click', {
+    appHandle: 'pid:4242', snapshotId: 's00000001', elementId: 's00000001:0', useSystemInput: true,
+  })
+  const bgClick = await cuaCall(denySession, 'click', {
+    appHandle: 'pid:4242', snapshotId: 's00000001', elementId: 's00000001:0',
+  })
+  const sysMove = await cuaCall(denySession, 'mouseMove', {
+    appHandle: 'pid:4242', windowId: 77, x: 10, y: 10, useSystemPointer: true,
+  })
+  const sysType = await cuaCall(denySession, 'typeText', {
+    appHandle: 'pid:4242', windowId: 77, text: 'x', useSystemInput: true,
+  })
+  const sysKey = await cuaCall(denySession, 'pressKey', {
+    appHandle: 'pid:4242', windowId: 77, key: 'a', modifiers: ['ctrl'],
+  })
+  const sysDrag = await cuaCall(denySession, 'drag', {
+    appHandle: 'pid:4242', windowId: 77, fromX: 10, fromY: 10, toX: 20, toY: 20, modifiers: ['shift'],
+  })
+  const sysPaste = await cuaCall(denySession, 'paste', { appHandle: 'pid:4242', windowId: 77, text: 'hi' })
+  const denied = [sysClick, sysMove, sysType, sysKey, sysDrag, sysPaste].every((r) => errorCode(r) === 'POLICY_DENIED')
+  const afterCalls = (globalThis.__ptcCalls || []).slice(before).map((c) => c.tool)
+  const afterToolCounts = afterCalls.reduce((acc, t) => { acc[t] = (acc[t] || 0) + 1; return acc }, {})
+  check('F2k deny：PTC 系统输入路径全部 POLICY_DENIED 且零派发；后台 click 仍成功',
+    denied && bgClick.dispatched === true && afterToolCounts.click === 1
+      && !afterToolCounts.move_cursor && !afterToolCounts.type_text && !afterToolCounts.hotkey
+      && !afterToolCounts.press_key && !afterToolCounts.drag && !afterToolCounts.clipboard_write,
+    JSON.stringify({ codes: [sysClick, sysMove, sysType, sysKey, sysDrag, sysPaste].map(errorCode), afterToolCounts }))
+
+  // 窗口管理/只读 native 路径不受 systemInput=deny 影响
+  delete globalThis.__ptcShowCall
+  delete globalThis.__ptcScrollCall
+  delete globalThis.__ptcTextCall
+  const showOk = await cuaCall(denySession, 'show', { appHandle: 'pid:4242', windowId: 77 })
+  const scrollOk = await cuaCall(denySession, 'scroll', {
+    appHandle: 'pid:4242', windowId: 77, x: 10, y: 10, deltaLinesY: -1,
+  })
+  const textOk = await cuaCall(denySession, 'selectText', {
+    appHandle: 'pid:4242', snapshotId: 's00000001', elementId: 's00000001:1', text: 'hello',
+  })
+  check('F2l deny 不拦截 show/scroll/selectText（UIA 只读/窗口管理）',
+    showOk.dispatched === true && scrollOk.dispatched === true && textOk.dispatched === true
+      && Boolean(globalThis.__ptcShowCall) && Boolean(globalThis.__ptcScrollCall) && Boolean(globalThis.__ptcTextCall),
+    JSON.stringify({ show: showOk.__error?.code || showOk.dispatched, scroll: scrollOk.__error?.code || scrollOk.dispatched, text: textOk.__error?.code || textOk.dispatched }))
+}
+{
+  const asks = []
+  const svc = {
+    async ask(req) {
+      asks.push(req)
+      const q = req?.questions?.[0]
+      return { answers: [{ id: q?.id, selected: [q?.options?.[0]?.label] }] }
+    },
+  }
+  const askSession = session({ ptcBridge: 'on', autonomy: { systemInput: 'ask' }, actionGuard: 'off' }, { services: makeServices({ userQuestions: svc }) })
+  await cuaCall(askSession, 'getState', { appHandle: 'pid:4242', windowId: 77 })
+  const r1 = await cuaCall(askSession, 'click', {
+    appHandle: 'pid:4242', snapshotId: 's00000001', elementId: 's00000001:0', useSystemInput: true,
+  })
+  const r2 = await cuaCall(askSession, 'click', {
+    appHandle: 'pid:4242', snapshotId: 's00000001', elementId: 's00000001:0', useSystemInput: true,
+  })
+  check('F2m ask：批准后系统输入放行且只问一次',
+    r1.dispatched === true && r2.dispatched === true && asks.length === 1
+      && asks[0]?.questions?.[0]?.id === 'cua-policy-system-input',
+    JSON.stringify({ asks: asks.length, id: asks[0]?.questions?.[0]?.id, codes: [r1.__error?.code, r2.__error?.code] }))
+
+  const subAgent = {
+    id: 'ptc-sys-sub',
+    options: { provider: 'p', model: 'm' },
+    session: {
+      requestHeader: () => ({ config: { provider: 'p', model: 'm' } }),
+      header: { origin: 'subagent' },
+    },
+  }
+  const sub = session({ ptcBridge: 'on', autonomy: { systemInput: 'ask' } }, { services: makeServices({ userQuestions: svc }), agent: subAgent })
+  await cuaCall(sub, 'getState', { appHandle: 'pid:4242', windowId: 77 })
+  const subR = await cuaCall(sub, 'click', {
+    appHandle: 'pid:4242', snapshotId: 's00000001', elementId: 's00000001:0', useSystemInput: true,
+  })
+  check('F2n ask：子 Agent 被拒且不询问',
+    errorCode(subR) === 'POLICY_DENIED' && asks.length === 1,
+    JSON.stringify({ code: errorCode(subR), asks: asks.length }))
+
+  const rejectAsks = []
+  const rejectSvc = {
+    async ask(req) {
+      rejectAsks.push(req)
+      const q = req?.questions?.[0]
+      return { answers: [{ id: q?.id, selected: [q?.options?.[1]?.label] }] }
+    },
+  }
+  const rej = session({ ptcBridge: 'on', autonomy: { systemInput: 'ask' } }, { services: makeServices({ userQuestions: rejectSvc }) })
+  await cuaCall(rej, 'getState', { appHandle: 'pid:4242', windowId: 77 })
+  const rejR = await cuaCall(rej, 'click', {
+    appHandle: 'pid:4242', snapshotId: 's00000001', elementId: 's00000001:0', useSystemInput: true,
+  })
+  check('F2o ask：拒绝后 PTC 得到 POLICY_DENIED 且不派发',
+    errorCode(rejR) === 'POLICY_DENIED' && rejectAsks.length === 1
+      && /policy_approval_denied/.test(String(rejR?.__error?.details?.receipt || '')),
+    JSON.stringify({ code: errorCode(rejR), asks: rejectAsks.length }))
+}
+
+// ── F3. normalized 别名 / moveBy 诊断 / 键名规范化 ────────────────────
+{
+  const s = session({ ptcBridge: 'on', actionGuard: 'off', supersession: 'off' })
+  await cuaCall(s, 'getState', { appHandle: 'pid:4242', windowId: 77 })
+  const lastCall = (tool) => [...(globalThis.__ptcCalls || [])].reverse().find((c) => c.tool === tool)
+
+  globalThis.__ptcCalls = []
+  const clickNorm = await cuaCall(s, 'click', {
+    appHandle: 'pid:4242', windowId: 77, snapshotId: 's00000001', x: 500, y: 500, normalized: true,
+  })
+  check('F3a click normalized:true → relative 换算（500/500 → 400/300）',
+    clickNorm.dispatched === true && lastCall('click')?.args?.x === 400 && lastCall('click')?.args?.y === 300,
+    JSON.stringify({ r: clickNorm.__error?.code || clickNorm.dispatched, call: lastCall('click')?.args }))
+
+  globalThis.__ptcCalls = []
+  const clickPx = await cuaCall(s, 'click', {
+    appHandle: 'pid:4242', windowId: 77, snapshotId: 's00000001', x: 10, y: 20, normalized: false,
+  })
+  check('F3b click normalized:false → 像素坐标原样',
+    clickPx.dispatched === true && lastCall('click')?.args?.x === 10 && lastCall('click')?.args?.y === 20
+      && lastCall('click')?.args?.relative === undefined,
+    JSON.stringify({ call: lastCall('click')?.args, err: clickPx.__error?.code }))
+
+  globalThis.__ptcCalls = []
+  const dragNorm = await cuaCall(s, 'drag', {
+    appHandle: 'pid:4242', windowId: 77, snapshotId: 's00000001',
+    fromX: 500, fromY: 500, toX: 0, toY: 0, normalized: true,
+  })
+  check('F3c drag normalized:true → 四个坐标换算',
+    dragNorm.dispatched === true && lastCall('drag')?.args?.from_x === 400 && lastCall('drag')?.args?.from_y === 300
+      && lastCall('drag')?.args?.to_x === 0 && lastCall('drag')?.args?.to_y === 0,
+    JSON.stringify({ call: lastCall('drag')?.args, err: dragNorm.__error?.code }))
+
+  const scrollNorm = await cuaCall(s, 'scroll', {
+    appHandle: 'pid:4242', windowId: 77, x: 500, y: 500, deltaLinesY: -1, normalized: true,
+  })
+  check('F3d scroll normalized:true → 相对换算',
+    scrollNorm.dispatched === true && globalThis.__ptcScrollCall?.screenX === 500
+      && globalThis.__ptcScrollCall?.screenY === 400,
+    JSON.stringify({ call: globalThis.__ptcScrollCall, err: scrollNorm.__error?.code }))
+
+  globalThis.__ptcCalls = []
+  const moveNorm = await cuaCall(s, 'mouseMove', {
+    appHandle: 'pid:4242', windowId: 77, x: 500, y: 500, normalized: true,
+  })
+  check('F3e mouseMove normalized:true → 相对换算',
+    moveNorm.dispatched === true && lastCall('move_cursor')?.args?.x === 400 && lastCall('move_cursor')?.args?.y === 300,
+    JSON.stringify({ r: moveNorm.__error?.code || moveNorm.dispatched, call: lastCall('move_cursor')?.args }))
+
+  const conflict1 = await cuaCall(s, 'click', {
+    appHandle: 'pid:4242', windowId: 77, x: 500, y: 500, normalized: true, relative: true,
+  })
+  const conflict2 = await cuaCall(s, 'click', {
+    appHandle: 'pid:4242', snapshotId: 's00000001', elementId: 's00000001:0', normalized: true,
+  })
+  const conflict3 = await cuaCall(s, 'click', {
+    appHandle: 'pid:4242', snapshotId: 's00000001', elementId: 's00000001:0', normalized: false,
+  })
+  check('F3f normalized 与 relative:true / elementId 互斥 → INVALID_ARGUMENT',
+    errorCode(conflict1) === 'INVALID_ARGUMENT' && errorCode(conflict2) === 'INVALID_ARGUMENT'
+      && errorCode(conflict3) === 'INVALID_ARGUMENT',
+    JSON.stringify([conflict1, conflict2, conflict3].map(errorCode)))
+
+  const outOfRange = await cuaCall(s, 'click', {
+    appHandle: 'pid:4242', windowId: 77, x: 1000, y: 5, normalized: true,
+  })
+  const floatCoord = await cuaCall(s, 'drag', {
+    appHandle: 'pid:4242', windowId: 77, fromX: 0.5, fromY: 0, toX: 1, toY: 1, normalized: true,
+  })
+  const outRangeScroll = await cuaCall(s, 'scroll', {
+    appHandle: 'pid:4242', windowId: 77, x: 1000, y: 10, deltaLinesY: -1, normalized: true,
+  })
+  check('F3g normalized 坐标越界/非整数 → INVALID_ARGUMENT',
+    [outOfRange, floatCoord, outRangeScroll].every((r) => errorCode(r) === 'INVALID_ARGUMENT'),
+    JSON.stringify([outOfRange, floatCoord, outRangeScroll].map(errorCode)))
+
+  globalThis.__ptcCalls = []
+  const moveBy = await cuaCall(s, 'mouseMove', {
+    appHandle: 'pid:4242', windowId: 77, x: 10, y: 10, moveBy: true,
+  })
+  check('F3h moveBy:true → CAPABILITY_OPTION_UNAVAILABLE 且零 move_cursor 派发',
+    errorCode(moveBy) === 'CAPABILITY_OPTION_UNAVAILABLE'
+      && moveBy.__error?.details?.option === 'moveBy'
+      && !(globalThis.__ptcCalls || []).some((c) => c.tool === 'move_cursor'),
+    JSON.stringify({ code: errorCode(moveBy), details: moveBy.__error?.details }))
+
+  // 键名规范化（PTC pressKey → computer_key）
+  globalThis.__ptcCalls = []
+  const keyEnter = await cuaCall(s, 'pressKey', { appHandle: 'pid:4242', windowId: 77, key: 'enter' })
+  const keyEsc = await cuaCall(s, 'pressKey', { appHandle: 'pid:4242', windowId: 77, key: 'esc' })
+  const keyPage = await cuaCall(s, 'pressKey', { appHandle: 'pid:4242', windowId: 77, key: 'page_up' })
+  const keyArrow = await cuaCall(s, 'pressKey', { appHandle: 'pid:4242', windowId: 77, key: 'arrowup' })
+  const keyDel = await cuaCall(s, 'pressKey', { appHandle: 'pid:4242', windowId: 77, key: 'delete' })
+  const pressKeys = (globalThis.__ptcCalls || []).filter((c) => c.tool === 'press_key').map((c) => c.args.key)
+  check('F3i pressKey 键名归一（enter→return / esc→escape / page_up→pageup / arrowup→up / delete 保持）',
+    [keyEnter, keyEsc, keyPage, keyArrow, keyDel].every((r) => r.dispatched === true)
+      && JSON.stringify(pressKeys) === JSON.stringify(['return', 'escape', 'pageup', 'up', 'delete']),
+    JSON.stringify(pressKeys))
+
+  globalThis.__ptcCalls = []
+  const badKey = await cuaCall(s, 'pressKey', { appHandle: 'pid:4242', windowId: 77, key: 'bogus_key' })
+  check('F3j pressKey 未知键 → INVALID_ARGUMENT 且零派发',
+    errorCode(badKey) === 'INVALID_ARGUMENT'
+      && !(globalThis.__ptcCalls || []).some((c) => c.tool === 'press_key' || c.tool === 'hotkey'),
+    JSON.stringify({ code: errorCode(badKey), calls: (globalThis.__ptcCalls || []).map((c) => c.tool) }))
+
+  // facade 透传 normalized / moveBy
+  const cuaDef = s.reg.get('computer_cua')
+  const facade = await import(pathToFileURL(join(work, 'lib', 'ptc', 'facade.js')).href)
+  const api = facade.connectCua(() => (operation) => cuaDef.execute(operation, s.exec))
+  const app = await api.getApp('Notepad')
+  const win = await app.getWindow(77)
+  globalThis.__ptcCalls = []
+  const fClick = await win.click([500, 500], { normalized: true })
+  check('F3k facade click 透传 normalized',
+    fClick.dispatched === true && lastCall('click')?.args?.x === 400 && lastCall('click')?.args?.y === 300,
+    JSON.stringify({ r: fClick, call: lastCall('click')?.args }))
+  globalThis.__ptcCalls = []
+  const fLeft = await win.mouseMove([10, 10], { moveBy: true }).catch((e) => e)
+  check('F3l facade mouseMove 透传 moveBy → CuaError CAPABILITY_OPTION_UNAVAILABLE',
+    fLeft instanceof facade.CuaError && fLeft.code === 'CAPABILITY_OPTION_UNAVAILABLE'
+      && !(globalThis.__ptcCalls || []).some((c) => c.tool === 'move_cursor'),
+    JSON.stringify({ code: fLeft?.code, msg: fLeft?.message }))
+  const fScroll = await win.scroll({ x: 500, y: 500, deltaLinesY: -1, normalized: true })
+  check('F3m facade scroll 透传 normalized',
+    fScroll.dispatched === true && globalThis.__ptcScrollCall?.screenX === 500 && globalThis.__ptcScrollCall?.screenY === 400,
+    JSON.stringify({ r: fScroll, call: globalThis.__ptcScrollCall }))
+}
+
 // ── G. 截图 ─────────────────────────────────────────────────────────
 {
   const s = session({ ptcBridge: 'on' })

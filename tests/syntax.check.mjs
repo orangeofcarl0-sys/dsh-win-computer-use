@@ -30,6 +30,8 @@ const extraFiles = [
   'evals/lib/cu-compare-fixture.mjs',
   'evals/lib/cu-compare-official.mjs',
   'evals/lib/cu-compare-plugin.mjs',
+  'evals/lib/external-input.mjs',
+  'evals/probe-external-input.mjs',
   'evals/lib/run.mjs',
   'evals/probe-expand-host.mjs',
   'evals/probe-cu-compare.mjs',

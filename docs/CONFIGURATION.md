@@ -2,7 +2,7 @@
 
 > 目的：完整说明 38 个配置键、环境变量覆盖、加载优先级、配置间交互与已知陷阱。
 > 读者：部署者、集成者、排障者、需要改配置或宿主 profile 的维护者。
-> 状态：当前实现（最后核对 2026-12-15；由 `npm run docs:check` 校验配置键数量与 `docs/ERRORS.md` 错误码覆盖）。
+> 状态：当前实现（最后核对 2026-12-24；由 `npm run docs:check` 校验配置键数量与 `docs/ERRORS.md` 错误码覆盖）。
 > 相关：[INSTALL](INSTALL.md) · [TOOLS](TOOLS.md) · [AUTONOMY](AUTONOMY.md) · [PTC](PTC.md) · [DYNAMIC-SURFACE](DYNAMIC-SURFACE.md) · [ERRORS](ERRORS.md) · [DRIVER-SDK](DRIVER-SDK.md) · [WINDOWS](WINDOWS.md)。
 
 ## 1. 加载与优先级
@@ -23,7 +23,7 @@
 - `verboseReceipts` 只有严格布尔 `true` 才生效；
 - `surfaceMode=expand` 在缺少 dsh 0.3 能力（`AgentToolRegistry` / `ctx.tools.include` / `ctx.on`）时由 `apply()` 降级为 `dispatcher`，并记录 warning 与 `status` 提示。
 
-当前版本为 0.9.0 已发布 + 2026-12-17 未发布工作树（dsh 0.3.0-rc.3 兼容、嵌套 `autonomy.approvalTimeoutMs`、全局输入安全锁存与清理语义、C28 残余延迟优化、C23 主路由探针与复杂任务对比、回执/验证/generation fence/观察帧与有界/宿主窗口保护/opt-in `computer_batch`/可选视觉增强；默认路径持久 MCP/PowerShell sidecar 优化、生命周期收敛与 per-Agent 状态修复自 0.8.0 起）；版本历史见 [CHANGELOG](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/CHANGELOG.md)。以下 38 个顶层键均为当前实现。
+当前版本为 0.9.0 已发布 + 2026-12-24 未发布工作树（dsh 0.4.0-alpha.1 兼容迁移、alpha subagent 输出解析、嵌套 `autonomy.approvalTimeoutMs` 与 `autonomy.systemInput`（默认 `auto`）、严格系统输入前置失败语义、PTC `normalized` 别名/`moveBy` 诊断、Windows 键名规范化、全局输入安全锁存与清理语义、C28 残余延迟优化、C23 主路由探针与复杂任务对比、回执/验证/generation fence/观察帧与有界/宿主窗口保护/opt-in `computer_batch`/可选视觉增强；默认路径持久 MCP/PowerShell sidecar 优化、生命周期收敛与 per-Agent 状态修复自 0.8.0 起）；版本历史见 [CHANGELOG](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/CHANGELOG.md)。以下 38 个顶层键均为当前实现（`systemInput` 是 `autonomy` 嵌套子键，不增加顶层键数）。
 
 ## 2. 配置键总表
 
@@ -37,7 +37,7 @@
 | `maxElements` | number | `120` | 任意正整数 | 单次观察最多编号元素数；调用级 `maxElements` 可覆盖。过大增加上下文成本 |
 | `observeDedup` | string | `summary` | `brief`/`summary`/`off` | 同窗口未变时的降噪：`summary` 带关键控件与编号摘要，`brief` 只回一行，`off` 每次全量 |
 | `imageDedup` | string | `off` | `off`/`auto` | 截图去重（默认 off）：`auto` 时同 Agent/窗口/模式/裁剪/尺寸且上一帧字节相同跳过重复附件并返回 `imageSkipped:true`；`force_image:true` 强制重发；不替代 AX 降噪/快照语义 |
-| `surfaceMode` | string | `dispatcher` | `dispatcher`/`hybrid`/`expand` | 工具面：`dispatcher` 2 可见/23 隐藏；`hybrid` 2+5 热工具/18 隐藏；`expand`（实验性，仅 dsh 0.3）初始 2 可见/23 隐藏，经 `computer_do({action:"expand", groups?})` 按 Agent 追加隐藏工具（只增不减、幂等、下一条模型请求生效；0.2.2 降级为 `dispatcher`） |
+| `surfaceMode` | string | `dispatcher` | `dispatcher`/`hybrid`/`expand` | 工具面：`dispatcher` 2 可见/23 隐藏；`hybrid` 2+5 热工具/18 隐藏；`expand`（实验性，dsh 0.3+）初始 2 可见/23 隐藏，经 `computer_do({action:"expand", groups?})` 按 Agent 追加隐藏工具（只增不减、幂等、下一条模型请求生效；0.2.2 降级为 `dispatcher`） |
 | `verboseReceipts` | boolean | `false` | 只有 `true` 生效 | 动作回执附原始 JSON，排障用；字符串 `"true"` 不生效 |
 
 ### 2.2 动作与投递
@@ -103,11 +103,12 @@
 | `autonomy.blockedApps` | string[] | `[]` | 应用名/`aumid:`/`path:` | 永久拒绝该应用的操作；观察仍可用 |
 | `autonomy.sensitiveApps` | string[] | `[]` | 应用名/`aumid:`/`path:` | auto/locked 只读；guarded 首次操作询问 |
 | `autonomy.realPointer` | string | `auto` | `auto`/`deny` | 主 Agent 真实指针；`deny` 时虚拟悬停仍可用 |
+| `autonomy.systemInput` | string | `auto` | `auto`/`ask`/`deny` | 系统输入策略：`auto` 保持现状；`ask` 会话级询问（批准按 Agent 缓存、子 Agent 拒绝）；`deny` 拒绝显式前台/组合键/修饰键/真实指针/私有拖拽/B1–B3 并禁止 `deliveryMode=auto` 自动 L2/L3 升级，仍允许后台 UIA/PostMessage/B0、只读与窗口激活/焦点管理；`locked` 不自动强制 `deny` |
 | `autonomy.subagents.realPointer` | string | `deny` | `deny`/`inherit` | 子 Agent 真实指针；默认 deny（有意的安全收紧） |
 | `autonomy.subagents.delegation` | string | `allow` | `allow`/`deny` | 是否允许 `computer_task`；locked 强制 deny |
 | `autonomy.approvalTimeoutMs` | number / false | `false` | `false` 或 1–2147483647 | guarded 询问超时毫秒；仅正整数时向宿主 `userQuestions.ask` 传 `timeoutMs`（需 dsh 0.3.0-rc.3+ 支持）；超时 fail-closed 不缓存；默认 `false` 不改变旧宿主行为 |
 
-策略在 `guard` 之后、动作之前判定；拒绝不消费快照、不进入重复抑制、不调用驱动。应用身份按快照 `appName`/稳定身份（`aumid:` 匹配 bundleId，`path:` 匹配 launchPath）匹配；`app_launch` 同时读取 `name`/`bundle_id`/`launch_path`（旧调用方把路径放进 `bundle_id` 时兼容映射到 launchPath）；无快照的 menu/hover/activate 无法套用应用级规则。`locked` 且 `allowedApps` 为空时 fail-closed（观察仍可用）。guarded 需要宿主 `userQuestions` 服务；缺失/取消/超时/子 Agent 一律拒绝；`autonomy.approvalTimeoutMs` 默认 `false`（不向旧宿主传 `timeoutMs`）。完整语义见 [AUTONOMY](AUTONOMY.md)。
+策略在 `guard` 之后、动作之前判定；拒绝不消费快照、不进入重复抑制、不调用驱动。应用身份按快照 `appName`/稳定身份（`aumid:` 匹配 bundleId，`path:` 匹配 launchPath）匹配；`app_launch` 同时读取 `name`/`bundle_id`/`launch_path`（旧调用方把路径放进 `bundle_id` 时兼容映射到 launchPath）；无快照的 menu/hover/activate 无法套用应用级规则。`locked` 且 `allowedApps` 为空时 fail-closed（观察仍可用）。guarded 需要宿主 `userQuestions` 服务；缺失/取消/超时/子 Agent 一律拒绝；`autonomy.approvalTimeoutMs` 默认 `false`（不向旧宿主传 `timeoutMs`）。`autonomy.systemInput` 在显式系统输入请求前判定，并在 `deliveryMode=auto` 隐式 L2/L3 升级前按需复用同一策略/批准缓存；严格前置激活失败返回 `[system_input_activation_failed]`（未发送、保留快照与批准缓存）。完整语义见 [AUTONOMY](AUTONOMY.md)。
 
 ### 2.8 PTC 对象桥接
 
@@ -204,7 +205,7 @@
     maxElements: 120
 ```
 
-### 5.3 `expand` 实验工具面（仅 dsh 0.3）
+### 5.3 `expand` 实验工具面（dsh 0.3+）
 
 ```yaml
 - id: dsh-win-computer-use
@@ -215,9 +216,9 @@
     maxElements: 120
 ```
 
-- 默认仍是 `dispatcher`；`expand` 仅 dsh 0.3 支持（`AgentToolRegistry` + `ctx.tools.include` + `ctx.on`），只增不减、无自动回落/回收；新工具从下一条模型请求起可调用（当前步骤调用会 `UNKNOWN_TOOL`）。
+- 默认仍是 `dispatcher`；`expand` 仅 dsh 0.3+ 支持（`AgentToolRegistry` + `ctx.tools.include` + `ctx.on`），只增不减、无自动回落/回收；新工具从下一条模型请求起可调用（当前步骤调用会 `UNKNOWN_TOOL`）。
 - 0.2.2 缺少上述能力时记录 warning 并降级为 `dispatcher`；`status` 会明示。
-- 状态与证据：离线 `dynamic-surface` 71 项；dsh 0.3.0-rc.1/rc.2 mock host 验证 tool-addition、`Session.toolHistory` 重启/fork、PTC 下一步 SDK、0.2.2 降级（[EVIDENCE](EVIDENCE.md) §47/§51）；真实 `opencode-go/deepseek-v4.1-flash` 3×3 实测 9/9 pass，但无重复收益、总 token 更高且该路由未声明 `toolUpdate` → 保持 opt-in、默认 `dispatcher`，不宣称缓存收益；DeepSeek 官方 `addition-only` 主路由 2026-12-16 1 轮 smoke 因 QUOTA ENV（EVIDENCE §65），用户决定官方 API 实验暂时延期，正式矩阵未执行。详见 [DYNAMIC-SURFACE](DYNAMIC-SURFACE.md)。
+- 状态与证据：离线 `dynamic-surface` 71 项；dsh 0.3.0-rc.1/rc.2/rc.3/rc.5/0.4.0-alpha.1 mock host 验证 tool-addition、`Session.toolHistory` 重启/fork、PTC 下一步 SDK、0.2.2 降级（[EVIDENCE](EVIDENCE.md) §47/§51）；真实 `opencode-go/deepseek-v4.1-flash` 3×3 实测 9/9 pass，但无重复收益、总 token 更高且该路由未声明 `toolUpdate` → 保持 opt-in、默认 `dispatcher`，不宣称缓存收益；DeepSeek 官方 `addition-only` 主路由 2026-12-16 1 轮 smoke 因 QUOTA ENV（EVIDENCE §65），用户决定官方 API 实验暂时延期，正式矩阵未执行。详见 [DYNAMIC-SURFACE](DYNAMIC-SURFACE.md)。
 
 ### 5.4 排障/回退
 

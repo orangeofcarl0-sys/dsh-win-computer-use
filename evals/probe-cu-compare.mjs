@@ -1,5 +1,5 @@
 /**
- * probe-cu-compare.mjs —— 官方 CUA（dsh 0.3.0-rc.2 cua-mcp）与本插件 0.7.0 无模型操作矩阵（不进入 npm 包）。
+ * probe-cu-compare.mjs —— 官方 CUA MCP（0.4.0-alpha.1 实测；兼容 0.3）与本插件无模型操作矩阵（不进入 npm 包）。
  *
  * 同机、同自建 WPF/WinForms fixture、独立状态 JSON oracle；每用例每轮双臂交替顺序、各用一个新 fixture。
  * 只按精确 HWND/PID 关闭 fixture，不按进程名杀进程，不触碰用户窗口；临时目录/DSH_HOME 隔离。
@@ -606,7 +606,7 @@ inspect('RESULT:' + JSON.stringify(__res));
     fixture: 'winforms',
     async run({ arm, ctx }) {
       return withFixture(ctx, 'winforms', async (fx) => {
-        const q = await waitQuiet(1600, 6000)
+        const q = await waitQuiet(2600, 8000)
         if (!q.ok) return passFail(false, { verdict: 'ENV', details: { quiet: q }, error: `desktop input not quiet (idleMs=${q.idle})` })
         const fgBefore = safe(getForegroundWindow, null)
         if (arm === 'official') {
@@ -674,6 +674,22 @@ inspect('RESULT:' + JSON.stringify({ activate: __act, click: __res }));
           await pluginForGap.cua('show', { appHandle: pluginHandle(fx), windowId: fx.state.hwnd })
           await delay(300)
         }
+        // 前一轮另一臂的接受点击也是系统输入；等待 inputGap=5000 静默后再执行 setup activate，
+        // 否则插件臂会在 setup-activate 阶段被自己的 inputGap 门禁拒绝（环境/顺序干扰，不是能力失败）。
+        const setupQuiet = await (async () => {
+          const until = Date.now() + 12000
+          let idle = null
+          while (Date.now() < until) {
+            idle = getInputIdleMs()
+            if (idle === null) return { ok: false, idle }
+            if (idle >= 5600) return { ok: true, idle }
+            await delay(200)
+          }
+          return { ok: false, idle }
+        })()
+        if (!setupQuiet.ok) {
+          return passFail(false, { verdict: 'ENV', details: { setupQuiet }, error: `desktop input not quiet before setup (idleMs=${setupQuiet.idle})` })
+        }
         let target = null
         if (arm === 'official') {
           await official.select(fx)
@@ -738,7 +754,7 @@ inspect('RESULT:' + JSON.stringify(__out));
         const rejectedOk = rejectRes.rejected && rejectRes.clicks === 0
         // 等待空闲窗口后执行同操作，应成功点击一次。
         const quiet2 = await (async () => {
-          const until = Date.now() + 8000
+          const until = Date.now() + 12000
           let idle = null
           while (Date.now() < until) {
             idle = getInputIdleMs()
@@ -748,6 +764,20 @@ inspect('RESULT:' + JSON.stringify(__out));
           }
           return { ok: false, idle }
         })()
+        if (!quiet2.ok) {
+          return passFail(false, {
+            verdict: 'ENV',
+            ms: rejectMs,
+            oracle: {
+              inject: inj, idleBefore: quiet.idle, idleAfterInj,
+              activeRejected: rejectRes.rejected, clicksAfterReject: rejectRes.clicks,
+              quietReached: false, quietIdle: quiet2.idle,
+              acceptedAfterQuiet: false, clicksAfterAccept: rejectRes.clicks,
+            },
+            details: { reject: rejectRes, rejectMs: round1(rejectMs), quiet2 },
+            error: `desktop input not quiet after reject phase (idleMs=${quiet2.idle})`,
+          })
+        }
         let acceptRes
         if (arm === 'official') {
           const r = await official.runCode(`
@@ -767,7 +797,9 @@ catch (__e) { inspect('RESULT:' + JSON.stringify({ ok: false, error: String(__e 
           acceptRes = { ms: r.ms, ok: r.ok, value: r.value, error: r.error?.message, clicks: st?.clicks, accepted: st?.clicks === 1 }
         }
         const ok = rejectedOk && acceptRes.accepted
+        const acceptUserActive = !acceptRes.accepted && /USER_ACTIVE/i.test(JSON.stringify(acceptRes))
         return passFail(ok, {
+          verdict: !ok && acceptUserActive ? 'ENV' : null,
           ms: rejectMs,
           oracle: {
             inject: inj, idleBefore: quiet.idle, idleAfterInj,
@@ -787,7 +819,7 @@ catch (__e) { inspect('RESULT:' + JSON.stringify({ ok: false, error: String(__e 
     fixture: 'wpf',
     async run({ arm, ctx }) {
       return withFixture(ctx, 'wpf', async (fx) => {
-        const q = await waitQuiet(1600, 6000)
+        const q = await waitQuiet(2600, 8000)
         if (!q.ok) return passFail(false, { verdict: 'ENV', details: { quiet: q }, error: `desktop input not quiet (idleMs=${q.idle})` })
         const metrics = getElementMetrics(fx.state.hwnd, 'ClickMe')
         if (!metrics?.found || !metrics.centerX || !metrics.window?.width) {
@@ -802,7 +834,7 @@ const __win = globalThis.__cmpWin;
 const __app = globalThis.__cmpApp;
 const __act = await __app.activate();
 const __obs = await __win.getAccessibilityTree({ maxElements: 300 });
-const __clickRel = await __win.click([${relX}, ${relY}], { relative: true, useSystemInput: true });
+const __clickRel = await __win.click([${relX}, ${relY}], { normalized: true, useSystemInput: true });
 inspect('RESULT:' + JSON.stringify({ activate: __act, clickRel: __clickRel }));
 `, 'coord relative click')
           const r2 = await ctx.official.runCode(`
@@ -862,7 +894,7 @@ inspect('RESULT:' + JSON.stringify({ clickAbs: __clickAbs, px: __px, py: __py, w
     fixture: 'wpf',
     async run({ arm, ctx }) {
       return withFixture(ctx, 'wpf', async (fx) => {
-        const q = await waitQuiet(1600, 6000)
+        const q = await waitQuiet(2600, 8000)
         if (!q.ok) return passFail(false, { verdict: 'ENV', details: { quiet: q }, error: `desktop input not quiet (idleMs=${q.idle})` })
         const metrics = getElementMetrics(fx.state.hwnd, 'ScrollArea')
         if (!metrics?.found || !metrics.centerX || !metrics.window?.width) {
@@ -876,7 +908,7 @@ const __win = globalThis.__cmpWin;
 const __app = globalThis.__cmpApp;
 const __act = await __app.activate();
 const __obs = await __win.getAccessibilityTree({ maxElements: 300 });
-const __scroll = await __win.scroll({ x: ${relX}, y: ${relY}, deltaLinesX: 0, deltaLinesY: -10, relative: true }).catch((e) => ({ error: String(e && e.message || e) }));
+const __scroll = await __win.scroll({ x: ${relX}, y: ${relY}, deltaLinesX: 0, deltaLinesY: -10, normalized: true }).catch((e) => ({ error: String(e && e.message || e) }));
 inspect('RESULT:' + JSON.stringify({ activate: __act, scroll: __scroll, treeLen: __obs.length }));
 `, 'scroll')
           await fx.waitState((s) => Number(s.scrollOffset) > 0, 4000)
@@ -915,7 +947,7 @@ inspect('RESULT:' + JSON.stringify({ activate: __act, scroll: __scroll, treeLen:
     fixture: 'winforms',
     async run({ arm, ctx }) {
       return withFixture(ctx, 'winforms', async (fx) => {
-        const q = await waitQuiet(1600, 6000)
+        const q = await waitQuiet(2600, 8000)
         if (!q.ok) return passFail(false, { verdict: 'ENV', details: { quiet: q }, error: `desktop input not quiet (idleMs=${q.idle})` })
         const metrics = getElementMetrics(fx.state.hwnd, 'Board')
         const stBoard = fx.readState()
@@ -941,7 +973,7 @@ const __win = globalThis.__cmpWin;
 const __app = globalThis.__cmpApp;
 const __act = await __app.activate();
 const __obs = await __win.getAccessibilityTree({ maxElements: 300 });
-const __drag = await __win.drag([${sx}, ${sy}], [${ex}, ${ey}], { relative: true, useSystemInput: true }).catch((e) => ({ error: String(e && e.message || e) }));
+const __drag = await __win.drag([${sx}, ${sy}], [${ex}, ${ey}], { normalized: true, useSystemInput: true }).catch((e) => ({ error: String(e && e.message || e) }));
 inspect('RESULT:' + JSON.stringify({ activate: __act, drag: __drag, treeLen: __obs.length }));
 `, 'drag')
           await fx.waitState((s) => s.dragCompleted === true || s.dragUp === true, 4000)
@@ -1043,7 +1075,7 @@ inspect('RESULT:' + JSON.stringify({ select: __res }));
       let restoreRes = { restored: false, reason: 'not attempted' }
       try {
         return await withFixture(ctx, 'wpf', async (fx) => {
-          const q = await waitQuiet(1600, 6000)
+          const q = await waitQuiet(2600, 8000)
           if (!q.ok) return passFail(false, { verdict: 'ENV', details: { quiet: q }, error: `desktop input not quiet (idleMs=${q.idle})` })
           if (arm === 'official') {
             const r = await officialSelectAndRun(ctx, fx, `

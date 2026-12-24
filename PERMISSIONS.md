@@ -2,7 +2,7 @@
 
 > 目的：声明插件在运行时**实际**使用的权限面（spawn、命令、网络、环境变量、文件、凭据与持久进程生命周期），作为 DSH STORE 与人工审查依据。
 > 读者：安全审查者、部署者、集成者、维护者。
-> 状态：当前实现｜最后核对 2026-12-17（npm `0.9.0` 已发布；0.9.0 后未发布工作树新增 5 个只读/可选 helper：DWM 外框诊断、宿主窗口扫描、OCR、像素 probe、弹窗扫描；均默认零 spawn 或 opt-in）。
+> 状态：当前实现｜最后核对 2026-12-24（npm `0.9.0` 已发布；0.9.0 后未发布工作树含 5 个只读/可选 helper、D1–D10 修复与 dsh 0.4.0-alpha.1 兼容迁移；均默认零 spawn 或 opt-in，权限面未新增）。
 > 相关文档：[docs/SECURITY.md](docs/SECURITY.md)（威胁模型）· [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)（模块与生命周期）· [docs/DRIVER-SDK.md](docs/DRIVER-SDK.md)（驱动传输）· [docs/WINDOWS.md](docs/WINDOWS.md)（Windows helper）· [docs/store-evidence.md](docs/store-evidence.md)（STORE 安装/启动/卸载证据）。
 
 变更任何 spawn、网络、环境变量、文件访问或安全承诺时，必须同步更新本文件与 `package.json` 的 `dsh.permissions`，并补测试与 `npm run check`。
@@ -154,7 +154,7 @@ spawn(powershellExecutable(), [
 | Windows native/实验 helper | `lib/passwordScan.js`、`lib/privateDrag.js`、`lib/nativeDialogs.js`、`lib/nativeMenus.js`、`lib/nativeButtonTrigger.js`、`lib/backgroundInput.js`、`lib/inputGap.js`、`lib/human.js`、`lib/foreground.js`、`lib/windowMap.js`、`lib/capture.js`、`lib/menu.js`、`lib/menuPath.js`、`lib/keyFallback.js`、`lib/toolCatalog.js`、`lib/dispatcher.js`、`lib/surface-expand.js`、`lib/trajectory.js`、`lib/roles.js`、`lib/receipt.js`、`lib/engine.js`、`lib/classify.js`、`lib/vision.js`、`lib/attach.js`、`lib/config.js`、`lib/actionMeta.js`、`lib/tool-defs/*.js` |
 | 随包脚本 | `tools/uia-password-scan.ps1`、`tools/private-drag.ps1`、`tools/native-dialog.ps1`、`tools/native-menu.ps1`、`tools/native-button.ps1`、`tools/background-input.ps1`、`tools/uia-scroll.ps1`、`tools/uia-text.ps1`、`tools/dwm-frame.ps1`、`tools/host-window-scan.ps1`、`tools/ocr-scan.ps1`、`tools/image-probe.ps1`、`tools/popup-scan.ps1`、`tools/dwm-frame.ps1`、`tools/host-window-scan.ps1`、`tools/ocr-scan.ps1`、`tools/image-probe.ps1`、`tools/popup-scan.ps1`、`tools/uia-scroll.ps1`、`tools/uia-text.ps1`、`tools/password-probe.ps1`、`tools/make_theme.py` |
 
-完整发布包文件清单（`npm pack` 共 127 文件，不含 `tests/`、`evals/`、`node_modules/`）见 [docs/store-evidence.md](docs/store-evidence.md) 与 `npm pack --dry-run --json`。
+完整发布包文件清单（`npm pack` 共 129 文件，不含 `tests/`、`evals/`、`node_modules/`）见 [docs/store-evidence.md](docs/store-evidence.md) 与 `npm pack --dry-run --json`。
 
 ### 3.2 环境变量与优先级
 
@@ -246,10 +246,10 @@ spawn(powershellExecutable(), [
 
 | 依赖 | 用途 | 解析方 |
 |---|---|---|
-| `@deepseek-ai/dsh-tools` | `defineTool` 注册与 schema 投影、`AgentToolRegistry`（0.3） | 宿主（peerDependencies `>=0.2.2-rc.1 <0.4.0-0`） |
+| `@deepseek-ai/dsh-tools` | `defineTool` 注册与 schema 投影、`AgentToolRegistry`（0.3+） | 宿主（peerDependencies `>=0.2.2-rc.1 <0.4.0-0 \|\| >=0.4.0-alpha.1 <0.5.0-0`） |
 | `@deepseek-ai/schemastery` | 配置 schema | 宿主（peerDependencies `>=3.19.0 <4`） |
 
-`devDependencies` 固定实测宿主版本 `0.3.0-rc.3` / `3.20.1`；发布包不带 `node_modules`。Node 要求 `>=22.18.0`。
+`devDependencies` 固定实测宿主版本 `0.4.0-alpha.1` / `3.20.2-alpha.3`；发布包不带 `node_modules`。Node 要求 `>=22.18.0`。
 
 ## 10. 失败边界
 

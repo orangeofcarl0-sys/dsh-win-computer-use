@@ -2,7 +2,7 @@
 
 > 目的：一张表看清 Node、dsh、驱动、OS、模型的“已实测/支持/预期/未验证”状态，以及驱动兼容层与传输形态的边界。
 > 读者：部署者、集成者、升级审查者、维护者。
-> 状态：当前实现｜最后核对 2026-12-17（npm `0.9.0` 已发布（tag `v0.9.0`）；含 dsh 0.3.0-rc.3 兼容、审批超时、输入锁存、C28 与 C23 探针/对比扩展；发布前门禁见 EVIDENCE §69）。
+> 状态：当前实现｜最后核对 2026-12-24（npm `0.9.0` 已发布（tag `v0.9.0`）；2026-12-24 工作树已迁移到 dsh **0.4.0-alpha.1** 并完成差异审计与基础验证（EVIDENCE §77）；0.9.0 的 rc.3 兼容/审批超时/输入锁存/C28/C23 与 rc.5 历史核对见 EVIDENCE §63–§76）。
 > 相关文档：[DRIVER-SDK](DRIVER-SDK.md) · [INSTALL](INSTALL.md) · [WINDOWS](WINDOWS.md) · [PTC](PTC.md) · [DYNAMIC-SURFACE](DYNAMIC-SURFACE.md) · [VERIFICATION](../VERIFICATION.md) · [EVIDENCE](EVIDENCE.md)。
 
 ## 1. 支持级别
@@ -19,11 +19,14 @@
 | 依赖/平台 | 版本 | 级别 | 说明 |
 |---|---|---|---|
 | Node.js | `>=22.18.0` | 已实测 | `engines` 与 `dsh.compatibility.node`；CI 目标 Node 22；2026-12-15 本机证据为 Node 24.22.3，离线测试与真机均通过 |
-| dsh | `0.3.0-rc.3` | 已实测（当前基线） | 兼容范围 `>=0.2.2-rc.1 <0.4.0-0`；npm latest 2026-12-16；离线 41/1440、`verify-runtime` 18/18（MCP+CLI）、`live-action` 33/33、`probe-safety-runtime` 13/13、host 探针 restart 12/12 / fork 10/10 / ptc 8/8 / rc3 13/13、全量 oracle 40/41 + t13 SKIP、S4 16/17 + t13 SKIP、perf 72/72（EVIDENCE §63）；详见 §1.3 |
+| dsh | `0.4.0-alpha.1` | 已实测（当前基线） | 兼容范围 `>=0.2.2-rc.1 <0.4.0-0 \|\| >=0.4.0-alpha.1 <0.5.0-0`（必须显式覆盖 prerelease）；2026-12-24 大版本核对与基础验证：离线 42/1507、`release-live` 81/81、CLI `verify-runtime` 18/18、host 探针 restart 12/12 / fork 10/10 / ptc 8/8 / rc3 13/13 / task 6/6（EVIDENCE §77）；Cordis 4.2.2-alpha.3（服务键 `:`、事件选项对象）、subagent 移除 `outputSchema`/`structured`、Session/workspace/fork 与 PTC 沙箱变更；官方 CU `normalized`/`moveBy`/系统输入默认开启/审批/模拟输入/animations 暂停态/MCP elicitation 严格化并重建 helper；未重跑全量 oracle/perf/对比/真实模型 A/B（最近为 rc.3/rc.5，EVIDENCE §63–§76） |
+| dsh | `0.3.0-rc.5` | 已实测（历史基线） | 兼容范围 `>=0.2.2-rc.1 <0.4.0-0`；2026-12-24 小版本升级核对与基础验证：离线 41/1440、`release-live` 81/81、CLI `verify-runtime` 18/18、host 探针 restart 12/12 / fork 10/10 / ptc 8/8 / rc3 13/13（EVIDENCE §76）；rc.3 → rc.5 仅 shell 工具 description 可选与终端 UI 显示修复，无宿主 API 变化；官方 CU 无 JS/API 变化，仅 native helper 重建/重签 |
+| dsh | `0.3.0-rc.3` | 已实测（历史基线） | 兼容范围 `>=0.2.2-rc.1 <0.4.0-0`；npm latest 2026-12-16；离线 41/1440、`verify-runtime` 18/18（MCP+CLI）、`live-action` 33/33、`probe-safety-runtime` 13/13、host 探针 restart 12/12 / fork 10/10 / ptc 8/8 / rc3 13/13、全量 oracle 40/41 + t13 SKIP、S4 16/17 + t13 SKIP、perf 72/72（EVIDENCE §63）；详见 §1.3；rc.3 → rc.5/alpha.1 差异见 §76/§77 |
 | dsh | `0.3.0-rc.2` | 已实测（历史基线） | 兼容范围 `>=0.2.2-rc.1 <0.4.0-0`；0.3 的 `ctx.tools.register` 无 `when`，PTC 门控走 `AgentToolRegistry`；2026-12-15 rc.2 差异审计与基础验证通过（EVIDENCE §51） |
-| dsh | `0.2.2-rc.1` / `rc.5` | 支持（兼容路径） | 0.2.2 走 `register(def,{when})`；离线与真实宿主降级路径覆盖，0.3 不再使用该选项 |
-| `@deepseek-ai/dsh-tools` | `0.3.0-rc.3` | 已实测（当前基线） | peer `>=0.2.2-rc.1 <0.4.0-0`；devDependencies 固定 `0.3.0-rc.3`；rc.2 为前序基线 |
-| `@deepseek-ai/schemastery` | `3.20.1` | 已实测（当前基线） | peer `>=3.19.0 <4`；devDependencies 固定 `3.20.1`；3.20.0 为前序基线 |
+| dsh | `0.2.2-rc.1` / `rc.5` | 支持（兼容路径） | 0.2.2 走 `register(def,{when})`；离线与真实宿主降级路径覆盖，0.3/0.4 不再使用该选项 |
+| `@deepseek-ai/dsh-tools` | `0.4.0-alpha.1` | 已实测（当前基线） | peer `>=0.2.2-rc.1 <0.4.0-0 \|\| >=0.4.0-alpha.1 <0.5.0-0`；devDependencies 固定 `0.4.0-alpha.1`；`defineTool`/`AgentToolRegistry`/`include`/`ToolStep` 沿用，新增 alpha 兼容验证（EVIDENCE §77） |
+| `@deepseek-ai/dsh-tools` | `0.3.0-rc.5` | 已实测（历史基线） | peer 旧范围 `>=0.2.2-rc.1 <0.4.0-0`；devDependencies 当时固定 `0.3.0-rc.5`；rc.3 → rc.5 包内容仅 `package.json` 版本变化（EVIDENCE §76） |
+| `@deepseek-ai/schemastery` | `3.20.2-alpha.3` | 已实测（当前基线） | peer `>=3.19.0 <4`；devDependencies 固定 `3.20.2-alpha.3`；随 dsh 0.4.0-alpha.1 引入；`3.20.1` 为前序基线 |
 | cua-driver | `0.23.2` | 已实测（基线） | 旧请求/响应形态；无 `mcp` 子命令 → transport 回退每次固定 argv `call`；像素缩放不能整窗；modifier drag 不读取（走私有） |
 | cua-driver | `0.52.13` | 已实测（canary） | 默认 markdown、session 归属、capture-only、原生 modifier drag、公开 `mcp --socket` 持久 stdio（Windows 默认 transport）、`hold_ms` schema 拒绝 |
 | cua-driver | `0.53.x` | 预期 | 按发布说明预留 `screenshot_frame`/flat window；未真机验证 |
@@ -33,7 +36,7 @@
 | 模型 image 输入 | 由 route 声明 | 已实测 | `native`/`screen_zoom` 要求 `inputModalities` 含 `image` |
 | 模型工具调用 | 宿主要求 | 已实测 | 没有工具调用能力的模型无法使用 |
 
-## 3. dsh 契约（0.2.2 / 0.3）
+## 3. dsh 契约（0.2.2 / 0.3 / 0.4）
 
 | 契约 | 事实 | 插件处理 | 状态 |
 |---|---|---|---|
@@ -44,9 +47,9 @@
 | `ToolRunContext` | `agent`/`signal`/`deferContext`/`concludeTurn` | 只读 `agent`/`signal`；按 Agent 隔离 RuntimeState | ✅ |
 | attachments | `maxImageDimension`/`maxImagePixels`/`saveImage` | native/zoom 判定覆盖；PTC 截图走同一附件服务 | ✅ |
 | llm | `resolveModelInfo`/`stream` | native/vision 真机通过 | ✅ |
-| subagents | `startActivation(spec)` 扁平 spec | `delivery:'caller'`；结果映射；`outputSchema` 降级 | ✅ |
+| subagents | `startActivation(spec)` 扁平 spec | `delivery:'caller'`；结果映射；旧宿主 `outputSchema` 降级；0.4 alpha 从最终 `output` 文本解析 JSON 并标注未经 schema 校验 | ✅ 离线 + alpha host task 6/6（EVIDENCE §77） |
 | `toolFilter` | 0.2.2 没有 | 不假装限制；回执写“同级能力”；严格限制用宿主 Agent Preset | ✅ 明确限制 |
-| PTC / `run_code` | SDK 只绑定可见工具 | 隐藏工具走 `tools.computer_do`；`ptcBridge:on` 时 PTC preset 额外有 `computer_cua` 对象层（非 provider） | ✅ 离线 1440 项；0.3 Web 门控实测（Standard 无 `computer_cua`/`run_code`；PTC 工具声明含 `computer_cua`） |
+| PTC / `run_code` | SDK 只绑定可见工具 | 隐藏工具走 `tools.computer_do`；`ptcBridge:on` 时 PTC preset 额外有 `computer_cua` 对象层（非 provider） | ✅ 离线 1507 项；0.3/0.4 Web 门控与 PTC 下一步 SDK host 探针实测（Standard 无 `computer_cua`；PTC 工具声明含 `computer_cua`/`run_code`） |
 | Web runner | 基于 0.1.5 UI，0.2.2 失效 | `evals/run.mjs` 默认拒绝，指向 `headless-run.mjs` | ⛔ 退役 |
 
 ### 3.1 dsh 0.3 契约与差异
@@ -54,11 +57,21 @@
 | 契约 | 0.3 事实 | 插件处理 | 状态 |
 |---|---|---|---|
 | 工具注册 | `ctx.tools.register(tool)` 只接受一个参数；按 Agent 的工具用 `AgentToolRegistry` + `ctx.tools.include()` | 0.3 走 `AgentToolRegistry`：`computer_cua` 按 preset 增删；`surfaceMode=expand` 时 23 个原生工具进入同一 per-Agent 注册表，`agent/created` 与 `session/event: agent-preset/selected` 时 `set(agent,names)`；0.2.2 保留 `{when}`（`expand` 降级 dispatcher） | ✅ 离线 + Web 门控 + dynamic-surface 用例 |
-| `defineTool` | 参数/输出 schema 投影保留；0.3 的 `ToolDefinition` 必带 canonical `output` | 现有定义全部经 `defineTool` 返回值注册；`assertSupportedJsonSchema` 通过 | ✅ 离线 1440 项全过 |
+| `defineTool` | 参数/输出 schema 投影保留；0.3+ 的 `ToolDefinition` 必带 canonical `output` | 现有定义全部经 `defineTool` 返回值注册；`assertSupportedJsonSchema` 通过 | ✅ 离线 1507 项全过 |
 | PTC `run_code` | TypeScript REPL；不支持顶层 `return`；用 `inspect(...)` 展示值；`console` 不可用 | 对象层 facade 不变；提示/文档改用 `inspect`，不再示例 `console.log` | ✅ 代码；文档已迁移 |
 | `systemPrompt` | `section()` / `getSectionOrder()` 保留 | `ptc-cua` 段继续注册 | ✅ 0.3 Web 系统提示可见 |
 | attachments / llm / subagents | `saveImage`/`imageLimits`、`resolveModelInfo`/`stream`、`startActivation` 保留 | 无行为改动 | ✅ 类型与运行时核对 |
 | 工具更新协议 | `ToolUpdate`（`addition-only`/`in-history`）、`deferLoading`、Session 的 `tool-addition`/`tool-removal`、`ToolHistory`；`deepseek-flash` 默认 `addition-only`，`deepseek-v4-pro` 默认未声明；`AgentToolRegistry`/`ToolStep` 按步骤冻结声明 | 0.7.0 提供 opt-in `surfaceMode=expand`（仅 0.3）：初始 2 个稳定入口，`computer_do({action:"expand", groups?})` 按组追加（只增不减、幂等、per-Agent、下一步生效；不自动回落）；默认仍 `dispatcher`。机制、分组与验证计划见 [DYNAMIC-SURFACE](DYNAMIC-SURFACE.md) | ✅ 离线 dynamic-surface + 真实 dsh 0.3.0-rc.1/rc.2 mock-provider host 探针（tool-addition、`toolHistory` 重启/fork、PTC 下一步 SDK、0.2.2 降级，EVIDENCE §47/§51）+ opencode-go/deepseek-v4.1-flash 3×3 实测 9/9 pass（fallback 路由，无重复收益、保持 opt-in，EVIDENCE §49）；2026-12-16 probe 已支持官方 deepseek-official 路由/多模型/轻重任务/wire 捕获；1 轮 flash smoke 因官方 API QUOTA ENV，未有有效模型结果（EVIDENCE §65），主路由仍待复跑 |
+### 3.2 dsh 0.4.0-alpha.1 适配
+
+| 契约 | 0.4 alpha 事实 | 插件处理 | 状态 |
+|---|---|---|---|
+| 版本/依赖门槛 | `<0.4.0-0` 按 semver 不匹配 prerelease `0.4.0-alpha.1`；宿主 runtime 为 Cordis `4.2.2-alpha.3` / dsh-tools `0.4.0-alpha.1` / schemastery `3.20.2-alpha.3` | `engines.dsh` 与 peer 显式扩为 `>=0.2.2-rc.1 <0.4.0-0 \|\| >=0.4.0-alpha.1 <0.5.0-0`；devDeps/lockfile/tests/facts 同步 | ✅ 依赖树 20 包 + 离线 42/1507（EVIDENCE §77/§78） |
+| Cordis 事件/服务键 | 关联服务键改用 `:`；`ctx.on/once` 第三参为 `EventOptions` 对象，不再支持布尔 `prepend` | 插件只使用简单服务名（`tools`/`llm`/`subagents`/`userQuestions` 等）且无布尔第三参；无需改名 | ✅ 宿主探针加载/事件/dynamic-surface |
+| 工具注册/PTC | `defineTool`、`AgentToolRegistry`、`ctx.tools.register/include`、`ToolStep`、`PtcToolRegistry` 保留；PTC 新增沙箱提权协议 | `surfaceMode=dispatcher/hybrid/expand` 与 `ptcBridge` 逻辑不变；`systemPrompt.section({name,order,text})` 保留 | ✅ restart 12/12、fork 10/10、ptc 8/8、rc3 13/13（EVIDENCE §77） |
+| Subagent 结果 | 移除 `outputSchema` 与 `result.structured`；返回 `{output, stopReason, diagnostic?}`；`parentAgentOptionsForDelegation` 移除；spawn/fork provider 保留 | `computer_task` 第一次仍按旧契约发送 `outputSchema`；若结果无 `structured`，仅解析完整/围栏 JSON 文本，失败仍报未结构化；回执标注“未经宿主 schema 校验”与同级能力说明 | ✅ unit T11 + 真实 host task 6/6（EVIDENCE §77） |
+| Session/workspace/UI 大改 | workspace v3 environment、schedule/webhook workspaceId、JobRegistry.detach、newFilePreview 移除、auxiliary-model 等属宿主/UI 变更 | 本插件不读写 workspace/schedule 存储、不引用 presentation 包；`Session.toolHistory()`/`session/fork` RPC 在宿主探针中验证 | ✅ restart/fork host 探针通过 |
+| 官方 CU 0.4 API | `relative` → `normalized`；新增 `mouseMove([dx,dy],{moveBy:true})` 相对位移；系统输入默认开启、`requireSystemInputApproval` 默认 true、`simulateUserInput` 默认 false；animations `agent/paused`/`agent/resumed`；MCP 严格 elicitation；Windows/macOS native helper 重建 | 插件自有的 `computer_click(relative:true)` 等工具协议保持不变；官方 CU 对比探针的 official 臂改用 `normalized:true`；插件与官方 provider 仍可共存/关闭（`ui-cua.enabled:false` hybrid） | ✅ rc3 host 探针 13/13；官方对比探针代码已改（未在 alpha.1 跑真机对比）；官方 skill/MCP/helper 细节见 EVIDENCE §77 |
 
 ## 4. cua-driver 兼容层
 
@@ -196,6 +209,7 @@ node evals/probe-uia-text.mjs
 node evals/probe-modifier.mjs
 node evals/probe-private-drag.mjs
 node evals/verify-oracles.mjs --stage S4
+node evals/probe-expand-host.mjs --mode task
 ```
 
-当前基线（2026-12-18 工作树，dsh 0.3.0-rc.3 已升级并实测）：离线 41 套 / 1440 项、`npm run check` 通过（语法 119/119、docs:check 16、tasks 907）、pack 127 文件；能力—应用面见 [CAPABILITY-MAP](CAPABILITY-MAP.md)；真机 runtime 18/18（MCP 与 CLI）、安全探针 13/13、真桌面闭环 33/33、新特性真机探针全部通过、全量 oracle 40/41 + t13 SKIP、host 探针 restart 12/12 / fork 10/10 / ptc 8/8 / rc3 13/13、perf 72/72 均通过（EVIDENCE §63/§64/§71）；C28 残余延迟与 C23 探针/smoke 见 EVIDENCE §64/§65；真实模型增强 A/B 见 [ENHANCEMENTS-AB](ENHANCEMENTS-AB.md) / EVIDENCE §72；细节见 §1.3。历史升级报告与逐轮证据见 [EVIDENCE](EVIDENCE.md)；旧 `COMPATIBILITY-0.2.2.md` 保留为别名页；版本记录见 [CHANGELOG](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/CHANGELOG.md) 与 [VERIFICATION](../VERIFICATION.md)。
+当前基线（2026-12-24 工作树，dsh 0.4.0-alpha.1 已升级并完成基础验证）：离线 42 套 / 1507 项、`npm run check` 通过（语法 123/123、docs:check 16、tasks 907）、pack 129 文件；能力—应用面见 [CAPABILITY-MAP](CAPABILITY-MAP.md)；alpha.1 基础真机：`release-live` 81/81（runtime 18/features 17/safety 13/notepad 33）、CLI `verify-runtime` 18/18、host 探针 restart 12/12 / fork 10/10 / ptc 8/8 / rc3 13/13 / task 6/6（EVIDENCE §77）；systemInput 策略/严格前置失败、PTC normalized/moveBy、键名规范化与外部输入探针 3 轮见 EVIDENCE §78；全量 oracle 40/41 + t13 SKIP、perf 72/72、官方 CUA 对比与增强 A/B 最近记录仍为 dsh 0.3.0-rc.3（EVIDENCE §63/§64/§66/§67/§71/§72/§75）；rc.5 历史基础验证见 EVIDENCE §76；细节见 §1.3/§1.9；历史升级报告与逐轮证据见 [EVIDENCE](EVIDENCE.md)；旧 `COMPATIBILITY-0.2.2.md` 保留为别名页；版本记录见 [CHANGELOG](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/CHANGELOG.md) 与 [VERIFICATION](../VERIFICATION.md)。

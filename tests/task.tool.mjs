@@ -201,6 +201,35 @@ const activation = (result, onDispose) => ({
     String(r.result).slice(0, 90))
 }
 
+// ── T11：dsh 0.4.0-alpha.1 移除 outputSchema/structured 后从最终文本解析 ──
+{
+  let seen = null
+  const fake = {
+    getProvider: (name) => (name === 'spawn' ? {} : undefined),
+    async startActivation(spec) {
+      seen = spec
+      return activation({
+        stopReason: 'completed',
+        output: [{ type: 'text', text: JSON.stringify({
+          ok: true,
+          summary: '已从 alpha 最终输出解析',
+          evidence: ['alpha 文本证据'],
+        }) }],
+      })
+    },
+  }
+  const { call } = await setup({ subagents: fake })
+  const r = await call('computer_task', { goal: 'alpha 兼容' })
+  check('T11 alpha 结果无 structured 时解析最终 JSON 文本',
+    r.ok === true && r.structured?.summary === '已从 alpha 最终输出解析'
+      && r.structured?.evidence?.[0] === 'alpha 文本证据',
+    JSON.stringify(r).slice(0, 300))
+  check('T11 回执如实标注未经宿主 schema 校验且未按调用限工具',
+    /未经宿主 schema 校验/.test(r.result) && /同级的能力/.test(r.result),
+    r.result.slice(0, 220))
+  check('T11 仍尝试带 outputSchema 的首次启动（旧宿主契约不变）', !!seen?.outputSchema)
+}
+
 console.log(`\n结果：${checkState.failures ? '❌ ' + checkState.failures + ' 项失败' : '✅ 全部通过'}`)
 if (!checkState.failures) cleanupWork(work)
 process.exit(checkState.failures ? 1 : 0)

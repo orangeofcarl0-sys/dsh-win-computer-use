@@ -2,7 +2,7 @@
 
 > 目的：规范版本口径、发布前门禁、tag/npm 发布、web profile 部署、回滚与发布记录，避免把工作树或未发布改动当成已发布版本。
 > 读者：本仓库维护者、部署者。
-> 状态：维护｜最后核对 2026-12-17（`v0.9.0` 已发布；`main` = 0.9.0（含 dsh 0.3.0-rc.3 兼容/审批超时/输入锁存、C28、C23 探针与对比文档/复杂任务夹具扩展）；工作树干净；发布前门禁见 §3.4/EVIDENCE §69；历史 0.8.0/0.7.0/二次复跑记录见 §3.1–§3.3）。
+> 状态：维护｜最后核对 2026-12-24（`v0.9.0` 已发布；`main` 含 0.9.0 及其后未发布工作树；2026-12-24 本机 dsh 升级 0.4.0-alpha.1 的迁移与基础验证见 EVIDENCE §77（rc.5 历史见 §76）；发布前门禁见 §3.4/EVIDENCE §69/§75；工作树含未提交的 alpha.1 基线迁移；历史 0.8.0/0.7.0/二次复跑记录见 §3.1–§3.3）。
 > 相关：[CHANGELOG](CHANGELOG.md) · [VERIFICATION](VERIFICATION.md) · [MAINTAINING](MAINTAINING.md) · [ROADMAP](ROADMAP.md) · [docs/README](docs/README.md) · [docs/EVIDENCE](docs/EVIDENCE.md)。
 
 > **授权规则**：push / tag / npm publish / 部署切换**只在用户明确说“发布”时执行**；本地提交自主。发布物是**干净提交 + 注解 tag**，不是工作区。`v0.9.0` 已按用户明确“发布”授权完成 tag/npm publish/部署；后续改动在另行授权前不得 tag/npm publish/部署。
@@ -17,8 +17,8 @@
 | `main` HEAD | 以 `git log -1` 为准；不要写死提交号 |
 | `package.json` version | `0.9.0`（已发布；与 tag `v0.9.0` 一致） |
 | npm | 已发布 `dsh-win-computer-use@0.9.0`（latest）；`npm view dsh-win-computer-use version dist-tags` 复核 |
-| 当前工作树（committed HEAD） | **干净/已发布**：0.9.0（dsh 0.3.0-rc.3 兼容/审批超时/输入锁存、C28、C23 探针与对比扩展）已 tag/push/npm publish 并部署 web profile；以 `git log -1` 为准 |
-| 部署 | web profile 已安装 `dsh-win-computer-use@0.9.0`（备份 `dsh-win-computer-use.0.8.0-kept`；更早 `0.7.0-kept`/`0.6.0-kept` 保留）；已重启 dsh web（3080 监听）；旧 `dsh-computer-use` 0.5.6 已移除（`dsh-computer-use.0.5.5-kept` 保留）；会话内冒烟待用户侧执行 |
+| 当前工作树（committed HEAD） | **已发布 + 未提交工作树**：0.9.0 已 tag/push/npm publish 并部署 web profile；`main` 已含 0.9.0 后未发布能力/修复提交，当前工作树另有 2026-12-24 dsh 0.4.0-alpha.1 兼容迁移（未 commit/push/tag/publish）；以 `git status`/`git log -1` 为准 |
+| 部署 | 全局 dsh 已升级 `0.4.0-alpha.1`；web profile 安装的 `dsh-win-computer-use@0.9.0` 旧副本因旧 `engines.dsh` 被宿主跳过（备份 `dsh-win-computer-use.0.8.0-kept` 等保留）；本轮未修改用户 profile，部署需重装工作树包并重启；会话内冒烟待用户侧执行 |
 | 派生 | 由 [988hj7tczd-oss/dsh-computer-use](https://github.com/988hj7tczd-oss/dsh-computer-use) @ `07477f4`（MIT）派生，独立维护 |
 
 ## 2. 版本口径
@@ -43,10 +43,10 @@
 git status --short
 git diff --check
 
-# 1. 语法 + 安装脚本 + 文档/任务一致性（语法 119/119、docs:check 16 项、tasks 校验 907 项）
+# 1. 语法 + 安装脚本 + 文档/任务一致性（语法 123/123、docs:check 16 项、tasks 校验 907 项）
 npm run check; echo "check=$?"
 
-# 2. 离线测试（41 套 / 1440 项；&& 串联，必须看 $?）
+# 2. 离线测试（42 套 / 1507 项；&& 串联，必须看 $?）
 npm test; echo "test=$?"
 
 # 3. 真机发布聚合门禁（一次共享 fixture/进程：runtime 18 + features 17 + safety 13 + notepad 33 = 81/81）
@@ -68,7 +68,7 @@ node evals/verify-oracles.mjs
 # 6. 默认路径优化复验（只写 $TEMP%，不进仓库；精确一次 oracle + 驱动调用分解）
 node evals/probe-plugin-perf.mjs --profiles default,ablation --rounds 3 --out "$TEMP/cu-plugin-perf.json"
 
-# 7. 打包面（当前 127 文件；确认没有 node_modules/.dsh-test/tests/evals）
+# 7. 打包面（当前 129 文件；确认没有 node_modules/.dsh-test/tests/evals）
 npm pack --dry-run --json
 ```
 
@@ -81,7 +81,7 @@ npm run check; echo "check=$?"
 node -e "const f=require('./tests/docs.facts.json'); console.log(f)"
 ```
 
-当前受检基线（2026-12-18 工作树，dsh 0.3.0-rc.3 已升级并验证）：工具 25（dispatcher 2 可见/23 隐藏、hybrid 7 可见/18 隐藏）、配置 38、离线 41 套/**1440** 项、`npm run check` 通过（语法 119/119、`docs:check` 16 项、tasks 校验 907 项）、pack 127 文件；真机门禁：`evals/release-live.mjs` **81/81**（runtime 18/18、features 17/17、safety 13/13、notepad 33/33，EVIDENCE §75）、`CUA_DRIVER_TRANSPORT=cli node verify-runtime.mjs` 18/18、全量 oracle 40/41 + t13 SKIP（阶段汇总 S4 16/17 + t13 SKIP）、perf 72/72（default/ablation ×3）、host restart 12/12 / fork 10/10 / ptc 8/8 / rc3 13/13；能力—应用面与缺陷修复见 EVIDENCE §73/§74，发布前测试聚合见 EVIDENCE §75；发布前按 §3 复跑。任何计数变化先改 `tests/docs.facts.json` 与源头，再同步文档。
+当前受检基线（2026-12-24 工作树，dsh 0.4.0-alpha.1 已升级并完成迁移与基础验证）：工具 25（dispatcher 2 可见/23 隐藏、hybrid 7 可见/18 隐藏）、配置 38（含嵌套 `autonomy.systemInput`，不增顶层键）、离线 42 套/**1507** 项、`npm run check` 通过（语法 123/123、`docs:check` 16 项、tasks 校验 907 项）、pack 129 文件；alpha.1 基础真机：`evals/release-live.mjs` **81/81**（runtime 18/18、features 17/17、safety 13/13、notepad 33/33）、`CUA_DRIVER_TRANSPORT=cli node verify-runtime.mjs` 18/18、host restart 12/12 / fork 10/10 / ptc 8/8 / rc3 13/13 / task 6/6（EVIDENCE §77）；systemInput/严格失败/PTC normalized/键名规范化与外部输入探针 3 轮见 EVIDENCE §78；全量 oracle 40/41 + t13 SKIP（阶段汇总 S4 16/17 + t13 SKIP）、perf 72/72（default/ablation ×3）最近记录为 dsh 0.3.0-rc.3 发布前门禁（EVIDENCE §75）；能力—应用面与缺陷修复见 EVIDENCE §73/§74，rc.5 历史见 §76；发布前按 §3 复跑。任何计数变化先改 `tests/docs.facts.json` 与源头，再同步文档。
 
 ### 3.1 最近一次工作树门禁重跑（2026-12-15，EVIDENCE §59）
 

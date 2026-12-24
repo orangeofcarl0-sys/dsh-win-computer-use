@@ -2,7 +2,7 @@
 
 > 目的：集中回答使用者、评测者与新维护者最容易踩的坑和二义概念；本页只给结论与入口，细节链接到权威文档，不复制长文。
 > 读者：使用者、集成者、评测者、新维护者。
-> 状态：当前参考｜最后核对 2026-12-17（对应 `dsh-win-computer-use@0.9.0` 已发布）。
+> 状态：当前参考｜最后核对 2026-12-24（`dsh-win-computer-use@0.9.0` 已发布；工作树已完成 dsh 0.4.0-alpha.1 迁移与基础验证）。
 > 相关：[docs/README](README.md)（唯一文档索引与术语表） · [README](../README.md) · [TOOLS](TOOLS.md) · [WINDOWS](WINDOWS.md) · [ERRORS](ERRORS.md) · [TROUBLESHOOTING](TROUBLESHOOTING.md) · [SECURITY](SECURITY.md) · [VERIFICATION](../VERIFICATION.md)。
 
 ## 1. 启动应用为什么不要用 Win+R？
@@ -59,7 +59,7 @@ daemon/子进程完整性级别取决于驱动版本与启动方式：0.52.13 �
 
 ## 14. `dispatcher`、`hybrid` 和 `expand` 怎么选？隐藏工具怎么调用？
 
-默认 `dispatcher`：直接可见 `computer_do` + `screen_observe`（2 个），隐藏 23 个经 `computer_do({action:"call", tool, args})` 路由；`action:"catalog"` 看签名，`action:"status"` 看当前模式。`hybrid` 直接暴露 2 + 5 个高频动作，隐藏 18 个；适合高频动作少一层包装。`expand` 是仅 dsh 0.3 的 opt-in 实验面（按组 per-Agent 追加、只增不减、下一条模型请求生效），默认仍 `dispatcher`。注意：PTC/`run_code` SDK 只绑定直接可见工具，隐藏工具仍需经 `computer_do`；`ptcBridge:on` 时 PTC preset 额外有 `computer_cua`。详见 [TOOLS](TOOLS.md) §1/§2 与 [DYNAMIC-SURFACE](DYNAMIC-SURFACE.md)。
+默认 `dispatcher`：直接可见 `computer_do` + `screen_observe`（2 个），隐藏 23 个经 `computer_do({action:"call", tool, args})` 路由；`action:"catalog"` 看签名，`action:"status"` 看当前模式。`hybrid` 直接暴露 2 + 5 个高频动作，隐藏 18 个；适合高频动作少一层包装。`expand` 是 dsh 0.3+ 的 opt-in 实验面（按组 per-Agent 追加、只增不减、下一条模型请求生效），默认仍 `dispatcher`。注意：PTC/`run_code` SDK 只绑定直接可见工具，隐藏工具仍需经 `computer_do`；`ptcBridge:on` 时 PTC preset 额外有 `computer_cua`。详见 [TOOLS](TOOLS.md) §1/§2 与 [DYNAMIC-SURFACE](DYNAMIC-SURFACE.md)。
 
 ## 15. 怎么确认安装的是 0.9.0？工作树改动算发布了吗？
 
@@ -83,8 +83,8 @@ Win11 记事本单进程多窗口/多标签，进程可能同时持有用户未�
 
 ## 20. 验证/测试数字应该看哪里？历史数字为什么和当前不同？
 
-当前事实只以 [tests/docs.facts.json](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/tests/docs.facts.json)、[VERIFICATION](../VERIFICATION.md) 与 [TESTING](TESTING.md) 为准；每类事实的单一权威来源见 [docs/README](README.md) §4。当前离线基线（2026-12-18 工作树，0.9.0 后未发布改动）是：41 套 / 1440 项离线检查，`npm run check` 通过（语法 119/119、`docs:check` 16 项、tasks 校验 907 项），pack 127 文件；dsh 0.3.0-rc.3 基础真机已验证：`verify-runtime` 18/18（MCP 与 CLI 各一次）、`live-action` 33/33、`probe-safety-runtime` 13/13、host 探针 restart 12/12 / fork 10/10 / ptc 8/8、S4 oracle 16/17 + t13 SKIP；全量 oracle 40/41 + t13 SKIP、host rc3 13/13、perf 72/72；详见 [EVIDENCE §63/§69](EVIDENCE.md)。带日期的旧数字（例如当时任务集 23 条的 22/23、或 0.7.0 发布前的旧计数）只在 [EVIDENCE](EVIDENCE.md) 与明确标注“当时/历史”的上下文中有效，不应当作当前基线。逐轮探针输出与失败样本统一追加在 [EVIDENCE](EVIDENCE.md)。
+当前事实只以 [tests/docs.facts.json](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/tests/docs.facts.json)、[VERIFICATION](../VERIFICATION.md) 与 [TESTING](TESTING.md) 为准；每类事实的单一权威来源见 [docs/README](README.md) §4。当前离线基线（2026-12-24 工作树，0.9.0 后未发布改动）是：42 套 / 1507 项离线检查，`npm run check` 通过（语法 123/123、`docs:check` 16 项、tasks 校验 907 项），pack 129 文件；dsh 0.4.0-alpha.1 基础真机已验证：`release-live` 81/81、`verify-runtime` CLI 18/18、host 探针 restart 12/12 / fork 10/10 / ptc 8/8 / rc3 13/13 / task 6/6；systemInput/PTC normalized/键名规范化与外部输入探针见 [EVIDENCE §78](EVIDENCE.md)；历史全量 oracle 40/41 + t13 SKIP、perf 72/72 与 rc.5 基础记录见 [EVIDENCE §63/§69/§75/§76](EVIDENCE.md)，alpha.1 迁移见 [EVIDENCE §77](EVIDENCE.md)。带日期的旧数字（例如当时任务集 23 条的 22/23、或 0.7.0 发布前的旧计数）只在 [EVIDENCE](EVIDENCE.md) 与明确标注“当时/历史”的上下文中有效，不应当作当前基线。逐轮探针输出与失败样本统一追加在 [EVIDENCE](EVIDENCE.md)。
 
 ## 21. 官方 Computer Use 是什么？本插件和它是什么关系？
 
-“官方 Computer Use（官方 CUA）”指 DeepSeek Harness（dsh）内置的 Computer Use：`@deepseek-ai/dsh-computer-use` provider 槽 + 共享库 `@deepseek-ai/dsh-cua` + Windows 后端 `@deepseek-ai/dsh-cua-windows`（MCP profile 为 `@deepseek-ai/dsh-cua-mcp`）；官方文档见[自动电脑操作](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/user/guide/computer-use.zh.md)与[计算机操作子系统](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/subsystems/computer-use.zh.md)。本插件 `dsh-win-computer-use` 是独立实现（消费 `cua-driver`），**不注册**官方 `computerUse` 槽位、不提供 `cuaAccess`/逐应用同意 UI，也不使用 `dsh-cua-windows` helper。**dsh 0.3.0-rc.3+ 官方自动电脑操作默认开启**（`ui-cua.enabled` 默认 true）：若同时启用本插件会共享同一桌面，`computer_do({action:"status"})` 会提示只启用一套，建议在 profile 的 `cordis.patch.yml` 设置 `ui-cua.enabled: false`；官方 provider 默认开启且 Chat 预设只允许 `web_search`/`web_fetch`，会过滤本插件在 Chat 模式的工具，桌面任务请用 Standard/PTC 模式。当前兼容实测基线为 dsh 0.3.0-rc.3（EVIDENCE §63）；同机同模型对比已于 2026-12-17 在 dsh 0.3.0-rc.3 重跑（插件 L1 17/17、官方 15/17 含 WPF `background_click` 已知限制与 `show_activate` 环境，L2 双臂 9/9；EVIDENCE §66）；同机同模型实测与官方来源/版本引用见 [CU-COMPARE](CU-COMPARE.md#11-官方-computer-use定义与引用) 与 §2–§4。
+“官方 Computer Use（官方 CUA）”指 DeepSeek Harness（dsh）内置的 Computer Use：`@deepseek-ai/dsh-computer-use` provider 槽 + 共享库 `@deepseek-ai/dsh-cua` + Windows 后端 `@deepseek-ai/dsh-cua-windows`（MCP profile 为 `@deepseek-ai/dsh-cua-mcp`）；官方文档见[自动电脑操作](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/user/guide/computer-use.zh.md)与[计算机操作子系统](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/subsystems/computer-use.zh.md)。本插件 `dsh-win-computer-use` 是独立实现（消费 `cua-driver`），**不注册**官方 `computerUse` 槽位、不提供 `cuaAccess`/逐应用同意 UI，也不使用 `dsh-cua-windows` helper。**dsh 0.3.0-rc.3+ 官方自动电脑操作默认开启**（`ui-cua.enabled` 默认 true）：若同时启用本插件会共享同一桌面，`computer_do({action:"status"})` 会提示只启用一套，建议在 profile 的 `cordis.patch.yml` 设置 `ui-cua.enabled: false`；官方 provider 默认开启且 Chat 预设只允许 `web_search`/`web_fetch`，会过滤本插件在 Chat 模式的工具，桌面任务请用 Standard/PTC 模式。当前兼容实测基线为 dsh 0.4.0-alpha.1（本轮差异审计与基础验证见 EVIDENCE §77；0.4 alpha 官方 CU 的 API/系统输入/动画/MCP 变化见 §77，插件基础链路通过）；同机同模型对比最近记录于 2026-12-17 在 dsh 0.3.0-rc.3（插件 L1 17/17、官方 15/17 含 WPF `background_click` 已知限制与 `show_activate` 环境，L2 双臂 9/9；EVIDENCE §66），官方 0.4 alpha 对比未重跑；同机同模型实测与官方来源/版本引用见 [CU-COMPARE](CU-COMPARE.md#11-官方-computer-use定义与引用) 与 §2–§4。

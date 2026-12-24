@@ -2,7 +2,7 @@
 
 > 目的：说明模块边界、工具面、请求/观察/动作管线、快照与状态隔离、投递链、委派、持久 helper 与扩展不变量。
 > 读者：要改代码、做代码审查或排查行为的人。
-> 状态：当前实现｜最后核对 2026-12-17（0.9.0 已发布；含 dsh 0.3.0-rc.3 兼容/审批超时/输入锁存、C28、C23 探针与对比扩展；默认路径持久化与生命周期/状态隔离修复自 0.8.0 起；结构收敛阶段 0–4 已实施，阶段 3 中 `screenZoom` 仍保留在 `observe.js` 以共享降级链）。
+> 状态：当前实现｜最后核对 2026-12-24（0.9.0 已发布；含 dsh 0.3.0-rc.3 兼容/审批超时/输入锁存、C28、C23 探针与对比扩展；2026-12-24 dsh 0.4.0-alpha.1 迁移与基础验证见 [EVIDENCE §77](EVIDENCE.md)，rc.5 历史见 §76；默认路径持久化与生命周期/状态隔离修复自 0.8.0 起；结构收敛阶段 0–4 已实施，阶段 3 中 `screenZoom` 仍保留在 `observe.js` 以共享降级链）。
 > 相关文档：[RUNTIME-PIPELINE](RUNTIME-PIPELINE.md) · [TOOLS](TOOLS.md) · [CONFIGURATION](CONFIGURATION.md) · [ERRORS](ERRORS.md) · [SECURITY](SECURITY.md) · [STRUCTURE-REVIEW](STRUCTURE-REVIEW.md) · [DESIGN-PRINCIPLES](DESIGN-PRINCIPLES.md) · [CAPABILITY-MAP](CAPABILITY-MAP.md) · [docs/README](README.md)。
 
 > **2026-12-17 未发布工作树增量**：新增 `lib/readback.js`（settle/observe_after/expect_effect/readback 共享后处理）、`lib/batch.js`（opt-in `computer_batch`）、`lib/pixelEffect.js` + `lib/visual/{ocr,pixel,popup,expect}.js`（默认 off 视觉增强）、`lib/hostWindow.js` + `lib/windowsFrame.js` + `lib/observe/frames.js`；`lib/runtimeState.js` 增加 `sessionGeneration`（apply/stop/resume 递增）与 per-Agent `frames/windowFrames/visualExpect`；`lib/pipeline.js` 在动作前后校验 generation 并在跨代时清快照；`lib/lifecycle.js` 的 `stopSidecarHelpers` 纳入 OCR/像素 helper；`lib/toolCatalog.js` 25 工具 / 6 组 23 隐藏（observe 2 / actions 10 / apps 3 / verify 2 / ops 5 / task 1）。
@@ -23,7 +23,7 @@
 
 - 不做跨平台行为对齐；Windows 是深度实测目标，macOS 与 Linux 未验证。
 - 不做审批网关；安全姿态是“零审批 + 基本兜底 + 全量注记”。
-- 默认只保留 `dispatcher` / `hybrid` 两种稳定面（旧 enter/exit 动态面已删除）；另有 opt-in 实验面 `expand`（仅 dsh 0.3，按 Agent 追加展开、不自动回落），设计与限制见 [DYNAMIC-SURFACE](DYNAMIC-SURFACE.md)。
+- 默认只保留 `dispatcher` / `hybrid` 两种稳定面（旧 enter/exit 动态面已删除）；另有 opt-in 实验面 `expand`（dsh 0.3+，按 Agent 追加展开、不自动回落），设计与限制见 [DYNAMIC-SURFACE](DYNAMIC-SURFACE.md)。
 - 不替代宿主的子 agent 沙箱；委派约束受宿主能力限制，插件如实报告降级。
 - PTC 桥接不是 `computerUse` provider，不提供 `cuaAccess` 或逐应用同意 UI。
 
@@ -150,7 +150,7 @@ flowchart LR
 
 1. 把配置装配成内部 `cfg`（`extremePatterns` → `extremeRes` 等）；`surfaceMode=expand` 在缺少 0.3 注册能力时先降级为 `dispatcher` 并记录 warning；
 2. 用 `defineTool(raw)` 包装每个定义（**必须使用返回值**，见 §13 第 8 条）；
-3. `dispatcher`/`hybrid` 按 `visibleToolsForMode(cfg.surfaceMode)` 全局注册可见工具；`expand`（仅 dsh 0.3）把 23 个原生定义注册进一个 `AgentToolRegistry` 并 `ctx.tools.include()`，按 Agent `set()` 初始 2 个稳定入口；
+3. `dispatcher`/`hybrid` 按 `visibleToolsForMode(cfg.surfaceMode)` 全局注册可见工具；`expand`（dsh 0.3+）把 23 个原生定义注册进一个 `AgentToolRegistry` 并 `ctx.tools.include()`，按 Agent `set()` 初始 2 个稳定入口；
 4. 把全部定义存到 `lastToolDefs`，通过 `toolDefinitions()` 暴露给测试/诊断（不面向前台模型）；`ptcBridge:on` 时另外声明 `computer_cua` 并注册 `ptc-cua` 系统提示段。
 
 ### 4.2 工具面模式
@@ -635,8 +635,8 @@ PTC 与 observe 共用同一模块：`lib/ptc/tool-core.js` 用 `scopeLookup` �
 
 ## 16. 测试与证据
 
-- 离线：41 套、1440 项检查（2026-12-17/18 工作树；schema 52 场景；PTC 212 项；capability-catalog 10 项；dynamic-surface 71 项；sidecar 20、runtime-state 17、driver.transport 21、posture 45、tools 29、policy 57、action-bounds 45、human.click 27、config.plumbing 38、background-input 72、native-dialogs 21；结构收敛与复审修复见 [STRUCTURE-REVIEW](STRUCTURE-REVIEW.md)）。分层、失败模式与新增测试方法见 [TESTING](TESTING.md)；驱动版本兼容层见 [DRIVER-SDK](DRIVER-SDK.md)；完整运行时链路见 [RUNTIME-PIPELINE](RUNTIME-PIPELINE.md)。
-- 语法/文档/打包：`npm run check` 通过（语法 119/119、docs:check 16、tasks 907）；`npm pack --dry-run --json` 127 文件（无 `tests/`、`evals/`）；`git diff --check` 通过。
+- 离线：42 套、1507 项检查（2026-12-24 工作树；含 task T11 3 项与 systemInput/PTC normalized/键名规范化新增 64 项；历史 2026-12-17/18 为 1440；schema 52 场景；PTC 232 项；capability-catalog 10 项；dynamic-surface 71 项；sidecar 20、runtime-state 17、driver.transport 21、posture 45、tools 29、policy 72、action-bounds 45、human.click 27、config.plumbing 41、background-input 72、native-dialogs 21、system-input 23、key.xaml 43；结构收敛与复审修复见 [STRUCTURE-REVIEW](STRUCTURE-REVIEW.md)）。分层、失败模式与新增测试方法见 [TESTING](TESTING.md)；驱动版本兼容层见 [DRIVER-SDK](DRIVER-SDK.md)；完整运行时链路见 [RUNTIME-PIPELINE](RUNTIME-PIPELINE.md)。
+- 语法/文档/打包：`npm run check` 通过（语法 123/123、docs:check 16、tasks 907）；`npm pack --dry-run --json` 129 文件（无 `tests/`、`evals/`）；`git diff --check` 通过。
 - 真机与发布门禁：2026-12-17 在 dsh 0.3.0-rc.3 上完成 0.9.0 发布前门禁（bump 提交 `99d4351`，EVIDENCE §69）：`verify-runtime` 18/18（MCP 与 CLI 各一次）、`live-action.e2e 3` 33/33、`probe-safety-runtime` 13/13、全量 oracle 40/41 + t13 SKIP、S4 16/17 + t13 SKIP、perf 72/72（default/ablation ×3）、离线 37 套/1273 项、pack 108 文件；此前 2026-12-16 rc.3 兼容与 C28 验证见 EVIDENCE §63/§64/§68；前序 rc.2 记录见 §51/§56/§57。
 - 对比基准（官方 CUA 来源与引用见 [CU-COMPARE](CU-COMPARE.md#11-官方-computer-use定义与引用)）：2026-12-17 dsh 0.3.0-rc.3 复跑插件 L1 17/17（51/51 轮）、官方 15/17（`background_click` WPF 已知限制 + `show_activate` 环境；45/51 轮），L2 双臂各 9/9，总 wall 701.4s→295.9s、总 token 1,999,793→684,179、steps 97→59、工具调用 88→50（EVIDENCE §66）；历史 2026-12-15 rc.2 二次复跑官方 15/17（用户 Notepad 前台）与 2026-12-15 前序干净环境官方 16/17 见 EVIDENCE §59/§53；历史 0.2.2-rc.1 headless 5 步（2 可见 / 21 隐藏，2026-11-12 当时为 20）。
 - 评测：`evals/` 41 条任务，S1 10 / S2 5 / S3 26 / S4 17（成员 58，可重叠）；oracle 双向验证；未覆盖项见 [evals/BLOCKED](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/evals/BLOCKED.md)。

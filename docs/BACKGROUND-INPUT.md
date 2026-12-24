@@ -17,6 +17,8 @@
 - 命中后不进入 `cuaDeliver`，避免 L2/L3 重复投递；
 - 失败/未验证不自动换通道、不自动升级前台；
 - 所有动作仍受快照 TTL、密码守卫、stop 锁存、`allowedApps` 与 `autonomy` 策略约束（B1/B2/B3 额外要求 `allowedApps` 包含目标应用）。
+- `autonomy.systemInput` 分类：B0（PostMessage/BM_CLICK/WM_CHAR 等窗口消息）不属于系统输入，`deny` 下仍可用；B1 合成触控（`InjectSyntheticPointerInput`）、B2 光标锚定（`BlockInput`/`SetCursorPos`/`ClipCursor`）、B3 窗口锚定（`SetWindowPos`+post）属于系统输入，`systemInput=deny` 直接 `policy_system_input_denied`，`systemInput=ask` 需会话级批准。
+- 外部输入干扰（合成光标运动/键鼠、静默预检 `desktop_busy`、光标漂移/遮挡/安全桌面失败关闭、B2 `BlockInput` 释放与光标还原、B3 窗口还原）由 `evals/probe-external-input.mjs` 评测；该探针只使用合成输入，不作为真实用户证据。
 
 与“后台投递（L1）”的区别：L1 是驱动/消息投递层默认的不抢焦点通道（UIA Invoke、PostMessage）；B0–B3 是插件侧对“没有可交互 UIA 元素”目标的实验通道。术语表见 [docs/README](README.md)。
 

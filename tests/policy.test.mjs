@@ -8,8 +8,9 @@ import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import {
-  normalizeAutonomy, evaluatePolicy, resolvePolicyDecision, resetPolicySession,
+  normalizeAutonomy, evaluatePolicy, evaluateSystemInputEscalation, resolvePolicyDecision, resetPolicySession,
 } from '../lib/policy.js'
+import { classifySystemInput } from '../lib/systemInput.js'
 import {
   makeWorkCopy, writeStubDriver, loadPlugin, makeServices, makeCtx, makeChecks, cleanupWork,
 } from './lib/harness.mjs'
@@ -90,6 +91,69 @@ check('P28 app_launch 路径形状 bundle_id 兼容映射到 launchPath',
     { tool: 'app_launch', args: { bundle_id: 'C:\\Tool\\tool.exe' }, snapshot: null }).code === 'policy_blocked_app')
 check('P29 guarded 子 Agent 敏感应用直接拒绝',
   allow({ mode: 'guarded', sensitiveApps: ['Stub'] }, { ...click, origin: 'subagent' }).code === 'policy_subagent_app')
+
+// ── systemInput 纯策略矩阵 ────────────────────────────────────────────
+{
+  const emptyUia = { appName: 'Stub', pid: 42, windowId: 7, entries: new Map() }
+  const withButton = { ...emptyUia, entries: new Map([[0, { role: 'Button', label: 'OK' }]]) }
+  const cfgWith = (autonomy, extra = {}) => ({
+    autonomy: normalizeAutonomy(autonomy), allowedApps: [], deliveryMode: 'auto', ...extra,
+  })
+  const sysInput = (cfg, tool, args, snap = click.snapshot, origin = 'main') =>
+    evaluatePolicy(cfg, { tool, args, snapshot: snap, origin })
+
+  check('P36 默认 systemInput=auto；locked 不自动强制 deny',
+    normalizeAutonomy().systemInput === 'auto' && normalizeAutonomy({ mode: 'locked' }).systemInput === 'auto'
+      && normalizeAutonomy({ systemInput: 'bogus' }).systemInput === 'auto')
+
+  const denyCfg = cfgWith({ systemInput: 'deny' })
+  check('P37 deny 拒绝显式前台点击，但允许普通后台点击',
+    sysInput(denyCfg, 'computer_click', { x: 10, y: 10, foreground: true }).code === 'policy_system_input_denied'
+      && sysInput(denyCfg, 'computer_click', { x: 10, y: 10 }).decision === 'allow')
+  check('P38 deny 拒绝组合键/修饰键/私有拖拽/真实指针，允许单键与普通拖拽',
+    sysInput(denyCfg, 'computer_key', { key: 'ctrl+c' }).code === 'policy_system_input_denied'
+      && sysInput(denyCfg, 'computer_key', { key: 'a' }).decision === 'allow'
+      && sysInput(denyCfg, 'computer_click', { x: 1, y: 1, modifier: ['shift'] }).code === 'policy_system_input_denied'
+      && sysInput(denyCfg, 'computer_drag', { from_x: 1, from_y: 1, to_x: 2, to_y: 2, dwell_ms: 50 }).code === 'policy_system_input_denied'
+      && sysInput(denyCfg, 'computer_drag', { from_x: 1, from_y: 1, to_x: 2, to_y: 2 }).decision === 'allow'
+      && sysInput(denyCfg, 'computer_hover', { x: 1, y: 1, real: true }).code === 'policy_system_input_denied'
+      && sysInput(denyCfg, 'computer_hover', { x: 1, y: 1 }).decision === 'allow')
+  check('P39 deliveryMode=foreground 下 deny 拒绝普通点击；窗口激活/启动不受限',
+    sysInput(cfgWith({ systemInput: 'deny' }, { deliveryMode: 'foreground' }), 'computer_click', { x: 1, y: 1 }).code === 'policy_system_input_denied'
+      && sysInput(denyCfg, 'computer_activate', { window_id: 7, pid: 42 }).decision === 'allow'
+      && sysInput(denyCfg, 'app_launch', { name: 'Stub', bring_to_front: true }, null).decision === 'allow')
+  check('P40 deny 对 B1/B2/B3 无 UIA 目标生效，有可交互 UIA 时不误判',
+    sysInput(cfgWith({ systemInput: 'deny' }, { allowedApps: ['Stub'], syntheticPointer: 'auto' }),
+      'computer_click', { element: 0 }, emptyUia).code === 'policy_system_input_denied'
+      && sysInput(cfgWith({ systemInput: 'deny' }, { allowedApps: ['Stub'], syntheticPointer: 'auto' }),
+        'computer_click', { element: 0 }, withButton).decision === 'allow'
+      && classifySystemInput('computer_click', { element: 0 },
+        cfgWith({}, { allowedApps: ['Stub'], anchoredInput: 'cursor' }), emptyUia).reasons.includes('anchored_synthetic_input')
+      && !classifySystemInput('computer_click', { element: 0 },
+        cfgWith({}, { allowedApps: ['Other'], anchoredInput: 'cursor' }), emptyUia).required)
+  check('P41 ask 返回系统输入批准；子 Agent 直接拒绝',
+    sysInput(cfgWith({ systemInput: 'ask' }), 'computer_click', { x: 1, y: 1, foreground: true }).decision === 'ask'
+      && sysInput(cfgWith({ systemInput: 'ask' }), 'computer_click', { x: 1, y: 1, foreground: true }).approval?.key === 'system-input'
+      && sysInput(cfgWith({ systemInput: 'ask' }), 'computer_click', { x: 1, y: 1, foreground: true }, click.snapshot, 'subagent').code === 'policy_subagent_system_input')
+  check('P42 guarded 敏感应用 + systemInput=ask 组合为两个审批',
+    (() => {
+      const d = allow({ mode: 'guarded', sensitiveApps: ['Stub'], systemInput: 'ask' },
+        { tool: 'computer_click', args: { x: 10, y: 10, foreground: true }, snapshot: snap })
+      return d.decision === 'ask' && Array.isArray(d.approvals) && d.approvals.length === 2
+        && d.approvals.some((a) => a.key === 'app:Stub') && d.approvals.some((a) => a.key === 'system-input')
+    })())
+  check('P43 guarded 真实指针询问覆盖 hover(real=true)，不重复询问系统输入',
+    (() => {
+      const d = allow({ mode: 'guarded', systemInput: 'ask' },
+        { tool: 'computer_hover', args: { x: 1, y: 1, real: true }, snapshot: null })
+      return d.decision === 'ask' && d.approvals?.length === 1 && d.approvals[0].key === 'pointer:real'
+    })())
+  check('P44 自动升级策略：auto 放行 / deny 拒绝 / ask 询问 / 子 Agent 拒绝',
+    evaluateSystemInputEscalation(cfgWith({ systemInput: 'auto' })).decision === 'allow'
+      && evaluateSystemInputEscalation(cfgWith({ systemInput: 'deny' })).code === 'policy_system_input_denied'
+      && evaluateSystemInputEscalation(cfgWith({ systemInput: 'ask' })).decision === 'ask'
+      && evaluateSystemInputEscalation(cfgWith({ systemInput: 'ask' }), { origin: 'subagent' }).code === 'policy_subagent_system_input')
+}
 
 // ── guarded 询问 / 缓存 / fail-closed ─────────────────────────────────
 function questionsStub(label) {
@@ -346,10 +410,12 @@ async function setup(autonomy, { services = makeServices(), agent = agentMain } 
 {
   const { reg, exec } = await setup({}, { services: makeServices({ computerUse: { providerName: 'dsh-cua' } }) })
   const r = await callWith(reg, exec, 'computer_do', { action: 'status' })
-  check('I9 status 含策略与 provider 冲突提示',
+  check('I9 status 含策略与 provider 冲突提示（含 alpha 系统输入默认与边界）',
     r.ok === true && /策略：auto/.test(String(r.result)) && /Provider：dsh-cua/.test(String(r.result))
-      && /ui-cua\.enabled: false/.test(String(r.result)),
-    String(r.result).slice(0, 160))
+      && /ui-cua\.enabled: false/.test(String(r.result))
+      && /0\.4\.0-alpha\.1/.test(String(r.result)) && /blockSystemInput: true/.test(String(r.result))
+      && /hostWindowGuard/.test(String(r.result)),
+    String(r.result).slice(0, 260))
 }
 {
   const { reg, exec } = await setup({}, { services: makeServices({ computerUse: { providerName: '' } }) })
@@ -417,6 +483,46 @@ async function setup(autonomy, { services = makeServices(), agent = agentMain } 
   check('I16 right_click relative 换算',
     r.ok === true && clickCall?.args.x === 400 && clickCall?.args.y === 300,
     JSON.stringify(clickCall?.args || {}))
+}
+{
+  const { reg, exec } = await setup({ systemInput: 'deny' })
+  const r = await callWith(reg, exec, 'computer_click', { x: 10, y: 10, foreground: true })
+  check('I17 systemInput=deny 拒绝前台点击且零派发',
+    r.ok === false && /policy_system_input_denied/.test(String(r.result))
+      && !calls.some((c) => c.tool === 'click'),
+    String(r.result).slice(0, 100))
+  const bg = await callWith(reg, exec, 'computer_click', { x: 10, y: 10 })
+  check('I18 systemInput=deny 后台点击仍放行',
+    bg.ok === true && calls.some((c) => c.tool === 'click' && c.args.delivery_mode === 'background'),
+    String(bg.result).slice(0, 100))
+  const key = await callWith(reg, exec, 'computer_key', { key: 'ctrl+c' })
+  check('I19 systemInput=deny 组合键零派发', key.ok === false && /policy_system_input_denied/.test(String(key.result))
+    && !calls.some((c) => c.tool === 'hotkey'), String(key.result).slice(0, 100))
+}
+{
+  const svc = questionsStub((q) => q.options[0].label)
+  const { reg, exec } = await setup({ systemInput: 'ask' }, { services: makeServices({ userQuestions: svc }) })
+  const r1 = await callWith(reg, exec, 'computer_click', { x: 10, y: 10, foreground: true })
+  const r2 = await callWith(reg, exec, 'computer_click', { x: 11, y: 11, foreground: true })
+  check('I20 systemInput=ask 批准后放行且只问一次',
+    r1.ok === true && r2.ok === true && svc.calls === 1 && calls.filter((c) => c.tool === 'click').length >= 2,
+    `calls=${svc.calls}`)
+}
+{
+  const svc = questionsStub((q) => q.options[1].label)
+  const { reg, exec } = await setup({ systemInput: 'ask' }, { services: makeServices({ userQuestions: svc }) })
+  const r = await callWith(reg, exec, 'computer_click', { x: 10, y: 10, foreground: true })
+  check('I21 systemInput=ask 拒绝后零派发',
+    r.ok === false && /policy_approval_denied/.test(String(r.result)) && !calls.some((c) => c.tool === 'click'),
+    String(r.result).slice(0, 100))
+}
+{
+  const subAgent = { id: 'policy-sys-sub', session: { header: { origin: 'subagent' } } }
+  const { reg, exec } = await setup({ systemInput: 'ask' }, { agent: subAgent })
+  const r = await callWith(reg, exec, 'computer_click', { x: 10, y: 10, foreground: true })
+  check('I22 子 Agent 在 systemInput=ask 下被拒且零派发',
+    r.ok === false && /policy_subagent_system_input/.test(String(r.result)) && !calls.some((c) => c.tool === 'click'),
+    String(r.result).slice(0, 100))
 }
 
 cleanupWork(work)

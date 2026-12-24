@@ -359,6 +359,27 @@ const observeArgs = { window: '4242', mode: 'ax' }
   check('B18 autonomy 默认放行', pass.ok === true, ok.raw(pass).slice(0, 60))
 }
 
+// B18d autonomy.systemInput：默认 auto；deny 拒绝显式前台/系统输入但后台仍放行
+{
+  const before = stubCalls().filter((c) => c.tool === 'click').length
+  const t = await freshConfig({ autonomy: { systemInput: 'deny' } })
+  await t.call('screen_observe', observeArgs)
+  const denied = await t.call('computer_click', { x: 5, y: 5, foreground: true })
+  const afterDenied = stubCalls().filter((c) => c.tool === 'click').length
+  check('B18d autonomy.systemInput=deny 拒绝显式前台且零派发',
+    denied.ok === false && /policy_system_input_denied/.test(t.raw(denied))
+      && afterDenied === before, t.raw(denied).slice(0, 110))
+  const bg = await t.call('computer_click', { x: 6, y: 6 })
+  const bgCall = lastStubCall('click')
+  check('B18e autonomy.systemInput=deny 后台点击仍放行',
+    bg.ok === true && bgCall?.args?.delivery_mode === 'background',
+    t.raw(bg).slice(0, 90))
+  const key = await t.call('computer_key', { key: 'ctrl+c' })
+  check('B18f autonomy.systemInput=deny 组合键被拒',
+    key.ok === false && /policy_system_input_denied/.test(t.raw(key)),
+    t.raw(key).slice(0, 110))
+}
+
 // B18b autonomy.approvalTimeoutMs：嵌套键值透传，默认 false 不传 timeoutMs（旧宿主兼容）
 {
   const t = await freshConfig({ autonomy: { mode: 'guarded', sensitiveApps: ['Notepad'], approvalTimeoutMs: 4321 } })

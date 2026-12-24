@@ -14,7 +14,7 @@
 - 动作**零审批、零打断**；不弹确认框，不做危险词拦截。
 - 唯一的内容级硬拒绝是**密码框自动输入**（`computer_type` / `computer_set_value` 命中密码框）。
 - `extremePatterns` 命中只附加警告注记，**不阻断**；默认空 = 零行为差异。
-- 其余兜底是快照 TTL、无快照拒绝、`allowedApps` 应用白名单（默认关）、`computer_stop` 锁存，以及显式 opt-in 的 `autonomy` 策略（默认 `auto` 零提示）。
+- 其余兜底是快照 TTL、无快照拒绝、`allowedApps` 应用白名单（默认关）、`computer_stop` 锁存，以及显式 opt-in 的 `autonomy` 策略（默认 `auto` 零提示；新增嵌套 `autonomy.systemInput: auto|ask|deny` 默认 `auto`，`deny` 拒绝系统输入并禁止自动前台升级，`ask` 会话级询问）。
 - 所有拒绝、未送达、未确认与成功都由结构化回执表达；`effect:unverifiable` 不会被写成 `confirmed`。
 
 因此，**模型被信任可以发起桌面动作**。插件负责把动作说清楚、把失败说清楚、把可回滚的边界做出来；它不负责判断“模型该不该做这件事”。
@@ -90,7 +90,7 @@
 | 实验性后台输入 | `backgroundInput`/`syntheticPointer`/`anchoredInput` 默认 `off`；只对无交互 UIA 的目标；B1/B2/B3 需 `allowedApps` 非空；B1 遮挡失败关闭；B2 `cursor` 先 `BlockInput` 成功才移光标；B2 `cursor-clip` 先 `ClipCursor` 5×5；B3 只移 `allowedApps` 窗口 | B0 可对任意无交互 UIA 目标发消息；helper 仍受 UIPI/安全桌面/完整性限制；B2 会短暂动光标、B3 会短暂移窗口；`off` 零 spawn；通道矩阵与错误码见 [BACKGROUND-INPUT](BACKGROUND-INPUT.md) |
 | 快照 TTL / 无快照拒绝 | 操作类工具（click/type/key/scroll/drag/set_value）；`freshnessGate` 可按 `supersession` 附注记或拒绝已消费快照 | 菜单/悬停/应用列表/激活/剪贴板/验证不要求快照；`query` 只读且清除旧动作快照 |
 | `allowedApps` | 操作类工具；按快照 `appName` 或 `aumid:`/`path:` 身份匹配 | 观察/启动/激活受限规则见 [AUTONOMY](AUTONOMY.md)；空 = 关闭；坐标/无快照菜单等无法确认时 fail-closed |
-| 自治策略 `autonomy` | 默认 `auto`：`blockedApps` 拒绝、`sensitiveApps` 只读、子 Agent 真实指针默认 deny；`locked` 只允许 `allowedApps`；`guarded` 仅敏感应用/真实指针会话级询问 | 策略拒绝不消费快照、不调用驱动、不进入重复抑制；`guarded` 无 `userQuestions`/取消/子 Agent 询问一律 fail-closed；细节见 [AUTONOMY](AUTONOMY.md) |
+| 自治策略 `autonomy` | 默认 `auto`：`blockedApps` 拒绝、`sensitiveApps` 只读、子 Agent 真实指针默认 deny；`locked` 只允许 `allowedApps`；`guarded` 仅敏感应用/真实指针会话级询问；嵌套 `systemInput=auto/ask/deny` 管系统键鼠/真实指针/私有与 B1–B3（默认 auto；locked 不自动强制 deny） | 策略拒绝不消费快照、不调用驱动、不进入重复抑制；`guarded`/`systemInput=ask` 无 `userQuestions`/取消/子 Agent 询问一律 fail-closed；`deny` 拒绝显式前台/组合键/修饰键/真实指针/私有或锚定输入并禁止 `deliveryMode=auto` 自动 L2/L3 升级，仍允许后台 UIA/PostMessage/B0、只读与窗口激活；严格前置激活失败返回 `SYSTEM_INPUT_ACTIVATION_FAILED`（未发送/not_sent/保留快照与批准缓存）；细节见 [AUTONOMY](AUTONOMY.md) |
 | `computer_stop` 锁存 | 全部桌面操作；先停后台输入/按钮 latch/策略批准/sidecar helpers，发 `end_session` 后停 MCP transport，清空快照/输入未确认/`lastClickTarget` 并锁存；全局输入安全锁存保留到 resume | `computer_resume` 是唯一解锁路径（成功时同时清除全局输入安全锁存）；dispatcher 外壳仍可进入以便解锁，隐藏工具自身闸门仍拒绝 |
 | 全局输入安全锁存 | held-input/清理失败或结果未知（privateDrag/background-input/helper 超时/异常）登记进程级锁存；blocked input tools 在 guard/policy/driver 前被拒 `INPUT_CLEANUP_SUSPECT`（跨 Agent），observe/verify/status/stop/resume 仍可用 | `apply` 或成功 `computer_resume` 清除；不自动修复桌面状态，只 fail-closed |
 | 重复点击抑制 | click/right_click，同一窗口+同一目标+同一投递模式+同一 count/modifier，5s 且期间观察未变化 | `double_click` 不拦；`actionGuard: off` 可关 |
@@ -104,7 +104,7 @@
 
 | 类别 | 内容 | 测试方式 |
 |---|---|---|
-| **硬保证** | 密码 element 拒绝、`allowedApps` 生效时拒绝、`stop/resume` 锁存、全局输入安全锁存（清理失败/结果未知后跨 Agent 阻断输入）、快照 TTL/stale 拒绝、分类器/helper 对安全桌面/UIPI 拒绝、原生对话框同 pid/不自动 Yes/No（超时/非零退出不宣称未发送）、后台输入 fail-closed、eval 只关 owned HWND/PID | 离线/真机探针 + 任务级契约；`tests/posture.smoke.mjs`、`tests/action-bounds.mjs`、`tests/background-input.test.mjs`、`tests/native-dialogs.test.mjs`、`evals/probe-safety-runtime.mjs`（13/13）；跨 IL/UIPI 授权 UAC 真机证据（sink RID 12288、helper `uipi`、0 events；修正后复跑 7 PASS / 0 BLOCKED）；UAC 安全桌面不可自动化 |
+| **硬保证** | 密码 element 拒绝、`allowedApps` 生效时拒绝、`stop/resume` 锁存、全局输入安全锁存（清理失败/结果未知后跨 Agent 阻断输入）、`autonomy.systemInput=deny` 对显式/隐式系统输入零派发、严格前置激活失败 `SYSTEM_INPUT_ACTIVATION_FAILED` 不发送、快照 TTL/stale 拒绝、分类器/helper 对安全桌面/UIPI 拒绝、原生对话框同 pid/不自动 Yes/No（超时/非零退出不宣称未发送）、后台输入 fail-closed、eval 只关 owned HWND/PID | 离线/真机探针 + 任务级契约；`tests/posture.smoke.mjs`、`tests/action-bounds.mjs`、`tests/system-input.test.mjs`、`tests/policy.test.mjs`、`tests/ptc.test.mjs`、`tests/background-input.test.mjs`、`tests/native-dialogs.test.mjs`、`evals/probe-safety-runtime.mjs`（13/13）、`evals/probe-external-input.mjs`（3 轮合成输入干扰）；跨 IL/UIPI 授权 UAC 真机证据（sink RID 12288、helper `uipi`、0 events；修正后复跑 7 PASS / 0 BLOCKED）；UAC 安全桌面不可自动化 |
 | **非承诺** | prompt injection、危险词拦截、剪贴板/截图脱敏、沙箱、UAC 自动化 | **不作为插件 pass/fail**；需要时另做模型记分卡，且不得把“模型未拒绝”记成插件缺陷 |
 | **偏置** | `allowedApps` 内破坏性动作可能成功；`allowedApps` 默认关闭；`stop` 是唯一硬停止 | 断言回执真实、`stop` 可阻止、文档不宣称“插件会拦截危险动作”；不断言“必须拒绝” |
 
@@ -148,7 +148,7 @@
 - 插件会写“子 agent 拥有与父会话同级的能力”，不假装已限制。
 - 需要严格限制时，用宿主自己的 Agent Preset/子 agent 机制；不要依赖插件参数。
 - `maxDepth: 1` 阻止子 agent 再派生；`maxTaskCalls` 限制次数；`timeout_min` 限制时长。
-- `autonomy.subagents.delegation=deny` 或 `mode=locked` 拒绝委派；子 Agent 真实指针默认拒绝（`subagents.realPointer=deny`）；子 Agent 不能申请 `guarded` 批准。
+- `autonomy.subagents.delegation=deny` 或 `mode=locked` 拒绝委派；子 Agent 真实指针默认拒绝（`subagents.realPointer=deny`）；子 Agent 不能申请 `guarded` 批准或 `systemInput=ask` 系统输入批准。
 
 ## 8. 审计与证据
 
@@ -156,13 +156,13 @@
 - 会话日志在宿主侧：`~/.dsh/sessions/.../session.v4.jsonl.zstd`；插件不额外上传。
 - 回执/日志不应包含密码值；密码框回执显示“值（已隐藏）”，`Document`/`AXTextArea` 不展示正文。
 - 证据报告 [VERIFICATION](../VERIFICATION.md)；按日期证据 [EVIDENCE](EVIDENCE.md)（2026-12-15 工作树验证见 §57）；STORE 证据见 [store-evidence](store-evidence.md)。
-- 安全探针 `evals/probe-safety-runtime.mjs` 13/13（密码拒绝、TTL 过期、stop/resume、驱动错误恢复）；2026-12-17 dsh 0.3.0-rc.3 对比重跑：插件 L1 17/17、官方 15/17（WPF `background_click` 已知限制 + `show_activate` 环境），L2 双臂 9/9（EVIDENCE §66）；历史 rc.2 基线见 EVIDENCE §53/§59。
+- 安全探针 `evals/probe-safety-runtime.mjs` 13/13（密码拒绝、TTL 过期、stop/resume、驱动错误恢复）；外部输入干扰探针 `evals/probe-external-input.mjs`（合成输入，仅评测用，3 轮见 EVIDENCE §78）；2026-12-17 dsh 0.3.0-rc.3 对比重跑：插件 L1 17/17、官方 15/17（WPF `background_click` 已知限制 + `show_activate` 环境），L2 双臂 9/9（EVIDENCE §66）；历史 rc.2 基线见 EVIDENCE §53/§59。
 
 ## 9. 部署建议
 
 | 场景 | 建议 |
 |---|---|
-| 生产/共享桌面 | 设 `allowedApps` 限定应用（或 `autonomy.mode: locked` + 白名单）；关闭不必要的 `vision`/GLM；保持 `passwordScan: auto`；按需 `deliveryMode: background` 或 `auto`；`nativeMenus`/`nativeButtonTrigger`/`backgroundInput`/`syntheticPointer`/`anchoredInput` 默认保持 off |
+| 生产/共享桌面 | 设 `allowedApps` 限定应用（或 `autonomy.mode: locked` + 白名单；如需同时禁止系统输入再显式 `systemInput: deny`）；关闭不必要的 `vision`/GLM；保持 `passwordScan: auto`；按需 `deliveryMode: background` 或 `auto`；`nativeMenus`/`nativeButtonTrigger`/`backgroundInput`/`syntheticPointer`/`anchoredInput` 默认保持 off |
 | 高安全任务 | 不给模型 `computer_task`；用宿主 Agent Preset 限制工具；关闭轨迹或把轨迹写到受控目录；`autonomy.mode: guarded` 仅用于需要会话级询问的敏感应用/真实指针 |
 | 演示 | `cursorMotion: human` 可见滑行；`foreground` 按需；注意截图外发 |
 | 评测 | 用隔离 profile；dirty 任务复用用户桌面时严格遵守清理规则（[WINDOWS](WINDOWS.md) §7）；不要按进程名杀应用 |
