@@ -244,7 +244,7 @@ humanAction / type / key / scroll / drag / set_value
 
 - 默认 `supersession: note`：同一快照可连续动作，只附一致性注记；`enforce`：已消费快照的第二次动作被拒绝；`off`：关闭注记/拒绝。所有动作应在投递前求值。
 - 元素点击同样受 TTL 约束；过期直接 `[snapshot_expired]`。`markConsumed` 只记录最后一次动作；`markSuspect` 表示状态不确定，不阻断后续动作。
-- `screen_zoom` 不再手算 `crop.scale`：驱动 0.23.2 会加约 20% padding 并可能缩放，正常 zoom 输出 `fromZoom=true/coordinateSpace=zoom-image-px`，点击/拖拽必须加 `from_zoom=true`；插件按 pid 记录最近 zoom（per-Agent `lastZoom`），要求与当前快照同 pid/window 且晚于当前观察。整窗回退图 `fromZoom=false`，坐标为 window-screenshot-px。请求区域宽 >500px 在插件侧直接失败，不调用驱动。0.52+ zoom 前若缺 capture，会先 `ensureCaptureContext`。
+- `screen_zoom` 不再手算 `crop.scale`：驱动 0.23.2 会加约 20% padding 并可能缩放，正常 zoom 输出 `fromZoom=true/coordinateSpace=zoom-image-px`，点击/拖拽必须加 `from_zoom=true`；插件按 pid 记录最近 zoom（per-Agent `lastZoom`），要求与当前快照同 pid/window 且晚于当前观察。0.87 无 `zoom` 时插件本地裁剪整窗 PNG（无 padding/缩放，`noteZoom` 保存 `local/windowRect`，`mapLocalZoomPoint` 1:1 映射 `from_zoom` 坐标后再按普通坐标派发）。整窗回退图 `fromZoom=false`，坐标为 window-screenshot-px。请求区域宽 >500px 在插件侧直接失败，不调用驱动。0.52+ zoom 前若缺 capture，会先 `ensureCaptureContext`。
 - 动作回执不携带 snapshot id，观察回执是唯一 id 来源；native/vision 全量观察在文本中回显当前 id，query 回执明确旧快照已清除。
 - `nativeImage=auto/compact` 不做整窗 zoom：驱动 zoom 区域宽上限 500px，无法整窗缩放；超限时明确失败并提示改 ax/vision 或 screen_zoom。
 

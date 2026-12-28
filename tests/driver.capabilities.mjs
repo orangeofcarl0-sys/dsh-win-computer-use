@@ -11,6 +11,8 @@ import {
 import {
   configureDriver, ensureDriverInfo, resetDriverInfo, getDriverInfoSync,
 } from '../lib/driver/info.js'
+import { cropPng, readPngHeader, mapLocalZoomPoint, noteZoom, getLastZoom, clearZoom } from '../lib/observe.js'
+import { inflateSync } from 'node:zlib'
 
 let failures = 0
 const check = (name, fn) => {
@@ -100,6 +102,28 @@ check('C5 0.53.0 → latest，flat window + screenshot_frame；0.87 工具面兼
   assert.deepEqual(hovT.args, { session: 's', x: 10, y: 20, target: { kind: 'window', pid: 1, window_id: 7 } })
   const old = mapToolRequest('hotkey', { keys: ['ctrl', 's'] }, capabilitiesFor({ version: '0.52.13' }))
   assert.equal(old.tool, 'hotkey')
+  // 0.87 本地裁剪 zoom：PNG 裁剪 + 1:1 坐标映射（图内像素 → 窗口截图坐标）
+  const fixture = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAECAIAAAA8r+mnAAAAbElEQVR4nGNgYGRiYWXj4OTi4eUTEBQSERWTkJSSkZVjUFBUUlFV09DU0tHVMzA0MjE1s7C0srG1Y3BwdHJxdfPw9PLx9QsIDAoJDYuIjIqJjWNISExKSU3LyMzKyc0rKCwqKS2rqKyqqa0DAA7xF6Hf6E6tAAAAAElFTkSuQmCC', 'base64')
+  assert.equal(readPngHeader(fixture)?.width, 8)
+  const cropped = cropPng(fixture, { x: 2, y: 1, w: 3, h: 2 })
+  const ch = readPngHeader(cropped.png)
+  assert.equal(ch?.width, 3)
+  assert.equal(ch?.height, 2)
+  const idatLen = cropped.png.readUInt32BE(33)
+  const raw = inflateSync(cropped.png.subarray(41, 41 + idatLen))
+  // 源 RGB 像素值 = (y*8+x)*4+c；裁剪后应为 x=2..4,y=1..2
+  assert.deepEqual([...raw.subarray(0, 10)], [0, 40, 41, 42, 44, 45, 46, 48, 49, 50])
+  assert.throws(() => cropPng(Buffer.from('not-png'), { x: 0, y: 0, w: 1, h: 1 }))
+  assert.deepEqual(mapLocalZoomPoint({ local: true, imageW: 100, imageH: 50, windowRect: { x: 20, y: 10, w: 200, h: 100 } }, 50, 25), { x: 120, y: 60 })
+  assert.equal(mapLocalZoomPoint({ imageW: 100, imageH: 50 }, 50, 25), null)
+  assert.equal(mapLocalZoomPoint({ local: true, imageW: 100, imageH: 50, windowRect: { x: 20, y: 10, w: 200, h: 100 } }, NaN, 25), null)
+  // noteZoom 必须保留本地裁剪窗口矩形（曾漏存导致 from_zoom 仍透传给 0.87 被拒）
+  clearZoom(4242)
+  noteZoom(4242, 7, { imageW: 160, imageH: 80, local: true, windowRect: { x: 228, y: 101, w: 160, h: 80 } })
+  assert.deepEqual(mapLocalZoomPoint(getLastZoom(4242, 7), 80, 40), { x: 308, y: 141 })
+  noteZoom(4242, 7, { imageW: 160, imageH: 80 })
+  assert.equal(mapLocalZoomPoint(getLastZoom(4242, 7), 80, 40), null)
+  clearZoom(4242)
 })
 
 check('C6 显式 legacy 覆盖新版本能力', () => {

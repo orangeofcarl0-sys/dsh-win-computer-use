@@ -2,7 +2,7 @@
 
 > 目的：让插件在用户安装的**不同 cua-driver 版本**上保持同一套内部语义，并记录持久 MCP 传输、请求/响应归一化、能力探测与错误分类的内部规范。
 > 读者：维护者、驱动适配者、排障者。
-> 状态：当前实现｜最后核对 2026-12-28（实测 0.23.2 → 0.52.13；0.53.0 按发布说明预留，未真机验证；2026-12-28 对 0.87.0 完成隔离 canary 与首轮适配层：MCP 串行化、CLI `--socket`、hotkey→press_key、move_cursor→hover、zoom 整窗回退、verify_state fail-closed unknown、foreground_changed/background_occluded 归一化；**默认仍只支持 0.52.13，不覆盖/升级安装驱动，0.87 尚未做全量回归**，详见 [EVIDENCE](EVIDENCE.md) §90/§93；Windows 0.52+ 默认持久 MCP stdio，初始化失败/旧驱动回退 CLI）。
+> 状态：当前实现｜最后核对 2026-12-28（实测 0.23.2 → 0.52.13；0.53.0 按发布说明预留，未真机验证；2026-12-28 对 0.87.0 完成隔离 canary 与两轮适配层：MCP 串行化、CLI `--socket`、hotkey→press_key、move_cursor→hover、zoom 本地 PNG 裁剪+from_zoom 1:1 映射、verify_state fail-closed unknown、foreground_changed/background_occluded 归一化、bring_to_front 十六进制 HWND 归一化、type_text 前台预激活；**默认仍只支持 0.52.13，不覆盖/升级安装驱动，0.87 尚未做全量 oracle/L1/L2 回归**，详见 [EVIDENCE](EVIDENCE.md) §90/§93–§95；Windows 0.52+ 默认持久 MCP stdio，初始化失败/旧驱动回退 CLI）。
 > 相关文档：[COMPATIBILITY](COMPATIBILITY.md) · [WINDOWS](WINDOWS.md) · [ERRORS](ERRORS.md) · [RUNTIME-PIPELINE](RUNTIME-PIPELINE.md) · [ARCHITECTURE](ARCHITECTURE.md) · [EVIDENCE](EVIDENCE.md)。
 
 > **2026-12-17 未发布工作树增量**：`lib/cua.js` 的 `cuaCall`/`cuaDeliver` 在派发前后校验 `sessionGeneration`，跨代返回 `[generation_stale]` 且不提交状态；驱动接口/能力探测/错误分类未变；新增的 DWM/宿主扫描/OCR/像素/弹窗脚本属于插件 helper（非驱动工具），不改变默认驱动请求/坐标空间；`screen_observe` 帧 hash/尺寸元数据与 `imageDedup` 只作用于插件侧附件/截图 flow。
@@ -94,7 +94,7 @@ initialize → notifications/initialized → tools/call（可并发多个 id）
 
 ### 2.3 `zoom`
 
-统一 `{ screenshot_png_b64, width, height, mime_type }`；接受 `mime_type|screenshot_mime_type|mime|format`。`screen_zoom` 用归一后的 MIME，不再写死 JPEG。0.87 移除 `zoom` 工具：`screenZoom` 走整窗截图直读回退（`fromZoom:false`，明确提示不要用 `from_zoom`；暂无区域裁剪/from_zoom 等价能力）。
+统一 `{ screenshot_png_b64, width, height, mime_type }`；接受 `mime_type|screenshot_mime_type|mime|format`。`screen_zoom` 用归一后的 MIME，不再写死 JPEG。0.87 移除 `zoom` 工具：`screenZoom` 先用 `get_window_state(include_accessibility_tree:false, include_screenshot:true, screenshot_format:"png")` 取整窗 PNG，由插件内联纯 Node PNG 裁剪（`node:zlib` only，8-bit 非隔行灰度/RGB/灰度+α/RGBA、行滤波 0–4）按 PNG 实际像素空间裁剪并返回 `fromZoom:true` / `coordinateSpace=zoom-image-px`（无驱动 padding/缩放）；`from_zoom` 坐标由 `mapLocalZoomPoint` 1:1 映射回窗口截图坐标后按普通坐标派发（0.87 `click` 不接受 `from_zoom` 参数）；`noteZoom` 保存基础 `local/windowRect`，要求同 pid/window 且 zoom 不早于当前观察。PNG 不可用/裁剪失败仍回退整窗直读（`fromZoom:false`）。
 
 ### 2.4 回执与拒绝
 
@@ -104,6 +104,8 @@ initialize → notifications/initialized → tools/call（可并发多个 id）
 - `verified:false` 且无 `effect` → `effect:'unverifiable'`；
 - 0.87 的 `background_occluded`（`effect:'refused'`，建议 foreground）按 `background_unavailable` 参与 L2 升级（`lib/classify.js`）；
 - 0.87 的 `foreground_changed`（`effect:'unverifiable'` + `error` 文案说 click was sent/do not repeat）在 `v087` 归一化时把 `error` 降为 `warning`，保留 unverifiable 而不是误判引擎拒绝；
+- 0.87 的 `bring_to_front` 把 `previous_fg_hwnd/now_fg_hwnd/target_hwnd` 返回为十六进制字符串（如 `"0x710174c"`）；`normalizeReceipt` 将这类字符串归一为数字 HWND，否则插件恢复原前台时把字符串当 `window_id` 被驱动判越界（`bring_to_front_window_id_out_of_range`），前台动作后原前台未恢复；
+- `cuaDeliver` 对 `caps.v087` 的 `type_text` 在强制前台/L2 前台重试前先 `bring_to_front` → foreground 输入 → 恢复原前台（`bringToFrontAndRun` preflight）；规避 0.87 驱动在目标原本非前台时“激活后立即 SendInput”丢首字符（WPF 实测 `BG-OK` → `G-OK`）；受 `escalationGate` 系统输入策略与 generation 校验约束，0.52 行为不变；
 - 保留 `previous_fg_hwnd`/`route`/`foreground_restored` 等未知字段。
 
 `engineRefusal` 识别的负向词汇：
@@ -170,13 +172,13 @@ initialize → notifications/initialized → tools/call（可并发多个 id）
 
 > **capture-only 实测（0.52.13）**：先 `tree_format:"elements"` 得到 `snapshot_id=s00000206`；再 `include_accessibility_tree:false, include_screenshot:true` 返回**同一个 snapshot_id**、`capture_id` 和 36KB 截图；旧 `element_token` 的 background click 成功，坐标 click 与 `zoom` 也成功。因此 0.52+ 的像素预取不再需要 `markTokensStale`；0.23.2 没有该参数，保留旧路径。真机 t17 从 post-fix 86 步降到 29 步。
 
-### 4.1 0.87.0 适配层首轮 canary（2026-12-28，默认驱动仍 0.52.13）
+### 4.1 0.87.0 适配层两轮 canary（2026-12-28，默认驱动仍 0.52.13）
 
 - **传输**：`createMcpTransport` 支持 `serialize`/`setSerialize(true)`，`cuaCall` 在 `caps.serializeMcp` 时串行化 `tools/call`（解决 `A turn is in progress. No actions queued.`；0.52 默认仍并发按 id 配对）；CLI `call` 在 socket 非空时显式传 `--socket <socket>`（0.87 CLI 不再读取环境变量，避免误连默认 0.52 daemon）。
 - **工具映射**：见 §3 的 `v087` 段；`hotkey→press_key`、`move_cursor→hover` 由 `mapToolRequest` 完成。
-- **观察/动作**：`get_window_state` 新响应由归一化兼容；`click`/`type_text`/`press_key` 旧参数仍兼容；`zoom` 回退整窗截图（`fromZoom:false`）；`verify_state` 不存在时 `computer_verify(expect)` 返回 `unknown(verify_state_unsupported)`（fail-closed，不是成功）；窗口 `hover` 前在 `v087` 下补 capture-only 截图上下文（否则 `screenshot_context_missing`）。
-- **隔离 canary 结果**：`probe-plugin-perf --profiles default --rounds 1` 在独立 0.87 daemon/pipe 上 **12/12 PASS**（default 7 项 + default-ptc 5 项）；`background_text` 复跑 3/3 PASS；CLI transport `ax_full` 1/1 PASS；扩展 canary：`default,ablation --rounds 1` **24/24 PASS**、`verify-runtime` **18/18 PASS**、宿主探针 `restart 12/12`/`ptc 8/8`/`task 6/6`。报告见 `%TEMP%/canary087-adapter-*.json`、`%TEMP%/canary087-adapter2-*.json` 与 [EVIDENCE](EVIDENCE.md) §93/§94。
-- **边界**：未覆盖安装驱动；未跑全量 oracle/perf/L1/L2/真实应用；0.87 真实模型/深树/`max_depth` 语义（F2）仍待验证；`zoom` 无区域裁剪、`verify_state` 无本地谓词等价实现；默认行为保持 0.52.13 基线。
+- **观察/动作**：`get_window_state` 新响应由归一化兼容；`click`/`type_text`/`press_key` 旧参数仍兼容；`zoom` 由本地 PNG 裁剪实现区域直读与 `from_zoom` 1:1 映射（失败时回退整窗 `fromZoom:false`）；`verify_state` 不存在时 `computer_verify(expect)` 返回 `unknown(verify_state_unsupported)`（fail-closed，不是成功）；窗口 `hover` 前在 `v087` 下补 capture-only 截图上下文（否则 `screenshot_context_missing`）；`bring_to_front` 十六进制 HWND 归一化为数字；`type_text` 前台预激活见 §3。
+- **隔离 canary 结果**：首轮 `probe-plugin-perf --profiles default --rounds 1` **12/12 PASS**、`background_text` 3/3、CLI `ax_full` 1/1；扩展 1 轮 `default,ablation` **24/24 PASS**、`verify-runtime` **18/18 PASS**、宿主探针 `restart 12/12`/`ptc 8/8`/`task 6/6`（[EVIDENCE §93/§94](EVIDENCE.md)）；二轮修复后 3 轮 72 项全矩阵（`default,ablation --rounds 3`）结果见 [EVIDENCE §95](EVIDENCE.md)（只剩 0.87 上游 foreground `press_key` 组合键偶发丢键的 `ptc_paste` 间歇失败）；`background_text` 最终代码 3/3 PASS；本地裁剪 zoom 烟测通过（`fromZoom:true`、图内坐标 1:1 映射、click `clicks 0→1`、drag 派发成功）；`verify-runtime` 18/18 PASS（`screen_zoom` 区域直读 PNG）。报告见 `%TEMP%/canary087-*.json` 与 [EVIDENCE](EVIDENCE.md) §93–§95。
+- **边界**：未覆盖安装驱动；未跑完整 oracle 41/L1/L2/真实应用/真实模型；0.87 真实模型/深树/`max_depth` 语义（F2）仍待验证；`verify_state` 无本地谓词等价实现；0.87 foreground `press_key` 组合键偶发丢修饰/丢键（`ptc_paste` 约 10%，回执 unverifiable，插件不自动重试）；默认行为保持 0.52.13 基线。
 
 ## 5. 错误分类
 

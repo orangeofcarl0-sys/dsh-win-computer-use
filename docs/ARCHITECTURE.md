@@ -345,7 +345,7 @@ flowchart TD
 - 原始元素 `frame` 是屏幕物理像素；`mapElementsForModel` 在输出时减去 `screenOrigin`（`bounds.x/y`），得到 window-screenshot-px。
 - 快照条目 x/y 存**点击空间**（已减 `screenOrigin`）；原始 frame 只在当次观察内用于密码标记/渲染。模型看到的文本、结构化 elements、快照条目、点击输入四者同空间。
 - 输入类元素的当前值进入文本 `值="..."` 与 `elements.value`（密码/文档正文除外）；每次观察附 `自上次观察` 差分（标题/值/状态栏/元素增删），供 unverifiable 动作确认。
-- `screen_zoom` 输出 `crop{x,y,w,h}`（请求区域）与 `fromZoom`：正常 zoom 的 `coordinateSpace=zoom-image-px`，图内坐标必须用 `computer_click(x,y,from_zoom=true)` 让驱动换算（驱动会加约 20% padding 并可能缩放）；整窗回退图 `fromZoom=false`，坐标为 window-screenshot-px。`screenOrigin` 只用于再换算到屏幕绝对坐标。
+- `screen_zoom` 输出 `crop{x,y,w,h}`（请求区域）与 `fromZoom`：正常 zoom 的 `coordinateSpace=zoom-image-px`，图内坐标必须用 `computer_click(x,y,from_zoom=true)` 让驱动换算（驱动会加约 20% padding 并可能缩放）；0.87 无 `zoom` 工具时插件对整窗 PNG 做本地裁剪（无 padding/缩放，`from_zoom` 由 `mapLocalZoomPoint` 按 `noteZoom` 保存的 `windowRect` 1:1 映射回窗口截图坐标，再按普通坐标派发）；整窗回退图 `fromZoom=false`，坐标为 window-screenshot-px。`screenOrigin` 只用于再换算到屏幕绝对坐标。
 - `from_zoom` 对 click/double/right 与 drag 开放；drag 的起终点都按 zoom 图坐标解释。插件按 `pid` 记录最近 zoom（per-Agent `lastZoom`），要求与当前快照同 pid/window 且 zoom 晚于当前观察，否则返回 `[zoom_missing]/[zoom_stale]`。
 - `relative: true` 把 click/drag/hover(real=false) 坐标按快照截图宽高的 0–999 整数千分比换算并 clamp；缺尺寸返回 `[relative_coordinate_unavailable]`；与 `from_zoom`/`element` 互斥（`[relative_from_zoom_conflict]`/`[relative_coordinate_invalid]`）。
 - click 家族的 `modifier` 在 Windows 上必须前台 SendInput；插件在 modifier 非空时自动 `forceForeground` 并恢复原前台。drag 的 `modifier` 在 0.39+ 驱动原生可用；0.23.2/`dragEngine:private`/`dwell_ms` 走私有 helper。

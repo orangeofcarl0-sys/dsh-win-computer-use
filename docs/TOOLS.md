@@ -134,10 +134,10 @@
 | `x2` / `y2` | integer | 否 | 窗口截图宽/高 | 区域右下角；`x2-x1` 必须 ≤ 500 |
 
 - `force_image` 可选：`imageDedup=auto` 时强制重新附当前截图。
-- 驱动会对裁剪加约 20% padding 并可能缩放；**不要手算 `crop.scale`**。
+- 驱动会对裁剪加约 20% padding 并可能缩放；**不要手算 `crop.scale`**。cua-driver 0.87+ 无 `zoom` 工具时改由插件本地裁剪整窗 PNG（无 padding/缩放，`from_zoom=true` 由插件 1:1 映射回窗口截图坐标；PNG 不可用/裁剪失败回退整窗 `fromZoom:false`）。
 - 返回 `crop`（请求区域）、`fromZoom`、`coordinateSpace=zoom-image-px`、`image`。
 - 图内坐标必须用 `computer_click/drag(..., from_zoom=true)`；插件要求 zoom 晚于当前观察、同 pid/window，否则 `[zoom_missing]`/`[zoom_stale]`。
-- 需要当前模型支持 image 输入；读文字优先 `screen_observe(mode:"native")`（无损 PNG），zoom 是有损 JPEG。
+- 需要当前模型支持 image 输入；读文字优先 `screen_observe(mode:"native")`（无损 PNG），0.52 及以前 zoom 是有损 JPEG，0.87 本地裁剪为 PNG。
 - 请求区域宽 >500px 在插件侧直接失败，不调用驱动。
 
 ## 4. 动作

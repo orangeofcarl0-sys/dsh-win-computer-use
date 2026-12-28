@@ -158,10 +158,34 @@ const payload = (extra = {}) => ({
       : { effect: 'confirmed', delivery: { mode: 'foreground' } }
   }
   const rOcc = await cuaDeliver('click', payload(), 'auto', { call: occCall })
-  check('F: L2 成功并附注记；background_occluded 同样触发 L2',
+  // 0.87+：type_text 前台输入先 bring_to_front 再输入并恢复原前台，
+  // 避免驱动内部“激活后立即 SendInput”丢首字符（实测 WPF "BG-OK"→"G-OK"）。
+  const v87 = freshHistory()
+  const v87Call = async (tool, args = {}) => {
+    v87.push({ tool, args })
+    if (tool === 'bring_to_front') {
+      return Number(args.window_id) === 7
+        ? { previous_fg_hwnd: 111, now_fg_hwnd: 7 }
+        : { landed_on_target: true }
+    }
+    if (tool === 'list_windows') return { windows: [{ window_id: 111, pid: 7 }] }
+    if (tool === 'type_text') {
+      return args.delivery_mode === 'background'
+        ? { effect: 'refused', code: 'background_occluded' }
+        : { effect: 'unverifiable', delivery: { mode: 'foreground' } }
+    }
+    return {}
+  }
+  const caps87 = { v087: true }
+  const r87 = await cuaDeliver('type_text', payload({ text: 'hi' }), 'auto', { call: v87Call, caps: caps87 })
+  const chain87 = v87.map((c) => `${c.tool}${c.args.delivery_mode ? ':' + c.args.delivery_mode : ''}${c.tool === 'bring_to_front' ? '@' + c.args.window_id : ''}`)
+  check('F: L2 成功并附注记；background_occluded 同样触发 L2；0.87 type_text 前置+恢复',
     /已前台重试一次/.test(r.note) && history.length === 2
-      && /已前台重试一次/.test(rOcc.note) && occHistory.length === 2,
-    `calls=${history.length} occ=${occHistory.length}`)
+      && /已前台重试一次/.test(rOcc.note) && occHistory.length === 2
+      && /已前台重试一次/.test(r87.note) && /已恢复原前台/.test(r87.note)
+      && chain87[0] === 'type_text:background' && chain87.at(-1) === 'bring_to_front@111'
+      && chain87.indexOf('bring_to_front@7') < chain87.indexOf('type_text:foreground'),
+    `calls=${history.length} occ=${occHistory.length} | ${chain87.join(',')}`)
 }
 
 // ── G: bring_to_front 未确认 → 明确提示 ───────────────────────────────

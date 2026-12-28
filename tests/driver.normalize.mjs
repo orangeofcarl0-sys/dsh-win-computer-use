@@ -229,6 +229,13 @@ check('N20 normalizeResponse 按工具分派；未知工具原样返回；0.87 f
     effect: 'unverifiable', code: 'foreground_changed', error: 'legacy error field',
   }, capabilitiesFor({ version: '0.52.13' }))
   assert.equal(old.error, 'legacy error field')
+  // 0.87 bring_to_front 返回十六进制 HWND 字符串 → 归一为数字，恢复原前台才能传给驱动
+  const btf = normalizeResponse('bring_to_front', {
+    landed_on_target: true, previous_fg_hwnd: '0x710174c', now_fg_hwnd: '0x7361c28', target_hwnd: '0x7361c28',
+  }, c87)
+  assert.equal(btf.previous_fg_hwnd, 118495052)
+  assert.equal(btf.now_fg_hwnd, 120986664)
+  assert.equal(btf.target_hwnd, 120986664)
 })
 
 check('N21 mapRequest：默认加 tree_format 与 session，legacy profile 也不丢', () => {

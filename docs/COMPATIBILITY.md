@@ -32,7 +32,7 @@
 | cua-driver | `0.23.2` | 已实测（基线） | 旧请求/响应形态；无 `mcp` 子命令 → transport 回退每次固定 argv `call`；像素缩放不能整窗；modifier drag 不读取（走私有） |
 | cua-driver | `0.52.13` | 已实测（canary） | 默认 markdown、session 归属、capture-only、原生 modifier drag、公开 `mcp --socket` 持久 stdio（Windows 默认 transport）、`hold_ms` schema 拒绝 |
 | cua-driver | `0.53.x` | 预期 | 按发布说明预留 `screenshot_frame`/flat window；未真机验证 |
-| cua-driver | `0.87.0` | 适配层首轮 canary（未默认支持/未覆盖安装） | 工具面变化：移除 `zoom/verify_state/move_cursor/hotkey`；适配层完成 MCP 串行化、CLI `--socket`、`hotkey→press_key`、`move_cursor→hover`、`zoom` 整窗回退、`verify_state` fail-closed unknown、`foreground_changed/background_occluded` 归一化；隔离 canary `probe-plugin-perf default` 12/12 PASS（[EVIDENCE](EVIDENCE.md) §90/§93）；未跑全量 oracle/perf/L1/L2/真实应用 |
+| cua-driver | `0.87.0` | 适配层两轮隔离 canary（未默认支持/未覆盖安装） | 工具面变化：移除 `zoom/verify_state/move_cursor/hotkey`；适配层完成 MCP 串行化、CLI `--socket`、`hotkey→press_key`、`move_cursor→hover`、`zoom` 本地 PNG 裁剪 + `from_zoom` 1:1 映射、`verify_state` fail-closed unknown、`foreground_changed/background_occluded` 归一化、`bring_to_front` 十六进制 HWND 归一化、`type_text` 前台预激活；隔离 canary 1 轮 24/24、`verify-runtime` 18/18、3 轮 72 项全矩阵见 [EVIDENCE](EVIDENCE.md) §90/§93–§95（残余：0.87 上游 foreground `press_key` 组合键偶发丢键导致 `ptc_paste` 间歇失败）；未跑完整 oracle 41/L1/L2/真实应用/真实模型 |
 | Windows 10/11 x64 | 11 深度实测 | 已实测 | 前台锁、UIPI、XAML/WinUI、结构密码扫描、DPI；Windows 10 路径同源但未单独回归 |
 | macOS | — | 未验证 | 仅 0.1–0.2 有基础路径记录；近期未回归；需 Accessibility/Screen Recording |
 | Linux | — | 未验证 | 桌面/accessibility 栈差异大；不在承诺范围 |
