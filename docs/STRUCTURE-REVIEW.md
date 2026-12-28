@@ -2,7 +2,7 @@
 
 > 目的：把 2026-12-14 全仓结构审查与 2026-12-15 复审的问题、根因、修复与分阶段收敛记录固化成可追溯文档，避免后续功能继续堆在耦合点上。
 > 读者：维护者、要改运行时/工具面/PTC 层的人、发布决策者。
-> 状态：研究分析与实施记录（2026-12-14 阶段 0–4 已实施；2026-12-15 优化后复审与修复已实施，见 §11；当前门禁 `npm test` 37 套 / 1240 项、`npm run check` 907 项（语法 100/100）、`docs:check` 16 项、`npm pack` 108 文件）。
+> 状态：研究分析与实施记录（2026-12-14 阶段 0–4 已实施；2026-12-15 优化后复审与修复已实施，见 §11；2026-12-29 增量结构复审与边界收敛见 §12，当前基线 `npm test` 42 套 / 1512 项、`npm run check` 907 项（语法 125/125）、`docs:check` 16 项、`npm pack` 131 文件）。
 > 相关：[ARCHITECTURE](ARCHITECTURE.md) · [RUNTIME-PIPELINE](RUNTIME-PIPELINE.md) · [AUTONOMY](AUTONOMY.md) · [PTC](PTC.md) · [TESTING](TESTING.md) · [DYNAMIC-SURFACE](DYNAMIC-SURFACE.md) · [EVIDENCE](EVIDENCE.md) · [ROADMAP](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/ROADMAP.md)
 
 ## 1. 结论摘要
@@ -259,3 +259,40 @@ index.js（组合根：配置、宿主注册、PTC 桥接、生命周期 hook）
 - 门禁：`npm test` **37 套 / 1240 项 / 0 失败**；`npm run check` 907 项（语法 **100/100**）；`docs:check` 16 项；`npm pack --dry-run --json` **108 文件**；`git diff --check` 通过。
 - 真机：`verify-runtime` 18/18（MCP 与 `CUA_DRIVER_TRANSPORT=cli` 各一次）、`probe-safety-runtime` 13/13、`live-action.e2e 3` 33/33（测试 Notepad 窗口按精确 HWND 关闭，用户 Notepad 窗口保留，未按进程名杀）；无残留 helper/MCP 进程；详见 [EVIDENCE](EVIDENCE.md) §57。
 - 未做：可选 perf 探针 `probe-plugin-perf.mjs` 未重跑（改动为生命周期/状态/分层清理，不改变默认路径调用次数）；未 commit/push/tag/npm publish/部署。
+
+## 12. 2026-12-29 增量结构复审与边界收敛（0.87 适配 / 本地 verify / PNG 裁剪 / paste 沉降之后）
+
+### 12.1 触发与复审基线
+
+- 2026-12-28/29 为 cua-driver 0.87 增加本地 PNG 裁剪、本地 `verify_state` 谓词等价、十六进制 HWND 归一化与 `type_text` 预激活，并为 PTC `paste` 增加 400ms 剪贴板沉降。功能正确（72/72 canary）但出现新的局部堆叠信号：`lib/observe.js` 内联纯 PNG 编解码（~160 行，与观察编排无关）；`lib/ops.js` 内联 ~260 行本地 verify 求值器并自带一份中文/英文角色映射（与 `lib/roles.js` 的“角色语义单一出口”重复）；`lib/ops.js` 从 ~430 行涨到 ~690 行，职责混合。
+- 复审基线（重构前实测）：`index.js` 308 行 + `lib/**/*.js` 76 个文件、约 20,500 行；其中 `lib/observe.js` 1687、`lib/actions.js` 1307、`lib/capabilityCatalog.js` 981、`lib/backgroundInput.js` 718、`lib/ops.js` 690、`lib/driver/transport.js` 653；模块 import 图 **0 个循环依赖**；离线 `npm test` 42 套 / 1512 项 / 0 失败。
+
+### 12.2 设计逻辑 / 运行逻辑 / 架构与管线梳理
+
+| 层 | 单一职责与入口 | 关键约束 |
+|---|---|---|
+| 组合根 | `index.js`（`apply` / `toolDefinitions` / `Config`） | 只装配配置、编译 `defineTool`、注册可见面与生命周期清理；不承载动作语义 |
+| 请求管线 | `lib/pipeline.js`（`createPipeline`/`wrap`/`runGuarded`）+ `guard`/`authorize`/`policy`/`loopGuard` | 闸门顺序固定：stop 锁存 → 全局输入安全锁存 → 未知参数 → guard → 策略/审批 → 重复抑制 → 实现 → 回执注入；异常归一化为结构化回执 |
+| 运行时状态 | `lib/runtimeState.js`（per-Agent `WeakMap` + `AsyncLocalStorage`）与 `lib/request-scope.js`（单次请求缓存） | 会话态按 Agent 隔离；请求级缓存不跨调用；进程级事实（驱动权限面 30s TTL、全局输入安全锁存）显式标注并随 apply/reset 清除；`sessionGeneration` 在 apply/stop/resume 递增 |
+| 观察/快照 | `lib/observe.js` + `observe/{format,target,diff,frames,render,png}.js`、`lib/snapshot.js` | `observe.js` 负责 `screenObserve`/`screenZoom` 编排与降级链；纯几何/编码/差分/渲染放 `observe/*`；快照 per-Agent 单例、坐标统一为 window-screenshot-px |
+| 动作/投递 | `lib/actions.js` + `lib/human.js` + `lib/cua.js` + `lib/driver/*` + `lib/foreground.js` + `lib/capture.js` | 动作只构造目标与 payload；L1/L2/L3 升级、generation 校验、重试豁免收口在 `cua.js`/`classify.js`/`foreground.js`；驱动物理 I/O 唯一在 `lib/driver/transport.js` |
+| 验证 | `lib/ops.js`（编排/回执/等待）+ `lib/verifyLocal.js`（0.87 本地三态求值）+ `lib/roles.js`（角色规范化） | 0.52 `verify_state` 走驱动；0.87 走独立 session `${CUA_SESSION}-verify` 只读 `list_windows`/`get_window_state`，不替换主动作 token；unknown 永不算成功 |
+| 运营/PTC | `lib/ptc/*`、`lib/task.js`、`lib/batch.js`、`lib/clipboard`（ops）、`lib/readback.js` | PTC 经 `callInner` 复用工具管线；`paste` 写剪贴板后固定 400ms 沉降再 Ctrl+V，不自动重试；`authorizeNative` 先于副作用 |
+| 持久进程边界 | `lib/sidecar.js`（唯一 PowerShell 边界）、`lib/driver/transport.js`（唯一驱动进程边界）、`lib/lifecycle.js`（唯一清理收口） | 固定 argv/`shell:false`、UTF-8、超时/代际、空闲 unref/在途 ref；新增 helper 必须走 unified sidecar 并纳入生命周期 |
+| 元数据/契约 | `lib/toolCatalog.js`、`lib/tool-defs/*`、`lib/config.js`、`lib/capabilityCatalog.js` | 25 工具 / 6 隐藏组 / 39 配置键 / 9 能力—应用面均为数据单一来源；schema 必须来自 `defineTool()` 返回值 |
+
+依赖方向保持单向：`index.js → tool-defs/pipeline → actions/observe/ops/task/ptc → domain helpers → runtimeState/snapshot/cua/driver`；`roles.js`、`classify.js`、`toolCatalog.js`、`runtimeState.js` 等为叶子模块。
+
+### 12.3 本次重构（行为不变、边界更清晰）
+
+1. **角色语义归一口到 `lib/roles.js`**：把本地 verify 引入的 `ROLE_CANON`/`ROLE_DISPLAY`/`roleKey`/`roleDisplay` 迁入 `roles.js` 并导出（`roleKey` 把本地化别名归一为规范小写键；`roleDisplay` 输出规范英文显示名）。不改变 `isActionableRole`/密码三态的原生命名匹配语义。
+2. **本地 verify 独立成 `lib/verifyLocal.js`**：从 `lib/ops.js` 抽出 `parseLocalPredicate`/`evaluateLocalElement`/`evaluateLocalWindow`/`verifyStateLocal`（约 238 行）；仅依赖 `cua.js`（`cuaCall`/`CUA_SESSION`）与 `roles.js`（`roleKey`/`roleDisplay`），无 I/O 之外的全局状态；`lib/ops.js` 仅保留 `verifyOnce`/`waitFor` 编排与回执映射，行数 **690 → 429**。
+3. **PNG 编解码独立成 `lib/observe/png.js`**：把内联在 `lib/observe.js` 的纯 Node PNG 头解析/区域裁剪/行滤波/CRC32 重编码（约 158 行，仅 `node:zlib`）迁入 `observe/png.js`；`observe.js` 通过 `readPngHeader`/`cropPng` 调用，行数 **1687 → 1533**；测试改从 `lib/observe/png.js` 直接导入并新增 `roles.js` 角色映射断言。
+4. **文档/事实同步**：`docs/ARCHITECTURE.md`、`docs/RUNTIME-PIPELINE.md`、`docs/STRUCTURE-REVIEW.md`、`docs/DRIVER-SDK.md`、`docs/store-evidence.md` 与 `tests/docs.facts.json` 更新模块边界与基线计数（`syntaxFiles` 123→**125**、`packFiles` 129→**131**）；未改任何配置键（39）、工具 schema、默认值、安全/审批语义或驱动行为。
+
+### 12.4 重构后基线与守门
+
+- 模块：`lib/**/*.js` **78 个文件**、约 20,344 行；`index.js` 308 行；import 图 **0 个循环依赖**；最大文件 `lib/observe.js` 1533、`lib/actions.js` 1308（保留编排边界，不做机械拆分）。
+- 测试：`npm test` exit 0（**42 套 / 1512 项 / 0 失败**，断言计数不变）；`npm run check` exit 0（语法 **125/125**、docs:check 16、tasks 907）；`npm pack --dry-run --json` **131 文件**（新增 `lib/verifyLocal.js`、`lib/observe/png.js`）。
+- 防回流规则（后续新增功能遵循）：①物理 I/O 只进 `driver/transport.js` 或 `sidecar.js`；②驱动版本兼容只在 `cua.js`/`driver/{capabilities,normalize}`/明确 fallback 层；③角色语义只进 `roles.js`；④纯编解码/几何放 `observe/*`，不放 `observe.js` 编排；⑤验证谓词求值放 `verifyLocal.js`，`ops.js` 只做工具编排；⑥不新增模块级可变会话状态（必须进 `runtimeState.js`）；⑦不新增配置/工具/权限清单的手工副本（以 `config.js`/`toolCatalog.js`/`capabilityCatalog.js` 为源）；⑧新文件必须同步 `tests/docs.facts.json`、`docs/store-evidence.md` 清单与本文基线。
+- 未做/暂缓：`lib/actions.js`/`lib/backgroundInput.js`/`lib/ptc/protocol.js` 等大文件按 2026-12-15 结论继续保留编排边界，仅在出现新的正交职责时再拆；本次未重跑真机 perf/canary（纯模块搬迁与文档同步，行为路径不变），也未 commit/push（等待用户指示）。

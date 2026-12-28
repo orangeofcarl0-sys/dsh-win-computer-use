@@ -338,6 +338,7 @@
 - `unknown` 永不算成功（fail-closed）；`exists` 仅接受 true，缺失返回 unknown。
 - 输出 `status`、`stable`、`results`、`visual`（可选）；`unknown/unavailable` 永不算成功；用于代替截图猜状态。
 - 仅传 `visual_expect` 时不调用驱动 `verify_state`；只做本地 OCR/像素比较。
+- cua-driver 0.87+ 无 `verify_state`：`computer_verify` / `computer_wait_for` / `expect_effect` 改由插件本地只读等价求值（`list_windows` + 独立 session `get_window_state`，不替换主动作快照 token）：元素谓词支持 `selector.role`（规范英文大小写不敏感 + 中文角色别名）/`label_contains`（大小写不敏感）、`exists`/`enabled`/`selected`/`value_equals`；窗口谓词支持 `exists`/`bounds`（`tolerance_px` 默认 0、最大 100，bounds 取 `list_windows` 窗口外框）。无匹配 `exists:true` → `unknown(observation_unavailable)`；缺字段/不支持值（如无 selected/value 的元素）→ `unknown(unsupported_predicate)`；非法谓词形状（空 selector、同时给 element+window 等）→ `unknown(invalid_predicate)`；`enabled`/`value_equals` 不符 → `unsatisfied`；窗口不存在 → `unsatisfied`；`list_windows`/`get_window_state` 异常 → `unknown`。本地为单次只读采样（不模拟驱动 `stable_samples` 等待），元素上限 2000（超出可能 unknown，不误报 satisfied）；`include_screenshot` 仍附 PNG 证据图；`unknown` 永不算成功。
 
 ### 5.2 `computer_wait_for`
 
@@ -513,7 +514,7 @@
 - `listActions` / `getActionSchema` / `invoke` / `setValue`：元素动作；元素 ID 必须是 `<snapshotId>:<index>`。
 - `typeText` / `pressKey`：无匹配快照时自动观察绑定窗口；`useSystemInput:true` 映射前台。
 - `selectText`：UIA `TextPattern` 查找并 Select；按 `computer_key` 走同一 `autonomy` 重授权，策略拒绝不调用 helper；拒绝密码元素/候选（`CAPABILITY_UNAVAILABLE`，`details.code=password_protected`）；无 pattern/找不到文本或 helper 不可用时诊断。
-- `paste`：text-only；写剪贴板 + Ctrl+V，覆盖且不恢复，回执 `clipboardOverwritten:true`。
+- `paste`：text-only；写剪贴板 + 400ms 有界沉降 + Ctrl+V（规避 Windows 剪贴板争用/WPF `CLIPBRD_E_CANT_OPEN`，EVIDENCE §97/§98），覆盖且不恢复，不自动重试；回执 `clipboardOverwritten:true`。
 - `mouseMove` / `click` / `drag`：默认虚拟覆盖层；`useSystemInput:true` 映射真实指针（mouseMove）或前台（动作），`relative`/modifier/holdMs 透传；官方 `0.4.0-alpha.1` 风格的 `normalized:true` 在 PTC 对象层映射为内部 `relative:true`（`normalized:false`/省略为像素；与 `relative:true`/`elementId` 互斥，坐标须 0–999 整数），`scroll` 同样支持；`mouseMove({moveBy:true})` 返回 `CAPABILITY_OPTION_UNAVAILABLE` 与替代路径，不近似实现。`paste` 的 Ctrl+V 与组合键走同一 `autonomy.systemInput` 策略。
 - `screenshot`：返回 `data` base64 + `attachment` + 像素尺寸；render 输出模型图片块。
 - `show`：Win32 `SW_SHOWNOACTIVATE` 非激活恢复；返回 `windowId`/`foregroundChanged`。
@@ -536,5 +537,5 @@
 - 不注册 `computerUse` provider，不提供 `cuaAccess`/权限页。
 - 单 Agent 单快照：同一 Agent 内切换应用/窗口后旧元素 ID 失效；不同 Agent 隔离。
 - `show`/`scroll`/`paste`/`selectText` 是 direct native 动作，使用同一 `autonomy` 策略重新授权（`show` 套 `computer_activate`，`scroll` 套 `computer_scroll`，`paste` 与 `selectText` 按 `computer_key`）；`selectText` 还拒绝密码元素/候选（`CAPABILITY_UNAVAILABLE`，`details.code=password_protected`）。`show` 失败/仍最小化时如实报告，`scroll` 无 pattern 时诊断。`show`/UIA `scroll`/`selectText` 不属于 `autonomy.systemInput` 范围（`paste` 的 Ctrl+V 属于）。
-- `sendKeyEvent` 不近似；`performAction` 仅窄子集；`paste` 覆盖剪贴板且 text-only。
+- `sendKeyEvent` 不近似；`performAction` 仅窄子集；`paste` 覆盖剪贴板且 text-only（写后 400ms 沉降，长剪贴板锁仍可能失败）。
 - 所有动作仍受 `autonomy`、stop 锁存、重复抑制与 Windows 投递阶梯约束。

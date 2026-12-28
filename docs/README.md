@@ -165,7 +165,7 @@ S1-S4 现在表示**测试阶段**：S1 基础功能、S2 像素定位、S3 覆�
 
 ```bash
 npm run docs:check    # 工具/配置/错误码覆盖、链接、过期数字、标题结构
-npm run check         # 语法 123/123 + 文档/任务一致性
+npm run check         # 语法 125/125 + 文档/任务一致性
 ```
 
 改工具、配置键、错误码、权限面或发布文件时，按 [MAINTAINING](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/MAINTAINING.md) 的检查清单同步文档，并更新 `tests/docs.facts.json`。历史证据只追加、不改写；若历史结论被新版本推翻，在新日期节说明并更新当前参考文档，而不是回溯修改旧日期记录。

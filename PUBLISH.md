@@ -45,7 +45,7 @@
 git status --short
 git diff --check
 
-# 1. 语法 + 安装脚本 + 文档/任务一致性（语法 123/123、docs:check 16 项、tasks 校验 907 项）
+# 1. 语法 + 安装脚本 + 文档/任务一致性（语法 125/125、docs:check 16 项、tasks 校验 907 项）
 npm run check; echo "check=$?"
 
 # 2. 离线测试（42 套 / 1507 项；&& 串联，必须看 $?）
@@ -70,7 +70,7 @@ node evals/verify-oracles.mjs
 # 6. 默认路径优化复验（只写 $TEMP%，不进仓库；精确一次 oracle + 驱动调用分解）
 node evals/probe-plugin-perf.mjs --profiles default,ablation --rounds 3 --out "$TEMP/cu-plugin-perf.json"
 
-# 7. 打包面（当前 129 文件；确认没有 node_modules/.dsh-test/tests/evals）
+# 7. 打包面（当前 131 文件；确认没有 node_modules/.dsh-test/tests/evals）
 npm pack --dry-run --json
 ```
 
@@ -83,7 +83,7 @@ npm run check; echo "check=$?"
 node -e "const f=require('./tests/docs.facts.json'); console.log(f)"
 ```
 
-当前受检基线（2026-12-24 工作树，dsh 0.4.0-alpha.1 已升级并完成迁移与基础验证）：工具 25（dispatcher 2 可见/23 隐藏、hybrid 7 可见/18 隐藏）、配置 38（含嵌套 `autonomy.systemInput`，不增顶层键）、离线 42 套/**1507** 项、`npm run check` 通过（语法 123/123、`docs:check` 16 项、tasks 校验 907 项）、pack 129 文件；alpha.1 基础真机：`evals/release-live.mjs` **81/81**（runtime 18/18、features 17 项全过、safety 13/13、notepad 33/33）、`CUA_DRIVER_TRANSPORT=cli node verify-runtime.mjs` 18/18、host restart 12/12 / fork 10/10 / ptc 8/8 / rc3 13/13 / task 6/6（EVIDENCE §77）；systemInput/严格失败/PTC normalized/键名规范化与外部输入探针 3 轮见 EVIDENCE §78；全量 oracle 40/41 + t13 SKIP（阶段汇总 S4 16/17 + t13 SKIP）、perf 72/72（default/ablation ×3）最近记录为 dsh 0.3.0-rc.3 发布前门禁（EVIDENCE §75）；能力—应用面与缺陷修复见 EVIDENCE §73/§74，rc.5 历史见 §76；发布前按 §3 复跑。任何计数变化先改 `tests/docs.facts.json` 与源头，再同步文档。
+当前受检基线（2026-12-24 工作树，dsh 0.4.0-alpha.1 已升级并完成迁移与基础验证）：工具 25（dispatcher 2 可见/23 隐藏、hybrid 7 可见/18 隐藏）、配置 38（含嵌套 `autonomy.systemInput`，不增顶层键）、离线 42 套/**1507** 项、`npm run check` 通过（语法 125/125、`docs:check` 16 项、tasks 校验 907 项）、pack 129 文件；alpha.1 基础真机：`evals/release-live.mjs` **81/81**（runtime 18/18、features 17 项全过、safety 13/13、notepad 33/33）、`CUA_DRIVER_TRANSPORT=cli node verify-runtime.mjs` 18/18、host restart 12/12 / fork 10/10 / ptc 8/8 / rc3 13/13 / task 6/6（EVIDENCE §77）；systemInput/严格失败/PTC normalized/键名规范化与外部输入探针 3 轮见 EVIDENCE §78；全量 oracle 40/41 + t13 SKIP（阶段汇总 S4 16/17 + t13 SKIP）、perf 72/72（default/ablation ×3）最近记录为 dsh 0.3.0-rc.3 发布前门禁（EVIDENCE §75）；能力—应用面与缺陷修复见 EVIDENCE §73/§74，rc.5 历史见 §76；发布前按 §3 复跑。任何计数变化先改 `tests/docs.facts.json` 与源头，再同步文档。
 
 ### 3.1 最近一次工作树门禁重跑（2026-12-15，EVIDENCE §59）
 
@@ -145,9 +145,9 @@ node -e "const f=require('./tests/docs.facts.json'); console.log(f)"
 
 | 门禁 | 结果 | 判定 |
 |---|---|---|
-| `npm run check` | 语法 **123/123**、`docs:check` 16 项、tasks **907** 项 | ✅ |
+| `npm run check` | 语法 **125/125**、`docs:check` 16 项、tasks **907** 项 | ✅ |
 | `npm test` | **42 套 / 1507 项 / 0 失败** | ✅ |
-| `npm pack --dry-run --json` | `version=0.10.0-dev.0`，**129 文件**，无 `tests/`/`evals/`/`node_modules/` | ✅ |
+| `npm pack --dry-run --json` | `version=0.10.0-dev.0`，**131 文件**，无 `tests/`/`evals/`/`node_modules/` | ✅ |
 | `release-live` | **81/81**（runtime 18/18 4067ms、features 17 项全过 10260ms、safety 13/13 5784ms、notepad 33/33 40398ms）；fixture `closed=true forcedExactPid=false` | ✅ |
 | CLI `verify-runtime` | **18/18**（`CUA_DRIVER_TRANSPORT=cli`） | ✅ |
 | 清理 | Notepad 残留测试标签 `LIVE-E2E-606204.txt` 按精确 PID 34392 `CloseMainWindow()` 关闭，复核无 Notepad 残留（未按进程名杀） | ✅ |
@@ -250,7 +250,7 @@ dsh --profile web --dump-config | grep dsh-win-computer-use
 > dsh-market 优先走 npm tarball；`dsh plugin add <包名>` 从 npm 解析。`dsh-win-computer-use@0.9.0` 为正式 latest（2026-12-17，历史 108 文件）；**`dsh-win-computer-use@0.10.0-dev.0` 为对应 dsh 0.4.0-alpha.1 的 dev 预发布（dist-tag `dev`，129 文件）**。后续正式版仅在 dsh rc 版本发布；下一次发布必须走新版本 bump + 对应门禁。
 
 ```bash
-npm pack --dry-run --json        # 先看实际文件清单（以输出为准；当前 129 文件）
+npm pack --dry-run --json        # 先看实际文件清单（以输出为准；当前 131 文件）
 npm login                        # 按实际账号登录
 npm publish --access public      # 正式版（更新 latest）
 npm publish --access public --tag dev   # dev 预发布（dsh alpha 对应；不移动 latest）
@@ -288,7 +288,7 @@ dsh plugin --profile web add dsh-win-computer-use@<新版本>
 
 | 版本 | 日期 | 提交 | 主题与当时门禁 |
 |---|---|---|---|
-| v0.10.0-dev.0 | 2026-12-24 | `e0d5f5f`（版本准备；发布记录见 tag） | dsh `0.4.0-alpha.1` 对应 dev 预发布（dist-tag `dev`；`latest` 保持 0.9.0）：合并官方 CU 0.4 吸收（systemInput/严格失败/PTC normalized/键名规范化/外部输入探针）、alpha.1 迁移与对比复跑；dev 门禁 check 907（语法 123/123、docs 16）、test 42/1507、pack 129、release-live 81/81、CLI runtime 18/18；Notepad 残留按精确 PID 34392 关闭无残留；正式版全量门禁（oracle/perf）按策略待 dsh rc；报告 `%TEMP%`、EVIDENCE §80；未部署 web profile |
+| v0.10.0-dev.0 | 2026-12-24 | `e0d5f5f`（版本准备；发布记录见 tag） | dsh `0.4.0-alpha.1` 对应 dev 预发布（dist-tag `dev`；`latest` 保持 0.9.0）：合并官方 CU 0.4 吸收（systemInput/严格失败/PTC normalized/键名规范化/外部输入探针）、alpha.1 迁移与对比复跑；dev 门禁 check 907（语法 125/125、docs 16）、test 42/1507、pack 129、release-live 81/81、CLI runtime 18/18；Notepad 残留按精确 PID 34392 关闭无残留；正式版全量门禁（oracle/perf）按策略待 dsh rc；报告 `%TEMP%`、EVIDENCE §80；未部署 web profile |
 | v0.9.0 | 2026-12-17 | `cab2d14` | dsh 0.3.0-rc.3 兼容/审批超时/输入锁存、C28 残余延迟优化、C23 主路由探针与复杂任务对比扩展；发布前门禁 check 907、test 37/1273、pack 108、runtime 18/18（MCP+CLI）、live 33/33、safety 13/13、oracle 40/41（S4 16/17）、perf 72/72；npm 已发布 `dsh-win-computer-use@0.9.0`（latest，108 文件）；web profile 已安装 0.9.0 并重启（备份 `dsh-win-computer-use.0.8.0-kept`，3080 监听/401）；发布记录见 EVIDENCE §70 |
 | v0.8.0 | 2026-12-15 | `c04401b` | 默认路径持久 MCP/PowerShell sidecar 优化 + 生命周期/状态隔离修复 + A22 修复 + 文档/对比统计；发布前门禁 check 907、test 37/1240、pack 108、runtime 18/18（MCP+CLI）、live 33/33、safety 13/13、oracle 40/41（S4 16/17）、perf 72/72；web profile 已安装 0.8.0 并重启（备份 `dsh-win-computer-use.0.7.0-kept`） |
 | v0.7.0 | 2026-12-15 | `7ef6827` | dsh 0.3 兼容 + 官方 CUA 兼容面 + P1–P5 对比修复；发布前当时 18/18、live 33/33、oracle 40/41（S4 16/17）、离线 1205、pack 106；web profile 已安装并重启（备份 `dsh-win-computer-use.0.6.0-kept`） |

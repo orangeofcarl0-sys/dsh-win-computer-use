@@ -2,10 +2,12 @@
 
 > 目的：把 dsh 宿主、插件工具面、观察/动作管线、cua-driver 传输、PowerShell sidecar、会话日志与 eval 串成一张可诊断的图。
 > 读者：排障者、集成者、维护者。
-> 状态：当前实现｜最后核对 2026-12-27（适用 dsh 0.2.2-rc.1 与 0.3/0.4 路径；Windows 优先；0.4.0-rc.1 官方 CU 差异审计、链路核对与基础测试见 EVIDENCE §81；0.4.0-alpha.1 迁移与基础验证见 §77；rc.5 历史见 §76；rc.3 兼容、C28 与 C23 已提交推送 `4b87562`（未发版）；2026-12-17 对比重跑见 EVIDENCE §66）。
+> 状态：当前实现｜最后核对 2026-12-29（适用 dsh 0.2.2-rc.1 与 0.3/0.4 路径；Windows 优先；0.4.0-rc.1 官方 CU 差异审计、链路核对与基础测试见 EVIDENCE §81；0.4.0-alpha.1 迁移与基础验证见 §77；rc.5 历史见 §76；rc.3 兼容、C28 与 C23 已提交推送 `4b87562`（未发版）；2026-12-17 对比重跑见 EVIDENCE §66）。
 > 相关文档：[ARCHITECTURE](ARCHITECTURE.md) · [WINDOWS](WINDOWS.md) · [DRIVER-SDK](DRIVER-SDK.md) · [TESTING](TESTING.md) · [ERRORS](ERRORS.md) · [VERIFICATION](../VERIFICATION.md) · [EVIDENCE](EVIDENCE.md)。
 
 > **2026-12-17 未发布工作树增量**：`apply`/`computer_stop`/`computer_resume` 递增会话 generation，`runGuarded`/`cuaCall`/`cuaDeliver`/`foreground`/`snapshot` 在派发与状态提交前校验，跨代返回 `[generation_stale]` 并清快照；动作后可选 `settle_ms`/`observe_after`/`expect_effect`/`verify_region` 经 `lib/readback.js` 顺序执行；`computer_batch`（`batchMode:on`）逐步骤调用包装后的隐藏工具并检查快照/generation；`visualEnhance:auto` 时 OCR/像素/弹窗 helper 懒启动并在 `lib/lifecycle.js` 清理；默认 off/auto 路径下新增 helper 零 spawn。
+
+> **2026-12-29 增量**：0.87 观察/验证/PTC 路径——`screenZoom` 本地裁剪走 `lib/observe/png.js`（失败回退整窗）；`verifyOnce` 在 `caps.verifyStateTool===false` 时调用 `lib/verifyLocal.js` 的本地只读三态等价（独立 session，不替换主快照 token）；PTC `paste` 在 `clipboard_write` 后等待 400ms 再 `Ctrl+V`（规避 Windows 剪贴板争用/WPF `CLIPBRD_E_CANT_OPEN`，不自动重试）；`fastMode:balanced` 仅在默认/ax、大树上自动有界观察（详见 CONFIGURATION §5.6）。
 
 ## 1. 总览
 
@@ -116,7 +118,7 @@ computer_cua({method, params})
 ```
 
 - 输入类方法通过 `callInner` 调现有工具（`screen_observe`/`computer_click`/`computer_type`/`computer_key`/`computer_scroll`/`computer_clipboard` 等），继承 guard/policy/stop/repeat/Windows 投递链与密码保护。
-- `show`/`scroll`/`paste`/`selectText` 是 direct native 动作：先 `authorizeNative` 用同一 `evaluatePolicy` 重新授权（`show` 按 `computer_activate`、`scroll` 按 `computer_scroll`、`paste` 与 `selectText` 按 `computer_key`；`selectText` 在 helper 前授权，策略拒绝不产生选区副作用）。`selectText` 还拒绝 `is_password`/密码候选（`CAPABILITY_UNAVAILABLE`，`details.code=password_protected`），`tools/uia-text.ps1` 跳过 `IsPassword` 候选。`show` 复用 `tools/background-input.ps1` 的 `SW_SHOWNOACTIVATE`，`scroll`/`selectText` 通过持久 sidecar 调 `tools/uia-scroll.ps1`/`tools/uia-text.ps1`。
+- `show`/`scroll`/`paste`/`selectText` 是 direct native 动作：先 `authorizeNative` 用同一 `evaluatePolicy` 重新授权（`show` 按 `computer_activate`、`scroll` 按 `computer_scroll`、`paste` 与 `selectText` 按 `computer_key`；`selectText` 在 helper 前授权，策略拒绝不产生选区副作用）。 `paste` 的 `computer_clipboard(write)` 与 `Ctrl+V` 之间有 `PASTE_CLIPBOARD_SETTLE_MS=400` 的固定有界等待（不自动重试；根因/证据见 [EVIDENCE](EVIDENCE.md) §97/§98）。`selectText` 还拒绝 `is_password`/密码候选（`CAPABILITY_UNAVAILABLE`，`details.code=password_protected`），`tools/uia-text.ps1` 跳过 `IsPassword` 候选。`show` 复用 `tools/background-input.ps1` 的 `SW_SHOWNOACTIVATE`，`scroll`/`selectText` 通过持久 sidecar 调 `tools/uia-scroll.ps1`/`tools/uia-text.ps1`。
 - 元素 ID 必须带 `<snapshotId>:<index>` 前缀；快照是 per-Agent 单例，切换窗口/应用后旧 ID → `STALE_SNAPSHOT`；无快照 → `OBSERVE_REQUIRED`。动作结果带 `actionSent`/`dispatchStatus`/`retry`/`effect`/`delivery`。
 
 ## 4. 观察 pipeline
@@ -255,6 +257,37 @@ humanAction / type / key / scroll / drag / set_value
 - B0 鼠标 `PostMessage` 异步；plain key/text `SendMessageTimeout` 同步；B1 合成触控、B2 光标锚定（`cursor`=`BlockInput`，`cursor-clip`=`ClipCursor` 5×5）、B3 窗口锚定都返回 `unverifiable`（B0 文本可回读 `confirmed`）；B1 遮挡失败关闭；B2/B3 在 helper 内 finally 还原；helper 动作前有 300ms 光标静止预检（`desktop_busy`）。
 - 拒绝/超时/未验证不自动换通道、不自动前台；回执提示先观察。投递标签与错误码见 [BACKGROUND-INPUT](BACKGROUND-INPUT.md)。
 
+
+### 5.7 验证管线（computer_verify / computer_wait_for / expect_effect）
+
+```text
+verifyOnce(ctx, { pid?, window_id, expect, include_screenshot? }, cfg, runtime)
+  -> parseExpect 校验（JSON/数组 1–8 条，AND）
+  -> cuaDriverCapabilities()
+       verifyStateTool !== false（0.52 及以前）：
+         -> cuaCall('verify_state', withSession({pid, window_id, expect, include_screenshot?}))
+         -> 驱动返回 predicates[{index,status,unknown_reason,observed_json}] + status/stable
+       verifyStateTool === false（0.87+）：
+         -> lib/verifyLocal.js verifyStateLocal：
+              list_windows({})（窗口存在/bounds 以窗口外框为准）
+              -> 有元素谓词或 include_screenshot 时，用独立 session `${CUA_SESSION}-verify` 调 get_window_state
+                 （tree_format:"elements" 或 capture-only PNG；不替换主动作 session 的 element token）
+              -> parseLocalPredicate 严格校验（空 selector/未知字段/越界 tolerance 等 → invalid_predicate）
+              -> evaluateLocalWindow / evaluateLocalElement：
+                  无匹配 exists:true → unknown(observation_unavailable)
+                  缺字段/不支持值（有效字段不足）→ unknown(unsupported_predicate)
+                  enabled/value_equals 不符 → unsatisfied；窗口不存在 → unsatisfied
+                  异常/观测失败 → unknown(observation_unavailable)
+         -> 三态聚合：全 satisfied → satisfied/stable:true；任一 unsatisfied → unsatisfied；否则 unknown
+  -> 统一回执映射 results[]/driver{ok,status,stable}/image（include_screenshot 走 attachments）
+  -> 可选 visual_expect 本地 OCR/像素谓词（visualEnhance:auto；仅 visual_expect 时不调 verify_state）
+  -> waitFor 按 timeoutMs/pollMs 循环 verifyOnce；超时返回最后一次状态且 ok:false
+```
+
+- 本地 verify 为单次只读采样（不模拟驱动 stable_samples/timeout_ms 等待），元素上限 2000；`unknown` 永不视为成功。
+- 角色匹配经 `lib/roles.js` 的 `roleKey` 统一规范（英文大小写不敏感 + 中文本地化别名），`roleDisplay` 用于回执 observed 的规范英文显示。
+- 验证不消费/不替换主动作快照 token；include_screenshot 证据图仍经 `lib/attach.js` 保存。
+
 ## 6. 驱动兼容层与传输
 
 ### 6.1 cuaCall 流程
@@ -384,8 +417,8 @@ cleanup -> setup -> dsh headless -> oracle -> cleanup
 | 检查 | 当前结果（2026-12-18 工作树） | 命令/证据 |
 |---|---|---|
 | 离线测试 | 41 套 / 1443 项（2026-12-24 工作树；历史 1440） | `npm test; echo $?`；[EVIDENCE §77](EVIDENCE.md) |
-| 语法/文档/任务一致性 | `npm run check` 通过（语法 123/123、docs:check 16、tasks 907） | `npm run check` |
-| 打包面 | 129 文件（无 `tests/`/`evals/`） | `npm pack --dry-run --json`；[store-evidence](store-evidence.md) |
+| 语法/文档/任务一致性 | `npm run check` 通过（语法 125/125、docs:check 16、tasks 907） | `npm run check` |
+| 打包面 | 131 文件（无 `tests/`/`evals/`） | `npm pack --dry-run --json`；[store-evidence](store-evidence.md) |
 | 真驱动运行时 | 18/18（MCP 与 `CUA_DRIVER_TRANSPORT=cli` 各 18/18） | `node verify-runtime.mjs`；[EVIDENCE §56/§57](EVIDENCE.md) |
 | 安全运行时探针 | 13/13 | `node evals/probe-safety-runtime.mjs`；[EVIDENCE §57](EVIDENCE.md) |
 | 真桌面动作闭环 | 33/33（3 轮） | `node tests/live-action.e2e.mjs 3`；[EVIDENCE §57](EVIDENCE.md) |

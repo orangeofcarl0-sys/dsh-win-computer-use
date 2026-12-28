@@ -81,7 +81,7 @@ var shot = await win.getScreenshot({ emit: false });
 | `invoke` | `surface.invoke(id)` | 映射到 `computer_click(element)` |
 | `setValue` | `surface.setValue(id, value)` | 字符串/数字/布尔 |
 | `selectText` | `surface.selectText(id, text, opts)` | UIA TextPattern 查找并 Select；支持 `prefix`/`suffix`/`selectionType`（`text`/`cursor_before`/`cursor_after`）；按 `computer_key` 走同一 `autonomy` 重授权；密码控件拒绝（`password_protected`）；无 pattern/找不到文本时诊断 |
-| `paste` | `surface.paste(text, opts)` | text-only：先授权目标应用，再写剪贴板 + Ctrl+V；覆盖且不恢复，回执 `clipboardOverwritten:true` |
+| `paste` | `surface.paste(text, opts)` | text-only：先授权目标应用，再写剪贴板 + 400ms 有界沉降（规避 Windows 剪贴板争用/WPF `CLIPBRD_E_CANT_OPEN`，见 EVIDENCE §97/§98）+ Ctrl+V；覆盖且不恢复，不自动重试，回执 `clipboardOverwritten:true` |
 | `typeText` | `surface.typeText(text)` | 无快照时自动观察绑定窗口；`useSystemInput:true` 映射前台 |
 | `pressKey` | `surface.pressKey(key, mods, opts)` | `control→ctrl`、`option→alt`；`command/fn` 选项诊断；组合键由 `computer_key` 处理；键名按共享 Windows 词表归一（`enter`→`return`、`esc`→`escape`、`page_up`→`pageup`、`arrowup`→`up`；`delete` 保持删除；未知键 `INVALID_ARGUMENT`） |
 | `mouseMove` | `window.mouseMove(target)` | 默认虚拟覆盖层（`hoverRoute:'virtual-overlay'`，`effect:'unverified'`）；`useSystemPointer`/`useSystemInput` 映射真实指针路径；`normalized:true` 映射内部 `relative`；`moveBy:true` 返回 `CAPABILITY_OPTION_UNAVAILABLE`（驱动无原生相对位移能力） |
@@ -195,7 +195,7 @@ node evals/probe-uia-patterns.mjs --pid 4242 --window-id 77 --max 300 --json
 - 请求作用域：`lib/request-scope.js` 是中性 `AsyncLocalStorage` 模块，PTC 与 observe 共用；同一次请求内惰性复用 `apps`/`windows` Promise，`getState`/自动观察可预取窗口列表；不跨调用保留，不新增工具参数/schema。
 - 快照直通：`typeText`/`pressKey`/`mouseMove`/`click`（坐标）/`drag`/`scroll`/`paste`/`activate`/`show` 在显式 `windowId` 与当前 per-Agent 新鲜快照匹配 pid/window 时直接复用快照窗口与应用身份，跳过重复 `list_apps`/`list_windows`；无快照/不匹配/策略身份不足时回退原解析路径，保留 `WINDOW_NOT_FOUND`/`STALE_SNAPSHOT`/`POLICY_DENIED` 语义，不引入跨调用缓存（C20b）。
 - 不是官方 provider：不注册 `computerUse`，不提供 `cuaAccess`/权限页/持久授权；官方 provider 与本插件可同时检测到桌面时 `status` 会提示只启用一套。
-- 已知限制：单快照（per-Agent）、无应用级 AX、缺口方法不冒充、`sendKeyEvent` 不可用、`paste` 覆盖剪贴板、`performAction` 窄子集、`moveBy` 不可用（仅诊断）。
+- 已知限制：单快照（per-Agent）、无应用级 AX、缺口方法不冒充、`sendKeyEvent` 不可用、`paste` 覆盖剪贴板（写后固定 400ms 沉降，较长外部剪贴板锁仍可能静默失败）、`performAction` 窄子集、`moveBy` 不可用（仅诊断）。
 
 ## 10. 验证与证据
 

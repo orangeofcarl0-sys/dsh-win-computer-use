@@ -2,10 +2,12 @@
 
 > 目的：说明模块边界、工具面、请求/观察/动作管线、快照与状态隔离、投递链、委派、持久 helper 与扩展不变量。
 > 读者：要改代码、做代码审查或排查行为的人。
-> 状态：当前实现｜最后核对 2026-12-27（0.9.0 已发布；含 dsh 0.3.0-rc.3 兼容/审批超时/输入锁存、C28、C23 探针与对比扩展；2026-12-27 dsh 0.4.0-rc.1 官方 CU 差异审计、链路核对与基础测试见 [EVIDENCE §81](EVIDENCE.md)；2026-12-24 dsh 0.4.0-alpha.1 迁移与基础验证见 §77，rc.5 历史见 §76；默认路径持久化与生命周期/状态隔离修复自 0.8.0 起；结构收敛阶段 0–4 已实施，阶段 3 中 `screenZoom` 仍保留在 `observe.js` 以共享降级链）。
+> 状态：当前实现｜最后核对 2026-12-29（0.9.0 已发布；含 dsh 0.3.0-rc.3 兼容/审批超时/输入锁存、C28、C23 探针与对比扩展；2026-12-27 dsh 0.4.0-rc.1 官方 CU 差异审计、链路核对与基础测试见 [EVIDENCE §81](EVIDENCE.md)；2026-12-24 dsh 0.4.0-alpha.1 迁移与基础验证见 §77，rc.5 历史见 §76；默认路径持久化与生命周期/状态隔离修复自 0.8.0 起；结构收敛阶段 0–4 已实施，阶段 3 中 `screenZoom` 仍保留在 `observe.js` 以共享降级链；2026-12-29 增量边界收敛见 [STRUCTURE-REVIEW](STRUCTURE-REVIEW.md) §12）。
 > 相关文档：[RUNTIME-PIPELINE](RUNTIME-PIPELINE.md) · [TOOLS](TOOLS.md) · [CONFIGURATION](CONFIGURATION.md) · [ERRORS](ERRORS.md) · [SECURITY](SECURITY.md) · [STRUCTURE-REVIEW](STRUCTURE-REVIEW.md) · [DESIGN-PRINCIPLES](DESIGN-PRINCIPLES.md) · [CAPABILITY-MAP](CAPABILITY-MAP.md) · [docs/README](README.md)。
 
 > **2026-12-17 未发布工作树增量**：新增 `lib/readback.js`（settle/observe_after/expect_effect/readback 共享后处理）、`lib/batch.js`（opt-in `computer_batch`）、`lib/pixelEffect.js` + `lib/visual/{ocr,pixel,popup,expect}.js`（默认 off 视觉增强）、`lib/hostWindow.js` + `lib/windowsFrame.js` + `lib/observe/frames.js`；`lib/runtimeState.js` 增加 `sessionGeneration`（apply/stop/resume 递增）与 per-Agent `frames/windowFrames/visualExpect`；`lib/pipeline.js` 在动作前后校验 generation 并在跨代时清快照；`lib/lifecycle.js` 的 `stopSidecarHelpers` 纳入 OCR/像素 helper；`lib/toolCatalog.js` 25 工具 / 6 组 23 隐藏（observe 2 / actions 10 / apps 3 / verify 2 / ops 5 / task 1）。
+
+> **2026-12-29 结构梳理与增量**：0.87 适配新增 `lib/observe/png.js`（纯 Node PNG 区域裁剪，`screenZoom` 本地回退调用）、`lib/verifyLocal.js`（0.87 本地 `verify_state` 三态等价，独立 `${CUA_SESSION}-verify` session 不替换主动作 token）、`lib/roles.js` 导出 `roleKey`/`roleDisplay`（本地化角色别名→规范键/显示名）；`lib/ptc/tool-interact.js` `paste` 在 `clipboard_write` 后加 400ms 有界沉降再 `Ctrl+V`；`lib/config.js` opt-in `fastMode`（39 键）。结构复审见 [STRUCTURE-REVIEW](STRUCTURE-REVIEW.md) §12；`lib/**/*.js` 78 文件 / ~20.3k 行 / 0 循环依赖，基线语法 125/125、pack 131 文件。
 
 ## 1. 目标与非目标
 
@@ -79,7 +81,8 @@ flowchart LR
 | `lib/pipeline.js` | `createPipeline`：stop 锁存 → 全局输入安全锁存检查（输入类工具）→ 未知参数 → guard → 策略（authorizeAction）→ 重复抑制 → 实现 → 注记；超时/异常回执与 PTC rejection；`runWithRuntime` 包裹 | runtimeState / toolCatalog / guard / authorize / loopGuard / receipt / ptc.protocol / cua / ops |
 | `lib/authorize.js` | `authorizeAction`：`evaluatePolicy` → 审计日志 → `resolvePolicyDecision`（传入 `autonomy.approvalTimeoutMs`）的共享授权入口（普通工具与 PTC native 共用） | policy / trajectory |
 | `lib/tool-defs/*.js` | 五组工具定义（`observe`/`actions`/`task`/`ops`/`meta`）与共享 schema 常量 | observe / actions / task / ops / cua / policy / dispatcher |
-| `lib/observe.js` | `screenObserve`、`screenZoom`、`refreshSnapshotState`、`dedupEvaluate`、`dedupReset`、`driverAccess`（进程级缓存/并行）、`captureWindowBytes`、`noteZoom`/`clearZoom`/`getLastZoom` | cua / snapshot / attach / vision / passwordScan / roles / capture / runtimeState / request-scope / observe.* |
+| `lib/observe.js` | `screenObserve`、`screenZoom`（编排与降级链）、`refreshSnapshotState`、`dedupEvaluate`、`dedupReset`、`driverAccess`（进程级缓存/并行）、`captureWindowBytes`、`noteZoom`/`clearZoom`/`getLastZoom`/`mapLocalZoomPoint` | cua / snapshot / attach / vision / passwordScan / roles / capture / runtimeState / request-scope / observe.* / observe/png |
+| `lib/observe/png.js` | `readPngHeader`、`cropPng`：纯 Node PNG 裁剪（仅 8-bit 非隔行灰度/RGB/灰度+α/RGBA，行滤波 0–4，zlib only；无依赖/helper/临时文件） | node:zlib |
 | `lib/observe/format.js` | 角色缩写、安全字符串、坐标/几何与格式化纯函数 | roles |
 | `lib/observe/target.js` | `pickObserveTarget`、排序/别名、覆盖层与 shell 表面过滤、`currentPrefetchedWindows` 复用 | cua / windowMap / snapshot / request-scope / format |
 | `lib/observe/diff.js` | `diffObserve`（`commitHistory` 可关）、`dedupEvaluate`、`dedupReset`、`dedupStateSize`、`clearAppIdentityCache`（RuntimeState 存储） | crypto / runtimeState / snapshot / format |
@@ -118,16 +121,17 @@ flowchart LR
 | `lib/receipt.js` | `receipt`、`refusalReceipt`、`timeoutReceipt`、`settleAction`、`UNVERIFIED_NOTE`、`SUSPECTED_NOOP_NOTE`、`INPUT_UNVERIFIED_NOTE`、`SET_VALUE_NOTE`、`ACTION_META` | cua / engine / snapshot |
 | `lib/menu.js` / `lib/menuPath.js` | 菜单角色/顶层菜单判定；路径解析（`/`、`›`、`>`、`->`、`→`） | — |
 | `lib/keyFallback.js` | `canonicalKey`、`isFallbackKey`、`tryXamlKeyFallback`、`xamlKeyGuidance` | cua / snapshot / windowMap |
-| `lib/ops.js` | `createOpsState`、`gate`、`stop`、`resume`、`verifyOnce`、`waitFor`、`clipboard`、`menu`、`hover`；成功 `resume` 清除全局输入安全锁存 | cua / snapshot / attach / engine / receipt / menuPath / nativeMenus / lifecycle / backgroundInput / inputGap / runtimeState |
+| `lib/ops.js` | `createOpsState`、`gate`、`stop`、`resume`、`verifyOnce`、`waitFor`、`clipboard`、`menu`、`hover`；`verifyOnce` 按能力选择驱动 `verify_state` 或 `verifyStateLocal` 并统一回执映射；成功 `resume` 清除全局输入安全锁存 | cua / snapshot / attach / engine / receipt / menuPath / nativeMenus / lifecycle / backgroundInput / inputGap / runtimeState / verifyLocal |
+| `lib/verifyLocal.js` | `verifyStateLocal`、`parseLocalPredicate`、`evaluateLocalElement`、`evaluateLocalWindow`：0.87 本地只读三态谓词求值（`list_windows` + 独立 session `get_window_state`，不替换主动作 token；无匹配/不支持/非法/异常→unknown，enabled/value/窗口不存在→unsatisfied） | cua / roles |
 | `lib/windowMap.js` | `rememberWindows`、`pidOfWindow`、`resetWindowMap`：list_windows 的 window_id→pid 缓存（进程级） | — |
 | `lib/attach.js` / `lib/vision.js` | 宿主 attachments 保存截图；route image 能力探测、DeepSeek 观察者、GLM 兜底 | 宿主 llm；GLM fetch |
 | `lib/trajectory.js` | `trajectoryStart`、`runTool`、`logDriverCall`、`logPolicyDecision`、`logPtcCall`、`trajectorySummary`、`sanitizeArgs`：JSONL、脱敏、驱动归属、loop/耗时/未验证/移动数 | node:fs / node:async_hooks |
-| `lib/roles.js` / `lib/actionMeta.js` | 跨平台角色语义（密码三态、可交互过滤）；动作隐藏元数据 symbol | — |
+| `lib/roles.js` / `lib/actionMeta.js` | 跨平台角色语义单一出口（密码三态、可交互过滤、`roleKey`/`roleDisplay` 本地化角色规范化与显示名）；动作隐藏元数据 symbol | — |
 | `lib/ptc/protocol.js` | `PtcError`、`validateRequest`、`parseAppHandle`、`parseElementId`、`receiptToPtcError`、`METHOD_SUPPORT`、`CORE_METHODS` | — |
 | `lib/ptc/tool.js` | `createCuaToolDef`：`computer_cua` 组合入口、`runWithRequestScope`、protocol dispatch、工具定义 | protocol / trajectory / tool-core / tool-app / tool-interact |
 | `lib/ptc/tool-core.js` | `createCoreRuntime`：内层 callInner/ACTION_META、窗口选择、authorizeNative、应用解析、快照绑定；请求级 app/window 预取与并行、显式 windowId+新鲜快照的 `resolveWindowTarget`/`resolveAppWindowTarget`/`resolveWindowIdOnly`/`resolveShowTarget` 直通；无跨调用缓存与死代码 | cua / snapshot / authorize / receipt / protocol / tool-support / request-scope |
 | `lib/ptc/tool-app.js` | capabilities/listApps/findApps/getApp/launchApp/listWindows/getState/listActions/getActionSchema/activate/screenshot | cua / observe / request-scope / protocol / tool-support |
-| `lib/ptc/tool-interact.js` | invoke/setValue/typeText/pressKey/mouseMove/click/drag/show/scroll/selectText/performAction/paste | snapshot / native / protocol / tool-support |
+| `lib/ptc/tool-interact.js` | invoke/setValue/typeText/pressKey/mouseMove/click/drag/show/scroll/selectText/performAction/paste（`paste` 写剪贴板后 400ms 有界沉降再 Ctrl+V，不自动重试） | snapshot / native / protocol / tool-support |
 | `lib/ptc/native.js` | `showWindow`、`scrollAt`、`selectTextAt`、`createShowWindow`、`createScrollRunner`、`createTextRunner`、`stopNativeUia`：show 复用 background-input helper；scroll/selectText 经持久 sidecar 调 `tools/uia-scroll.ps1`/`tools/uia-text.ps1` | backgroundInput / sidecar |
 | `lib/ptc/facade.js` | `connectCua`、`connectWinCua`、`CuaError`：PTC 对象层（app/window 对象、元素 ID 前缀、截图 bytes） | node:buffer |
 
@@ -636,7 +640,7 @@ PTC 与 observe 共用同一模块：`lib/ptc/tool-core.js` 用 `scopeLookup` �
 ## 16. 测试与证据
 
 - 离线：42 套、1512 项检查（2026-12-28 工作树：较 2026-12-24 的 1507 新增 fastMode contracts 5 项；含 task T11 3 项与 systemInput/PTC normalized/键名规范化新增 64 项；历史 2026-12-17/18 为 1440；schema 52 场景；PTC 232 项；capability-catalog 10 项；dynamic-surface 71 项；sidecar 20、runtime-state 17、driver.transport 21、posture 45、tools 29、policy 72、action-bounds 45、human.click 27、config.plumbing 41、background-input 72、native-dialogs 21、system-input 23、key.xaml 43；结构收敛与复审修复见 [STRUCTURE-REVIEW](STRUCTURE-REVIEW.md)）。分层、失败模式与新增测试方法见 [TESTING](TESTING.md)；驱动版本兼容层见 [DRIVER-SDK](DRIVER-SDK.md)；完整运行时链路见 [RUNTIME-PIPELINE](RUNTIME-PIPELINE.md)。
-- 语法/文档/打包：`npm run check` 通过（语法 123/123、docs:check 16、tasks 907）；`npm pack --dry-run --json` 129 文件（无 `tests/`、`evals/`）；`git diff --check` 通过。
+- 语法/文档/打包：`npm run check` 通过（语法 125/125、docs:check 16、tasks 907）；`npm pack --dry-run --json` 131 文件（无 `tests/`、`evals/`）；`git diff --check` 通过。
 - 真机与发布门禁：2026-12-17 在 dsh 0.3.0-rc.3 上完成 0.9.0 发布前门禁（bump 提交 `99d4351`，EVIDENCE §69）：`verify-runtime` 18/18（MCP 与 CLI 各一次）、`live-action.e2e 3` 33/33、`probe-safety-runtime` 13/13、全量 oracle 40/41 + t13 SKIP、S4 16/17 + t13 SKIP、perf 72/72（default/ablation ×3）、离线 37 套/1273 项、pack 108 文件；此前 2026-12-16 rc.3 兼容与 C28 验证见 EVIDENCE §63/§64/§68；前序 rc.2 记录见 §51/§56/§57。
 - 对比基准（官方 CUA 来源与引用见 [CU-COMPARE](CU-COMPARE.md#11-官方-computer-use定义与引用)）：2026-12-17 dsh 0.3.0-rc.3 复跑插件 L1 17/17（51/51 轮）、官方 15/17（`background_click` WPF 已知限制 + `show_activate` 环境；45/51 轮），L2 双臂各 9/9，总 wall 701.4s→295.9s、总 token 1,999,793→684,179、steps 97→59、工具调用 88→50（EVIDENCE §66）；历史 2026-12-15 rc.2 二次复跑官方 15/17（用户 Notepad 前台）与 2026-12-15 前序干净环境官方 16/17 见 EVIDENCE §59/§53；历史 0.2.2-rc.1 headless 5 步（2 可见 / 21 隐藏，2026-11-12 当时为 20）。
 - 评测：`evals/` 41 条任务，S1 10 / S2 5 / S3 26 / S4 17（成员 58，可重叠）；oracle 双向验证；未覆盖项见 [evals/BLOCKED](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/evals/BLOCKED.md)。

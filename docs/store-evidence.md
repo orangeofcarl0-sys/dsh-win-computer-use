@@ -2,7 +2,7 @@
 
 > 目的：提供 DSH STORE 审查所需的一次性 profile 安装、启动、卸载证据、权限面与可复现步骤。
 > 读者：DSH STORE 审查者、部署维护者、安全审查者。
-> 状态：当前参考｜最后核对 2026-12-28（包名 `dsh-win-computer-use`；npm `latest` 正式版 `0.9.0`，tag `v0.9.0`；dev 预发布 **`0.10.0-dev.0`**，tag `v0.10.0-dev.0`，npm dist-tag `dev`，对应 dsh **`0.4.0-alpha.1`**；0.9.0 后新增回执/验证/generation fence/观察帧/宿主窗口保护/opt-in batch/可选视觉增强、设计原则与能力—应用面、D1–D10 修复、alpha.1 迁移与官方 CU 0.4 吸收；当前离线基线 42 套 / 1512 项（含 fastMode contracts +5）、语法 123/123、pack 129 文件；2026-12-27 本机 dsh 升级 `0.4.0-rc.1`（官方 CU `0.4.0-rc.1`）后完成差异审计、链路核对与基础测试：`release-live` 81/81、`verify-runtime` MCP+CLI 18/18、host 探针 restart 12/12 / fork 10/10 / ptc 8/8 / rc3 13/13 / task 6/6（EVIDENCE §81）；dev 门禁 `release-live` 81/81、CLI runtime 18/18 见 EVIDENCE §80；正式版仅在 dsh rc 版本发布）。
+> 状态：当前参考｜最后核对 2026-12-28（包名 `dsh-win-computer-use`；npm `latest` 正式版 `0.9.0`，tag `v0.9.0`；dev 预发布 **`0.10.0-dev.0`**，tag `v0.10.0-dev.0`，npm dist-tag `dev`，对应 dsh **`0.4.0-alpha.1`**；0.9.0 后新增回执/验证/generation fence/观察帧/宿主窗口保护/opt-in batch/可选视觉增强、设计原则与能力—应用面、D1–D10 修复、alpha.1 迁移与官方 CU 0.4 吸收；当前离线基线 42 套 / 1512 项（含 fastMode contracts +5）、语法 125/125、pack 131 文件；2026-12-27 本机 dsh 升级 `0.4.0-rc.1`（官方 CU `0.4.0-rc.1`）后完成差异审计、链路核对与基础测试：`release-live` 81/81、`verify-runtime` MCP+CLI 18/18、host 探针 restart 12/12 / fork 10/10 / ptc 8/8 / rc3 13/13 / task 6/6（EVIDENCE §81）；dev 门禁 `release-live` 81/81、CLI runtime 18/18 见 EVIDENCE §80；正式版仅在 dsh rc 版本发布）。
 > 相关：[PERMISSIONS](../PERMISSIONS.md) · [VERIFICATION](../VERIFICATION.md) · [INSTALL](INSTALL.md) · [docs/README](README.md) · [docs/EVIDENCE](EVIDENCE.md) · [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md) · [MAINTAINING](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/MAINTAINING.md).
 
 ## 1. 一次性 profile 步骤（在 DSH 宿主执行）
@@ -40,7 +40,7 @@ rm -rf "$DSH_HOME"
 
 | 检查 | 命令 | 结果 |
 |---|---|---|
-| 语法 + 安装脚本 + 文档/任务一致性 | `npm run check` | 通过：语法 **123/123** JS + `bash -n install.sh uninstall.sh` + `docs:check` 16 项 + tasks 校验 **907 项** |
+| 语法 + 安装脚本 + 文档/任务一致性 | `npm run check` | 通过：语法 **125/125** JS + `bash -n install.sh uninstall.sh` + `docs:check` 16 项 + tasks 校验 **907 项** |
 | 入口可加载 | `node -e "import('./index.js')"` | 成功（导出 `name` / `inject` / `Config` / `apply` / `toolDefinitions`） |
 | 离线测试 | `npm test; echo $?` | **42 套 / 1512 ✅ / 0 ❌**（2026-12-28 工作树（dsh 0.4.0-rc.1 devDeps；含 fastMode contracts +5）；历史 1440） |
 | dsh 真机加载（历史） | `dsh --profile headless --patch <overlay> ...` | 2026-11-12 当时 dsh 0.2.2-rc.1、1 轮 5 步、2 个可见、20 个隐藏（历史，EVIDENCE §26.1）；真实 `screen_observe` + dispatcher 路由 |
@@ -52,7 +52,7 @@ rm -rf "$DSH_HOME"
 | 权限声明 | `PERMISSIONS.md` + `package.json dsh.permissions` | spawn 固定 argv、`shell:false`；核心无网络；可选 GLM 外呼如实声明；无 npm install/postinstall/prepare；插件运行时由 `lib/lifecycle.js` + `ctx.effect` 清理持久 helper |
 | 文档/任务一致性 | `npm run check` | 工具/配置/错误码/链接/计数/标题结构 + S1-S4 阶段/脚本/AC2/coverage |
 | 当前工作树真机复核 | `node evals/release-live.mjs`（聚合 runtime/features/safety/notepad）/ `verify-runtime.mjs`（MCP+CLI）/ `verify-oracles` | `release-live` **81/81**（runtime 18、features 17、safety 13、notepad 33；共享 fixture/进程，EVIDENCE §75；2026-12-27 dsh 0.4.0-rc.1 基础复跑 **81/81**，EVIDENCE §81；2026-12-24 alpha.1 **81/81**，§77；rc.5 §76）；runtime **18/18**（MCP+CLI，rc.1 2026-12-27 复跑；alpha.1 2026-12-24 CLI 复跑）；全量 oracle **40/41 PASS + t13 SKIP**（阶段汇总 S4 **16/17 PASS + t13 SKIP**，0 FAIL/ENV/dirty，最近记录 rc.3 EVIDENCE §75/§63） |
-| 打包面 | `npm pack --dry-run --json` | **129 文件**，清单见 §4，无 `tests/`/`evals/`/`node_modules/` |
+| 打包面 | `npm pack --dry-run --json` | **131 文件**，清单见 §4，无 `tests/`/`evals/`/`node_modules/` |
 
 ## 3. STORE 信号与权限边界
 
@@ -70,7 +70,7 @@ rm -rf "$DSH_HOME"
 
 ## 4. 打包内容
 
-> 本节以 `npm pack --dry-run --json` 的实际输出为准；当前基线为 **129 文件**。新增/删除发布文件后必须同步本清单、`tests/docs.facts.json`（`packFiles`）与 `tests/package-manifest.test.mjs`。
+> 本节以 `npm pack --dry-run --json` 的实际输出为准；当前基线为 **131 文件**。新增/删除发布文件后必须同步本清单、`tests/docs.facts.json`（`packFiles`）与 `tests/package-manifest.test.mjs`。
 
 ```text
 LICENSE
@@ -143,6 +143,7 @@ lib/observe.js
 lib/observe/diff.js
 lib/observe/format.js
 lib/observe/frames.js
+lib/observe/png.js
 lib/observe/render.js
 lib/observe/target.js
 lib/ops.js
@@ -178,6 +179,7 @@ lib/tool-defs/shared.js
 lib/tool-defs/task.js
 lib/toolCatalog.js
 lib/trajectory.js
+lib/verifyLocal.js
 lib/vision.js
 lib/visual/expect.js
 lib/visual/ocr.js
@@ -224,7 +226,7 @@ CUA_DRIVER_TRANSPORT=cli node verify-runtime.mjs
 ## 6. 已知限制与版本/部署状态
 
 - **npm**：`latest` 正式版 `dsh-win-computer-use@0.9.0`（tag `v0.9.0`）；dev 预发布 `dsh-win-computer-use@0.10.0-dev.0`（2026-12-24；tag `v0.10.0-dev.0`；dist-tag `dev`；对应 dsh 0.4.0-alpha.1）；正式版仅在 dsh rc 版本发布。`dsh-market`/`dsh plugin add dsh-win-computer-use` 的 npm tarball 安装路径可用（需宿主支持）。当前发布包清单为 **129 文件**（含 `lib/lifecycle.js`、`lib/request-scope.js`、`lib/keyChord.js`、`lib/systemInput.js` 等）。
-- **当前分支/工作树**：`main` 已合并 0.10.0-dev.0（dev 预发布，对应 dsh 0.4.0-alpha.1；版本准备提交 `e0d5f5f`）；含回执/验证/generation/opt-in batch/可选视觉增强、设计原则与能力—应用面、D1–D10 缺陷审计修复、dsh 0.4.0-alpha.1 兼容迁移与 systemInput/严格失败/PTC normalized/键名规范化/外部输入探针/官方 CU 对比复跑（42 套 / 1512 项、语法 123/123、docs:check 16、pack 129 文件；EVIDENCE §73–§80）；2026-12-27 工作树含 dsh 0.4.0-rc.1 基线同步（devDeps rc.1/3.21.0、facts、status 文案）与官方 CU 差异审计/基础测试（EVIDENCE §81，未 commit）；dsh 已到 rc.1，正式版门禁待授权执行。
+- **当前分支/工作树**：`main` 已合并 0.10.0-dev.0（dev 预发布，对应 dsh 0.4.0-alpha.1；版本准备提交 `e0d5f5f`）；含回执/验证/generation/opt-in batch/可选视觉增强、设计原则与能力—应用面、D1–D10 缺陷审计修复、dsh 0.4.0-alpha.1 兼容迁移与 systemInput/严格失败/PTC normalized/键名规范化/外部输入探针/官方 CU 对比复跑（42 套 / 1512 项、语法 125/125、docs:check 16、pack 131 文件；EVIDENCE §73–§80）；2026-12-27 工作树含 dsh 0.4.0-rc.1 基线同步（devDeps rc.1/3.21.0、facts、status 文案）与官方 CU 差异审计/基础测试（EVIDENCE §81，未 commit）；dsh 已到 rc.1，正式版门禁待授权执行。
 - **web profile 部署**：全局 dsh 已升级 `0.4.0-rc.1`；2026-12-27 只读 `dsh --profile web --dump-config` 观察到 web profile 已安装 `dsh-win-computer-use@0.10.0-dev.0`（engines 覆盖 rc.1，dump 含插件条目；无关旧插件 `dsh-background-agents`/`dsh-rules-manager`/`dsh-checkpoint-rewind` 仍被 rc.1 跳过）；本轮未修改用户 profile；会话内工具冒烟待用户侧执行。
 - **headless profile**：默认禁用 `credentials`；不启用 overlay 会报 `MISSING_CREDENTIAL`，不是插件加载错误。2026-11-12 当时已在 dsh 0.2.2-rc.1 上完成真机加载与 5 步只读调用（当时 2 个可见、20 个隐藏，EVIDENCE §26.1）。
 - **平台**：Windows 深度实测；macOS 仅在 0.1–0.2 有基础路径记录、近期未回归；Linux 不在承诺范围。不要把“安装成功”当成“平台已验收”。
