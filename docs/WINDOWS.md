@@ -48,8 +48,8 @@ L1 background（UIA Invoke / PostMessage，不抢焦点）
 
 关键点：
 
-- L3 也会在“L1/L2 返回 `unverifiable` 且工具是 click/scroll/drag、有 pid 且**不是 element_token**”时触发——SendInput 可能已进系统队列但打到了错误前台；**element_token 的 UIA/控件动作已经发送，再做前台重试会重复执行**（默认 `deliveryMode:auto` 重复点击/双提交，2026-12-15 已修）。
-- **强制前台（`foreground:true`）的指针动作（click/scroll/drag）**：先 `bring_to_front`、只执行一次、恢复原前台，不做失败后重试；否则同一文件会被点两遍、同一形状会被画两遍。`deliveryMode=auto` 的非强制路径仍保留 L3（仅非 element_token 指针/滚轮）。
+- L3 也会在“L1/L2 返回 `unverifiable` 且工具是 click/scroll/drag、有 pid，且**不是 element_token、回执 route 不是 `accessibility`/`uia`**”时触发——SendInput 可能已进系统队列但打到了错误前台；**element_token 与 accessibility/uia 路由的 UIA/控件动作已经发送，再做前台重试会重复执行**（默认 `deliveryMode:auto` 重复点击/双提交；element_token 2026-12-15 已修，坐标后台 UIA Invoke 的 accessibility 路由 2026-12-28 已修）。
+- **强制前台（`foreground:true`）的指针动作（click/scroll/drag）**：先 `bring_to_front`、只执行一次、恢复原前台，不做失败后重试；否则同一文件会被点两遍、同一形状会被画两遍。`deliveryMode=auto` 的非强制路径仅对非 element_token 且非 accessibility/uia 路由保留 L3 兜底（如 synthetic 后台路由）。
 - `hotkey` **不做 unverified L3**：XAML 目标的 UIA 加速器先验拒绝，重试同样失败，只会增加副作用；回执会说明。但**组合键一律自动前台**（即使 `deliveryMode:background`），因为后台 synthetic 路径不更新 OS 修饰键状态，实测 `Ctrl+V` 只落 `v`。普通按键仍可后台 PostMessage。
 - 没有 `pid` 的 desktop-scope 调用没有窗口可绕锁，不升级。
 - 恢复依赖 `bring_to_front` 返回 `previous_fg_hwnd`；`windowMap` 在 `list_windows` 时记录 `window_id→pid`，恢复时查询/补查。若 `previous_fg_hwnd` 就是目标 `window_id`，跳过无意义的“恢复自己”；拿不到 pid 或恢复失败时回执明确写“原前台未恢复，请检查”，不假装成功。

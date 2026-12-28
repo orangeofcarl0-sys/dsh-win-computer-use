@@ -250,7 +250,7 @@ const subAgent = { id: 'si-sub', session: { header: { origin: 'subagent' } } }
 {
   const { call } = await setup({ autonomy: { systemInput: 'deny' } }, { agent: mainAgent })
   behavior.backgroundUnverified = true
-  // 坐标点击（无 element_token）才允许 unverifiable → L3 升级；element_token 动作有意不重试。
+  // 坐标点击（无 element_token 且非 accessibility/uia 路由）才允许 unverifiable → L3 升级；已确认发送的动作有意不重试。
   const r = await call('computer_click', { x: 10, y: 10 })
   check('S5 auto+deny 阻止 unverified 升级但保留 possibly_sent 语义',
     r.ok === true && metaOf(r)?.actionSent === true && metaOf(r)?.dispatchStatus === 'possibly_sent'

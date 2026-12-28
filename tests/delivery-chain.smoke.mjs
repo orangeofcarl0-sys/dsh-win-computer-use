@@ -110,13 +110,23 @@ const payload = (extra = {}) => ({
   }
   const rElClick = await cuaDeliver('click', payload({ element_token: 'tok-0' }), 'auto', { call: elementCall })
   const rElScroll = await cuaDeliver('scroll', payload({ element_token: 'tok-0' }), 'auto', { call: elementCall })
-  check('D: unverifiable 触发 L3 且注入 window_id；element_token 不重试',
+  // 坐标后台经 accessibility/uia 路由已实际执行（如 WPF UIA Invoke），同样不得再 L3 重试。
+  const a11yHistory = []
+  const a11yCall = async (tool) => {
+    a11yHistory.push({ tool })
+    if (tool === 'click') return { effect: 'unverifiable', delivery: { mode: 'background' }, route: 'accessibility' }
+    return {}
+  }
+  const rA11y = await cuaDeliver('click', payload(), 'auto', { call: a11yCall })
+  check('D: unverifiable 触发 L3 且注入 window_id；element_token 与 accessibility 路由不重试',
     /绕锁/.test(r.note) && btf?.args.window_id === 7
       && rElClick.value?.effect === 'unverifiable' && rElScroll.value?.effect === 'unverifiable'
       && elementHistory.filter((c) => c.tool === 'click').length === 1
       && elementHistory.filter((c) => c.tool === 'scroll').length === 1
-      && !elementHistory.some((c) => c.tool === 'bring_to_front'),
-    `${history.map((c) => c.tool).join(' -> ')} | element=${elementHistory.map((c) => c.tool).join(',')}`)
+      && !elementHistory.some((c) => c.tool === 'bring_to_front')
+      && rA11y.value?.effect === 'unverifiable' && rA11y.note === ''
+      && a11yHistory.length === 1 && a11yHistory[0].tool === 'click',
+    `${history.map((c) => c.tool).join(' -> ')} | element=${elementHistory.map((c) => c.tool).join(',')} | a11y=${a11yHistory.map((c) => c.tool).join(',')}`)
 }
 
 // ── E: 强制后台 → 单次调用、无升级 ───────────────────────────────────

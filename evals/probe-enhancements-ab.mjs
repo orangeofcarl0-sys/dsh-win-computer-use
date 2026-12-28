@@ -1311,6 +1311,11 @@ async function runModelModes(report, cred, model) {
             pluginDir: adaptiveV2Variant,
             prompt: neutralPrompt,
           },
+          {
+            id: 'fast-mode',
+            pluginConfig: { ...obsCfg, fastMode: 'balanced' },
+            prompt: neutralPrompt,
+          },
         ]),
       })
       report.guideValue = exp

@@ -400,9 +400,9 @@ flowchart TD
 stateDiagram-v2
   [*] --> Background: deliveryMode=auto/background
   Background --> Foreground: background_unavailable
-  Background --> BringToFront: unverifiable + 指针类 + pid + 非 element_token
+  Background --> BringToFront: unverifiable + 指针类 + pid + 非 element_token + 非 accessibility/uia 路由
   Foreground --> BringToFront: foreground_unavailable
-  Foreground --> BringToFront: unverifiable + 指针类 + pid + 非 element_token
+  Foreground --> BringToFront: unverifiable + 指针类 + pid + 非 element_token + 非 accessibility/uia 路由
   BringToFront --> Restore: bring_to_front 成功 + 目标动作完成
   Restore --> [*]
   Background --> [*]: 成功
@@ -414,7 +414,7 @@ stateDiagram-v2
 | `deliveryMode: foreground` 或单次 `foreground:true` | 直接 L2；指针动作（click/scroll/drag）改为先 `bring_to_front` → 只执行一次 → 恢复原前台（不做失败后重试） |
 | L1 命中 `background_unavailable` | L2 重试；回执注明“已前台重试一次” |
 | L2 命中 `foreground_unavailable` | L3（`hotkey` 或无 `pid` 除外） |
-| L1/L2 返回 `unverifiable` 且工具 ∈ `{click, scroll, drag}`、有 `pid` 且无 `element_token` | L3；**element_token 已发送动作不重试**（避免重复点击/双提交） |
+| L1/L2 返回 `unverifiable` 且工具 ∈ `{click, scroll, drag}`、有 `pid`、无 `element_token` 且回执 route 非 `accessibility`/`uia` | L3；**element_token 与 accessibility/uia 路由的已发送动作不重试**（避免重复点击/双提交） |
 | 强制前台（`foreground:true`）的 click/scroll/drag | 不走失败后重试：先 `bring_to_front`，只执行一次，再恢复原前台；避免重复点击/滚动/画形状 |
 | `hotkey` 命中前台锁 | 不 L3（XAML 先验拒绝重试同样失败），回执说明；组合键本身自动前台 |
 | 无 `pid`（desktop scope） | 不 L3（无锁可绕） |

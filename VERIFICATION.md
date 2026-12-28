@@ -306,8 +306,21 @@
 |---|---|---|
 | 离线测试 | ✅ `npm test` **42 套 / 1512 项 / 0 失败** | 新增 `tests/contracts.test.mjs` B7–B11（5 项）：小树保持默认、大树 compact+32、显式 detail 仍受独立上限、显式 max_nodes 覆盖、force 恢复完整 |
 | 检查/打包 | ✅ `npm run check` exit 0（语法 123/123、docs:check 16、tasks 907）；`npm pack --dry-run` **129 文件**；`git diff --check` 通过 | 配置键 39（+fastMode），工具仍 25；`FAST-MODE-PLAN.md`/`evals/` 不入包 |
-| 边界/默认 | fastMode 默认 off；显式 args/force/query/annotate/ocr/depth/非 ax/PTC getState 不受影响 | 未重跑全量 oracle/perf/真实模型 A/B；未改本机 `~/.dsh`/web profile；未 commit/push/tag/publish |
+| 边界/默认 | fastMode 默认 off；显式 args/force/query/annotate/ocr/depth/非 ax/PTC getState 不受影响 | 未重跑全量 oracle/perf/多模型 A/B；未改本机 `~/.dsh`/web profile；未 commit/push/tag/publish |
 | 真实模型产品配置复核 | ✅ `guide-observe` 正向 tree 目标 0/7/15，baseline 3/3 vs fast-mode 3/3 | fast-mode 实际 `fastMode:'balanced'` 配置：observe 1051 vs 3700 字符（-71.6%）、input 1628 vs 3161（-48.5%）、billable 1767 vs 3345（-47.2%）、steps 2/calls 1 均同；报告 `%TEMP%/enh-ab-fast-mode-config-n3-2026-12-28.json`；详见 EVIDENCE §89 |
+| 产品配置边界 tree | ✅ tree 目标 31/70/95：baseline 3/3 vs fast-mode 3/3 | fast-mode 中位 steps 4/calls 3/wall 32.94s/billable 3274 vs baseline 2/1/19.30s/3210；首次 observe 1050 vs 3701 字符（-71.6%），target70/95 经 query/scroll 恢复但额外调用抵消 token 收益；`usedDetailAny=0`、`usedMaxNodes=0`；报告 `%TEMP%/enh-ab-fast-mode-bounds-n3-2026-12-28.json`；[EVIDENCE §91](docs/EVIDENCE.md) |
+| 产品配置 guide-value 小窗口 | ✅ baseline 3/3 vs fast-mode 3/3（`VALUE:SEED`） | batch fixture <60 元素未触发 fastMode（两臂 usedDetailAny/usedMaxNodes=0；observe 781 vs 779 字符）；steps/billable 差异来自模型额外 catalog/观察方差；报告 `%TEMP%/enh-ab-fast-mode-value-n3-2026-12-28.json`；[EVIDENCE §91](docs/EVIDENCE.md) |
+| F5 混合 DPI 真机烟测 | ✅ 主屏 144dpi(150%) + 副屏 96dpi(100%)：observe / 坐标点击(`foreground:true`) / 元素点击 / `screen_zoom` 全部正确，clicks 每次 +1，精确清理 | 临时脚本（未入库）；报告 `%TEMP%/cu-mixed-dpi-smoke-2026-12-28.json`；默认 `deliveryMode:auto` 坐标点击 WPF 0→2 双击已在 §1.22/§92 修复；[EVIDENCE §91](docs/EVIDENCE.md) |
+
+### 1.22 2026-12-28 修复默认 auto 坐标点击 UIA 路由重复执行
+
+> 承接 §1.21/EVIDENCE §91 的附带发现：后台坐标点击在 WPF 走 accessibility hit-test/Invoke 已命中，却因 `unverifiable` 触发 L3 前台重试而点击两次。`lib/cua.js` 新增 `backgroundInvokedViaAccessibility`（route 为 `accessibility`/`uia`），`unverifiedEscalationAllowed(tool, payload, value)` 对这类已发送动作不再 L3；`synthetic_events` 等路由仍保留兜底；不新增配置键/工具/schema，默认值不变。详见 [EVIDENCE §92](docs/EVIDENCE.md)。
+
+| 项 | 结果 | 说明 |
+|---|---|---|
+| 离线测试 | ✅ `npm test` **42 套 / 1512 项 / 0 失败** | `tests/delivery-chain.smoke.mjs` D 扩展坐标 accessibility 路由不重试断言（计数不变）；`tests/system-input.test.mjs` S5 注释同步；定向两项全过 |
+| 真机回归 | ✅ WPF fixture 默认 auto 坐标点击：主屏 150%(144dpi) 与副屏 100%(96dpi) 均 `clicks 0→1`、无 L3；精确清理 | 报告 `%TEMP%/cu-auto-click-fix-2026-12-28.json`；回执仍为后台 `unverifiable`（保留先观察提示）；F5 遗留风险关闭 |
+| 边界 | 仅豁免 route `accessibility`/`uia`；`synthetic_events`、无 route 坐标仍走 L3；`foreground:true`、element_token、策略 deny/ask 语义不变 | 未修改用户 `~/.dsh`/web profile；未 commit/push/tag/publish |
 
 ## 2. 当前验证矩阵（功能与契约）
 

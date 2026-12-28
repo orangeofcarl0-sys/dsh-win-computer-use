@@ -1,7 +1,7 @@
 # EVIDENCE — 按日期归档的运行证据
 
 > 目的：保存逐轮步数、探针结果、一次性结论与失败样本；**不描述当前实现**。当前行为见 [README](../README.md) 与各参考文档。
-> 状态：历史证据（append-only；最后追加 2026-12-28；最新编号见文末 §89）。
+> 状态：历史证据（append-only；最后追加 2026-12-28；最新编号见文末 §92）。
 > 相关：[VERIFICATION](../VERIFICATION.md)（当前矩阵）· [TESTING](TESTING.md)（测试方法）· [TRAJECTORY-ANALYSIS](TRAJECTORY-ANALYSIS.md)（模型行为分析）· [CU-COMPARE](CU-COMPARE.md)（对比实测汇总）。
 > 读法：按倒序日期时间线阅读；每条记录保留运行时的环境、版本与原始数字。文档漂移修复或后续版本推翻旧结论时，在本文件追加新日期节并在当前参考文档更新，不回溯改写旧结果。
 
@@ -2157,3 +2157,50 @@ L1 汇总：**本插件 17/17 PASS；官方 15/17 PASS**。官方两处失败分
   - `baseline`：**3/3 PASS**，中位 steps 2 / calls 1 / wall 16.54s / observe 3700 字符 / input 3161 / cacheRead 14336 / output 184 / promptTotal 17497 / billable 3345；`usedDetailAny=0`、`usedMaxNodes=0`。
   - `fast-mode`（实际 `fastMode:'balanced'` 产品配置，非临时变体）：**3/3 PASS**，steps 2 / calls 1 / wall 16.21s / observe **1051 字符（-71.6%）** / input **1628（-48.5%）** / cacheRead 14336 / output 139 / promptTotal **15964** / billable **1767（-47.2%）**；三次 run 均自动产出 compact+32（1051/1051/1066 字符，无显式 detail/max_nodes 参数），`cleanup=true`，无残留窗口。
   - 边界/负向语义仍以 §88 eval 结果引用（baseline/auto-bounded/adaptive-v2 在 tree 31/70/95 与 guide-value 上的 3/3/2/3 结果）；本轮复跑只验证产品配置正向路径，未在 product config 上重跑边界/负向与多模型。模型/路由为 `opencode-go/deepseek-v4.1-flash` 回退路由、n=3 单机方向性；未修改用户 `~/.dsh`/web profile；未 commit/push/tag/npm publish/部署。
+
+## 90. 2026-12-28 最新 cua-driver 0.87.0 隔离 canary 考察（不覆盖已安装 0.52.13）
+
+- 版本核对：本机 `cua-driver 0.52.13`（stable，daemon PID 43988）；`cua-driver check-update --json` 报 `latest_version: 0.87.0`、`update_available: true`（发布 `2026-12-27T07:34:36Z`，release notes 6 features / 79 fixes；GitHub 标 `prerelease:true` 仅因 monorepo Latest 指针策略，release 说明普通 SemVer 即稳定发布）。**未安装/未覆盖系统驱动**。
+- 隔离 canary：下载 `cua-driver-rs-0.87.0-windows-x86_64.zip` 到 `%TEMP%` 独立目录，SHA-256 `bb8848127a1712ce7dba7a259a274a4aa01d6d0bcec3b62d6ab1cd298b29194d` 与 `checksums.txt` 一致；解压后启动独立 daemon `serve --socket \\.\pipe\cua-driver-087-canary-test`（PID 39080），只在独立 pipe 上探测；结束时 `stop --expected-pid 39080` 确认停止、删除 `%TEMP%` 目录；原 installed daemon PID 43988 保持运行。
+- 兼容性关键发现（相对插件当前 0.52.13 假设）：
+  - **工具面不兼容**：0.87 `list-tools` 为 38 个工具；插件当前使用的 `move_cursor`、`zoom`、`verify_state`、`double_click`、`right_click`、`hotkey` 均不存在（`run_script` 也已移除；`run_steps` 存在但要求预读 token、整批校验）。替代能力：`click` 新增 `button/count/modifier/action(select|expand|collapse)/scope/target/capture_id/coordinate_space/ui_tree_revision`；`press_key` 支持 `modifiers`；`hover`/`set_agent_cursor` 取代光标相关工具；`get_agent_cursor_state/get_session/health_report/get_guide/parse_visual_regions` 为新接口。
+  - **`get_window_state` schema/响应变化**：新增 `screenshot_format`(png/jpeg)/`screenshot_quality`/`coordinate_space`/`ui_tree_revision`/`capture_coverage` 等；`max_depth` 说明为“UIA depth excluding anonymous Group/Pane/Custom wrappers，raw depth 上限 25”，与 0.52.13 的原始 depth 语义不同。自建 WPF fixture（51 元素，`tree_format:"elements", include_screenshot:false`）实测响应顶层键：`app_name, coordinate_frame, element_count, elements, elements_complete, observations, pid, returned_element_count, snapshot_id, timeout_ms, total_element_count, tree_format, truncated, ui_tree_revision, window_bounds, window_id, window_title`；**没有 `window` 对象、元素没有 `screenshot_frame`**；元素键为 `actions, depth, element_index, element_token, enabled, frame, label, role, value`（token 仍 `s00000001:0` 形态）；`frame` 返回桌面坐标样本 `x=260,y=168`、depth=1。插件 `normalizeWindowState` 可从顶层合成 `window`，但 `screenshotFrame`/frameSpace 能力与 depth 语义需要重新验证。
+  - **`get_desktop_state`**：`metadata_only:"display"` 返回 `{width:2560,height:1600,scale_factor:1.5}`；JPEG 缩略请求（`max_image_dimension:320, screenshot_format:"jpeg"`）仍用字段名 `screenshot_png_b64`（值应按 `screenshot_mime_type:"image/jpeg"` 解释），返回 `screenshot_width/height:320x200`、`screenshot_original_width/height:2560x1600`、`scale_factor:1.5`、`agent_overlay_capture`、`display`、`platform`；插件需确认归一化/附件 MIME/尺寸处理。
+  - **`check_permissions`/`list_windows`**：核心字段兼容（`elevated/integrity_level/post_message/uia`、`windows[0].{window_id,pid,title,app_name,bounds,is_on_screen,...}`）；`check_permissions` 新增 `source` 归因对象，`list_windows` 新增 `_legacy_windows`/`current_space_id`。
+  - **插件冒烟失败**：`CUA_DRIVER_BIN=<0.87> CUA_DRIVER_SOCKET=\\.\pipe\cua-driver-087-canary-test node evals/probe-plugin-perf.mjs --profiles default --cases ax_full --rounds 1` 在 `screen_observe` 首步失败：`cua-driver list_windows 失败: A turn is in progress. No actions queued.`（疑似 0.87 对同一管道的并发/轮次要求与插件并行 `start_session`/`check_permissions`/`list_windows` 预检冲突，需适配串行化/会话协议）。`CUA_DRIVER_TRANSPORT=cli` 测试发现 CLI 路径不会传 `CUA_DRIVER_SOCKET`（仍访问默认 pipe 的 0.52 daemon，报 `contract 0.8.0 vs SDK 0.12.0`），属于插件 CLI transport 隔离限制。
+- 结论：0.87.0 **不能直接升级替换** 0.52.13；需要适配层覆盖工具改名/移除、`get_window_state` 响应（含 depth/max_depth 语义与截图字段）与 MCP 并发语义后再做完整 canary/回归。0.87 的 Windows UIA/输入修复（如 CRLF type_text、重复最后字符、2s 挂起拒绝、UIA 批量等）仍值得作为后续高优先级适配目标；F2 `max_depth` 下推必须按 0.87 的新 depth 语义重新设计，暂不实施。未改任何产品代码，未安装/覆盖全局驱动，未 commit/push。
+
+## 91. 2026-12-28 fastMode 产品配置边界/负向复核与 F5 混合 DPI 真机烟测
+
+- 范围：承接 §89，使用**实际产品配置** `fastMode: 'balanced'`（非 eval 临时变体）在真实模型上复跑边界与负向任务；另做一次不修改产品代码的混合 DPI 真机烟测（`observe` / 坐标点击 / 元素点击 / `screen_zoom`）。模型/路由 `opencode-go/deepseek-v4.1-flash`、dsh 0.4.0-rc.1、live desktop、n=3 单机方向性；报告只写 `%TEMP%`；所有 fixture 按精确 HWND/PID 关闭，`cleanupFailures=0`、`dshHostCleanup` 全 true；未改产品代码/默认/schema/配置键，未修改用户 `~/.dsh`/web profile，未 commit/push/tag/npm publish/部署。
+- 产品配置边界 tree（`--modes guide-observe --guide-targets 31,70,95 --guide-arms baseline,fast-mode --rounds 3`；报告 `%TEMP%/enh-ab-fast-mode-bounds-n3-2026-12-28.json`）：
+  - `baseline`：**3/3 PASS**；中位 steps 2 / calls 1 / wall 19.30s / observe 3701 字符 / input 3037 / cacheRead 14208 / output 173 / promptTotal 17245 / billable 3210。r1 模型额外调用 `app_list`（4 steps/3 calls/wall 44.19s/billable 16255），r2/r3 为单次 observe 直达（2 steps/1 call/billable 3203/3210）。
+  - `fast-mode`（产品 `fastMode:'balanced'` 配置）：**3/3 PASS**；中位 steps 4 / calls 3 / wall 32.94s / observe 2607 字符（首次观察 1050）/ input 2794 / cacheRead 30848 / output 480 / promptTotal 33642 / billable 3274；三次 run 均无显式 `detail/max_nodes/depth`（`usedDetailAny=0`、`usedMaxNodes=0`），自动有界观察由产品逻辑触发。
+    - target31 r1：首次自动 compact+32（1051 字符）直接命中，2 steps/1 call/wall 24.00s/billable 1871。
+    - target70 r2：首次自动有界（1049 字符）未含目标；模型 `query:"TARGET-7K2", maxElements:200` 找回、随后 catalog + `computer_scroll(..., observe_after:true)` + 再次 `maxElements:200` observe，共 7 steps/6 calls/wall 60.58s/observe 3859 字符/billable 5281；**边界外可恢复但恢复成本明显**。
+    - target95 r3：首次自动有界（1050 字符）后 `query:"TARGET-7K2", maxElements:200`，再 `maxElements:200` observe，共 4 steps/3 calls/wall 32.94s/observe 2607 字符/billable 3274（baseline r3 为 3210）。
+  - 结论：产品配置在边界 tree 上准确率无损（3/3 vs 3/3），首次观察压缩仍为约 -71.6%（3701→1050 字符），但目标在 32 外时 recovery 额外 step/call 会吃掉甚至逆转 token 收益（中位 billable 3274 vs 3210，约 +2%；baseline r1 的 `app_list` 方差进一步放大中位噪声）；n=3 单模型不能据此宣称边界任务稳定省钱，后续考虑恢复提示/更强的有界恢复 UX，但不得为压缩牺牲准确率。
+- 产品配置小窗口读值 `guide-value`（batch fixture <60 可交互元素，预期 fastMode 不触发；报告 `%TEMP%/enh-ab-fast-mode-value-n3-2026-12-28.json`）：
+  - `baseline`：**3/3 PASS**（`VALUE:SEED`）；中位 steps 2 / calls 1 / wall 28.79s / observe 779 字符 / input 1324 / cacheRead 14208 / output 177 / promptTotal 15532 / billable 1501；r1 额外 observe+zoom（5 steps/4 calls/wall 42.18s/billable 4481）。
+  - `fast-mode`：**3/3 PASS**；中位 steps 4 / calls 3 / wall 41.39s / observe 781 字符 / input 2258 / cacheRead 30720 / output 404 / promptTotal 32978 / billable 2662；r1 2 steps/1 call/781 字符/billable 1691；r2 4 steps/3 calls/780 字符/billable 2662；r3 5 steps/4 calls/1609 字符/billable 4491（额外 catalog/app_list/native observe）。
+  - 说明：两臂 `usedDetailAny=0`、`usedMaxNodes=0`；batch fixture 可交互元素数 <60，`fastMode:'balanced'` 未触发，观察结果字符 781 vs 778/779 基本一致；中位 steps/billable 差异来自模型随机选择 catalog/额外观察，不是 fastMode 生效，也不构成小窗口回归。小窗口值读取保护通过（对比 §87/§88 eval-only 无条件 auto-bounded 曾 2/3）且产品配置无误伤。
+- F5 混合 DPI 真机烟测（临时脚本使用 `evals/lib/cu-compare-fixture.mjs` WPF fixture 与 `createPluginAdapter({})`；报告 `%TEMP%/cu-mixed-dpi-smoke-2026-12-28.json`；本机 2 屏：`DISPLAY1` 2560x1600@0,0 DPI 144（150%）、`DISPLAY2` 2560x1440@2560,0 DPI 96（100%））：
+  - 主屏（fixture left/top=100/100）：observe OK、51 元素、`coordinateSpace=window-screenshot-px`、`screenOrigin={x:159,y:150,width:942,height:801}`；`ClickMe` 截图坐标 `(308,141)`；`computer_click({x,y,foreground:true})` 后 `clicks 0→1`；重新 observe 后元素点击（UIA 后台）`clicks 1→2`；`screen_zoom` OK（`crop={x:248,y:111,w:120,h:60}`、`fromZoom=true`）；精确清理 `closed=true, forcedExactPid=false, exitCode=0`。
+  - 副屏（fixture left/top=2660/100）：observe OK、51 元素、`screenOrigin={x:2666,y:100,width:628,height:534}`；`ClickMe` 截图坐标 `(205,94)`；坐标点击（`foreground:true`）`clicks 0→1`；元素点击（UIA 后台）`clicks 1→2`；`screen_zoom` OK（`crop={x:145,y:64,w:120,h:60}`、`fromZoom=true`）；精确清理 `closed=true, forcedExactPid=false, exitCode=0`。
+  - 附带发现（非 DPI 特有，未改产品代码）：在默认 `deliveryMode:'auto'` 下直接调用**坐标** `computer_click({x,y,snapshot_id})`（不带 `foreground:true`）时，WPF fixture 上单次调用出现 `clicks 0→2`（两次独立调试同样复现：背景坐标点击已实际命中但回执 `unverifiable`，随后 `cuaDeliver` 的坐标路径 L3 前台重试再次点击；强制 `foreground:true` 坐标点击为 0→1、元素点击 UIA 后台为 0→1）。这是既有投递升级语义（`lib/cua.js` 注释明确坐标路径保留 L3 兜底）而非混合 DPI 回归；本轮未改动该行为，后续需单独拍板是否收紧坐标路径的 unverified 升级条件（避免潜在双击），在修复前坐标点击精确一次场景需显式 `foreground:true`（与 perf `coordinate_click` 用例一致）。
+  - 结论：在可隔离坐标映射的确定性路径上，150%+100% 混合 DPI 的 observe/坐标点击/元素点击/zoom 坐标均正确且精确清理通过；此烟测为临时脚本、未加入仓库评测套件、未改显示设置/用户窗口/驱动；`auto` 坐标双击风险单独记录为待拍板项。
+
+## 92. 2026-12-28 修复默认 auto 坐标点击在 UIA 后台路由重复执行
+
+- 背景（承接 §91 附带发现）：默认 `deliveryMode:'auto'` 的 WPF 坐标 `computer_click({x,y,snapshot_id})`（无 `foreground:true`）单次调用出现 `clicks 0→2`。隔离回执确认：后台 L1 坐标点击经驱动 accessibility hit-test/Invoke 已实际命中按钮，返回 `effect:"unverifiable"`、`route:"accessibility"`、`summary:"Sent, effect not verified: Performed UIA Invoke at ..."`（仅后台时 `clicks=1`）；但 `cuaDeliver` 的坐标路径把 `unverifiable` 判为需 L3 前台重试，随后 foreground `route:"global_input"` 再点击一次（`clicks=2`）。这是“已发送但无读回”被误当成“可能需要前台兜底”导致的重复执行，非 DPI 问题。
+- 修复（`lib/cua.js`，不改默认配置/工具 schema/配置键）：
+  - 新增 `backgroundInvokedViaAccessibility(value)`：回执 `route` 为 `accessibility` 或 `uia` 时视为驱动已执行离散 UIA 动作（`unverifiable` 仅表示无读回，不代表未送达）。
+  - `unverifiedEscalationAllowed(tool, payload, value)` 在原有 `element_token` 例外之外，对 accessibility/uia 路由同样禁止 L3；两处 auto `unverifiable` 升级判断均传入当前 `value`。`synthetic_events` 等其他后台路由仍保留 L3 兜底；`foreground:true` 前置单次路径不变。
+- 守门测试（断言行数不变，仍 1512）：
+  - `tests/delivery-chain.smoke.mjs` D 断言扩展：坐标 `payload()` 无 route 仍触发 L3；`element_token` click/scroll 各一次且无 `bring_to_front`；新增坐标 `route:"accessibility"` 后台 unverifiable 只调用一次 click、无 L3、note 为空。
+  - `tests/system-input.test.mjs` S5 注释同步为“无 element_token 且非 accessibility/uia 路由才允许 unverifiable → L3”；S5 行为不变（测试 mock 无 route）。
+  - `node tests/delivery-chain.smoke.mjs` ✅ 全部通过；`node tests/system-input.test.mjs` ✅ 全部通过；`npm test` 退出码 0（42 套 / 1512 项 / 0 失败；断言计数未变）。
+- 真机回归（WPF fixture，`createPluginAdapter({})` 默认 `deliveryMode:'auto'`，坐标点击不传 `foreground`；报告 `%TEMP%/cu-auto-click-fix-2026-12-28.json`）：
+  - 主屏 150%（144 DPI，`screenOrigin={159,150,942x801}`，ClickMe 截图坐标 `(308,141)`）：`clicks 0→1`，回执为后台 `unverifiable`，无 `bring_to_front`/前台重试；精确清理 `closed=true, forcedExactPid=false, exitCode=0`。
+  - 副屏 100%（96 DPI，`screenOrigin={2666,100,628x534}`，ClickMe 截图坐标 `(205,94)`）：`clicks 0→1`，同样后台 `unverifiable` 单次；精确清理 `closed=true, forcedExactPid=false, exitCode=0`。
+  - 结论：默认 auto 坐标点击在 accessibility 路由下恢复精确一次；§91 的 F5 遗留风险关闭；仍保留 `unverifiable` 回执/“先观察勿重复”提示，不宣称动作已验证。未修改用户 `~/.dsh`/web profile，未 commit/push/tag/npm publish/部署。

@@ -212,7 +212,7 @@ humanAction / type / key / scroll / drag / set_value
 ### 5.2 投递链与升级
 
 - `deliveryMode: auto`：L1 background（UIA Invoke/PostMessage，不抢焦点）→ `background_unavailable` 时 L2 foreground（驱动自带激活→SendInput→恢复）→ `foreground_unavailable` 时 L3 `bring_to_front`（AttachThreadInput 绕 Windows 前台锁）→ 前台动作 → `bring_to_front(previous_fg_hwnd)` 恢复原前台。
-- `unverifiable` 的指针动作（click/scroll/drag）仅在**非 element_token** 且有 pid 时触发 L3；**element_token 已发送的动作不再前台重试**（P1 修复，避免重复提交/双击）。强制前台 pointer 动作先 `bring_to_front` 再执行一次并恢复，不走失败后重试。
+- `unverifiable` 的指针动作（click/scroll/drag）仅在**非 element_token 且回执 route 不是 `accessibility`/`uia`** 且有 pid 时触发 L3；**element_token 与 accessibility/uia 路由已发送的动作不再前台重试**（避免重复提交/双击）。强制前台 pointer 动作先 `bring_to_front` 再执行一次并恢复，不走失败后重试。
 - `hotkey`/组合键：组合键一律自动前台（后台 synthetic 不更新 OS 修饰键状态，`Ctrl+V` 只落 `v`）；`hotkey` 的 XAML 先验拒绝/超时不走 unverified L3。
 - 无 pid 的 desktop scope 无锁可绕，不升级；`bring_to_front` 返回 `ok:true + effect:"refused"` 按拒绝处理；`previous_fg_hwnd == 目标 window_id` 时跳过恢复自己；恢复 pid 依赖 `windowMap`（`list_windows` 时记录，未知补查），失败/未知在回执如实说明。
 - `deliveryFailure(value)` 识别 `background_unavailable`、`foreground_unavailable`、硬 `delivery_failed`。顶层 `code/reason/message/detail/status/refusal` 中的 `delivery_failed`（词边界）判硬失败；`escalation.reason` 是升级建议，不单独判硬失败。
