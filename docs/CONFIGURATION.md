@@ -1,8 +1,8 @@
 # CONFIGURATION — 配置与环境变量
 
-> 目的：完整说明 38 个配置键、环境变量覆盖、加载优先级、配置间交互与已知陷阱。
+> 目的：完整说明 39 个配置键、环境变量覆盖、加载优先级、配置间交互与已知陷阱。
 > 读者：部署者、集成者、排障者、需要改配置或宿主 profile 的维护者。
-> 状态：当前实现（最后核对 2026-12-24；由 `npm run docs:check` 校验配置键数量与 `docs/ERRORS.md` 错误码覆盖）。
+> 状态：当前实现（最后核对 2026-12-28；由 `npm run docs:check` 校验配置键数量与 `docs/ERRORS.md` 错误码覆盖；`fastMode` 为 opt-in 快速模式，默认 `off`）。
 > 相关：[INSTALL](INSTALL.md) · [TOOLS](TOOLS.md) · [AUTONOMY](AUTONOMY.md) · [PTC](PTC.md) · [DYNAMIC-SURFACE](DYNAMIC-SURFACE.md) · [ERRORS](ERRORS.md) · [DRIVER-SDK](DRIVER-SDK.md) · [WINDOWS](WINDOWS.md)。
 
 ## 1. 加载与优先级
@@ -23,11 +23,11 @@
 - `verboseReceipts` 只有严格布尔 `true` 才生效；
 - `surfaceMode=expand` 在缺少 dsh 0.3 能力（`AgentToolRegistry` / `ctx.tools.include` / `ctx.on`）时由 `apply()` 降级为 `dispatcher`，并记录 warning 与 `status` 提示。
 
-当前版本为 0.9.0 已发布 + 2026-12-24 未发布工作树（dsh 0.4.0-alpha.1 兼容迁移、alpha subagent 输出解析、嵌套 `autonomy.approvalTimeoutMs` 与 `autonomy.systemInput`（默认 `auto`）、严格系统输入前置失败语义、PTC `normalized` 别名/`moveBy` 诊断、Windows 键名规范化、全局输入安全锁存与清理语义、C28 残余延迟优化、C23 主路由探针与复杂任务对比、回执/验证/generation fence/观察帧与有界/宿主窗口保护/opt-in `computer_batch`/可选视觉增强；默认路径持久 MCP/PowerShell sidecar 优化、生命周期收敛与 per-Agent 状态修复自 0.8.0 起）；版本历史见 [CHANGELOG](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/CHANGELOG.md)。以下 38 个顶层键均为当前实现（`systemInput` 是 `autonomy` 嵌套子键，不增加顶层键数）。
+当前版本为 0.9.0 已发布 + 2026-12-28 未发布工作树（含 `fastMode: balanced` opt-in）（2026-12-27 本机 dsh 升级 `0.4.0-rc.1`（官方 CU `0.4.0-rc.1`）的差异审计/链路核对/基础测试与基线同步，见 [EVIDENCE §81](EVIDENCE.md)；2026-12-24 dsh 0.4.0-alpha.1 兼容迁移、alpha subagent 输出解析、嵌套 `autonomy.approvalTimeoutMs` 与 `autonomy.systemInput`（默认 `auto`）、严格系统输入前置失败语义、PTC `normalized` 别名/`moveBy` 诊断、Windows 键名规范化、全局输入安全锁存与清理语义、C28 残余延迟优化、C23 主路由探针与复杂任务对比、回执/验证/generation fence/观察帧与有界/宿主窗口保护/opt-in `computer_batch`/可选视觉增强；默认路径持久 MCP/PowerShell sidecar 优化、生命周期收敛与 per-Agent 状态修复自 0.8.0 起）；版本历史见 [CHANGELOG](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/CHANGELOG.md)。以下 39 个顶层键均为当前实现（`systemInput` 是 `autonomy` 嵌套子键，不增加顶层键数）。
 
 ## 2. 配置键总表
 
-38 个顶层键按域分组列出。`autonomy` 的嵌套子键在 §2.7 单独列出，不改变顶层键计数。
+39 个顶层键按域分组列出。`autonomy` 的嵌套子键在 §2.7 单独列出，不改变顶层键计数。
 
 ### 2.1 观察与工具面
 
@@ -36,6 +36,7 @@
 | `ttlMs` | number | `60000` | 任意毫秒 | 每个 Agent 当前观察快照的有效期；过期动作 `[snapshot_expired]`。过大增加陈旧风险；`0` 会立即使快照过期 |
 | `maxElements` | number | `120` | 任意正整数 | 单次观察最多编号元素数；调用级 `maxElements` 可覆盖。过大增加上下文成本 |
 | `observeDedup` | string | `summary` | `brief`/`summary`/`off` | 同窗口未变时的降噪：`summary` 带关键控件与编号摘要，`brief` 只回一行，`off` 每次全量 |
+| `fastMode` | string | `off` | `off`/`balanced` | **opt-in 快速模式**：`balanced` 时，仅默认/`ax` 观察且可交互元素 >60、非 `force`/`query`/`annotate`/`ocr`/`depth` 时，默认 `detail=compact` + `max_nodes=32`；显式 `detail`/`max_nodes` 独立覆盖，`force:true` 恢复完整树；小窗口与其他模式保持默认。PTC `getState` 带 `force:true` 不受影响 |
 | `imageDedup` | string | `off` | `off`/`auto` | 截图去重（默认 off）：`auto` 时同 Agent/窗口/模式/裁剪/尺寸且上一帧字节相同跳过重复附件并返回 `imageSkipped:true`；`force_image:true` 强制重发；不替代 AX 降噪/快照语义 |
 | `surfaceMode` | string | `dispatcher` | `dispatcher`/`hybrid`/`expand` | 工具面：`dispatcher` 2 可见/23 隐藏；`hybrid` 2+5 热工具/18 隐藏；`expand`（实验性，dsh 0.3+）初始 2 可见/23 隐藏，经 `computer_do({action:"expand", groups?})` 按 Agent 追加隐藏工具（只增不减、幂等、下一条模型请求生效；0.2.2 降级为 `dispatcher`） |
 | `verboseReceipts` | boolean | `false` | 只有 `true` 生效 | 动作回执附原始 JSON，排障用；字符串 `"true"` 不生效 |
@@ -245,6 +246,51 @@
     trajectoryFile: <path>/run.trajectory.jsonl
 ```
 
+### 5.6 快速模式（`fastMode: balanced` 与手动候选预设）
+
+**`fastMode` 是 opt-in 默认行为开关（默认 `off`；顶层 39 键）**：
+
+```yaml
+- id: dsh-win-computer-use
+  name: dsh-win-computer-use
+  config:
+    fastMode: balanced   # 仅大 AX 树自动有界观察；默认 off
+```
+
+`fastMode: balanced` 的实际语义（2026-12-28 实现，基于 [EVIDENCE §86–§88](EVIDENCE.md) 的 eval 结论）：
+
+- 仅对 **`mode` 为默认/`ax`、可交互元素 >60、且未显式传 `force`/`query`/`annotate`/`ocr:true`/`depth`** 的观察生效；
+- 未显式传 `detail` → 默认 `compact`；未显式传 `max_nodes` → 默认 `32`；两者**独立覆盖**（显式 `detail` 只改行格式，显式 `max_nodes` 只改上限）；
+- `force:true` 完全恢复完整树（PTC `getState` 已带 `force:true`，不受影响）；小窗口保持默认完整观察，避免读值/坐标丢失；
+- 结果仍返回 `totalElementCount/shownElementCount/truncated/observeDetail`；调用方需要完整行格式或更多节点时显式传 `detail:"default"` / `max_nodes` / `force:true`；
+- 不自动启用 `batchMode`、`imageDedup`、`ptcBridge` 或工具可见性变更；这些仍按下述手动候选单独配置。
+
+下面的手动候选预设用于 `imageDedup: auto`/`batchMode: on` 等独立能力（非默认；真实收益需按 [FAST-MODE-PLAN](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/FAST-MODE-PLAN.md) 的 E1–E3 测量确认，确定性测量与结果见 [EVIDENCE](EVIDENCE.md) §82–§88）：
+
+```yaml
+# 手动候选预设（非默认；与 fastMode 可独立组合）
+- id: dsh-win-computer-use
+  name: dsh-win-computer-use
+  config:
+    surfaceMode: dispatcher      # 保持 2 个稳定入口与稳定前缀
+    observeDedup: summary        # 默认；brief 仅作单独 A/B 候选
+    imageDedup: auto             # 同帧跳过重复附件；需要当前画面传 force_image=true
+    nativeImage: auto            # compact 当前驱动必然报错，不列入预设
+    batchMode: on                # 允许显式 snapshot_id 的 computer_batch 多步
+    verifyAfterAction: off       # 不自动复核；改用显式 computer_wait_for
+    deliveryMode: auto           # 保留自动升级，不用可靠性换速度
+    inputGapMs: 0                # 默认；担心用户输入干扰时保持 >0
+    # ptcBridge: on              # 仅会写 PTC run_code 的模型/任务可选
+```
+
+候选理由与边界：
+
+- 相比默认配置，实际变化只有 `imageDedup: auto` 与 `batchMode: on`（其余是显式写出的默认值）；`ptcBridge: on` 为可选，只影响 PTC preset。
+- `imageDedup: auto` 自动生效，不需要模型配合；只跳过同 Agent/窗口/模式/裁剪/尺寸且上一帧字节完全相同的附件，不改变快照 TTL/编号/token。要强制当前画面传 `force_image: true`。
+- `batchMode: on` 只解除隐藏工具 `computer_batch` 的配置门；仍需显式 `snapshot_id`，每步走完整守卫/策略/快照/回执，默认 fail-fast。真实模型 A/B 中 `computer_batch` 在 3 步任务上降低 steps/wall/prompt tokens（[ENHANCEMENTS-AB](ENHANCEMENTS-AB.md) §3.4）；与 `supersession: enforce` 组合时每步仍消费快照，批量可能 `[snapshot_consumed]`，需要默认 `note` 或重新观察。真实模型 E1/可见性实验表明 `batchMode:on` 不会让模型自动选择 `computer_batch`，需要用户/任务提示或显式引导。
+- `observeDedup: brief` 只作为单独 A/B 候选，不默认写入预设；它省略关键控件摘要，可能在模型需要回查编号时多一次观察。
+- `detail`/`max_nodes`/`imageDedup`/`batchMode`/PTC 的收益、样本与限制见 [ENHANCEMENTS-AB](ENHANCEMENTS-AB.md) 与 [FAST-MODE-PLAN](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/FAST-MODE-PLAN.md)；`nativeImage: compact` 当前不可用（见 §6 第 1 条）。
+
 ## 6. 已知陷阱
 
 1. **`nativeImage: compact` 当前必然失败**：驱动 zoom 不能整窗缩放（宽 ≤500px）。需要整窗图用 `full`，或改 ax/vision/`screen_zoom`。
@@ -277,6 +323,7 @@
 28. **`verify_region` 的坐标是窗口截图像素**：动作派发前抓基线；基线失败/越界在派发前拒绝（零发送）；动作后比较不可用只标记 `pixel_verification.status=unavailable`，不改动作成功语义；不要把它当作动作成功的唯一证据。
 29. **`hostWindowGuard` 只做确定性身份**：无法确定宿主窗口时放行；`auto` 不按标题“DSH”猜测，默认 Node/测试进程仅 process-only；Electron 或 `DSH_HOST_WINDOW_SCAN=1` 才扫描同族进程窗口；宿主可通过 `hostWindowInfo` 服务提供显式身份。
 30. **`imageDedup:auto` 只比较上一帧同 key 的字节**：不改变快照 TTL/编号/token，不替代 AX 差分；需要当前画面/标注/OCR 时传 `force_image:true` 或 `force:true`。
+31. **`fastMode: balanced` 不是全局强制 compact**：仅大 AX 树（可交互元素 >60、默认/`ax` 模式、且未显式传 `force`/`query`/`annotate`/`ocr`/`depth`）默认 `detail=compact`+`max_nodes=32`；显式 `detail` 只覆盖行格式、显式 `max_nodes` 只覆盖上限，`force:true` 恢复完整树；小窗口、native/vision、query/annotate/ocr、PTC `getState` 不受影响。`compact` 省略 `值=`/`@(x,y)`，需要值或坐标时用显式 `detail:"default"` 或 `force:true`；目标在 32 外时可用显式 `max_nodes`/`query` 找回。`fastMode` 不自动启用 `batchMode`/`imageDedup`/`ptcBridge`；`nativeImage: compact` 当前驱动必失败，不应写入快速预设；`batchMode:on` 不会自动让模型使用 `computer_batch`，需用户/任务提示，收益以 [ENHANCEMENTS-AB](ENHANCEMENTS-AB.md) 与 [FAST-MODE-PLAN](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/FAST-MODE-PLAN.md) 为准，不承诺未测的默认提速。
 
 ## 7. 配置变更检查
 

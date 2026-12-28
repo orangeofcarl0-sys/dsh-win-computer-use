@@ -2,7 +2,7 @@
 
 > 目的：说明模块边界、工具面、请求/观察/动作管线、快照与状态隔离、投递链、委派、持久 helper 与扩展不变量。
 > 读者：要改代码、做代码审查或排查行为的人。
-> 状态：当前实现｜最后核对 2026-12-24（0.9.0 已发布；含 dsh 0.3.0-rc.3 兼容/审批超时/输入锁存、C28、C23 探针与对比扩展；2026-12-24 dsh 0.4.0-alpha.1 迁移与基础验证见 [EVIDENCE §77](EVIDENCE.md)，rc.5 历史见 §76；默认路径持久化与生命周期/状态隔离修复自 0.8.0 起；结构收敛阶段 0–4 已实施，阶段 3 中 `screenZoom` 仍保留在 `observe.js` 以共享降级链）。
+> 状态：当前实现｜最后核对 2026-12-27（0.9.0 已发布；含 dsh 0.3.0-rc.3 兼容/审批超时/输入锁存、C28、C23 探针与对比扩展；2026-12-27 dsh 0.4.0-rc.1 官方 CU 差异审计、链路核对与基础测试见 [EVIDENCE §81](EVIDENCE.md)；2026-12-24 dsh 0.4.0-alpha.1 迁移与基础验证见 §77，rc.5 历史见 §76；默认路径持久化与生命周期/状态隔离修复自 0.8.0 起；结构收敛阶段 0–4 已实施，阶段 3 中 `screenZoom` 仍保留在 `observe.js` 以共享降级链）。
 > 相关文档：[RUNTIME-PIPELINE](RUNTIME-PIPELINE.md) · [TOOLS](TOOLS.md) · [CONFIGURATION](CONFIGURATION.md) · [ERRORS](ERRORS.md) · [SECURITY](SECURITY.md) · [STRUCTURE-REVIEW](STRUCTURE-REVIEW.md) · [DESIGN-PRINCIPLES](DESIGN-PRINCIPLES.md) · [CAPABILITY-MAP](CAPABILITY-MAP.md) · [docs/README](README.md)。
 
 > **2026-12-17 未发布工作树增量**：新增 `lib/readback.js`（settle/observe_after/expect_effect/readback 共享后处理）、`lib/batch.js`（opt-in `computer_batch`）、`lib/pixelEffect.js` + `lib/visual/{ocr,pixel,popup,expect}.js`（默认 off 视觉增强）、`lib/hostWindow.js` + `lib/windowsFrame.js` + `lib/observe/frames.js`；`lib/runtimeState.js` 增加 `sessionGeneration`（apply/stop/resume 递增）与 per-Agent `frames/windowFrames/visualExpect`；`lib/pipeline.js` 在动作前后校验 generation 并在跨代时清快照；`lib/lifecycle.js` 的 `stopSidecarHelpers` 纳入 OCR/像素 helper；`lib/toolCatalog.js` 25 工具 / 6 组 23 隐藏（observe 2 / actions 10 / apps 3 / verify 2 / ops 5 / task 1）。
@@ -75,7 +75,7 @@ flowchart LR
 | 文件 | 关键导出/职责 | 依赖/备注 |
 |---|---|---|
 | `index.js` | `Config`、`apply`、`toolDefinitions`：组合根；apply 生命周期、工具编译/注册、expand 与 PTC 桥接、日志 | 全部 lib |
-| `lib/config.js` | `Config`、`normalizeConfig`：38 个配置键 schema 与内部 cfg 归一化（默认值/正则/autonomy） | dispatcher / policy |
+| `lib/config.js` | `Config`、`normalizeConfig`：39 个配置键 schema 与内部 cfg 归一化（默认值/正则/autonomy） | dispatcher / policy |
 | `lib/pipeline.js` | `createPipeline`：stop 锁存 → 全局输入安全锁存检查（输入类工具）→ 未知参数 → guard → 策略（authorizeAction）→ 重复抑制 → 实现 → 注记；超时/异常回执与 PTC rejection；`runWithRuntime` 包裹 | runtimeState / toolCatalog / guard / authorize / loopGuard / receipt / ptc.protocol / cua / ops |
 | `lib/authorize.js` | `authorizeAction`：`evaluatePolicy` → 审计日志 → `resolvePolicyDecision`（传入 `autonomy.approvalTimeoutMs`）的共享授权入口（普通工具与 PTC native 共用） | policy / trajectory |
 | `lib/tool-defs/*.js` | 五组工具定义（`observe`/`actions`/`task`/`ops`/`meta`）与共享 schema 常量 | observe / actions / task / ops / cua / policy / dispatcher |
@@ -135,7 +135,7 @@ flowchart LR
 
 ### 4.1 工具面即数据
 
-`index.js` 把五组定义编译为 **25 个静态工具**（配置 38 个键；`ptcBridge:on` 时另追加 PTC 专用 `computer_cua`，默认不改变 25 工具面）：
+`index.js` 把五组定义编译为 **25 个静态工具**（配置 39 个键；`ptcBridge:on` 时另追加 PTC 专用 `computer_cua`，默认不改变 25 工具面）：
 
 | 组 | 工具 | 数量 |
 |---|---|---:|
@@ -635,7 +635,7 @@ PTC 与 observe 共用同一模块：`lib/ptc/tool-core.js` 用 `scopeLookup` �
 
 ## 16. 测试与证据
 
-- 离线：42 套、1507 项检查（2026-12-24 工作树；含 task T11 3 项与 systemInput/PTC normalized/键名规范化新增 64 项；历史 2026-12-17/18 为 1440；schema 52 场景；PTC 232 项；capability-catalog 10 项；dynamic-surface 71 项；sidecar 20、runtime-state 17、driver.transport 21、posture 45、tools 29、policy 72、action-bounds 45、human.click 27、config.plumbing 41、background-input 72、native-dialogs 21、system-input 23、key.xaml 43；结构收敛与复审修复见 [STRUCTURE-REVIEW](STRUCTURE-REVIEW.md)）。分层、失败模式与新增测试方法见 [TESTING](TESTING.md)；驱动版本兼容层见 [DRIVER-SDK](DRIVER-SDK.md)；完整运行时链路见 [RUNTIME-PIPELINE](RUNTIME-PIPELINE.md)。
+- 离线：42 套、1512 项检查（2026-12-28 工作树：较 2026-12-24 的 1507 新增 fastMode contracts 5 项；含 task T11 3 项与 systemInput/PTC normalized/键名规范化新增 64 项；历史 2026-12-17/18 为 1440；schema 52 场景；PTC 232 项；capability-catalog 10 项；dynamic-surface 71 项；sidecar 20、runtime-state 17、driver.transport 21、posture 45、tools 29、policy 72、action-bounds 45、human.click 27、config.plumbing 41、background-input 72、native-dialogs 21、system-input 23、key.xaml 43；结构收敛与复审修复见 [STRUCTURE-REVIEW](STRUCTURE-REVIEW.md)）。分层、失败模式与新增测试方法见 [TESTING](TESTING.md)；驱动版本兼容层见 [DRIVER-SDK](DRIVER-SDK.md)；完整运行时链路见 [RUNTIME-PIPELINE](RUNTIME-PIPELINE.md)。
 - 语法/文档/打包：`npm run check` 通过（语法 123/123、docs:check 16、tasks 907）；`npm pack --dry-run --json` 129 文件（无 `tests/`、`evals/`）；`git diff --check` 通过。
 - 真机与发布门禁：2026-12-17 在 dsh 0.3.0-rc.3 上完成 0.9.0 发布前门禁（bump 提交 `99d4351`，EVIDENCE §69）：`verify-runtime` 18/18（MCP 与 CLI 各一次）、`live-action.e2e 3` 33/33、`probe-safety-runtime` 13/13、全量 oracle 40/41 + t13 SKIP、S4 16/17 + t13 SKIP、perf 72/72（default/ablation ×3）、离线 37 套/1273 项、pack 108 文件；此前 2026-12-16 rc.3 兼容与 C28 验证见 EVIDENCE §63/§64/§68；前序 rc.2 记录见 §51/§56/§57。
 - 对比基准（官方 CUA 来源与引用见 [CU-COMPARE](CU-COMPARE.md#11-官方-computer-use定义与引用)）：2026-12-17 dsh 0.3.0-rc.3 复跑插件 L1 17/17（51/51 轮）、官方 15/17（`background_click` WPF 已知限制 + `show_activate` 环境；45/51 轮），L2 双臂各 9/9，总 wall 701.4s→295.9s、总 token 1,999,793→684,179、steps 97→59、工具调用 88→50（EVIDENCE §66）；历史 2026-12-15 rc.2 二次复跑官方 15/17（用户 Notepad 前台）与 2026-12-15 前序干净环境官方 16/17 见 EVIDENCE §59/§53；历史 0.2.2-rc.1 headless 5 步（2 可见 / 21 隐藏，2026-11-12 当时为 20）。
@@ -647,7 +647,7 @@ PTC 与 observe 共用同一模块：`lib/ptc/tool-core.js` 用 `scopeLookup` �
 - [docs/README](README.md) — 唯一文档索引
 - [RUNTIME-PIPELINE](RUNTIME-PIPELINE.md) — 宿主到驱动的完整链路
 - [TOOLS](TOOLS.md) — 工具契约
-- [CONFIGURATION](CONFIGURATION.md) — 38 个配置键与环境变量
+- [CONFIGURATION](CONFIGURATION.md) — 39 个配置键与环境变量
 - [ERRORS](ERRORS.md) — 错误码
 - [WINDOWS](WINDOWS.md) — Windows 工程细节
 - [BACKGROUND-INPUT](BACKGROUND-INPUT.md) — 实验性后台输入

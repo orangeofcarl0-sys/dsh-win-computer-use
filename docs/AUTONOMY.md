@@ -17,7 +17,7 @@
 
 因此 auto 不是“没有契约”，而是“契约由配置 + 硬边界 + 回执/轨迹审计执行”，不需要逐步请求用户。
 
-> dsh 0.3.0-rc.3+ 的官方自动电脑操作默认开启（上游源码基线，来源见 [CU-COMPARE](CU-COMPARE.md#11-官方-computer-use定义与引用)）；dsh `0.4.0-alpha.1` 官方 CU 默认允许请求系统输入、首次会话需审批（可用 `blockSystemInput: true` 降低系统键鼠争用）。与官方 provider 同时启用会共享同一桌面，建议只启用一套（使用本插件时在 profile 的 `cordis.patch.yml` 设置 `ui-cua.enabled: false`）；本插件 `hostWindowGuard` 只保护宿主自身窗口，不约束官方 CU。吸收其分层思想的新 `autonomy.systemInput`（默认 `auto`）见 §5.1。
+> dsh 0.3.0-rc.3+ 的官方自动电脑操作默认开启（上游源码基线，来源见 [CU-COMPARE](CU-COMPARE.md#11-官方-computer-use定义与引用)）；dsh `0.4.0-alpha.1` 起（含 `0.4.0-rc.1`，默认值未变）官方 CU 默认允许请求系统输入、首次会话需审批（可用 `blockSystemInput: true` 降低系统键鼠争用；rc.1 新增 `progressiveDisclosure` 默认 true，经 `computer-use` skill 按需披露完整 API 参考，见 [EVIDENCE §81](EVIDENCE.md)）。与官方 provider 同时启用会共享同一桌面，建议只启用一套（使用本插件时在 profile 的 `cordis.patch.yml` 设置 `ui-cua.enabled: false`）；本插件 `hostWindowGuard` 只保护宿主自身窗口，不约束官方 CU。吸收其分层思想的新 `autonomy.systemInput`（默认 `auto`）见 §5.1。
 
 ## 2. 模式
 
@@ -129,7 +129,7 @@ opsGate（computer_stop 锁存；computer_do 外壳自身跳过，由内层工�
 
 - 默认允许不加注记，避免污染成功回执；`guard` 的极危/凭据注记与 `policy` 的 `policyNote` 会附在结果文本后。
 - 策略拒绝回执以 `[policy_*]` 开头（如 `[policy_blocked_app]`、`[policy_sensitive_app]`），并给出下一步（观察仍可用、如何放行/切换模式）。
-- `computer_do({action:'status'})` 显示模式、名单数量、真实指针/`systemInput`/委派设置与 `allowedApps` 数量；若检测到官方 `computerUse` provider（dsh 单槽位，由官方 `@deepseek-ai/dsh-computer-use` 注册；经 `ctx.get('computerUse')?.providerName` 检测，来源见 [CU-COMPARE](CU-COMPARE.md#11-官方-computer-use定义与引用)），附“共享桌面，建议只启用一套”提示、`ui-cua.enabled: false` 关闭指引与 `0.4.0-alpha.1` 官方 CU 默认行为边界（默认允许请求系统输入/首次审批、可设 `blockSystemInput: true`、本插件 `hostWindowGuard` 不约束官方 CU）；存在全局输入安全锁存时另显示锁存来源与 `computer_stop` → `computer_resume` 解锁指引。
+- `computer_do({action:'status'})` 显示模式、名单数量、真实指针/`systemInput`/委派设置与 `allowedApps` 数量；若检测到官方 `computerUse` provider（dsh 单槽位，由官方 `@deepseek-ai/dsh-computer-use` 注册；经 `ctx.get('computerUse')?.providerName` 检测，来源见 [CU-COMPARE](CU-COMPARE.md#11-官方-computer-use定义与引用)），附“共享桌面，建议只启用一套”提示、`ui-cua.enabled: false` 关闭指引与 `0.4.0-alpha.1` 起（含 `0.4.0-rc.1`）官方 CU 默认行为边界（默认允许请求系统输入/首次审批、可设 `blockSystemInput: true`、本插件 `hostWindowGuard` 不约束官方 CU；rc.1 另有 `progressiveDisclosure` 默认 true）；存在全局输入安全锁存时另显示锁存来源与 `computer_stop` → `computer_resume` 解锁指引。
 - 轨迹开启时，`authorizeAction` 每次策略判定都写 `policy_decision` 事件（`tool`/`decision`/`rule`/`code`/`app`/`origin`）；不新增 tool 事件，`summary.tools` 计数不变。
 
 ## 8. 坐标契约（relative）
@@ -197,6 +197,6 @@ allowedApps: [Calculator, Notepad]
 | 离线策略 | `tests/policy.test.mjs`：auto/locked/guarded 矩阵、`policy_subagent_app`、guarded 缓存按 Agent 隔离、子 Agent、委派预算、相对坐标、图像预检、`systemInput` auto/ask/deny 矩阵与组合审批、B1–B3 分类、升级策略 |
 | 端到端系统输入 | `tests/system-input.test.mjs`：真实 pipeline/cuaDeliver/foreground 接线；deny 显式/组合键/修饰键/真实指针/私有拖拽零派发；auto 升级拒绝、unverified 保留 `possibly_sent`、ask 缓存/拒绝/子 Agent；严格前置失败 `SYSTEM_INPUT_ACTIVATION_FAILED` 与快照/批准缓存保留；`config.plumbing` 动态哨兵；`ptc.test` deny/ask 继承与 `INPUT_CLEANUP_SUSPECT` 映射 |
 | 离线 PTC 策略 | `tests/ptc.test.mjs`：`launchApp` 的 blockedApps（name/path:/aumid:）、show/scroll/selectText 的 `POLICY_DENIED`、sensitiveApps auto/guarded fail-closed、locked/allowedApps、selectText 策略审计与密码保护、hostWindowGuard 对 show/scroll/selectText/paste 的拒绝（携带 pid/window_id、零 native/剪贴板副作用）、`computer_cua` 继承 stop/guard/policy |
-| 机器检查 | `npm run check`（含 `docs:check` 校验配置键、错误码、链接与计数）；离线基线 42 套 / 1507 项（2026-12-24 工作树；含 systemInput/PTC/键名 +64；历史 2026-12-18 为 1440） |
+| 机器检查 | `npm run check`（含 `docs:check` 校验配置键、错误码、链接与计数）；离线基线 42 套 / 1512 项（2026-12-28 工作树：含 fastMode contracts +5；2026-12-24 为 1507；含 systemInput/PTC/键名 +64；历史 2026-12-18 为 1440） |
 | 真机基线 | `node verify-runtime.mjs` 18/18；`node tests/live-action.e2e.mjs 3` 33/33；安全探针 `node evals/probe-safety-runtime.mjs` 13/13（密码检测、拒绝、stop/resume） |
 | 历史/专项 | 安全与自治相关真机记录见 [EVIDENCE](EVIDENCE.md) §47；当前矩阵见 [VERIFICATION](../VERIFICATION.md) |

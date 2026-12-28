@@ -410,10 +410,11 @@ async function setup(autonomy, { services = makeServices(), agent = agentMain } 
 {
   const { reg, exec } = await setup({}, { services: makeServices({ computerUse: { providerName: 'dsh-cua' } }) })
   const r = await callWith(reg, exec, 'computer_do', { action: 'status' })
-  check('I9 status 含策略与 provider 冲突提示（含 alpha 系统输入默认与边界）',
+  check('I9 status 含策略与 provider 冲突提示（含 alpha/rc 系统输入默认与边界）',
     r.ok === true && /策略：auto/.test(String(r.result)) && /Provider：dsh-cua/.test(String(r.result))
       && /ui-cua\.enabled: false/.test(String(r.result))
-      && /0\.4\.0-alpha\.1/.test(String(r.result)) && /blockSystemInput: true/.test(String(r.result))
+      && /0\.4\.0-alpha\.1/.test(String(r.result)) && /0\.4\.0-rc\.1/.test(String(r.result))
+      && /blockSystemInput: true/.test(String(r.result))
       && /hostWindowGuard/.test(String(r.result)),
     String(r.result).slice(0, 260))
 }

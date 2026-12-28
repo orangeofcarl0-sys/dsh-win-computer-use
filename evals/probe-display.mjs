@@ -2,9 +2,11 @@
 /**
  * probe-display.mjs — read-only display/DPI inventory.
  *
+ * Enumerates monitors and per-monitor effective DPI/scaling (via GetDpiForMonitor);
+ * reports whether mixed-DPI evidence is available. Never changes display settings.
+ *
  * PASS: 2+ monitors are exposed and the virtual screen has non-zero area.
  * BLOCKED: only one monitor (cross-monitor evidence is impossible here).
- * This probe never changes display settings.
  *
  * Run: node evals/probe-display.mjs [--strict-blocked]
  */
@@ -41,13 +43,24 @@ if (!data || !data.ok) {
   console.log(`FAIL display inventory: ${data?.error || r.err || r.code}`)
   process.exit(1)
 }
-console.log(`display: monitors=${data.monitorCount} dpi=${data.dpiX}x${data.dpiY} virtual=${data.virtualScreen.width}x${data.virtualScreen.height}@${data.virtualScreen.x},${data.virtualScreen.y}`)
+console.log(`display: monitors=${data.monitorCount} systemDpi=${data.dpiX}x${data.dpiY} virtual=${data.virtualScreen.width}x${data.virtualScreen.height}@${data.virtualScreen.x},${data.virtualScreen.y}`)
+const scales = []
 for (const s of data.screens) {
-  console.log(`  ${s.device} primary=${s.primary} bounds=${s.width}x${s.height}@${s.x},${s.y}`)
+  const dpi = s.dpiX > 0 ? `${s.dpiX}x${s.dpiY}` : 'unknown'
+  const scale = s.scalePercent != null ? `${s.scalePercent}%` : 'unknown'
+  if (s.scalePercent != null) scales.push(s.scalePercent)
+  console.log(`  ${s.device} primary=${s.primary} bounds=${s.width}x${s.height}@${s.x},${s.y} dpi=${dpi} scale=${scale}`)
 }
 if (data.monitorCount < 2) {
   console.log('BLOCKED: only one monitor; cross-monitor/negative-origin evidence cannot be produced on this host')
   process.exit(strict ? 2 : 0)
 }
-console.log('PASS: multiple monitors exposed; run the dpi task/probe when available')
+const distinctScales = new Set(scales)
+if (distinctScales.size > 1) {
+  console.log(`PASS: multiple monitors exposed with mixed DPI/scaling (${[...distinctScales].join('%, ')}%); suitable for mixed-DPI regression`)
+} else if (distinctScales.size === 1) {
+  console.log(`PASS: multiple monitors exposed, all reported scaling ${[...distinctScales][0]}%; mixed-DPI evidence requires differing scaling (not available on this host)`)
+} else {
+  console.log('PASS: multiple monitors exposed; per-monitor DPI unavailable (GetDpiForMonitor failed)')
+}
 process.exit(0)

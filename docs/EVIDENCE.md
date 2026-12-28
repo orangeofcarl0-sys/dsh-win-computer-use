@@ -1,7 +1,7 @@
 # EVIDENCE — 按日期归档的运行证据
 
 > 目的：保存逐轮步数、探针结果、一次性结论与失败样本；**不描述当前实现**。当前行为见 [README](../README.md) 与各参考文档。
-> 状态：历史证据（append-only；最后追加 2026-12-24；最新编号见文末 §78）。
+> 状态：历史证据（append-only；最后追加 2026-12-28；最新编号见文末 §89）。
 > 相关：[VERIFICATION](../VERIFICATION.md)（当前矩阵）· [TESTING](TESTING.md)（测试方法）· [TRAJECTORY-ANALYSIS](TRAJECTORY-ANALYSIS.md)（模型行为分析）· [CU-COMPARE](CU-COMPARE.md)（对比实测汇总）。
 > 读法：按倒序日期时间线阅读；每条记录保留运行时的环境、版本与原始数字。文档漂移修复或后续版本推翻旧结论时，在本文件追加新日期节并在当前参考文档更新，不回溯改写旧结果。
 
@@ -1987,3 +1987,173 @@ L1 汇总：**本插件 17/17 PASS；官方 15/17 PASS**。官方两处失败分
   - `node evals/release-live.mjs --out %TEMP%/release-live-0.10.0-dev.0.json` → exit 0，**81/81**：runtime **18/18**（4067ms）、features **17/17**（10260ms）、safety **13/13**（5784ms）、notepad **33/33**（40398ms）；fixture `closed=true forcedExactPid=false mainHwnd=44634638 popupHwnd=98505610`；Notepad 残留测试标签 `LIVE-E2E-606204.txt` 按精确 PID 34392 `CloseMainWindow()` 关闭（同进程 52256/66800 随同退出），复核无 Notepad 进程残留（未按进程名杀）。
   - `CUA_DRIVER_TRANSPORT=cli node verify-runtime.mjs` → exit 0，**18/18**（真实 cua-driver 0.52.13，只读观察窗口）。
 - 发布范围与边界：dev 预发布只跑离线/打包/真机聚合/CLI runtime 门禁；**未**在 dev 阶段重跑全量 oracle（41）、perf（72）、官方 CU 对比（alpha.1 对比见 §79）或真实模型 A/B；按用户策略，dsh 进入 rc 后发布正式版（latest）时再执行 formal 全量门禁。`v0.10.0-dev.0` 注解 tag 指向发布记录提交；npm 以 `--tag dev` 发布，`latest` 仍为 `0.9.0`；未修改用户 `~/.dsh`/web profile；未 tag/publish 正式版。
+## 81. 2026-12-27 本机 dsh 升级 0.4.0-rc.1：官方 CU 0.4.0-rc.1 差异审计、链路核对与基础测试
+
+- 环境：Windows 11 x64（10.0.26200）；Node v24.22.3；全局 `dsh 0.4.0-rc.1`（`dsh-tools 0.4.0-rc.1` / `schemastery 3.21.0` / Cordis `4.3.0`）；官方 CU 包 `0.4.0-rc.1`；`cua-driver 0.52.13`（modern）。运行前 `NO_NOTEPAD`；运行后 Notepad 残留标签 `LIVE-E2E-032218.txt` 由 release-live 启动（启动 PID 63520，实际窗口进程 PID 69000，launcher PID 69768），按精确 PID 69000 `CloseMainWindow()` 两次关闭，复核 69000/69768/63520 全部退出、无 Notepad 进程残留（未按进程名杀）；运行前用户 `dsh web` 进程（pid 29320 / window_id 528824）及 helper 全程未操作。未修改用户 `~/.dsh`/web profile；未 commit/push/tag/npm publish/部署。
+- 官方 CU 0.4.0-alpha.1 → alpha.2/alpha.3/rc.1 差异（npm tarball 的源码/README/package.json/helper 元数据逐文件 diff + Windows 二进制字符串集差分；发布时间 alpha.2 2026-12-26T07:21Z、alpha.3 15:40Z、rc.1 16:16Z）：
+  1. **0.4.0-alpha.2（主体）**：
+     - `dsh-cua` 新增 `progressiveDisclosure: boolean` 默认 `true`（`CuaConfigFields`）：挂载 `skills` 且 Agent 可见 `skill` 工具且 `computer-use` 解析到本 provider 的 modelInvocable skill 时，系统提示词只保留短指引（先 `skill({ name: "computer-use" })` / `inspect(await tools.skill(...))`），完整 API 参考+平台规则（`offerSkill:true` 时拼行为规范）经 `computer-use` skill 动态披露；缺失/覆盖/关闭时回退全量内联；`assets/computer-use.md` 去掉开头强制声明。
+     - `cuaPrograms.registerExtension()` 新扩展 API：`CuaProgramExtension = { tool, initializer }`，在 `cua_run_code` 私有注册表绑定工具并把 initializer 拼到 `globalThis.cua` 初始化语句；同对象多次注册共享、首个注册/最后释放重建运行时栈；新增 `stackTransition`/`failedRemoval` 重试、`FiberState.UNLOADING` 关闭判定、`release(agent)` 在 `workingDirectory` reload/卸载期间可用等生命周期健壮性改造；`tools` 在 `cua_run_code` 内包含 `cua` 与扩展私有工具。
+     - PTC 运行时配置收敛：`standaloneRunCode.runtime` 移除 `executionMode`/`scriptPersistence` 拒绝项（`disableNodeApi` 仍拒绝）；`CuaAccess.ptcConfiguration()` 仅返回 `{ persistent }`；`enablePersistentPtc()` 不再改写 profile，无运行时/非持久分别抛 `cua/ptc-runtime-unavailable`/`cua/ptc-persistence-unsupported`。
+     - native helper 改为预构建选择：`@deepseek-ai/dsh-cua/native-build` 不再导出 `buildNativeExecutable`；`sourceNativeHelper` 读 `native/.build/prepared/<arch>/selection.json`（`dev`/`release`/`skipped`），非法/缺失抛 `NATIVE_HELPER_UNAVAILABLE`/`NATIVE_HELPER_INVALID`；`skipped` 警告且 provider 不注册服务/工具；`buildTimeoutMs`/macOS `sourceSigning` 保留为无效兼容字段。
+     - `dsh-cua-windows`：`resolveNativeExecutable`（源码构建选择 / 安装包 `native/bin/win-x64/dsh-cua-windows.exe`）；新增内置 `dsh-app-cast-helper.exe`（142,320 B，sdk 0.2.5，含 LICENSE 与 json）+ `cuaAppCastHelperPath` 服务；鼠标消息坐标换算改为按窗口所在显示器 DPI（`GetDpiForMonitor`/`MonitorFromWindow`/`MDT_EFFECTIVE_DPI`/`MONITOR_DEFAULTTONEAREST` 取代 `GetDpiForSystem`；新增错误文案 `The mouse recipient's display DPI is unavailable; read fresh application state`），README 新增“窗口跨多个显示器临界状态时鼠标消息位置可能计算不正确”限制；`guidance.ts` catalog 改为公共指引在前、`## Platform rules` 在后。
+     - `dsh-cua` 权限面板 CSS（alpha.3）与 `@deepseek-ai/dsh-llm/types` 类型声明迁移；`dsh-computer-use`/`dsh-cua-animations` 全程仅 package.json 版本/依赖；`dsh-cua-mcp` 仅 README。
+  2. **0.4.0-alpha.3**：`dsh-cua` 仅 `PermissionPanel.module.css` 卡片分隔线 `:first-child` 修正 + `@deepseek-ai/dsh-llm/types` 类型声明迁移；Windows helper 重建（commit `00c7f33d`，字符串级无功能变化）。
+  3. **0.4.0-rc.1**：仅版本/依赖升级（cordis `~4.3.0`、schemastery `~3.21.0`、cordis-plugin-loader `~1.3.0`、cordis-plugin-timer `~1.4.0`）+ Windows helper 重建（commit `ffc697be`）；`dsh-cua` 源码与 alpha.3 相同。helper 清单：alpha.1 commit `30555dc7` → alpha.2 `fcc13654` → alpha.3 `00c7f33d` → rc.1 `ffc697be`；`dsh-cua-windows.exe` 816,624 → 817,136 B，`CuaProtocol.dll` 93,680 B 不变（仅版本/时间戳/签名区差异，字符串集无功能变化）。
+  4. **明确未变化**：`dsh-cua/src/protocol.ts`、`src/guidance.ts`、授权/执行/native-client/native-observation 等；系统输入默认（`DEFAULT_BLOCK_SYSTEM_INPUT=false`、`blockSystemInput` 默认 false、`requireSystemInputApproval` 默认 true、`simulateUserInput` 默认 false、`approvalTimeoutMs` 30s）；MCP 协议与 consent；`dsh-cua-animations` 全部逻辑。
+- 宿主 alpha.1 → rc.1 差异核对：Cordis `4.2.2-alpha.3` → `4.3.0`（新增 `ctx.std` namespace 访问器与 Fiber `signal`/`task()`；既有 API 兼容，本插件只用简单服务名/已有 API）；`dsh-subagent` fork 改为继承截至最新父事件（排除进行中 step 及其 tool batch，`inbox.clear()`）、`workspace/session-stop` 载荷 `sessionId` → `sessionIds` 并 dispose stopped activations（本插件 `computer_task` 走 `startActivation`，API 未变、不监听该事件）；`dsh-agent` 同步 archive admission/llm types；`dsh-tools` / `dsh-user-questions` / `dsh-user-approval` / `dsh-tool-registry-ptc` / `dsh-system-prompt` 仅类型声明迁移或无运行时 API 变化；`dsh-attachment` 新增可选 `coordinateSpace` 字段；`dsh-ptc-runtime-node` 执行模式收敛（`executionMode`/`scriptPersistence`/`replScoped`/`./configuration` 移除）；`timer` 服务键 `std:timer`、`ctx.agentLoop.create()` 移除（本插件未使用）。升级指南：alpha.2 15 项 + alpha.3 1 项（llm type map declarations）。
+- 插件基线/链路核对：
+  - `engines.dsh` / `dsh.compatibility.dsh` / peer `@deepseek-ai/dsh-tools` 保持 `>=0.2.2-rc.1 <0.4.0-0 || >=0.4.0-alpha.1 <0.5.0-0`（semver 覆盖 `0.4.0-rc.1`）；`devDependencies` 升至 `@deepseek-ai/dsh-tools 0.4.0-rc.1` / `@deepseek-ai/schemastery 3.21.0`；删除旧锁/`node_modules` 重装（20 包；`package-lock.json` 21 packages；node_modules 实测 dsh-tools 0.4.0-rc.1 / schemastery 3.21.0 / Cordis 4.3.0）；`tests/package-manifest.test.mjs` 与 `tests/docs.facts.json` 同步（`dshBaseline`/`dshToolsBaseline` `0.4.0-rc.1`、`schemasteryBaseline` `3.21.0`、`lastVerified` `2026-12-27`）。
+  - `lib/tool-defs/meta.js` provider 冲突提示改为 `0.4.0-alpha.1 起（含 0.4.0-rc.1）官方 CU 默认允许请求系统输入、首次会话需审批…`；`tests/policy.test.mjs` I9 同步断言两版本号。
+  - 真实宿主探针覆盖：`ctx.tools.register`/`include`、`AgentToolRegistry`、`agent/created`、`session/event`（`agent-preset/selected`）、`Session.toolHistory()`/`tool-addition`、重启/fork、PTC `run_code` 下一步 SDK、Chat 预设过滤、官方 provider 冲突提示与 `ui-cua.enabled:false` hybrid 面、`attachments`、`subagents.startActivation` 真实 `computer_task` 委派。
+  - 只读 `dsh --profile web --dump-config`：用户 web profile 已安装 `dsh-win-computer-use@0.10.0-dev.0`（engines 覆盖 rc.1，未被跳过），dump 含 `dsh-win-computer-use` 条目；无关旧插件 `dsh-background-agents@0.10.3`、`dsh-rules-manager@1.7.0`、`dsh-checkpoint-rewind@0.6.45` 仍被 rc.1 跳过；本轮未修改用户 `~/.dsh`。
+- 基础测试结果（dsh 0.4.0-rc.1；工作树含上述基线更新，未 commit/push/tag/publish）：
+  - `npm test` → exit 0，**42 套 / 1507 项 / 0 失败**（rc.1 devDependencies）。
+  - `npm run check` → exit 0（语法 **123/123**、`docs:check` **16**、tasks **907**）；`npm pack --dry-run --json` **129 文件**（无 `evals/`/`tests/`）；`git diff --check` 通过。
+  - `node evals/release-live.mjs --out %TEMP%/release-live-rc1.json` → exit 0，**81/81**：runtime **18/18**（5453ms）、features **17/17**（11242ms）、safety **13/13**（6056ms）、notepad **33/33**（47443ms）；duration 76.2s；fixture `closed=true forcedExactPid=false mainHwnd=126032796 popupHwnd=185340498`；Notepad 残留标签 `LIVE-E2E-032218.txt` 按精确 PID 69000 `CloseMainWindow()` 两次关闭，复核 69000/69768/63520 全部退出、无 Notepad 残留（未按进程名杀）。
+  - `node verify-runtime.mjs`（默认 MCP）→ exit 0，**18/18**；`CUA_DRIVER_TRANSPORT=cli node verify-runtime.mjs` → exit 0，**18/18**（真实 cua-driver 0.52.13，只读观察 T3 Code 窗口 pid=29320/window_id=528824）。
+  - host 探针 `node evals/probe-expand-host.mjs --mode restart|fork|ptc|rc3|task` → **12/12、10/10、8/8、13/13、6/6**（全部临时隔离 `DSH_HOME`/profile + 本地 mock provider；dsh=0.4.0-rc.1；restart 初始 24 / expand 后 26；fork 标准面 34→36；rc3 Chat 仅 `web_fetch`、默认官方 provider 冲突提示命中新文案、`ui-cua.enabled:false` 后 hybrid 7 个可见工具正常；task 6/6）。
+  - 官方 CU 0.4.0-rc.1 协议冒烟：
+    - 双臂 `node evals/probe-cu-compare.mjs --cases coordinate_click,scroll,drag --arms official,plugin --rounds 1 --out %TEMP%/cu-compare-rc1-smoke.json` → exit 0；**插件臂 3/3 PASS**（coordinate_click 7763.1ms、scroll 19333.4ms、drag 2620.4ms）；**官方臂 0/3 FAIL**，三例均在 `activate`/系统输入前置阶段返回 `FOREGROUND_DENIED: Windows refused foreground access`（oracle clicks=0/scrollOffset=0/dragDown=false），无副作用；当前前台为 T3 Code 窗口 pid=29320 HWND 528824（与 alpha.1 `show_activate` 环境的同一前台锁问题同类），fixtures `closed=6 forced=0`。
+    - 官方臂只读/后台补充冒烟 `--cases capabilities,ax_full,background_text --arms official --rounds 1 --out %TEMP%/cu-compare-rc1-official-bg.json` → **3/3 PASS**（4212.6ms、1905.7ms、1453.8ms；fixtures `closed=3 forced=0`），证明 rc.1 的 official MCP + 新 helper（含内置 app-cast helper 载荷与 DPI 换算变更）在非前台路径可用；前台系统输入用例的 `FOREGROUND_DENIED` 计入环境/桌面前台干扰，不冒充通过，也不作为 rc.1 回归结论。
+  - 清理：release-live fixture 精确关闭；cu-compare 两轮 fixtures 9/9 `closed=true forced=0`；无残留 Notepad；未按进程名杀任何进程。
+- 未做/边界：未在 rc.1 重跑全量 oracle（41）、perf（72）、官方 CU 完整 L1/L2 对比与真实模型 A/B、外部输入干扰探针 3 轮、Web PTC 探针；`progressiveDisclosure` 默认 true 会改变后续官方 L2 对比的提示词/token 口径（需在 overlay 显式选择 `progressiveDisclosure:false` 同口径或记录默认形态）；未修改用户 `~/.dsh`/web profile；未 commit/push/tag/npm publish/部署。
+
+## 82. 2026-12-27 快速模式阶段 1（F0/F1）：候选预设文档、测量底座与确定性基线
+
+- 范围与结论：按 [FAST-MODE-PLAN](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/FAST-MODE-PLAN.md) 的建议顺序先执行阶段 1（F0 测量底座 + F1 文档/快速候选预设），**未修改任何运行时产品代码、默认值、工具 schema 或配置键（仍 38 键 / 25 工具）**；E4 `max_depth` 下推、F4 `fastMode` 配置键未实施。
+- 文档/计划：`FAST-MODE-PLAN.md` 校正 `nativeImage: auto`（`compact` 当前驱动必失败）、`since` 不省 walk（§3 既有实测）、4.7 拍板结论；`docs/CONFIGURATION.md` 新增 §5.6 快速候选预设（实际变化仅 `imageDedup:auto` + `batchMode:on`，`ptcBridge` 可选）与已知陷阱 #31；`docs/FAQ.md` 新增 Q22；`evals/README.md`、`docs/TESTING.md`、`docs/README.md`、`ROADMAP.md` 同步。
+- 测量底座（仅 `evals/`）：
+  - `evals/probe-plugin-perf.mjs`：每个 run 的 `details.toolCalls` 记录工具名/耗时/结果字符/元素数/图片字节/`imageSkipped`/hash/diff 摘要；`--instrument` 的 driver 汇总新增 `msByTool` 与 `getWindowState`（calls/elementCountSum/screenshotCount）；新增 `observe_repeat_image`、`batch_three` 与 `fast-image`/`fast-brief`/`fast-batch`/`fast-preset` profiles；默认/ablation 的 case 集合不变。
+  - `evals/probe-cache-ab.mjs`：新增 `--plugin-config <json-file>` 插件配置覆盖（报告记录 overrides；不写密钥），用于后续真实模型快速预设 A/B。
+  - `evals/lib/env-info.ps1` + `evals/probe-display.mjs`：per-monitor DPI awareness（`SetProcessDpiAwarenessContext` 回退 `SetProcessDpiAwareness`）+ `GetDpiForMonitor`，输出每屏 `dpiX/dpiY/scalePercent` 与混合 DPI 判定；只读、不改显示设置。
+- 环境：Windows 11 x64、Node v24.22.3、dsh 0.4.0-rc.1、cua-driver 0.52.13、live dirty desktop；未修改用户 `~/.dsh`/web profile；报告仅写 `%TEMP%`。
+- `node evals/probe-display.mjs`（exit 0，read-only）：`monitors=2 systemDpi=144x144 virtual=5120x1600@0,0`；`DISPLAY1 primary bounds=2560x1600@0,0 dpi=144x144 scale=150%`、`DISPLAY2 bounds=2560x1440@2560,0 dpi=96x96 scale=100%`；`PASS: mixed DPI/scaling (150%, 100%)`。说明：原 `env-info.ps1` 仅取 `Graphics.FromHwnd(0)` 全局 DPI（修复前输出两屏均 96、100%），无法发现本机混合 DPI；已修正。
+- E0 基线（`node evals/probe-plugin-perf.mjs --profiles default,ablation --rounds 3 --out %TEMP%/cu-plugin-perf-e0-baseline.json`）：
+  - **59/72 PASS，13 FAIL**，`cleanupFailures=0`、`clipboardRestoreFailures=0`；报告 `%TEMP%/cu-plugin-perf-e0-baseline.json`。
+  - 失败均为运行环境/驱动层，不是产品代码变更：`default background_text r2/r3`（`text_delivery_stalled`）、`default-ptc ptc_typeText r1/r3`（同）、`ablation background_text r1/r2/r3`（同）、`ablation ptc_click r2`（`fixture did not start (kind=wpf): exit=null`）、`ablation ptc_typeText r2/r3`（同 `text_delivery_stalled`）、`ablation ptc_paste r1/r2/r3`（`cua-driver list_apps timeout after 30000ms`）；失败不记 PASS，也不作为 rc.1 回归结论。
+  - PASS 观察负载（中位）：`default ax_full` 1257.9ms / 2390 字符 / 51 元素；`ax_repeat` 首次 2390 字符、第二次 summary stub 427 字符；`native_screenshot` 853.5ms / 2421 字符 / 图片 39,034 字节；`element_actions` 2946.5ms；`coordinate_click` 1814.2ms；`ablation ax_full` 714.8ms / `ax_repeat` 第二次仍 2402 字符（`observeDedup:off`）；`ablation native_screenshot` 图片 38,842 字节。
+- 快速候选 profile（`node evals/probe-plugin-perf.mjs --profiles fast-image,fast-brief,fast-batch,fast-preset --rounds 3 --out %TEMP%/cu-plugin-perf-e0-fast2.json`）：
+  - **41/42 PASS，1 FAIL**，`cleanupFailures=0`、`clipboardRestoreFailures=0`；失败为 `fast-preset native_screenshot r2` 的 `cua-driver list_windows timeout after 30000ms`（环境），不记 PASS；该轮 fast-preset 耗时受 live 桌面负载污染，**不用于 A/B 延迟比较**。早先 1 轮 smoke（14/14 PASS）见 `%TEMP%/cu-plugin-perf-fast-smoke.json`。
+  - `fast-image`：`ax_full` 3/3（870.1ms）、`native_screenshot` 3/3（1119.6ms，图片中位 39,044 字节）；`observe_repeat_image` 3/3 PASS——本次 3 次两帧 PNG 均有 32 字节差异（非字节相同），`imageDedup:auto` 正确地未跳过并重新附图片。
+  - `fast-preset observe_repeat_image`：3/3 PASS——2 次帧字节相同并跳过（首帧 39,093/38,810 字节，第二帧无图片），1 次帧发生变化（38,882→38,850 字节）并重新附图；合并该 run 共 6 次重复观察：2 次相同帧跳过、4 次变化帧重发，无误跳过。结论：`imageDedup:auto` 只在字节完全相同时命中，WPF fixture 的轻微渲染差异（每次约 32 字节）会降低命中率，需 E2 进一步量化。
+  - `fast-brief`：`ax_repeat` 第二次 `observeDedup:brief` stub 261 字符 vs 默认 `summary` 427 字符（−166 字符 / −38.9%，但相对首次 observe 2391 字符/完整 prompt 很小）；3/3 PASS，不能据此宣称端到端 token 收益。
+  - `fast-batch batch_three`：3/3 PASS，总中位 2977.1ms（其中 `computer_batch` 调用中位 1852.6ms）；oracle `text=BATCH-PERF, submits=1, clicks=1`，`allow_unverified:true` 下三步经 dispatcher 一次完成，精确一次；这是确定性能力校验，非真实模型 A/B 收益复测（真实模型 batch 历史数据见 §72 / [docs/ENHANCEMENTS-AB.md](ENHANCEMENTS-AB.md)）。
+- Instrumented 复核（`node evals/probe-plugin-perf.mjs --profiles fast-batch --rounds 1 --instrument --out %TEMP%/cu-plugin-perf-e0-instrumented.json`）：1/1 PASS，`cleanupFailures=0`；driver calls=9（`start_session` 1、`check_permissions` 1、`list_windows` 1、`get_window_state` 3、`set_value` 1、`click` 2），`totalMs=9647`；`getWindowState { calls:3, elementCountSum:102, screenshotCount:1 }`；证明新 driver 汇总字段可用（全量 instrumented 基线未重跑）。
+- 清理：上述探针 fixtures 均按精确 HWND/PID 关闭，`cleanupFailures=0`；未按进程名杀；报告/日志只在 `%TEMP%`；未写入仓库。
+- 门禁/边界：`npm run check` exit 0（语法 123/123、`docs:check` 16、tasks 907）；`npm test` exit 0（离线 42 套 / 1507 项 / 0 失败）；`git diff --check` 仅 LF/CRLF 提示；`npm pack --dry-run` 仍 129 文件（`FAST-MODE-PLAN.md` 与 `evals/` 不入包）。**未做**：真实模型 E1–E3 本轮未重跑（沿用 §72 的 2026-12-17 指导式 3 轮数据，不冒充新结果）；E4 `max_depth` 深树实验与运行时下推未做；F4 `fastMode` 配置键未新增；混合 DPI 仅完成只读盘点，跨屏 `observe/click/zoom` 混合 DPI 真机回归未跑；未修改用户 `~/.dsh`/web profile；未 commit/push/tag/npm publish/部署。
+
+## 83. 2026-12-28 快速模式 E1–E3 真实模型 A/B 与 §82 失败项归因
+
+- 环境与边界：Windows 11 x64、Node v24.22.3、dsh 0.4.0-rc.1、cua-driver 0.52.13、live dirty desktop；真实模型路由 `opencode-go` / `deepseek-v4.1-flash`（凭据仅在运行时从本地 ZCode `provider_config.json` 的 `opencode go 6649` 规则读取并注入子进程环境，不打印、不写入报告/仓库）；临时隔离 `DSH_HOME`/profile，每轮新建自建 WPF fixture；报告只写 `%TEMP%`。本轮只运行真实模型实验，**未改运行时产品代码/默认值/工具 schema/配置键**，未 commit/push/tag/npm publish/部署。
+- §82 的 13 项失败归因（不记 PASS、不改写 §82）：
+  - 构成：**9 项 `text_delivery_stalled`**（`default background_text r2/r3`、`default-ptc ptc_typeText r1/r3`、`ablation background_text r1/r2/r3`、`ablation ptc_typeText r2/r3`）、**1 项 fixture startup**（`ablation ptc_click r2`：`fixture did not start (kind=wpf): exit=null`）、**3 项 `list_apps` 超时**（`ablation ptc_paste r1/r2/r3`：`cua-driver list_apps timeout after 30000ms`）。
+  - `text_delivery_stalled` 是驱动 `type_text` 在 2000ms 内未确认目标读取文本单元的回执（回执同时说明“units were inserted and may still appear”）。失败 run 的 oracle 显示文本实际已到达：`ptc_typeText` 的 `text="PTC-OKSEED"`（`containsMarker:true`），`background_text` 为 `BaG-OKSEED` / `BGa-OKSEED`（输入 + `a` 键交错，精确 marker 不连续）；插件如实返回失败/拒绝，没有把失败伪装成功。
+  - 定向复跑（`node evals/probe-plugin-perf.mjs --profiles default --cases background_text,ptc_typeText --rounds 3 --out %TEMP%/cu-plugin-perf-text-rerun.json`，cleanupFailures=0）：`default background_text` **3/3 PASS**（`text="BG-OKaSEED"`、`typeOk=true/keyOk=true`）；`default-ptc ptc_typeText` **0/3 FAIL**（三次 oracle 均为 `text="PTC-OKSEED"`、`containsMarker=true`，但驱动均返回 `text_delivery_stalled`）。说明 `ptc_typeText` 在本机 WPF fixture 上当前稳定触发驱动 2s 文本回读/确认超时（文本实际落地）；`background_text` 为负载敏感波动（历史 §64 也有一次同类 `text_delivery_stalled` 71/72，随后定向复跑通过）。两者属于驱动/fixture/live desktop 时序问题，不是本轮运行时回归；`ptc_typeText` 的稳定复现另留作上游/夹具后续排查（本轮不改产品代码）。
+  - `ptc_paste` 超时发生在 `getState` 的 `list_apps` 阶段（30s 驱动上限，MCP/CLI 均可能受桌面负载影响）；`fixture did not start` 是等待夹具 state.json 超时（无残留窗口）；两者均无插件逻辑异常，报告 `cleanupFailures=0`。
+- E1（快速预设 vs 默认，`node evals/probe-cache-ab.mjs --provider opencode-go --models deepseek-v4.1-flash --tasks light,heavy --surfaces dispatcher --rounds 3`）：
+  - 默认：`light` 3/3 PASS，steps 中位 7、calls 6、wall 30.31s、input 3546、cacheRead 61056、output 552、billable 4080；`heavy` 3/3 PASS，steps 22、calls 21、wall 125.41s、input 27803、cacheRead 421248、output 3263、billable 31327。
+  - 快速预设（`--plugin-config` `{imageDedup:"auto", batchMode:"on"}`）：`light` 3/3 PASS，steps 6、calls 5、wall 31.30s、input 3020、cacheRead 50688、output 543、billable 3557；`heavy` 3/3 PASS，steps 18、calls 17、wall 116.52s、input 17754、cacheRead 257024、output 3136、billable 20890。
+  - **关键约束**：两臂所有 run 的 `computer_batch` 调用数均为 **0**（模型在无提示时未选择隐藏批处理工具）；所有观察均为 AX（无 imageDedup 触发/无 dedup stub）；heavy wall 波动大（默认 69.77–154.73s，快速预设 79.26–136.47s）。因此 steps/token 差异不能归因于快速预设机制，E1 结论是“无指导时快速预设未自动生效/未证明收益”，不宣称提速；n=3 单机方向性数据。
+- E2（观察压缩）：
+  - `tree` 指导式 A/B（`node evals/probe-enhancements-ab.mjs --modes tree,batch --rounds 3 --out %TEMP%/enh-ab-e2-e3-2026-12-27.json`）：`full` 3/3 PASS vs `bounded`（`detail:"compact", max_nodes:32`）3/3 PASS；首次 observe 字符 **3697 → 1050（-71.6%）**、未缓存 input **2961 → 1491（-49.6%）**、billable **3062 → 1598（-47.8%）**、promptTotal **17297 → 15827（-8.5%）**、maxPrompt **9716 → 8245（-15.1%）**、cacheRead 均 14336；wall 21.69s → 20.21s（-6.8%，噪声）。观察压缩的字符/计费 token 收益明确，但总 prompt 降幅被固定前缀/缓存稀释；目标在 32 节点内因此准确率不变（超出上限仍可能截断目标）。
+  - `observeDedup:brief`（`node evals/probe-cache-ab.mjs --provider opencode-go --models deepseek-v4.1-flash --tasks light --surfaces dispatcher --rounds 3 --plugin-config <observeDedup:brief>`）：3/3 PASS，steps 7、calls 6、wall 31.31s、input 3103、cacheRead 60800、output 401、billable 3616；与默认 light 对比无 dedup stub（两臂 9 次 observe 均无“状态未变”命中），因为任务中每次观察前快照已被动作消费；因此本任务未测到 `observeDedup:brief` 效果（差异为方差），`imageDedup:auto` 在 AX-only 任务也未被触发。E0 确定性数据补充：`imageDedup` 只在字节相同帧命中（6 次重复观察 2 次跳过、4 次帧变化重发）。
+- E3（批处理；真实模型 PTC 未重测）：
+  - `batch` 指导式 A/B（同一次 `enh-ab-e2-e3-2026-12-27.json`）：`sequential` **2/3 PASS**（r2 FAIL：`text=BATCH-7K2, submits=2, clicks=1, status=CLICKED:BATCH-7K2`，模型重复提交；r1/r3 PASS）vs `batch` **3/3 PASS**（`submits=1, clicks=1, text=BATCH-7K2`）；steps 中位 **11 → 3（-72.7%）**、calls **10 → 2（-80%）**、wall **75.98s → 25.97s（-65.8%）**、promptTotal **114549 → 24219（-78.9%）**、billable **10064 → 2082（-79.3%）**、output **2139 → 263**；batch 臂 `batchCallRuns=3`。sequential r2 的重复提交是模型行为失败（oracle 严格捕获），batch 臂三步一次调用精确一次；n=3 单 fixture 方向性结果。
+  - 真实模型 PTC `run_code` 臂本轮未跑（现有真实模型探针无对应实验臂；PTC 确定性 perf 见 §82，且 `ptc_typeText` 受上述驱动时序影响）；不作为已通过项。
+- 清理/边界：`cache-ab-e1-default.json` / `cache-ab-e1-fast-preset.json` / `cache-ab-e2-fast-brief.json` 的 `cleanupFailures=0`、hostCleanup `cleaned=true`；`enh-ab-e2-e3-2026-12-27.json` 的 `cleanupFailures=0`、`dshHostCleanup` 两臂 true；各 run `cleanup=true`；`list_windows` 无 `CUA-*/AB-*` 测试窗口残留；报告/日志只写 `%TEMP%`，未入库；未按进程名杀。**未做/限制**：n=3、单机 live desktop、单一 `opencode-go/deepseek-v4.1-flash` 回退路由（非官方 DeepSeek `deepseek-flash` addition-only 主路由，不代表官方缓存结论）；E4 `max_depth` 深树实验/运行时下推、F4 `fastMode` 键、混合 DPI 点击回归未做；未修改用户 `~/.dsh`/web profile；未 commit/push/tag/npm publish/部署。
+
+## 84. 2026-12-28 引导筛选（guide-batch / guide-observe，n=1 初筛）
+
+- 范围：只新增/修改 `evals/` 评测代码（`probe-enhancements-ab.mjs` 新 `guide-batch`/`guide-observe` 模式；`evals/lib/host-probe.mjs` 增 `pluginDir` 选项），**未改产品运行时/默认/工具 schema/配置键**；用 `%TEMP%` 插件变体副本只修改模型可见文本，实验结束清理；报告 `%TEMP%/enh-ab-guide-screen-2026-12-28.json`。
+- 方法：中性任务提示在每对臂完全相同，只改变插件可见面；`guide-batch` 两臂均 `batchMode:on`（基线与 `catalog-hint` 臂），`guide-observe` 两臂均默认配置（基线与 `observe-desc-hint` 臂）；`catalog-hint` 在 catalog 返回末尾追加 batch 提示（结果长度 1920→1998 字符，证实提示已进入模型；无产品代码改动），`observe-desc-hint` 在 `screen_observe` 描述追加 `detail:"compact"`+`max_nodes` 提示；`pluginDir` 临时副本经 junction 指向仓库依赖。模型 `opencode-go/deepseek-v4.1-flash`、dsh 0.4.0-rc.1、live desktop、`--rounds 1`。
+- 初筛结果（n=1，仅筛选，不作统计结论）：
+  - `guide-batch`：
+    - `baseline`：**0/1 FAIL**（`submits=2, clicks=1, status=CLICKED:BATCH-7K2`，模型重复提交；calls 13、steps 14、wall 131.6s、observe 6297 字符、input 13315、cacheRead 150656、output 5571、promptTotal 163971、billable 18886；catalog 1 次、`computer_batch` 0 次）；
+    - `catalog-hint`：**1/1 PASS**（steps 11、calls 10、wall 63.44s、observe 3199 字符、input 5744、cacheRead 100864、output 1329、promptTotal 106608、billable 7073；catalog 1 次、`computer_batch` **0 次**）。两臂均未采纳 batch；通过/耗时差异为单轮方差，不能归因于提示。
+  - `guide-observe`：
+    - `baseline`：1/1 PASS（steps 2、calls 1、wall 23.68s、observe 3701 字符、input 2966、cacheRead 14208、billable 3041；`detail/max_nodes/depth` 均 0、catalog 0）；
+    - `observe-desc-hint`：1/1 PASS（steps 2、calls 1、wall 17.27s、observe 3718 字符、input 5629、cacheRead 11648、billable 5727；`detail/max_nodes/depth` 均 0、catalog 0）。描述提示未改变参数选择。
+- 清理/边界：两队 `cleanupFailures=0`、`dshHostCleanup` 全 `true`、各 run `cleanup=true`；临时变体已删除；无残留测试窗口；不记产品回归。单轮、单模型、单 fixture，**不能**据此断言所有引导无效；结论仅是：当前这一行 catalog 提示与一行 `screen_observe` 描述提示在本次筛选未触发采纳；下一步候选是 B2（catalog 暴露 `computer_batch` 的语义/用法摘要，当前 catalog 仅给签名）与 O2（大树的 `screen_observe` 结果动态提示），并扩大到 n≥3 复测；未改产品代码、未 commit/push/tag/publish。
+
+## 85. 2026-12-28 引导筛选扩展（B2 catalog 用法摘要 / O2 观察结果动态提示，n=3）
+
+- 范围：继续 §84 的 eval-only 引导评估；修改 `evals/probe-enhancements-ab.mjs`（`guide-batch` 增加 `catalog-usage` 臂；`guide-observe` 增加 `observe-result-hint` 臂；仍用 `%TEMP%` 临时插件变体副本，只改模型可见文本），`evals/lib/host-probe.mjs` 的 `pluginDir` 已在前节加入；**未改产品运行时/默认/schema/配置键**。
+  - `catalog-usage`（B2）在 catalog 返回末尾追加 batch 适用条件 + `computer_do({action:"call",tool:"computer_batch",args:{snapshot_id,steps:[...],allow_unverified?:true}})` 的用法/风险摘要（含默认 fail-fast、仅确认可接受未验证动作时才传 `allow_unverified`）；
+  - `observe-result-hint`（O2）在 `lib/observe.js` 的完整 `screen_observe` 结果末尾，当 `elements.length > 60` 时追加 `detail:"compact"`+`max_nodes` 动态提示（临时副本 patch）；
+  - 所有臂任务提示保持中性且两两一致；模型 `opencode-go/deepseek-v4.1-flash`、dsh 0.4.0-rc.1、live desktop、`--rounds 3`。
+- `guide-batch` n=3（报告 `%TEMP%/enh-ab-guide-batch-n3-2026-12-28.json`；cleanupFailures=0，dshHostCleanup 全 true；`catalog-hint` r1 首次尝试 headless timeout 240s 记 ENVTRY 后重试通过）：
+  - `baseline`：**3/3 PASS**，中位 steps 8 / calls 7 / wall 57.54s / observe 3190 字符 / input 4454 / cacheRead 69120 / output 964 / promptTotal 73574 / billable 5418；`catalogCallRuns=0`、`batchCallRuns=0`。
+  - `catalog-hint`（B1）：**3/3 PASS**，steps 8 / calls 7 / wall 56.01s / observe 2436 字符 / input 4680 / cacheRead 70016 / output 866 / promptTotal 74696 / billable 5546；仅 1/3 run 调 catalog（结果 1998 字符，见 §84 证实提示进入）；`batchCallRuns=0`。
+  - `catalog-usage`（B2）：**0/3 PASS**（3 次均 `submits=2` 重复提交失败：r1/r3 `clicks=1,status=CLICKED`，r2 `clicks=2,status=SUBMITTED`；均为模型重复点击，非插件 batch 失败），steps 15 / calls 14 / wall 101.16s / observe 6787 字符 / input 13223 / cacheRead 172672 / output 5018 / promptTotal 186931 / billable 19277；`catalogCallRuns=3`（结果 773/2289/1356 字符，调用 query 不同但均含提示）、`batchCallRuns=0`（3 次均未调用 `computer_batch`）。
+  - 汇总：3 臂 9 次 run 中 `computer_batch` 调用 **0 次**；即使 catalog 提示及完整用法摘要进入上下文，模型仍未选择隐藏批处理工具；不能把 B2 的失败归因于 batch 能力，反而显示当前模型/任务下仅靠 catalog 文案不足以触发采纳。
+- `guide-observe` n=3（报告 `%TEMP%/enh-ab-guide-observe-n3-2026-12-28.json`；cleanupFailures=0，dshHostCleanup 全 true）：
+  - `baseline`：**3/3 PASS**，steps 2 / calls 1 / wall 17.41s / observe 3701 字符 / input 3025 / cacheRead 14208 / output 135 / promptTotal 17233 / billable 3160；`usedDetailAny=0`、`usedDepth=0`；`usedMaxNodes=1/3` 仅来自 r1 的一次 AX 为空降级 native 后的恢复重试（`force:true,max_nodes:500`），非有界观察采纳。
+  - `observe-desc-hint`（O1）：**3/3 PASS**，steps 2 / calls 1 / wall 24.91s / observe 3719 字符 / input 2951 / cacheRead 14464 / output 296 / promptTotal 17415 / billable 3247；`usedDetailAny=0`、`usedMaxNodes=0`、`usedDepth=0`（r3 多一次 native observe 但无 compact）。
+  - `observe-result-hint`（O2）：**3/3 PASS**，steps 3 / calls 2 / wall 21.57s / observe 3820 字符（正常 r1/r3 为 3820 vs 基线约 3700，证实约 120 字符动态提示已进入结果）/ input 3280 / cacheRead 21760 / output 409 / promptTotal 25040 / billable 3689；`usedDetailAny=0`、`usedDepth=0`；`usedMaxNodes=1/3` 仅来自 r2 的一次 `screen_observe returned invalid output: value is not lossless JSON` 后恢复（native observe + `force:true,max_nodes:300`），不是对正常大结果的主动 bounded 选择。
+  - 说明：baseline r1 与 result-hint r2 出现夹具刚启动时 AX 暂时为空/降级 native 的时序波动（另 result-hint r2 首次工具输出出现一次 lossless JSON 校验错误），属 live fixture 启动时序/宿主协议噪音，不改变 pass 结果；后续如扩大样本应先给 fixture 加稳定等待。
+  - 汇总：3 臂 9 次 run 正常路径均未选择 `detail=compact` / `max_nodes` / `depth`；动态结果提示进入结果后也未触发第二次有界观察。
+- 边界与结论：n=3、单模型/单路由、单 fixture；B2/O2 均为单行~数百字符静态/动态提示，未加静态工具描述冗长改写、未改工具可见性/默认行为，也未做负向边界任务（目标在 max_nodes 外、需中途观察）与多模型复测；本轮只能说“当前单行提示未让该模型稳定选择 batch/有界观察”，不能断言所有引导方式无效。下一步在“引导”路径上应测试：**工具可见性变化（直接暴露 `computer_batch`）**、**默认行为/fastMode 自动有界观察**、或**更强多步提示/其他模型**，且继续 eval-only 隔离与 n≥3；未改产品代码、未 commit/push/tag/npm publish/部署。
+
+## 86. 2026-12-28 引导后续：batch 可见性臂与自动有界观察（eval-only，n=3）
+
+- 范围：继续 §84/§85 的 eval-only 引导评估；修改 `evals/probe-enhancements-ab.mjs`：新增 `--guide-arms` 过滤；`guide-batch` 增加 `batch-visible` 臂（临时副本 patch `lib/dispatcher.js` 的 `STABLE_TOOLS` 加入 `computer_batch`，使其在 dispatcher 直接可见，不再经 catalog 路由）；`guide-observe` 增加 `auto-bounded` 臂（临时副本 patch `lib/observe.js`：无参数时默认 `detail="compact"`、`max_nodes=32`，模拟 fastMode 默认有界观察）。**未改产品运行时/默认/schema/配置键**；变体副本在 `finally` 清理。
+- `guide-batch` 可见性 n=3（`--guide-arms baseline,batch-visible --rounds 3`，报告 `%TEMP%/enh-ab-guide-batch-visible-n3-2026-12-28.json`；模型 `opencode-go/deepseek-v4.1-flash`、dsh 0.4.0-rc.1；cleanupFailures=0、dshHostCleanup 全 true）：
+  - `baseline`：**2/3 PASS**（r2 FAIL：模型重复提交 `submits=2, clicks=1, status=CLICKED:BATCH-7K2`）；中位 steps 12 / calls 11 / wall 68.06s / observe 4249 字符 / input 8827 / cacheRead 117120 / output 2699 / promptTotal 125947 / billable 11526；`catalogCallRuns=2`、`batchCallRuns=0`。
+  - `batch-visible`：**2/3 PASS**（r2 FAIL：同样模型重复提交 `submits=2, clicks=1`）；steps 10 / calls 9 / wall 80.55s / observe 4636 字符 / input 9395 / cacheRead 98176 / output 1392 / promptTotal 104693 / billable 12429；`catalogCallRuns=0`（`computer_batch` 不再在隐藏 catalog 中）、`batchCallRuns=0`（未出现直接 `computer_batch` 调用）；r2 首次尝试 headless timeout 240s 记 ENVTRY 后重试失败。
+  - 结论：即使把 `computer_batch` 直接放入可见工具面，本模型在该中性 3 步任务上 3 次 run 仍未调用它（0 次），继续选择逐步调用并出现重复提交；可见性单点不足以触发 batch 采纳。
+- `guide-observe` 自动有界 n=3（`--guide-arms baseline,auto-bounded --rounds 3`，报告 `%TEMP%/enh-ab-guide-observe-autobounded-n3-2026-12-28.json`；cleanupFailures=0、dshHostCleanup 全 true）：
+  - `baseline`：**3/3 PASS**，中位 steps 5 / calls 4 / wall 85.97s / observe 4375 字符 / input 6271 / cacheRead 38656 / output 693 / promptTotal 44927 / billable 6964；r1/r2 受夹具启动 AX 暂空/降级 native 影响（额外 force/native 观察），r3 正常为 2 steps、3701 字符、input 3053、cacheRead 14208、billable 3233、wall 35.11s；r2 首次尝试 headless timeout 240s 记 ENVTRY 后重试通过。
+  - `auto-bounded`（默认 `detail=compact,max_nodes=32`）：**3/3 PASS**，中位 steps 2 / calls 1 / wall 47.57s / observe 1068 字符 / input 1646 / cacheRead 14208 / output 259 / promptTotal 15854 / billable 1903；三次均正常单次 observe（r1/r2/r3 chars 1053/1069/1068），无额外 force/native。相对 baseline 中位：observe 字符 **-75.6%**、input **-73.8%**、cacheRead **-63.2%**、output **-62.6%**、promptTotal **-64.7%**、billable **-72.7%**；即使与无噪声 baseline r3 单轮比（3701→1068 字符、input 3053→1644、billable 3233→1903），压缩收益仍明显。
+  - 限制：目标位置 0/7/15 均在 `max_nodes=32` 内，正向任务准确率 3/3 vs 3/3；**尚未测负向边界**（目标在 32 外会被截断、需要读取 value/坐标而 compact 不提供时可能失败/需重观察）；这是 eval-only 默认行为模拟，不是已实现的 fastMode。
+- 清理/边界：两报告 `cleanupFailures=0`、host cleanup 全 true、各 run `cleanup=true`；临时变体已删除；`list_windows` 无残留测试窗口；报告/日志只在 `%TEMP%`；未改产品代码、未 commit/push/tag/npm publish/部署。结论：当前模型下“引导模型主动选择”在 catalog/描述/结果提示/可见性四条路径均未成功（batch 0 次、bounded 正常路径 0 次）；默认自动有界观察在正向有界任务上收益明确，但必须补负向/边界与恢复测试后才能评估 fastMode/默认变更。
+
+## 87. 2026-12-28 自动有界观察负向/边界评估（guide-value 与边界 tree，n=3）
+
+- 范围：继续 eval-only 评估；`evals/probe-enhancements-ab.mjs` 新增 `--guide-targets`、`guide-value` 模式、`compact-only`/`maxnodes-only`/`adaptive`（>60 元素且未显式传 detail/max_nodes 时 compact+32）变体；**未改产品运行时/默认/schema/配置键**；模型 `opencode-go/deepseek-v4.1-flash`、dsh 0.4.0-rc.1、live desktop、`--rounds 3`；临时变体已清理。
+- `guide-value`（小窗口读值负向；`batch` fixture 初始 Input=`SEED`，中性提示要求回复 `VALUE:<文本>`；报告 `%TEMP%/enh-ab-guide-value-n3-2026-12-28.json`；cleanupFailures=0、dshHostCleanup 全 true）：
+  - `baseline`：**3/3 PASS**，中位 steps 3 / calls 2 / wall 39.59s / observe 1605 字符 / input 2248 / cacheRead 22144 / output 211 / promptTotal 24392 / billable 2459（r1 异常耗时 212s/8 steps，模型额外 zoom/key/clipboard，但 oracle 通过）。
+  - `auto-bounded`：**3/3 PASS**，steps 5 / calls 4 / wall 68.33s / observe 1451 字符 / input 3872 / cacheRead 40576 / output 833 / promptTotal 44448 / billable 4705；因 compact 省略 `值=`，r1/r2 额外 native/zoom 等观察（r1 9 steps、r2 5 steps；r3 3 steps 与 baseline 一致），无失败但小窗口成本/步骤上升。
+  - `adaptive`（小树 <60 不触发，保持 default）：**3/3 PASS**，steps 3 / calls 2 / wall 35.78s / observe 1605 字符 / input 2249 / cacheRead 22144 / output 271 / promptTotal 24393 / billable 2458，与 baseline 一致；说明阈值保护小窗口有效。
+- 边界/超界 tree（`--guide-targets 31,70,95 --rounds 3`，目标依次位于 31/70/95；报告 `%TEMP%/enh-ab-guide-bounds-n3-2026-12-28.json`；cleanupFailures=0、dshHostCleanup 全 true）：
+  - `baseline`：**3/3 PASS**；中位 steps 2 / calls 1 / wall 26.78s / observe 3701 字符 / input 2965 / cacheRead 14208 / output 75 / promptTotal 17174 / billable 3041；target70 r2 模型自行多次 compact/max_nodes80 观察（4 steps/3 calls）。
+  - `auto-bounded`：**3/3 PASS**；中位 steps 2 / calls 1 / wall 27.25s / observe 1537 字符 / input 2221 / cacheRead 14208 / output 219 / promptTotal 16615 / billable 2626。
+    - target31 r1：默认自动 compact+32（1067 字符，1 call，billable 1566）直接命中；
+    - target70 r2：模型显式传 `detail:"compact", max_nodes:300`（2517 字符，1 call，billable 2626）避免截断；
+    - target95 r3：默认自动有界（1052 字符）未含目标，模型追加 `query:"TARGET-7K2"`（485 字符，2 calls，billable 2927）找回 `[95] TARGET-7K2`；**边界外可恢复**。
+  - `compact-only`（只 compact、不截断）：**3/3 PASS**；中位 steps 3 / calls 2 / wall 23.67s / observe 2517 字符 / input 3030 / cacheRead 22400 / output 236 / promptTotal 25430 / billable 3266；target95 r3 出现 11 steps/10 calls/243.7s/billable 9086 的模型游走（vision/native/query/summary 等），整体不优于 baseline/auto-bounded。
+  - `adaptive`（>60 元素时 compact+32，旧补丁在显式 detail 时不保持 max_nodes）：**3/3 PASS**；中位 steps 4 / calls 3 / wall 34.63s / observe 2104 字符 / input 3600 / cacheRead 30848 / output 419 / promptTotal 34448 / billable 4376；target70/95 出现 query/outline/force 额外调用，弱于 auto-bounded；说明“仅两者都未显式传才触发、显式 detail 时取消 cap”的旧自适应语义需要改进（建议 cap 独立于 detail 显式覆盖，仅小窗口阈值保护）。
+- 结论与边界：所有负向/边界任务 oracle **无一失败**（auto-bounded 3/3 + value 3/3），目标在 32 外时模型能通过显式 `max_nodes` 或 `query` 恢复；但成本随恢复路径上升（边界 tree 中位 billable 2626 vs baseline 3041 仍降 13.6%，但 value 小窗口 auto-bounded 4705 vs baseline 2459 上升，因 compact 省略值导致额外观察）。因此“无条件 compact+32”不适合直接默认；**自适应阈值 + compact/上限可独立覆盖 + 明确恢复提示** 是更合理的 opt-in 候选设计，仍需再验证（尤其是 value 任务与 target70/95 恢复路径）后才能决定是否实现 `fastMode`/新配置键；未改产品代码、未 commit/push/tag/npm publish/部署。
+
+## 88. 2026-12-28 adaptive-v2 语义评估（小窗口读值 + 边界 tree，n=3）
+
+- 范围：`evals/probe-enhancements-ab.mjs` 新增 eval-only `adaptive-v2` 变体：仅当 `mode` 为 ax/缺省、可交互元素 >60、且非 `force/query/annotate/ocr/depth` 时，默认 `detail="compact"` 与 `max_nodes=32`；`detail` 与 `max_nodes` 独立覆盖（显式 `detail` 只覆盖行格式，显式 `max_nodes` 只覆盖上限；`force:true` 完全恢复）。**未改产品运行时/默认/schema/配置键**；模型 `opencode-go/deepseek-v4.1-flash`、dsh 0.4.0-rc.1、live desktop；变体已清理。
+- `guide-value` n=3（小窗口 batch fixture 初始 Input=`SEED`；报告 `%TEMP%/enh-ab-guide-value-v2-n3-2026-12-28.json`；cleanupFailures=0、dshHostCleanup 全 true）：
+  - `baseline`：**3/3 PASS**，中位 steps 3 / calls 2 / observe 1328 字符 / input 3256 / cacheRead 14336 / output 272 / billable 3490。
+  - `auto-bounded`（无条件 compact+32）：**2/3 PASS + 1 FAIL**（r3 `final=""`，oracle `got=null`，`stateText="SEED"`；compact 省略 `值=` 后模型未回复，r2 也 10 steps/9 calls 才找到值）；中位 steps 4 / calls 3 / observe 1441 字符 / input 4709 / cacheRead 30208 / billable 5169；再次确认小窗口无条件 compact 有风险。
+  - `adaptive-v2`：**3/3 PASS**，steps 3 / calls 2 / observe 1617 字符 / input 3656 / cacheRead 21248 / output 345 / billable 4001；batch fixture 元素数 <60 未触发自动有界，正常路径无 compact/max_nodes/depth 使用；与 baseline 的差异为单轮模型/观察选择方差（两臂均为默认观察路径）。
+- 边界 tree n=3（`--guide-targets 31,70,95`，目标依次 31/70/95；报告 `%TEMP%/enh-ab-guide-bounds-v2-n3-2026-12-28.json`；cleanupFailures=0、dshHostCleanup 全 true）：
+  - `baseline`：**3/3 PASS**，中位 steps 2 / calls 1 / observe 3701 字符 / input 3054 / cacheRead 14336 / output 59 / promptTotal 17391 / billable 3113。
+  - `auto-bounded`：**3/3 PASS**，中位 steps 3 / calls 2 / observe 1535 字符 / input 2471 / cacheRead 22016 / output 354 / promptTotal 24701 / billable 2846。
+  - `adaptive-v2`：**3/3 PASS**，中位 steps 3 / calls 2 / observe 1545 字符 / input 2008 / cacheRead 22528 / output 354 / promptTotal 24792 / billable 2362；相对 baseline：observe 字符 **-58.3%**、input **-34.2%**、billable **-24.1%**。
+    - target31 r1：默认自动 compact+32，1052 字符、1 call、billable 1857 直接命中；
+    - target70 r2：模型显式 `detail:"summary"` 仍被独立上限限制（32 元素），随后 `query:"TARGET-7K2"` 找回 `[70]`（2 calls、billable 2975）；
+    - target95 r3：默认自动有界后 `query:"TARGET-7K2"` 找回 `[95]`（2 calls、billable 2362）。
+- 结论与边界：adaptive-v2 在负向读值任务 3/3（小窗口不触发，避免无条件 compact 的值丢失/失败），边界目标 31/70/95 均 3/3 并可经显式 `max_nodes`/`query` 恢复；`detail`/`max_nodes` 独立覆盖语义按预期工作。仍为 n=3、单模型/单 fixture，未测更复杂真实应用/其他模型/更多阈值（60 是否合适）、未加恢复提示文案；建议可进入“是否新增 opt-in 配置键（如 `fastMode: 'off' | 'balanced'` 或更窄键）及阈值/命名拍板”的阶段；未改产品代码、未 commit/push/tag/npm publish/部署。
+
+## 89. 2026-12-28 实现 `fastMode: balanced`（opt-in 默认有界观察）与验证
+
+- 产品改动（用户批准按建议推进后实施）：
+  - `lib/config.js`：新增顶层 `fastMode: z.union(['off','balanced']).default('off')`（配置键 **38→39**），`normalizeConfig` 归一为 `off/balanced`；默认仍 `off`，原行为不变。
+  - `lib/observe.js`：`detail` 改为可变；在可交互元素过滤处实现 adaptive-v2 语义：仅 `cfg.fastMode === 'balanced'` 且 `!args.force && !queryOnly && args.annotate !== true && args.ocr !== true && args.depth === undefined && (wantMode === undefined || wantMode === 'ax') && elementsAll.length > 60` 时，未显式 `detail` 默认 `compact`、未显式 `max_nodes` 默认 `32`；`detail`/`max_nodes` 独立覆盖，`force:true` 恢复完整；`filteredMeta` 条件纳入 `maxNodes !== null`，显式 `detail:"default"` 仍受独立上限时也输出 `totalElementCount/shownElementCount/truncated/observeDetail`。PTC `getState` 带 `force:true` 故不受影响。
+  - `tests/contracts.test.mjs`：新增 B7–B11（5 项）覆盖小树保持默认、大树 compact+32、显式 detail 仍受独立上限、显式 max_nodes 覆盖、force 恢复完整。
+  - `tests/docs.facts.json`：`configKeys 39`、`offlineChecks 1512`、`lastVerified 2026-12-28`；同步 `docs/CONFIGURATION.md`（§2.1 键表 + §5.6 + 已知陷阱 #31）、`docs/TOOLS.md`、`docs/FAQ.md`、`docs/README.md`、`README.md`、`docs/ARCHITECTURE.md`、`docs/AUTONOMY.md`、`docs/COMPATIBILITY.md`、`docs/DYNAMIC-SURFACE.md`、`docs/TESTING.md`、`VERIFICATION.md`、`docs/store-evidence.md`、`evals/README.md` 与 `FAST-MODE-PLAN.md`/`ROADMAP.md`。
+  - `evals/probe-enhancements-ab.mjs`：新增 `fast-mode` 真实配置臂（`pluginConfig: {...obsCfg, fastMode:'balanced'}`）并更新 eval 变体 patch 锚点以适配新 `let detail`（仅评测脚本）。
+- 离线/门禁验证（2026-12-28 工作树；未 commit/push/tag/npm publish）：
+  - `npm test` → exit 0，**42 套 / 1512 项 / 0 失败**（新增 contracts B7–B11 5 项；config.plumbing 41 项含 39 键三向比对）。
+  - `npm run check` → exit 0（语法 **123/123**、`docs:check` 16、tasks 907；Config 键 39、关键事实值 16 项、链接/标题/绝对路径均通过）。
+  - `npm pack --dry-run --json` → **129 文件**（无 `evals/`、`FAST-MODE-PLAN.md`）；`git diff --check` 通过。
+- 真实模型产品配置复核（`node evals/probe-enhancements-ab.mjs --provider opencode-go --models deepseek-v4.1-flash --modes guide-observe --rounds 3 --guide-targets 0,7,15 --guide-arms baseline,fast-mode --timeout-min 4 --out %TEMP%/enh-ab-fast-mode-config-n3-2026-12-28.json`）：
+  - `baseline`：**3/3 PASS**，中位 steps 2 / calls 1 / wall 16.54s / observe 3700 字符 / input 3161 / cacheRead 14336 / output 184 / promptTotal 17497 / billable 3345；`usedDetailAny=0`、`usedMaxNodes=0`。
+  - `fast-mode`（实际 `fastMode:'balanced'` 产品配置，非临时变体）：**3/3 PASS**，steps 2 / calls 1 / wall 16.21s / observe **1051 字符（-71.6%）** / input **1628（-48.5%）** / cacheRead 14336 / output 139 / promptTotal **15964** / billable **1767（-47.2%）**；三次 run 均自动产出 compact+32（1051/1051/1066 字符，无显式 detail/max_nodes 参数），`cleanup=true`，无残留窗口。
+  - 边界/负向语义仍以 §88 eval 结果引用（baseline/auto-bounded/adaptive-v2 在 tree 31/70/95 与 guide-value 上的 3/3/2/3 结果）；本轮复跑只验证产品配置正向路径，未在 product config 上重跑边界/负向与多模型。模型/路由为 `opencode-go/deepseek-v4.1-flash` 回退路由、n=3 单机方向性；未修改用户 `~/.dsh`/web profile；未 commit/push/tag/npm publish/部署。

@@ -2,7 +2,7 @@
 
 > 目的：说明 Windows 10/11 上的完整性级别、驱动与 sidecar 进程形态、前台锁、输入通道、坐标/DPI、私有拖拽、结构密码扫描、模态处理与窗口清理规则。
 > 读者：Windows 用户、排障者、维护者、安全审查者。
-> 状态：当前实现｜最后核对 2026-12-24（真机环境：Windows 11 x64 · 双屏 150%+100% · cua-driver 0.52.13 · dsh 0.4.0-alpha.1 基线；驱动基线 0.23.2 / canary 0.52.13）。
+> 状态：当前实现｜最后核对 2026-12-27（真机环境：Windows 11 x64 · 双屏 150%+100% · cua-driver 0.52.13 · dsh 0.4.0-rc.1 基线（官方 CU 0.4.0-rc.1；EVIDENCE §81）；驱动基线 0.23.2 / canary 0.52.13）。
 > 相关文档：[TROUBLESHOOTING](TROUBLESHOOTING.md) · [COMPATIBILITY](COMPATIBILITY.md) · [DRIVER-SDK](DRIVER-SDK.md) · [BACKGROUND-INPUT](BACKGROUND-INPUT.md) · [TOOLS](TOOLS.md) · [EVIDENCE](EVIDENCE.md) · [VERIFICATION](../VERIFICATION.md)。
 
 > **2026-12-17 未发布工作树增量**：`tools/dwm-frame.ps1`（只读 `GetWindowRect` vs `DwmGetWindowAttribute(DWMWA_EXTENDED_FRAME_BOUNDS)` 诊断，`screen_observe(frame_info:true)` 按需调用、30s 缓存、不改变驱动截图/点击坐标空间）；`tools/host-window-scan.ps1`（仅 Electron 或 `DSH_HOST_WINDOW_SCAN=1` 且 `hostWindowGuard:auto` 时只读枚举同族窗口，排除 explorer/终端）；可选视觉 helper：`tools/ocr-scan.ps1`（WinRT OCR，持久）、`tools/image-probe.ps1`（PrintWindow/System.Drawing 区域像素与标注）、`tools/popup-scan.ps1`（同 pid 自有弹窗只读列表/截图）；全部经统一 sidecar 边界，默认 off 零 spawn，空闲 120s 退出，`apply`/`computer_stop`/卸载清理。

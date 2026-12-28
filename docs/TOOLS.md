@@ -96,7 +96,7 @@
 | `diff` | string/boolean | 否 | `summary` | `summary` 一行摘要 / `full` 附加变化元素行与 `changes.lines` / `false` 关闭差分但仍更新基线 |
 | `force` | boolean | 否 | `false` | 跳过降噪，强制全量；**不取消 query** |
 | `force_image` | boolean | 否 | `false` | `imageDedup=auto` 时强制重新附当前截图；默认同帧跳过重复附件并返回 `imageSkipped:true` |
-| `detail` | string | 否 | `default` | `default`/`compact`/`outline`/`summary`；后三者用简短文本行，`summary` 仅保留有标签/可见值的元素（编号仍为驱动原始 `element_index`） |
+| `detail` | string | 否 | `default` | `default`/`compact`/`outline`/`summary`；后三者用简短文本行，`summary` 仅保留有标签/可见值的元素（编号仍为驱动原始 `element_index`）。`fastMode: balanced` 下大树未显式传时默认 `compact` |
 | `depth` | integer | 否 | — | 0–16：插件侧过滤 `depth ≤ depth`（保留原始编号） |
 | `max_nodes` | integer | 否 | — | 1–500：插件侧保留前 N 个展示元素（保留原始编号） |
 | `frame_info` | boolean | 否 | `false` | 附加只读 DWM 扩展外框诊断（`windowRect/extendedFrameBounds/inset/source`）；默认零 spawn |
@@ -116,6 +116,7 @@
 - **密码**：Windows 结构位扫描（`passwordScan: auto`，持久 sidecar）标记 `is_password`；文本不显示密码值，Document/AXTextArea 不展示正文。
 - **帧元数据**：`native` 截图/zoom/整窗回退输出 `imageHash`（SHA-256）；附件 `image` 可带 `sha256/capturedWidth/capturedHeight/deliveredWidth/deliveredHeight`。`imageDedup:auto`（默认 off）时同 Agent/窗口/模式/裁剪的相同帧跳过重复附件并返回 `imageSkipped:true`（`force_image:true` 可强制重发）；与 AX 降噪正交。
 - **详情/有界**：`depth`/`max_nodes`/`detail` 只过滤展示与快照 `entries`，保留驱动原始编号；输出 `totalElementCount/shownElementCount/truncated/observeDetail`。降级判定基于未过滤原始树，截断不会被误判为空树。
+- **`fastMode: balanced`（opt-in，默认 off）**：仅默认/`ax` 观察、可交互元素 >60、且未显式传 `force`/`query`/`annotate`/`ocr:true`/`depth` 时，默认 `detail=compact` + `max_nodes=32`；显式 `detail` 只覆盖行格式、显式 `max_nodes` 只覆盖上限，`force:true` 恢复完整树；小窗口、native/vision、query/annotate/ocr、PTC `getState`（`force:true`）保持默认。compact 省略值/坐标，需要时用 `detail:"default"` 或 `force:true`；目标在 32 外可用显式 `max_nodes`/`query` 找回。
 - **DWM 外框诊断（只读）**：`frame_info:true` 经 `tools/dwm-frame.ps1` 比较 `GetWindowRect` 与 `DwmGetWindowAttribute(DWMWA_EXTENDED_FRAME_BOUNDS)`，返回 `frameInfo`；按窗口缓存 30s，默认零 spawn；不改变驱动截图/点击默认坐标空间。
 - **可选视觉增强（默认 off）**：`visualEnhance:"auto"` 才允许 OCR/SoM/像素验证/视觉谓词/弹窗；失败或不可用返回结构化 `unavailable`，不伪装识别成功；默认 off 时显式请求返回 `[visual_enhance_disabled]` 且零 helper spawn。`visual_expect` 与 `computer_popup` 共用密码/Document 矩形脱敏；敏感区域无法确定、OCR 截断或脱敏未命中时 fail-closed（`unavailable`/`unknown`）；`computer_popup capture+ocr` 只返回摘要且 capture 校验目标 pid/可见顶层窗口。**宿主窗口保护**：`hostWindowGuard:"auto"`（默认）对可确定的宿主自身窗口/进程拒绝动作工具（`[host_window_protected]`，不消费快照、不调用驱动）；观察/验证/状态仍允许。
 

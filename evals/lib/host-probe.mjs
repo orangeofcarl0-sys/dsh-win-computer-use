@@ -147,6 +147,7 @@ export function createTempHost({
   toolHistoryOut = null,
   credentials = false,
   withPlugin = true,
+  pluginDir = null,
   localPlugins = [],
 } = {}) {
   let historyOut = toolHistoryOut
@@ -164,7 +165,7 @@ export function createTempHost({
   }, null, 2), 'utf8')
   writeFileSync(join(profileDir, 'cordis.patch.yml'), '[]\n', 'utf8')
   writeFileSync(join(profileDir, 'cordis.yml'), '[]\n', 'utf8')
-  if (withPlugin) symlinkSync(REPO_ROOT, pluginJunction, 'junction')
+  if (withPlugin) symlinkSync(pluginDir || REPO_ROOT, pluginJunction, 'junction')
   for (const lp of localPlugins || []) {
     if (!lp?.name || typeof lp.indexJs !== 'string') throw new Error('localPlugins entries require { name, indexJs }')
     const pkgDir = join(profileDir, 'node_modules', lp.name)

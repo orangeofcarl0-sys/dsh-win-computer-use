@@ -2,14 +2,14 @@
 
 > 目的：把“声称支持”变成可复现的当前证据；区分最近一次重跑、完整通过基线、条件/历史验证与未验证项，逐轮原始记录见 [docs/EVIDENCE.md](docs/EVIDENCE.md)。
 > 读者：使用者、集成者、维护者、安全审查者、评测者。
-> 状态：当前参考｜最后核对 2026-12-24（npm `latest` 正式版 `v0.9.0`；**dev 预发布 `0.10.0-dev.0`**（tag `v0.10.0-dev.0`、npm dist-tag `dev`）对应 dsh `0.4.0-alpha.1`，仅 dsh rc 版本发布正式版；离线 **42 套 / 1507 项 / 0 失败**、语法 **123/123**、docs:check 16、tasks 907、pack **129 文件**；2026-12-24 本机 dsh 升级 **`0.4.0-alpha.1`** 后完成差异审计、作用链路核对与基础测试：`release-live` **81/81**、CLI `verify-runtime` **18/18**、host 探针 restart **12/12** / fork **10/10** / ptc **8/8** / rc3 **13/13** / task **6/6**，并完成 `autonomy.systemInput`/严格前置失败、PTC `normalized`/`moveBy`、Windows 键名规范化、provider alpha 提示与外部输入干扰探针 3 轮（**63 PASS / 0 FAIL**，合成输入）；并完成官方 CU alpha.1 对比复跑（L1 插件 **17/17**、官方 **15/17**；L2 默认三任务插件 **9/9**、官方 **8/9+1 ENV**；综合任务见 §1.11 与 [EVIDENCE §79](docs/EVIDENCE.md)）；dev 发布门禁见 §1.12/EVIDENCE §80；0.9.0 后历史与 rc.5 记录见 §1.8/§1.9/§1.10/§1.11 与 [EVIDENCE §71–§79](docs/EVIDENCE.md)；0.9.0 发布历史见 §1.7 与 EVIDENCE §69）。
+> 状态：当前参考｜最后核对 2026-12-28（npm `latest` 正式版 `v0.9.0`；**dev 预发布 `0.10.0-dev.0`**（tag `v0.10.0-dev.0`、npm dist-tag `dev`）对应 dsh `0.4.0-alpha.1`，仅 dsh rc 版本发布正式版；离线 **42 套 / 1512 项 / 0 失败**（2026-12-28 含 fastMode contracts +5）、语法 **123/123**、docs:check 16、tasks 907、pack **129 文件**；2026-12-27 本机 dsh 升级 **`0.4.0-rc.1`**（官方 CU `0.4.0-rc.1`）后完成差异审计、作用链路核对与基础测试：`release-live` **81/81**、`verify-runtime` MCP+CLI **18/18**、host 探针 restart **12/12** / fork **10/10** / ptc **8/8** / rc3 **13/13** / task **6/6**，官方臂只读/后台冒烟 **3/3 PASS**、前台系统输入 3 例因 T3 Code 前台锁 `FOREGROUND_DENIED` 记环境；详见 §1.13 与 [EVIDENCE §81](docs/EVIDENCE.md)；2026-12-27 快速模式阶段 1（F0/F1）见 §1.14 与 [EVIDENCE §82](docs/EVIDENCE.md)，2026-12-28 E1–E3 真实模型 A/B 与失败归因见 §1.15 与 [EVIDENCE §83](docs/EVIDENCE.md)，引导初筛 G-B/G-O 见 §1.16 与 [EVIDENCE §84](docs/EVIDENCE.md)，引导扩展 B2/O2（n=3）见 §1.17 与 [EVIDENCE §85](docs/EVIDENCE.md)，可见性/自动有界（n=3）见 §1.18 与 [EVIDENCE §86](docs/EVIDENCE.md)，自动有界负向/边界见 §1.19 与 [EVIDENCE §87](docs/EVIDENCE.md)，adaptive-v2 评估见 §1.20 与 [EVIDENCE §88](docs/EVIDENCE.md)；2026-12-24 在 **`0.4.0-alpha.1`** 完成 alpha.1 迁移、`autonomy.systemInput`/严格前置失败、PTC `normalized`/`moveBy`、键名规范化、外部输入干扰探针 3 轮（63 PASS）与官方 CU alpha.1 对比复跑（L1 插件 17/17、官方 15/17；L2 默认三任务插件 9/9、官方 8/9+1 ENV；综合任务见 §1.11 与 [EVIDENCE §79](docs/EVIDENCE.md)）；dev 发布门禁见 §1.12/EVIDENCE §80；0.9.0 后历史与 rc.5 记录见 §1.8/§1.9/§1.10/§1.11 与 [EVIDENCE §71–§79](docs/EVIDENCE.md)；0.9.0 发布历史见 §1.7 与 EVIDENCE §69）。
 > 相关：[docs/TESTING.md](docs/TESTING.md) · [docs/EVIDENCE.md](docs/EVIDENCE.md) · [docs/CU-COMPARE.md](docs/CU-COMPARE.md) · [docs/WINDOWS.md](docs/WINDOWS.md) · [docs/DRIVER-SDK.md](docs/DRIVER-SDK.md) · [MAINTAINING](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/MAINTAINING.md) · [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md) · [evals/README](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/evals/README.md)。
 
 ## 1. 当前基线、最近重跑与环境
 
 - **代码/发布状态**：npm `latest` 正式版为 `dsh-win-computer-use@0.9.0`（tag `v0.9.0`）；`main` 与 npm `dev` 预发布为 **`0.10.0-dev.0`**（tag `v0.10.0-dev.0`，对应 dsh `0.4.0-alpha.1`，版本准备提交 `e0d5f5f`），包含 0.9.0 后能力、D1–D10 修复、dsh 0.4 alpha 迁移、官方 CU 0.4 吸收与对比复跑；按策略正式版仅在 dsh rc 版本发布。
-- **部署状态**：全局 dsh 已于 2026-12-24 升级到 **`0.4.0-alpha.1`**；现有 web profile 中的 `dsh-win-computer-use@0.9.0` 是旧副本（`engines.dsh` 仍为旧范围，宿主 `--dump-config` 报 incompatible 并跳过），本轮未修改用户 `~/.dsh`/web profile；`0.10.0-dev.0` 未部署 web profile；正式版/部署需另行授权。
-- **环境**：Windows 11 x64 · 双物理屏 150%+100% · cua-driver **0.23.2 基线 + 0.52.13 canary**（当前宿主实测 0.52.13）· dsh 兼容范围 **`>=0.2.2-rc.1 <0.4.0-0 || >=0.4.0-alpha.1 <0.5.0-0`**（0.2.2/0.3 路径保留）/ 宿主 **0.4.0-alpha.1** · Node 22+。
+- **部署状态**：全局 dsh 已于 2026-12-27 升级到 **`0.4.0-rc.1`**；只读 `dsh --profile web --dump-config` 观察到 web profile 已安装 `dsh-win-computer-use@0.10.0-dev.0`（engines 覆盖 rc.1，dump 含插件条目；旧 `0.9.0` 副本状态以用户 profile 为准），本轮未修改用户 `~/.dsh`/web profile；正式版/部署需另行授权。
+- **环境**：Windows 11 x64 · 双物理屏 150%+100% · cua-driver **0.23.2 基线 + 0.52.13 canary**（当前宿主实测 0.52.13）· dsh 兼容范围 **`>=0.2.2-rc.1 <0.4.0-0 || >=0.4.0-alpha.1 <0.5.0-0`**（0.2.2/0.3 路径保留）/ 宿主 **0.4.0-rc.1** · Node 22+。
 - **测试方法**：详见 [docs/TESTING.md](docs/TESTING.md)；Windows 专项见 [docs/WINDOWS.md](docs/WINDOWS.md)；驱动层见 [docs/DRIVER-SDK.md](docs/DRIVER-SDK.md)。
 
 ### 1.1 0.8.0 发布前门禁与最近一次完整通过（2026-12-15，EVIDENCE §61）
@@ -46,7 +46,7 @@
 | 默认路径优化（未发布工作树） | ✅ 默认路径中位 `ax_full` 4,543→762ms、`element_actions` 16,564→2,955ms、`coordinate_click` 14,351→1,541ms、`ptc_paste` 24,002→5,021ms；本轮复跑 72/72 PASS（default 中位 `ax_full` 741.9ms 等，见 §59） | Windows 11 / cua-driver 0.52.13 | `probe-plugin-perf.mjs`；[EVIDENCE §56](docs/EVIDENCE.md)、[EVIDENCE §59](docs/EVIDENCE.md)、[docs/CU-COMPARE.md](docs/CU-COMPARE.md) §5/§2–§3 |
 | 持久进程/状态隔离复审修复（未发布工作树） | ✅ sidecar/MCP 代际与 stop/队列 deadline、lifecycle 清理、`lastClickTarget` 入 RuntimeState、移除 `lastActive`、request-scope 中性化与死代码清理；离线 37/1234、语法 100/100、pack 108、runtime MCP/CLI 18/18、safety 13/13、live 33/33 | Windows 11 / cua-driver 0.52.13 | [EVIDENCE §57](docs/EVIDENCE.md) |
 
-> 当前工作树基线为离线 `1507` 项（42 套）、语法 `123/123`、pack `129` 文件；历史基线 `1443`（2026-12-24 alpha 迁移工作树）/`1440`（2026-12-18 工作树）/`1273`（0.9.0 发布前）/`1240`（0.8.0 发布前）、`18/18`、`127 文件`/`108 文件`、`119/119`/`100/100`、`16 项`、`907 项` 保持历史口径，与各自轮次记录对齐；逐轮原始日志（`evals/verify-runs/`、`evals/headless-runs/`、`%TEMP%` 报告）不入库。
+> 当前工作树基线为离线 `1512` 项（42 套；2026-12-28 含 fastMode contracts +5）、语法 `123/123`、pack `129` 文件；历史基线 `1507`（2026-12-24/27 工作树）、`1443`（2026-12-24 alpha 迁移工作树）/`1440`（2026-12-18 工作树）/`1273`（0.9.0 发布前）/`1240`（0.8.0 发布前）、`18/18`、`127 文件`/`108 文件`、`119/119`/`100/100`、`16 项`、`907 项` 保持历史口径，与各自轮次记录对齐；逐轮原始日志（`evals/verify-runs/`、`evals/headless-runs/`、`%TEMP%` 报告）不入库。
 
 ### 1.3 2026-12-16 dsh 0.3.0-rc.3 真机与全量验证（未发布工作树）
 
@@ -206,6 +206,109 @@
 | CLI `verify-runtime.mjs` | ✅ **18/18** | `CUA_DRIVER_TRANSPORT=cli` |
 | 正式版全量门禁（oracle 41 / perf 72 等） | ⏳ 未在 dev 阶段重跑 | 按策略留待 dsh rc 正式版发布；不把未跑写成通过 |
 
+### 1.13 2026-12-27 本机 dsh 升级 0.4.0-rc.1：官方 CU 0.4.0-rc.1 差异审计、作用链路核对与基础测试
+
+> 本机 dsh 从 0.4.0-alpha.1 升级到 **0.4.0-rc.1**（官方 CU 同版本）。alpha.1 → alpha.2 → alpha.3 → rc.1 的实质变化集中在 alpha.2：`progressiveDisclosure` 默认 true（依赖 `skills`/`skill` 时系统提示只留短指引，完整 API 参考+平台规则经 `computer-use` skill 披露）、`cuaPrograms.registerExtension()` 扩展点、预构建 helper 解析（不再激活时编译，`buildTimeoutMs`/`sourceSigning` 无效）、PTC 运行时配置收敛、Windows helper 内置 `dsh-app-cast-helper.exe` 与鼠标坐标按显示器 DPI 换算；alpha.3 仅 CSS/类型声明；rc.1 仅依赖升级（cordis 4.3.0 / schemastery 3.21.0）+ helper 重建。官方 `protocol.ts`/`guidance.ts`/系统输入默认值/MCP/animations 未变；宿主 Cordis 4.3.0、subagent fork 历史区间与 `workspace/session-stop` payload 变化、`timer`→`std:timer`、`agentLoop.create`→`ctx.agents.create` 等均不影响本插件源码路径。工作树含 devDependencies/facts/status 文案基线更新；未修改用户 `~/.dsh`/web profile；未 commit/push/tag/npm publish/部署。
+
+| 项 | 本轮结果 | 说明 |
+|---|---|---|
+| 兼容范围/依赖 | ✅ `engines.dsh`/peer range 保持 `>=0.2.2-rc.1 <0.4.0-0 \|\| >=0.4.0-alpha.1 <0.5.0-0`（覆盖 rc.1）；devDependencies 升至 `dsh-tools 0.4.0-rc.1` / `schemastery 3.21.0`，重装 20 包（lock 21 packages，Cordis 4.3.0） | `tests/package-manifest.test.mjs`、`tests/docs.facts.json` 同步（dshBaseline/dshToolsBaseline `0.4.0-rc.1`、schemasteryBaseline `3.21.0`、lastVerified `2026-12-27`） |
+| 离线测试 | ✅ `npm test` **42 套 / 1507 项 / 0 失败** | rc.1 devDependencies |
+| 检查/打包 | ✅ `npm run check` exit 0（语法 **123/123**、docs:check 16、tasks 907）；`npm pack --dry-run --json` **129 文件**（无 evals/tests）；`git diff --check` 通过 | |
+| 真机聚合 | ✅ `node evals/release-live.mjs` **81/81** | runtime 18 项全过（5453ms）、features 17 项全过（11242ms）、safety 13 项全过（6056ms）、notepad 33 项全过（47443ms）；fixture `closed=true forcedExactPid=false mainHwnd=126032796 popupHwnd=185340498`；EVIDENCE §81 |
+| 真驱动运行时 | ✅ `verify-runtime` 默认 MCP **18/18** + `CUA_DRIVER_TRANSPORT=cli` **18/18** | cua-driver 0.52.13；只读观察 T3 Code 窗口 pid=29320/window_id=528824 |
+| dsh host 探针 | ✅ restart **12/12**、fork **10/10**、ptc **8/8**、rc3 **13/13**、task **6/6** | 临时隔离 `DSH_HOME`/profile + mock provider；dsh=0.4.0-rc.1；restart 初始 24/expand 26；fork 标准面 34→36；rc3 Chat 仅 web_fetch、冲突提示新文案命中、`ui-cua.enabled:false` hybrid 7 工具；task 6/6 |
+| 官方 CU rc.1 协议冒烟 | 插件臂 **3/3 PASS**（coordinate_click 7763ms、scroll 19333ms、drag 2620ms）；官方臂前台 3 例 **0/3 FAIL**（`FOREGROUND_DENIED`，前台 T3 Code HWND 528824，零副作用）；官方臂只读/后台 **3/3 PASS**（capabilities 4212ms、ax_full 1906ms、background_text 1454ms） | fixtures 9/9 `closed=true forced=0`；官方 `FOREGROUND_DENIED` 属桌面前台锁环境（与 alpha.1 `show_activate` 同类），不冒充通过也不归为 rc.1 回归；官方 `progressiveDisclosure` 默认 true 会影响后续 L2 对比口径 |
+| status 文案 | ✅ provider 冲突提示改为 `0.4.0-alpha.1 起（含 0.4.0-rc.1）`；`tests/policy.test.mjs` I9 同步 | |
+| 清理 | ✅ Notepad 残留标签 `LIVE-E2E-032218.txt` 按精确 PID 69000 `CloseMainWindow()` 两次关闭，复核 69000/69768/63520 退出、无 Notepad 残留 | 运行前 `NO_NOTEPAD`；未按进程名杀 |
+| 边界 | 未在 rc.1 重跑全量 oracle（41）、perf（72）、官方 CU 完整 L1/L2、真实模型 A/B、外部输入探针 3 轮、Web PTC 探针 | 最近这些记录仍为 2026-12-24（alpha.1/rc.3）；不把未跑写成通过；EVIDENCE §81 |
+
+### 1.14 2026-12-27 快速模式阶段 1（F0 测量底座 + F1 文档/候选预设）
+
+> 只改 `FAST-MODE-PLAN` / 文档 / `evals/` 测量底座；**未改运行时产品代码、默认值、工具 schema、配置键（38 键 / 25 工具不变）**。详见 [EVIDENCE §82](docs/EVIDENCE.md)。
+
+| 项 | 结果 | 说明 |
+|---|---|---|
+| 文档/预设 | ✅ `docs/CONFIGURATION.md` §5.6 快速候选预设（`nativeImage:auto`，实际变化仅 `imageDedup:auto`+`batchMode:on`，`ptcBridge` 可选）、`docs/FAQ.md` Q22、`FAST-MODE-PLAN` 校正/拍板记录 | 未新增 `fastMode` 键；`since` 依据 §3 不省 walk 降级 |
+| 显示盘点 | ✅ `probe-display` 只读：双屏 `2560x1600@0,0` 150% + `2560x1440@2560,0` 100%，`virtual 5120x1600` | 修复 `env-info.ps1` 仅全局 DPI 的问题（per-monitor DPI awareness + `GetDpiForMonitor`）；不改显示设置 |
+| E0 基线（E1/E2/E3 确定性底座） | ⚠️ `default,ablation`：**59/72 PASS，13 FAIL**，`cleanupFailures=0`、`clipboardRestoreFailures=0` | 13 项为 live desktop `text_delivery_stalled` / `list_apps timeout` / 一次 fixture startup 失败；不记 PASS，不作回归结论；观察负载指标已采集（`default ax_full` 1257.9ms / 2390 字符 / 51 元素） |
+| 快速候选 profile | ⚠️ `fast-image,fast-brief,fast-batch,fast-preset`：**41/42 PASS，1 FAIL**（`fast-preset native_screenshot r2` list_windows timeout，环境） | `fast-brief` 二次 stub 261 vs 427 字符；`fast-batch` 3/3 精确一次；`imageDedup` 仅对字节相同帧命中（6 次重复观察中 2 次跳过、4 次帧变化正确重发）；报告 `%TEMP%` |
+| 离线/打包 | ✅ `npm run check` exit 0（语法 123/123、docs:check 16、tasks 907）；`npm test` **42 套 / 1507 项 / 0 失败**；`npm pack --dry-run` 129 文件；`git diff --check` 仅 LF/CRLF 提示 | `FAST-MODE-PLAN.md` 与 `evals/` 不入包 |
+| 边界 | 真实模型 E1–E3 未重跑；E4 `max_depth` 深树实验/运行时下推、F4 `fastMode` 键、混合 DPI 点击回归未做 | 不把确定性结果冒充模型收益；未修改用户 `~/.dsh`/web profile；未 commit/push/tag/publish |
+
+### 1.15 2026-12-28 快速模式 E1–E3 真实模型 A/B 与 §82 失败归因
+
+> 真实模型 `opencode-go/deepseek-v4.1-flash`（ZCode 本地规则，key 仅运行时注入）；n=3 单机 live desktop 方向性；**不改运行时/默认/schema/配置键**。详见 [EVIDENCE §83](docs/EVIDENCE.md)。
+
+| 项 | 结果 | 说明 |
+|---|---|---|
+| §82 13 项失败 | 9 项 `text_delivery_stalled`、1 项 fixture startup、3 项 `list_apps` 30s 超时 | 均为驱动/live desktop/夹具时序问题；失败 run 的 oracle 显示文本已落地（`PTC-OKSEED`/`BaG-OKSEED`）；定向复跑 `background_text` 3/3 PASS、`ptc_typeText` 0/3（oracle marker=true 但驱动仍 stall）；不记 PASS、不改产品代码 |
+| E1 快速预设 vs 默认（cache-ab，light+heavy，3 轮） | 两臂全部 PASS；light steps 7→6、heavy steps 22→18，heavy wall 125.41→116.52s | **两臂 `computer_batch` 调用均为 0，无 imageDedup/dedup stub 触发**；差异不能归因预设，无指导时未证明收益 |
+| E2 观察压缩（tree 指导式 3 轮） | full/bounded 均 3/3 PASS；observe 字符 3697→1050（-71.6%）、input 2961→1491（-49.6%）、billable 3062→1598（-47.8%）、promptTotal 17297→15827（-8.5%） | `max_nodes:32` 目标在界内；超出上限仍可能截断。`observeDedup:brief` light 任务无 dedup stub（0 次），未测到效果 |
+| E3 批处理（batch 指导式 3 轮） | sequential 2/3 PASS（r2 模型重复提交 submits=2）、batch 3/3 PASS；steps 11→3、calls 10→2、wall 75.98→25.97s（-65.8%）、promptTotal 114549→24219（-78.9%） | 真实模型 PTC `run_code` 臂未重测；报告 `%TEMP%`，cleanup 全通过 |
+| 边界 | E4 `max_depth` 运行时下推、F4 `fastMode` 键、混合 DPI 点击回归未做 | 未改用户 `~/.dsh`/web profile；未 commit/push/tag/publish |
+
+### 1.16 2026-12-28 引导初筛：guide-batch / guide-observe（n=1）
+
+> 只改 `evals/`（`probe-enhancements-ab.mjs` 新 `guide-batch`/`guide-observe`；`evals/lib/host-probe.mjs` `pluginDir` 临时插件变体副本），**未改产品运行时/默认/schema/配置键**。中性任务提示完全一致；报告 `%TEMP%/enh-ab-guide-screen-2026-12-28.json`；详见 [EVIDENCE §84](docs/EVIDENCE.md)。
+
+| 项 | 结果 | 说明 |
+|---|---|---|
+| guide-batch（两臂 `batchMode:on`） | baseline **0/1**（模型重复提交 `submits=2`）；catalog-hint **1/1** PASS | 两臂 `computer_batch` 调用均 **0**；catalog 提示已进入模型（结果 1920→1998 字符）；单轮方差不能归因提示 |
+| guide-observe | baseline / observe-desc-hint 均 **1/1** PASS | 两臂 `detail/max_nodes/depth` 均 **0**、catalog 0；描述提示未改变参数选择 |
+| 清理/边界 | `cleanupFailures=0`、`dshHostCleanup` 全 true、临时变体已删除、无残留窗口 | 单轮 n=1 仅筛选，不能断言所有引导无效；下一步 B2（catalog 暴露 `computer_batch` 语义/用法）与 O2（大观察结果动态提示）+ n≥3；未 commit/push/tag/publish |
+
+### 1.17 2026-12-28 引导筛选扩展：B2 catalog 用法 / O2 观察结果动态提示（n=3）
+
+> eval-only：`probe-enhancements-ab` 增加 `catalog-usage` 与 `observe-result-hint` 臂及 `%TEMP%` 临时变体；**未改产品运行时/默认/schema/配置键**；报告 `%TEMP%/enh-ab-guide-batch-n3-2026-12-28.json`、`%TEMP%/enh-ab-guide-observe-n3-2026-12-28.json`；详见 [EVIDENCE §85](docs/EVIDENCE.md)。
+
+| 项 | 结果 | 说明 |
+|---|---|---|
+| guide-batch（3 臂，n=3） | baseline 3/3、catalog-hint 3/3、catalog-usage **0/3**（均模型重复提交 `submits=2`） | 9 次 run `computer_batch` 调用均 **0**；B2 3 次均调 catalog 看到用法摘要仍未采纳；1 次 `catalog-hint` headless timeout 240s 记 ENVTRY 后重试通过；cleanup 全通过 |
+| guide-observe（3 臂，n=3） | baseline / observe-desc-hint / observe-result-hint 均 **3/3 PASS** | 正常路径 `detail/max_nodes/depth` 均 **0**；动态提示约 120 字符进入结果（3820 vs 3700 字符）但未触发第二次有界观察；baseline r1 与 result-hint r2 的 AX 空降级/工具 lossless JSON 错误后恢复属夹具时序噪音 |
+| 结论/边界 | 当前单模型/单 fixture 下半行~数百字符引导文案不足以触发 batch/有界观察采纳 | 未做负向边界任务、工具可见性、默认行为/fastMode、多模型复测；不据此断言所有引导无效；未 commit/push/tag/publish |
+
+### 1.18 2026-12-28 引导后续：batch 可见性 vs 自动有界观察（n=3）
+
+> eval-only：`probe-enhancements-ab` 增 `--guide-arms`、`batch-visible`（临时副本将 `computer_batch` 放入 `STABLE_TOOLS` 直接可见）与 `auto-bounded`（临时副本默认 `detail=compact,max_nodes=32`）；**未改产品运行时/默认/schema/配置键**。报告 `%TEMP%/enh-ab-guide-batch-visible-n3-2026-12-28.json`、`%TEMP%/enh-ab-guide-observe-autobounded-n3-2026-12-28.json`；详见 [EVIDENCE §86](docs/EVIDENCE.md)。
+
+| 项 | 结果 | 说明 |
+|---|---|---|
+| batch-visible（n=3） | baseline 2/3、batch-visible 2/3（两臂 r2 均模型重复提交 `submits=2`） | 3 次 run `computer_batch` 调用均 **0**、catalog 0；即使直接可见，模型仍逐步调用；1 次 headless timeout 240s ENVTRY 后重试失败；cleanup 全通过 |
+| auto-bounded（n=3） | baseline 3/3、auto-bounded 3/3；auto-bounded 中位 observe **1068 vs 4375 字符（-75.6%）**、input **1646 vs 6271**、billable **1903 vs 6964（-72.7%）**、steps 2 vs 5、calls 1 vs 4 | baseline r1/r2 有 AX 暂空/降级 native 抖动，r3 正常仍 3701→1068 字符、billable 3233→1903；1 次 baseline timeout ENVTRY 重试通过 |
+| 边界 | 目标位置 0/7/15 均在 32 内，负向边界（目标在 32 外/value/截断恢复）未测 | auto-bounded 仅为默认行为模拟，不是已实现 fastMode；需负向任务后才能评估默认变更；未 commit/push/tag/publish |
+
+### 1.19 2026-12-28 自动有界观察负向/边界评估（guide-value + tree 31/70/95，n=3）
+
+> eval-only：`probe-enhancements-ab` 增 `--guide-targets`、`guide-value`、`compact-only`/`maxnodes-only`/`adaptive` 变体；**未改产品运行时/默认/schema/配置键**。报告 `%TEMP%/enh-ab-guide-value-n3-2026-12-28.json`、`%TEMP%/enh-ab-guide-bounds-n3-2026-12-28.json`；详见 [EVIDENCE §87](docs/EVIDENCE.md)。
+
+| 项 | 结果 | 说明 |
+|---|---|---|
+| guide-value（小窗口读值） | baseline / auto-bounded / adaptive 均 **3/3 PASS** | auto-bounded compact 省略 `值=`，模型额外 native/zoom（steps 5 vs 3、billable 4705 vs 2459）；adaptive（<60 元素不触发）≈ baseline（steps 3、billable 2458 vs 2459） |
+| tree 边界（目标 31/70/95） | baseline / auto-bounded / compact-only / adaptive 均 **3/3 PASS** | auto-bounded 中位 observe 1537 vs 3701 字符、billable 2626 vs 3041（-13.6%）；target70 模型显式 `detail:compact,max_nodes:300` 覆盖；target95 默认自动有界后 `query:"TARGET-7K2"` 找回 `[95]`；compact-only/adaptive 中位 billable 3266/4376 更差 |
+| 结论/边界 | 边界可恢复、无 oracle 失败；无条件 compact+32 不直接默认 | 候选语义为自适应阈值（小窗口不触发）+ compact/max_nodes 可独立覆盖 + 恢复提示，需再验证后拍板 fastMode/新键；cleanup 全通过；未 commit/push/tag/publish |
+
+### 1.20 2026-12-28 adaptive-v2 语义评估（小窗口读值 + 边界 tree，n=3）
+
+> eval-only：`adaptive-v2` 仅 ax、可交互元素 >60、非 `force/query/annotate/ocr/depth` 时默认 `detail=compact`、`max_nodes=32`；两维独立覆盖、`force` 完全恢复；**未改产品运行时/默认/schema/配置键**。报告 `%TEMP%/enh-ab-guide-value-v2-n3-2026-12-28.json`、`%TEMP%/enh-ab-guide-bounds-v2-n3-2026-12-28.json`；详见 [EVIDENCE §88](docs/EVIDENCE.md)。
+
+| 项 | 结果 | 说明 |
+|---|---|---|
+| guide-value（小窗口） | baseline 3/3；auto-bounded **2/3**（r3 空答失败）；adaptive-v2 **3/3** | adaptive-v2 小树 <60 不触发；baseline/adaptive-v2 billable 3490/4001（无 compact/max_nodes/depth 使用，差异为单轮方差）；auto-bounded 因省略值出现额外观察并 r3 失败（billable 5169） |
+| tree 边界 31/70/95 | baseline / auto-bounded / adaptive-v2 均 **3/3 PASS** | adaptive-v2 中位 observe 1545 vs 3701 字符（-58.3%）、input 2008 vs 3054（-34.2%）、billable 2362 vs 3113（-24.1%）；target70 显式 `detail:"summary"` 仍受独立 cap 后 query 找回，target95 query 找回 |
+| 结论/边界 | adaptive-v2 语义可行，保护小窗口且边界可恢复、保留 token 收益 | 仍为 n=3、单模型/fixture；下一步拍板是否新增 opt-in 键及命名/阈值后实施；cleanup 全通过；未 commit/push/tag/publish |
+
+### 1.21 2026-12-28 实现 fastMode: balanced（opt-in 默认有界观察）
+
+> 按 adaptive-v2 评估结果实现产品 opt-in 键：`fastMode: z.union(['off','balanced']).default('off')`（顶层 **39 键**，默认仍 off）；`lib/observe.js` 仅在默认/ax、可交互元素 >60、非 `force/query/annotate/ocr/depth` 时默认 `detail=compact`、`max_nodes=32`，显式 `detail`/`max_nodes` 独立覆盖、`force:true` 恢复完整；`filteredMeta` 在显式 `detail:"default"` 仍受独立 cap 时保留计数。同步 `tests/contracts.test.mjs` B7–B11、`tests/docs.facts.json`（configKeys 39、offlineChecks 1512）、`docs/CONFIGURATION.md`、`docs/TOOLS.md`、`docs/FAQ.md` 与相关计数。详见 [EVIDENCE §88](docs/EVIDENCE.md) 与本次验证记录。
+
+| 项 | 结果 | 说明 |
+|---|---|---|
+| 离线测试 | ✅ `npm test` **42 套 / 1512 项 / 0 失败** | 新增 `tests/contracts.test.mjs` B7–B11（5 项）：小树保持默认、大树 compact+32、显式 detail 仍受独立上限、显式 max_nodes 覆盖、force 恢复完整 |
+| 检查/打包 | ✅ `npm run check` exit 0（语法 123/123、docs:check 16、tasks 907）；`npm pack --dry-run` **129 文件**；`git diff --check` 通过 | 配置键 39（+fastMode），工具仍 25；`FAST-MODE-PLAN.md`/`evals/` 不入包 |
+| 边界/默认 | fastMode 默认 off；显式 args/force/query/annotate/ocr/depth/非 ax/PTC getState 不受影响 | 未重跑全量 oracle/perf/真实模型 A/B；未改本机 `~/.dsh`/web profile；未 commit/push/tag/publish |
+| 真实模型产品配置复核 | ✅ `guide-observe` 正向 tree 目标 0/7/15，baseline 3/3 vs fast-mode 3/3 | fast-mode 实际 `fastMode:'balanced'` 配置：observe 1051 vs 3700 字符（-71.6%）、input 1628 vs 3161（-48.5%）、billable 1767 vs 3345（-47.2%）、steps 2/calls 1 均同；报告 `%TEMP%/enh-ab-fast-mode-config-n3-2026-12-28.json`；详见 EVIDENCE §89 |
+
 ## 2. 当前验证矩阵（功能与契约）
 
 | 验证面 | 当前结果 | 平台 | 证据 |
@@ -216,15 +319,15 @@
 | 全局输入安全锁存/清理语义 | 离线 **action-bounds SL1–SL7**、**background J5b–J5d**、**native N10b/N19/N20**、**runtime-state RS12/RS12b/RS13**、**PTC F2f2/F2f3** 通过；真机待复验 | Windows（离线） | `docs/TESTING.md` §3.1、[EVIDENCE §63](docs/EVIDENCE.md) |
 | PTC 兼容面（0.7.0） | 离线 PTC 185→203 项；`selectText` 真机 **8/8**；`paste` 真机 live **8/8**；`inputGap` 真机 live **8/8**；`hold_ms` 被 0.52.13 schema 拒绝并 fail-closed（`CAPABILITY_OPTION_UNAVAILABLE`）；`probe-uia-text` 8/8 PASS | Windows 11 / cua-driver 0.52.13 | [EVIDENCE §42](docs/EVIDENCE.md)、[EVIDENCE §47](docs/EVIDENCE.md)、[EVIDENCE §53](docs/EVIDENCE.md)、[docs/PTC.md](docs/PTC.md) |
 | PTC selectText 策略/密码硬化、systemInput/normalized/moveBy/键名（当前工作树） | 离线 PTC **232 项**（含 C20b 快照直通；F2f2/F2f3 guided 超时与输入锁存、F2d–F2i selectText 策略/密码；F2j–F2o systemInput deny/ask 与 capabilities；F3a–F3m normalized 别名/互斥/越界、moveBy 诊断、键名规范化与 facade 透传；内层 INPUT_CLEANUP_SUSPECT 映射）；`selectText` 按 `computer_key` 重授权且密码元素返回 `password_protected`；helper `uia-text.ps1` 跳过 `IsPassword`；`tests/ptc.test.mjs` 全过 | Windows（离线） | `node tests/ptc.test.mjs`、[EVIDENCE §60](docs/EVIDENCE.md)、[EVIDENCE §63](docs/EVIDENCE.md) |
-| 动态展开面 `surfaceMode=expand`（实验性、opt-in） | 离线 `dynamic-surface.test` **71 项**；2026-12-16 dsh 0.3.0-rc.3 host 探针 restart **12/12**、fork **10/10**、ptc **8/8**、rc3 **13/13**（前序 rc.2 见 §51）；**2026-12-24 dsh 0.4.0-alpha.1 复跑 restart 12/12、fork 10/10、ptc 8/8、rc3 13/13、task 6/6（§1.9）**；dsh 0.2.2-rc.5 真实宿主降级 **8/8**；真实模型 `opencode-go/deepseek-v4.1-flash` 3×3 缓存/成本实验 **9/9 pass**（dispatcher/hybrid/expand 中位 hit 94.91%/96.13%/97.34%；expand 无重复步数收益且 total token 更高；该路由无 `toolUpdate` 声明 → 保持 opt-in、默认 `dispatcher`）；DeepSeek 官方 `deepseek-flash` addition-only 主路由未测 | Windows 11 / dsh 0.4.0-alpha.1 / 0.2.2-rc.5 | [EVIDENCE §46](docs/EVIDENCE.md)、[EVIDENCE §47](docs/EVIDENCE.md)、[EVIDENCE §49](docs/EVIDENCE.md)、[EVIDENCE §51](docs/EVIDENCE.md)、[EVIDENCE §77](docs/EVIDENCE.md)、[docs/DYNAMIC-SURFACE.md](docs/DYNAMIC-SURFACE.md) §5 |
-| dsh 兼容基线 | 兼容范围 `>=0.2.2-rc.1 <0.4.0-0 \|\| >=0.4.0-alpha.1 <0.5.0-0`；当前 0.4.0-alpha.1 已实测基础链路（离线 42/1507、release-live 81/81、CLI verify-runtime 18/18、host restart 12/12 / fork 10/10 / ptc 8/8 / rc3 13/13 / task 6/6；外部输入探针 3 轮 63 PASS/0 FAIL，EVIDENCE §78）；0.3.0-rc.3 全量门禁（含 oracle/perf）见 §1.3/§1.8 与 EVIDENCE §63/§75；rc.2/rc.5 历史验证见 §51/§1.9 与 EVIDENCE §76；0.2.2 路径保留（`{ when }` 门控） | Windows 11 / dsh 0.4.0-alpha.1 | [EVIDENCE §77](docs/EVIDENCE.md)、[EVIDENCE §76](docs/EVIDENCE.md)、[EVIDENCE §63](docs/EVIDENCE.md)、[docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) |
+| 动态展开面 `surfaceMode=expand`（实验性、opt-in） | 离线 `dynamic-surface.test` **71 项**；2026-12-16 dsh 0.3.0-rc.3 host 探针 restart **12/12**、fork **10/10**、ptc **8/8**、rc3 **13/13**（前序 rc.2 见 §51）；**2026-12-27 dsh 0.4.0-rc.1 复跑 restart 12/12、fork 10/10、ptc 8/8、rc3 13/13、task 6/6（§1.13）**；2026-12-24 dsh 0.4.0-alpha.1 同组通过（§1.9）；dsh 0.2.2-rc.5 真实宿主降级 **8/8**；真实模型 `opencode-go/deepseek-v4.1-flash` 3×3 缓存/成本实验 **9/9 pass**（dispatcher/hybrid/expand 中位 hit 94.91%/96.13%/97.34%；expand 无重复步数收益且 total token 更高；该路由无 `toolUpdate` 声明 → 保持 opt-in、默认 `dispatcher`）；DeepSeek 官方 `deepseek-flash` addition-only 主路由未测 | Windows 11 / dsh 0.4.0-rc.1 / 0.2.2-rc.5 | [EVIDENCE §81](docs/EVIDENCE.md)、[EVIDENCE §46](docs/EVIDENCE.md)、[EVIDENCE §47](docs/EVIDENCE.md)、[EVIDENCE §49](docs/EVIDENCE.md)、[EVIDENCE §51](docs/EVIDENCE.md)、[EVIDENCE §77](docs/EVIDENCE.md)、[docs/DYNAMIC-SURFACE.md](docs/DYNAMIC-SURFACE.md) §5 |
+| dsh 兼容基线 | 兼容范围 `>=0.2.2-rc.1 <0.4.0-0 \|\| >=0.4.0-alpha.1 <0.5.0-0`；当前 0.4.0-rc.1 已实测基础链路（离线 42/1507、release-live 81/81、verify-runtime MCP+CLI 18/18、host restart 12/12 / fork 10/10 / ptc 8/8 / rc3 13/13 / task 6/6；官方只读/后台冒烟 3/3 PASS、前台 3 例环境 FOREGROUND_DENIED；EVIDENCE §81）；alpha.1 基础验证与外部输入探针 3 轮 63 PASS/0 FAIL 见 EVIDENCE §77/§78；0.3.0-rc.3 全量门禁（含 oracle/perf）见 §1.3/§1.8 与 EVIDENCE §63/§75；rc.2/rc.5 历史验证见 §51/§1.9 与 EVIDENCE §76；0.2.2 路径保留（`{ when }` 门控） | Windows 11 / dsh 0.4.0-rc.1 | [EVIDENCE §81](docs/EVIDENCE.md)、[EVIDENCE §77](docs/EVIDENCE.md)、[EVIDENCE §76](docs/EVIDENCE.md)、[EVIDENCE §63](docs/EVIDENCE.md)、[docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) |
 | 驱动兼容层 | 0.23.2 与 0.53 fixtures 归一化一致；MCP 持久 transport 与 CLI 回退均通过；0.52.13 canary 形态（默认 markdown/显式 elements、session 归属、capture-only 截图上下文、结构化非零退出） | Windows 11 / cua-driver 0.52.13（0.53 仅 fixtures） | `tests/driver.*.mjs`、[EVIDENCE §56](docs/EVIDENCE.md)、[docs/DRIVER-SDK.md](docs/DRIVER-SDK.md) |
 | 手势与组合键 | click element/坐标 Ctrl 到达；0.52.13 原生 modifier drag delivered；私有拖拽 3/3；from_zoom 命中；blocker 前台时 `key()` 自动前台目标并送达 Ctrl+V | Windows 11 | `probe-modifier` / `probe-private-drag` / `probe-from-zoom` / `probe-combo-foreground` |
 | native freshness | 未复现“AX 已变而 PNG 不变” | Windows 11 | `probe-native-freshness.mjs` |
 | 原生对话框/菜单/按钮兜底 | `nativeDialogs:auto` 标准 `#32770` 9/9、常见对话框 6/6；`nativeMenus:auto`（默认 off）离线 18 项 + SetMenu fixture 通过；`nativeButtonTrigger:auto`（默认 off）离线 12 项 + 自建探针 4/4 | Windows 11 / 0.52.13 | [docs/TESTING.md](docs/TESTING.md) §2.3/§3.1、[EVIDENCE](docs/EVIDENCE.md) |
 | 实验性后台输入（默认 off） | 默认 `probe-background-input` 14 PASS / 1 BLOCKED；`--elevated` 14 PASS / 0 BLOCKED；B0/B1/B3、`cursor-clip`、`syntheticPointer:promote`、严格 B2（UAC 125ms）真机通过；离线 **72 项**（含清理字段/锁存映射） | Windows 11 / 0.52.13 | [docs/BACKGROUND-INPUT.md](docs/BACKGROUND-INPUT.md)、[docs/TESTING.md](docs/TESTING.md) §2.3 |
-| 官方 CU 对比（alpha.1 2026-12-24） | 插件 L1 **17/17**（51/51 轮）、官方 **15/17**（`background_click` WPF + `show_activate` 环境；`input_gap` 1 ENV）；L2 默认三任务插件 **9/9**、官方 **8/9+1 ENV**（form r1 超时，10 分钟复查 1/1）；综合任务见 §1.11 | Windows 11 / dsh 0.4.0-alpha.1 / 0.52.13 / opencode-go | [EVIDENCE §79](docs/EVIDENCE.md)、[CU-COMPARE](docs/CU-COMPARE.md) §0 |
-| 发布与部署面 | npm `latest` 正式版 `0.9.0`（tag `v0.9.0`）；dev 预发布 **`0.10.0-dev.0`**（tag `v0.10.0-dev.0`、dist-tag `dev`，对应 dsh 0.4.0-alpha.1）；web profile 仍安装 0.9.0 并重启（3080 监听），dev 未部署；正式版仅在 dsh rc 版本发布 | — | `npm view dsh-win-computer-use version dist-tags`、[PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md) §10 |
+| 官方 CU 对比（alpha.1 2026-12-24；rc.1 冒烟 2026-12-27） | 插件 L1 **17/17**（51/51 轮）、官方 **15/17**（`background_click` WPF + `show_activate` 环境；`input_gap` 1 ENV）；L2 默认三任务插件 **9/9**、官方 **8/9+1 ENV**（form r1 超时，10 分钟复查 1/1）；综合任务见 §1.11；**rc.1 冒烟**：插件 coordinate_click/scroll/drag **3/3 PASS**，官方臂只读/后台 **3/3 PASS**、前台系统输入 3 例 `FOREGROUND_DENIED`（T3 Code 前台锁，环境） | Windows 11 / dsh 0.4.0-rc.1（对比数据 alpha.1）/ 0.52.13 / opencode-go | [EVIDENCE §81](docs/EVIDENCE.md)、[EVIDENCE §79](docs/EVIDENCE.md)、[CU-COMPARE](docs/CU-COMPARE.md) §0 |
+| 发布与部署面 | npm `latest` 正式版 `0.9.0`（tag `v0.9.0`）；dev 预发布 **`0.10.0-dev.0`**（tag `v0.10.0-dev.0`、dist-tag `dev`，对应 dsh 0.4.0-alpha.1）；2026-12-27 只读 `--dump-config` 观察到用户 web profile 已安装 `0.10.0-dev.0`（engines 覆盖 rc.1，未跳过；本轮未修改用户 profile）；正式版仅在 dsh rc 版本发布（当前 dsh 已到 rc.1，正式版门禁待授权执行） | — | `npm view dsh-win-computer-use version dist-tags`、[PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md) §10 |
 
 ### 2.1 安全与审计相关实现要点
 
@@ -379,7 +482,7 @@ node evals/probe-ptc-live.mjs --case inputgap
 
 判据：
 
-- `npm test` 退出码 0，且最后每套都打印“全部通过”；总数 **1507**（42 套；2026-12-24 当前工作树；systemInput/PTC/键名 +64，较 alpha 迁移 1443；历史 1440/1273/1240 保持历史口径；各套断言数见 [docs/TESTING.md](docs/TESTING.md) §3.1；EVIDENCE §78）。
+- `npm test` 退出码 0，且最后每套都打印“全部通过”；总数 **1512**（42 套；2026-12-28 当前工作树；含 fastMode contracts +5；2026-12-24 为 1507，systemInput/PTC/键名 +64，较 alpha 迁移 1443；历史 1440/1273/1240 保持历史口径；各套断言数见 [docs/TESTING.md](docs/TESTING.md) §3.1；EVIDENCE §78）。
 - `npm run check` 退出码 0：语法 **123/123** JS（含 6 个 evals 发布聚合 JS、keyChord/systemInput 与外部输入探针）+ 2 bash `-n` + `docs:check` 16 项 + tasks 校验 **907 项**（S1-S4 阶段、脚本、AC2、variant、coverage 引用）。
 - `release-live` 输出 **81/81 通过**（runtime 18、features 17、safety 13、notepad 33）；共享 fixture 按精确 HWND/PID 清理；notepad 残留标签按脚本报告人工关闭。
 - `verify-runtime` 输出 `结果：18/18 通过`；默认 MCP 与 `CUA_DRIVER_TRANSPORT=cli` 都必须通过。

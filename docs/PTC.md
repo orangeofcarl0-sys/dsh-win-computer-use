@@ -97,7 +97,7 @@ var shot = await win.getScreenshot({ emit: false });
 - 所有输入动作经现有隐藏工具执行，因此 `autonomy`、`computer_stop` 锁存、重复点击抑制、UIPI/投递阶梯、密码保护全部继承。输入类 hidden 工具与 direct native 动作在 guard/policy/driver 前还检查全局输入安全锁存（`INPUT_CLEANUP_SUSPECT`）；guarded 询问遵循 `autonomy.approvalTimeoutMs`（超时 fail-closed，`POLICY_APPROVAL_TIMEOUT`，不缓存）。
 - `show`、`scroll`、`paste`、`selectText` 是 direct native 动作，在桥接层使用同一 `evaluatePolicy` 重新授权（`show` 套 `computer_activate` 规则、`scroll` 套 `computer_scroll` 规则、`paste` 与 `selectText` 套 `computer_key` 规则；`paste` 在写剪贴板前授权，`selectText` 在调用 helper 前授权）。`selectText` 还拒绝 `is_password` 元素/密码候选控件（`CAPABILITY_UNAVAILABLE`，`details.code=password_protected`），helper 侧跳过 `UIA IsPassword` 候选。
 - `typeText`/`pressKey`/`click`/`drag` 的 `useSystemInput:true` 映射为前台投递；`mouseMove` 的 `useSystemPointer` 或 `useSystemInput` 映射为 `computer_hover(real=true)`，因此受 `autonomy.realPointer`、`autonomy.systemInput`、子 Agent 真实指针/系统输入限制与 guarded/ask 询问约束；`paste` 的 Ctrl+V 组合键同样受 `systemInput` 约束；缺少 `screenOrigin` 时返回缺口错误。
-- `normalized` 是官方 `0.4.0-alpha.1` 风格别名，只存在于 PTC 对象层：`normalized:true` 映射到插件内部 `relative:true`（0–999 窗口千分比），`normalized:false`/省略为截图像素；`normalized` 与 `relative:true` 或 `elementId` 同时出现、或比例坐标非 0–999 整数时返回 `INVALID_ARGUMENT`；`click`/`drag`/`scroll`/`mouseMove` 均支持。
+- `normalized` 是官方 `0.4.0-alpha.1` 引入、`0.4.0-rc.1` 保持的坐标风格别名，只存在于 PTC 对象层：`normalized:true` 映射到插件内部 `relative:true`（0–999 窗口千分比），`normalized:false`/省略为截图像素；`normalized` 与 `relative:true` 或 `elementId` 同时出现、或比例坐标非 0–999 整数时返回 `INVALID_ARGUMENT`；`click`/`drag`/`scroll`/`mouseMove` 均支持。
 - `moveBy` 只做诊断：`mouseMove({moveBy:true})` 返回 `CAPABILITY_OPTION_UNAVAILABLE`（`details.option='moveBy'`，替代路径：绝对坐标或 `normalized:true`），不调用 `move_cursor`/绝对坐标近似。
 - `click.holdMs` 在驱动 `clickHold=false`（0.52.13）时返回 `CAPABILITY_OPTION_UNAVAILABLE`，不会静默降级为普通点击。
 - `getCapabilities` 的 `methodSupport` 为非官方扩展字段；官方 `connectCua`/bridge（见[官方 CUA 核心包](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/computer-use/cua/README.zh.md)）解析时会忽略它。facade 用它解释缺口。
@@ -205,7 +205,7 @@ node evals/probe-uia-patterns.mjs --pid 4242 --window-id 77 --max 300 --json
 | 离线基线 | 42 套 / 1507 项（2026-12-24 工作树；历史 1440）；`npm run check` 通过（语法 123/123、docs:check 16、tasks 907）；`npm pack --dry-run --json` 129 文件 |
 | 真机基线 | `node verify-runtime.mjs` 18/18；`node evals/probe-safety-runtime.mjs` 13/13；`node tests/live-action.e2e.mjs 3` 33/33 |
 | 真机 PTC | 自建 WPF fixture + 真实驱动：selectText（[EVIDENCE](EVIDENCE.md) §42）；paste 8/8、inputGap 8/8（§47）；WPF scroll 7/7 与 0.2.2 headless `run_code` 38/38、Web 四阶段 25/25（§38） |
-| 宿主集成 | dsh 0.3.0-rc.1/rc.2/rc.3/rc.5 与 0.4.0-alpha.1 mock host 的 PTC `run_code` 下一步 SDK 绑定 8/8（[EVIDENCE](EVIDENCE.md) §47/§51/§63/§76/§77）；0.2.2 门控与降级见 §47 |
+| 宿主集成 | dsh 0.3.0-rc.1/rc.2/rc.3/rc.5、0.4.0-alpha.1 与 0.4.0-rc.1 mock host 的 PTC `run_code` 下一步 SDK 绑定 8/8（[EVIDENCE](EVIDENCE.md) §47/§51/§63/§76/§77/§81）；0.2.2 门控与降级见 §47 |
 | 边界 | 真实模型端点上的 0.3 `run_code` 动作未在 rc.2 复跑；不把门控/离线当真实模型动作 pass；`expand` 的缓存结论仅见 [DYNAMIC-SURFACE](DYNAMIC-SURFACE.md) §5.3 |
 
 常用检查命令：

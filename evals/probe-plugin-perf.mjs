@@ -10,6 +10,14 @@
  * 用法：
  *   node evals/probe-plugin-perf.mjs --profiles default,ablation --rounds 3 --out %TEMP%/cu-plugin-perf.json
  *   node evals/probe-plugin-perf.mjs --profiles default --rounds 1 --instrument --out %TEMP%/cu-plugin-perf-calls.json
+ *   node evals/probe-plugin-perf.mjs --profiles fast-image,fast-brief,fast-batch,fast-preset --rounds 3
+ * 快速模式候选（E1/E2/E3 确定性测量；不改产品默认）：
+ *   fast-image  = 默认 + imageDedup:auto
+ *   fast-brief  = 默认 + observeDedup:brief
+ *   fast-batch  = 默认 + batchMode:on（仅跑 batch_three）
+ *   fast-preset = 默认 + imageDedup:auto + batchMode:on
+ * 每个 run 的 details.toolCalls 记录工具名、耗时、结果字符、元素数、图片字节/跳过等观察负载指标；
+ * --instrument 时 driver 汇总额外记录按工具耗时与 get_window_state 元素/截图计数。
  * 报告默认写 %TEMP%/cu-plugin-perf-<stamp>.json；fixture 只按精确 HWND 关闭，不按进程名杀。
  * 退出：0 全部 PASS 且清理完成；1 有 FAIL/清理失败/致命错误。
  */
@@ -57,6 +65,11 @@ const DEFAULT_CONFIG = {
   ptcBridge: 'off',
 }
 const ABLATION_CONFIG = { ...COMPARE_PLUGIN_CONFIG }
+// 快速模式候选配置（零 schema 变更、非默认；nativeImage 保持 auto，compact 当前驱动必失败）。
+const FAST_IMAGE_CONFIG = { ...DEFAULT_CONFIG, imageDedup: 'auto' }
+const FAST_BRIEF_CONFIG = { ...DEFAULT_CONFIG, observeDedup: 'brief' }
+const FAST_BATCH_CONFIG = { ...DEFAULT_CONFIG, batchMode: 'on' }
+const FAST_PRESET_CONFIG = { ...DEFAULT_CONFIG, imageDedup: 'auto', batchMode: 'on' }
 
 const round1 = (n) => (Number.isFinite(n) ? Math.round(n * 10) / 10 : null)
 const errText = (r) => {
@@ -72,6 +85,35 @@ const result = (ok, ms, oracle, details, error = '') => ({
   details,
   ...(error && !ok ? { error: String(error).slice(0, 800) } : {}),
 })
+
+/** 从工具返回值提取观察负载指标（兼容 screen_observe / computer_do / PTC 返回形态）。 */
+function valueStats(value) {
+  if (!value || typeof value !== 'object') {
+    return { resultChars: typeof value === 'string' ? value.length : 0 }
+  }
+  const text = typeof value.result === 'string' ? value.result : ''
+  const out = { resultChars: text.length }
+  if (Array.isArray(value.elements)) out.elements = value.elements.length
+  const mode = value.effectiveMode ?? value.mode
+  if (typeof mode === 'string') out.mode = mode
+  if (value.snapshotId !== undefined) out.hasSnapshot = Boolean(value.snapshotId)
+  if (value.imageSkipped === true) out.imageSkipped = true
+  if (typeof value.imageHash === 'string' && value.imageHash) out.imageHash = value.imageHash.slice(0, 12)
+  const image = value.image
+  if (image && typeof image === 'object') {
+    if (Number.isFinite(Number(image.bytes))) out.imageBytes = Number(image.bytes)
+    if (Number.isFinite(Number(image.width))) out.imageWidth = Number(image.width)
+    if (Number.isFinite(Number(image.height))) out.imageHeight = Number(image.height)
+  }
+  if (value.changes && typeof value.changes === 'object') {
+    out.changed = value.changes.changed ?? null
+    if (typeof value.changes.summary === 'string') out.changeSummaryChars = value.changes.summary.length
+  }
+  if (typeof value.totalElementCount === 'number') out.totalElementCount = value.totalElementCount
+  if (typeof value.shownElementCount === 'number') out.shownElementCount = value.shownElementCount
+  if (value.truncated === true) out.truncated = true
+  return out
+}
 
 function makeCtx() {
   return { cleanup: { fixtures: [], clipboardRestores: [], cleanupFailures: 0 } }
@@ -362,11 +404,89 @@ const CASES = {
       ctx.cleanup.clipboardRestores.push({ ok: Boolean(clipBefore?.ok), ...restored })
     }
   },
+
+  // 同窗口二次 native 观察：imageDedup=auto 仅在同字节帧时跳过附件；帧变化时必须重新附图片。
+  async observe_repeat_image(plugin, ctx) {
+    return withFixture(ctx, 'wpf', async (fx) => {
+      await delay(300) // 等窗口首帧/焦点渲染稳定，避免把正常画面差异误判成去重失效
+      const r1 = await observeAx(plugin, fx, { mode: 'native' })
+      const r2 = await observeAx(plugin, fx, { mode: 'native', force: true })
+      const v1 = r1.value || {}
+      const v2 = r2.value || {}
+      const auto = plugin.config?.imageDedup === 'auto'
+      const firstHasImage = Boolean(v1.image)
+      const secondSkipped = v2.imageSkipped === true
+      const secondHasImage = Boolean(v2.image)
+      const firstHash = typeof v1.imageHash === 'string' && v1.imageHash ? v1.imageHash : null
+      const secondHash = typeof v2.imageHash === 'string' && v2.imageHash ? v2.imageHash : null
+      const identical = Boolean(firstHash && secondHash && firstHash === secondHash)
+      // auto: 同字节帧必须跳过且不带图；帧字节变化则必须重新带图。off: 永不跳过。
+      const ok = r1.ok === true && r2.ok === true && firstHasImage && Boolean(firstHash && secondHash)
+        && (auto ? (secondSkipped === identical && Boolean(secondHasImage) === !identical) : !secondSkipped && secondHasImage)
+      const detail = !auto
+        ? (secondSkipped ? 'imageDedup off but second frame skipped' : '')
+        : identical
+          ? (secondSkipped && !secondHasImage ? '' : 'imageDedup auto but identical frame was not skipped')
+          : (secondSkipped || !secondHasImage ? 'imageDedup auto skipped a changed frame' : '')
+      return result(ok, r1.ms + r2.ms, {
+        imageDedup: plugin.config?.imageDedup || 'off',
+        firstHasImage, secondSkipped, secondHasImage, identical,
+        firstHash, secondHash,
+        firstImageBytes: v1.image?.bytes ?? null, secondImageBytes: v2.image?.bytes ?? null,
+        firstChars: String(v1.result || '').length, secondChars: String(v2.result || '').length,
+      }, { firstMs: r1.ms, secondMs: r2.ms }, errText(r1) || errText(r2) || detail)
+    })
+  },
+
+  // batchMode=on + dispatcher 路由：一次 computer_batch 完成 3 步（精确一次校验）。
+  async batch_three(plugin, ctx) {
+    return withFixture(ctx, 'wpf', async (fx) => {
+      const t0 = performance.now()
+      const obs = await observeAx(plugin, fx)
+      const inputEl = pluginFindElement(obs.value, 'Input')
+      const submitEl = pluginFindElement(obs.value, 'Submit')
+      const clickEl = pluginFindElement(obs.value, 'ClickMe')
+      if (!obs.ok || !inputEl || !submitEl || !clickEl) {
+        return result(false, performance.now() - t0, {
+          observeOk: obs.ok, foundInput: Boolean(inputEl), foundSubmit: Boolean(submitEl), foundClickMe: Boolean(clickEl),
+        }, { stage: 'observe' }, errText(obs) || 'required element missing')
+      }
+      const target = 'BATCH-PERF'
+      const res = await plugin.callTool('computer_do', {
+        action: 'call',
+        tool: 'computer_batch',
+        args: {
+          snapshot_id: obs.value.snapshotId,
+          allow_unverified: true,
+          steps: [
+            { tool: 'computer_set_value', args: { element: inputEl.index, value: target } },
+            { tool: 'computer_click', args: { element: submitEl.index } },
+            { tool: 'computer_click', args: { element: clickEl.index } },
+          ],
+        },
+      })
+      const ms = performance.now() - t0
+      await fx.waitState((s) => s.submits >= 1 && s.clicks >= 1, 5000)
+      await delay(350)
+      const st = fx.readState()
+      const oracleOk = st?.text === target && st?.submits === 1 && st?.clicks === 1
+      return result(res.ok && oracleOk, ms, {
+        text: st?.text, submits: st?.submits, clicks: st?.clicks, status: st?.status,
+        expected: { text: target, submits: 1, clicks: 1 },
+      }, { observeMs: obs.ms, batchMs: res.ms }, errText(res) || (!oracleOk
+        ? `oracle mismatch (submits=${st?.submits}, clicks=${st?.clicks}, text=${st?.text})`
+        : ''))
+    })
+  },
 }
 
 const TOOL_CASES = ['ax_full', 'ax_repeat', 'native_screenshot', 'element_actions', 'background_click', 'background_text', 'coordinate_click']
 const PTC_CASES = ['ptc_getState', 'ptc_click', 'ptc_typeText', 'ptc_selectText', 'ptc_paste']
 const ALL_CASES = [...TOOL_CASES, ...PTC_CASES]
+const FAST_IMAGE_CASES = ['ax_full', 'ax_repeat', 'native_screenshot', 'observe_repeat_image']
+const FAST_BRIEF_CASES = ['ax_full', 'ax_repeat', 'element_actions']
+const FAST_BATCH_CASES = ['batch_three']
+const FAST_PRESET_CASES = ['ax_full', 'ax_repeat', 'native_screenshot', 'observe_repeat_image', 'element_actions', 'batch_three']
 
 function selectedCases(allowed) {
   if (CASES_ARG === 'all') return allowed
@@ -386,24 +506,53 @@ function profileSpecs(requested) {
       { key: 'ablation', config: ABLATION_CONFIG, cases: selectedCases(ALL_CASES) },
     ]
   }
-  throw new Error(`unknown profile: ${requested} (expected default|ablation)`)
+  if (requested === 'fast-image') {
+    return [{ key: 'fast-image', config: FAST_IMAGE_CONFIG, cases: selectedCases(FAST_IMAGE_CASES) }]
+  }
+  if (requested === 'fast-brief') {
+    return [{ key: 'fast-brief', config: FAST_BRIEF_CONFIG, cases: selectedCases(FAST_BRIEF_CASES) }]
+  }
+  if (requested === 'fast-batch') {
+    return [{ key: 'fast-batch', config: FAST_BATCH_CONFIG, cases: selectedCases(FAST_BATCH_CASES) }]
+  }
+  if (requested === 'fast-preset') {
+    return [{ key: 'fast-preset', config: FAST_PRESET_CONFIG, cases: selectedCases(FAST_PRESET_CASES) }]
+  }
+  throw new Error(`unknown profile: ${requested} (expected default|ablation|fast-image|fast-brief|fast-batch|fast-preset)`)
 }
 
 function driverSummary(events) {
   const tools = {}
+  const msByTool = {}
   let totalMs = 0
+  let gwCalls = 0
+  let gwElements = 0
+  let gwScreenshots = 0
   for (const e of events) {
     if (e?.type !== 'driver') continue
     const tool = String(e.tool || 'unknown')
     tools[tool] = (tools[tool] || 0) + 1
-    if (Number.isFinite(Number(e.dur))) totalMs += Number(e.dur)
+    const dur = Number(e.dur)
+    if (Number.isFinite(dur)) {
+      totalMs += dur
+      msByTool[tool] = round1((msByTool[tool] || 0) + dur)
+    }
+    if (tool === 'get_window_state') {
+      gwCalls++
+      const n = Number(e.elementCount)
+      if (Number.isFinite(n)) gwElements += n
+      if (e.screenshot === true) gwScreenshots++
+    }
   }
   const count = Object.values(tools).reduce((a, b) => a + b, 0)
-  return { count, tools, totalMs: round1(totalMs) }
+  return {
+    count, tools, msByTool, totalMs: round1(totalMs),
+    ...(gwCalls ? { getWindowState: { calls: gwCalls, elementCountSum: gwElements, screenshotCount: gwScreenshots } } : {}),
+  }
 }
 
 function consumeDriverEvents(file, prevLines) {
-  if (!file || !existsSync(file)) return { lineCount: prevLines, driver: { count: 0, tools: {}, totalMs: 0 } }
+  if (!file || !existsSync(file)) return { lineCount: prevLines, driver: { count: 0, tools: {}, msByTool: {}, totalMs: 0 } }
   const lines = readFileSync(file, 'utf8').split(/\r?\n/).filter(Boolean)
   const fresh = []
   for (const line of lines.slice(prevLines)) {
@@ -438,6 +587,19 @@ async function main() {
           : ''
         const overrides = trajFile ? { ...spec.config, trajectoryFile: trajFile } : spec.config
         const plugin = await createPluginAdapter(overrides, { rootDir: ROOT, label: `perf-${spec.key}` })
+        const toolCalls = []
+        const origCallTool = plugin.callTool.bind(plugin)
+        plugin.callTool = async (name, args = {}, opts = {}) => {
+          const r = await origCallTool(name, args, opts)
+          toolCalls.push({ tool: name, ms: r.ms, ok: r.ok === true, ...valueStats(r.value) })
+          return r
+        }
+        const origCua = plugin.cua.bind(plugin)
+        plugin.cua = async (method, params = {}) => {
+          const r = await origCua(method, params)
+          toolCalls.push({ tool: `computer_cua.${method}`, ms: r.ms, ok: r.ok === true, ...valueStats(r.value) })
+          return r
+        }
         const profileOut = overall.profiles[spec.key] || { requested, config: plugin.config, cases: {}, instrumented: INSTRUMENT }
         overall.profiles[spec.key] = profileOut
         let lineCount = 0
@@ -446,12 +608,15 @@ async function main() {
           if (!fn) throw new Error(`unknown case: ${caseId}`)
           for (let round = 1; round <= ROUNDS; round++) {
             const before = lineCount
+            toolCalls.length = 0
             let rec
             try {
               rec = await fn(plugin, ctx)
             } catch (err) {
               rec = result(false, 0, null, {}, `exception: ${String(err?.message || err).slice(0, 500)}`)
             }
+            const calls = toolCalls.splice(0, toolCalls.length)
+            if (calls.length) rec.details = { ...(rec.details || {}), toolCalls: calls }
             let driver = null
             if (INSTRUMENT) {
               const consumed = consumeDriverEvents(trajFile, before)

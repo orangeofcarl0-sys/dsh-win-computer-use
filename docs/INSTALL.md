@@ -2,7 +2,7 @@
 
 > 目的：从零装好 `cua-driver` 与 `dsh-win-computer-use`，完成第一次观察，并知道如何升级、回退与卸载。
 > 读者：首次使用者、部署维护者。
-> 状态：当前实现（最后核对 2026-12-24；npm `latest` 正式版 `0.9.0`（tag `v0.9.0`）；dev 预发布 `0.10.0-dev.0`（tag `v0.10.0-dev.0`）对应 dsh 0.4.0-alpha.1；正式版仅在 dsh rc 版本发布）。
+> 状态：当前实现（最后核对 2026-12-27；npm `latest` 正式版 `0.9.0`（tag `v0.9.0`）；dev 预发布 `0.10.0-dev.0`（tag `v0.10.0-dev.0`）对应 dsh 0.4.0-alpha.1；本机 dsh 已升级 `0.4.0-rc.1`（官方 CU `0.4.0-rc.1`），既有兼容范围覆盖 rc.1 并完成基础验证（[EVIDENCE §81](EVIDENCE.md)）；正式版仅在 dsh rc 版本发布）。
 > 相关：[README](../README.md) · [CONFIGURATION](CONFIGURATION.md) · [TROUBLESHOOTING](TROUBLESHOOTING.md) · [store-evidence](store-evidence.md)。
 
 ## 1. 前置条件
@@ -11,7 +11,7 @@
 |---|---|---|
 | 操作系统 | Windows 10/11 x64 | Windows 是深度实测目标；macOS 与 Linux 未验证 |
 | Node.js | `>=22.18.0` | `package.json` 的 `engines` 与 `dsh.compatibility.node` |
-| dsh | `>=0.2.2-rc.1 <0.4.0-0 \|\| >=0.4.0-alpha.1 <0.5.0-0` | 兼容基线 `0.4.0-alpha.1`（0.2.2/0.3 路径保留）；宿主自带 `@deepseek-ai/dsh-tools 0.4.0-alpha.1` 与 `schemastery 3.20.2-alpha.3` |
+| dsh | `>=0.2.2-rc.1 <0.4.0-0 \|\| >=0.4.0-alpha.1 <0.5.0-0` | 当前实测基线 `0.4.0-rc.1`（0.2.2/0.3/0.4 alpha 路径保留）；宿主自带 `@deepseek-ai/dsh-tools 0.4.0-rc.1` 与 `schemastery 3.21.0`；EVIDENCE §81 |
 | cua-driver | `0.23.2` 基线 / `0.52.13` canary | 驱动 CLI 与 daemon 必须同版本；兼容层见 [DRIVER-SDK](DRIVER-SDK.md) |
 | 图形会话 | 有可见窗口 | 无窗口时 `screen_observe` 会返回候选为空；headless 环境不适合桌面动作 |
 | 模型 | 支持工具调用 | `native`/`screen_zoom` 还要求当前模型声明 image 输入 |
@@ -147,7 +147,7 @@ node verify-runtime.mjs
 | 插件包内 `cordis.patch.yml` | bundle 默认值 | 低 |
 | `--patch <file>` | 一次性 overlay（评测/探针） | 最高（按加载顺序覆盖） |
 
-完整 38 键说明见 [CONFIGURATION](CONFIGURATION.md)。只改 `surfaceMode` 等少量键时，保留其余默认值即可。
+完整 39 键说明见 [CONFIGURATION](CONFIGURATION.md)。只改 `surfaceMode` 等少量键时，保留其余默认值即可。
 
 ## 6. 升级
 

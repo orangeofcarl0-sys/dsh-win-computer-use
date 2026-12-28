@@ -9,16 +9,26 @@
  *         （160 按钮大 UI）；量化工具结果字符数与真实 API usage token 降幅、准确率与 wall。
  *   batch 真实模型任务 A/B：逐步工具调用 vs `computer_batch` 单次调用完成同一 3 步任务；
  *         量化 steps、tool calls、wall time、usage 与 oracle。
+ *   guide-batch  真实模型引导筛选：中性任务提示 + 固定 batchMode:on；基线 vs catalog 追加 batch 提示
+ *         vs catalog 暴露 computer_batch 用法摘要（临时插件变体副本，只改模型可见文本；不改产品代码），
+ *         量化 catalog/batch 采纳率与 oracle。
+ *   guide-observe 真实模型引导筛选：中性任务提示；基线 vs screen_observe 描述追加有界观察提示
+ *         vs 大观察结果动态追加提示 vs auto-bounded/compact-only/maxnodes-only/adaptive 默认行为模拟
+ *         （临时插件变体副本，只改模型可见文本/默认值；不改产品代码），量化采纳率与 oracle。
+ *   guide-value  小窗口读值负向测试：读取 Input 当前文本；基线 vs auto-bounded vs adaptive（确认
+ *         compact 省略值/自适应阈值是否造成失败或额外观察）。
  *
  * 真实模型路由：默认 opencode-go / deepseek-v4.1-flash（凭据仅从本地 ZCode provider_config 读取到子进程 env，
  * 不打印、不落报告；报告/临时目录写 %TEMP% 或 gitignored 目录；fixture 自建窗口按精确 HWND/PID 清理）。
  *
  * 用法：
  *   node evals/probe-enhancements-ab.mjs --modes perf,som,tree,batch --rounds 3 --timeout-min 4
+ *   node evals/probe-enhancements-ab.mjs --modes guide-batch,guide-observe --rounds 1 --timeout-min 4
+ *   node evals/probe-enhancements-ab.mjs --modes guide-batch --rounds 3 --guide-arms baseline,batch-visible
  *   node evals/probe-enhancements-ab.mjs --modes perf --perf-samples 5
  */
 import { spawn, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, rmdirSync, symlinkSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -29,7 +39,7 @@ const ROOT = dirname(dirname(fileURLToPath(import.meta.url)))
 const PS = process.env.DSH_POWERSHELL || 'powershell.exe'
 
 const printUsage = () => {
-  console.log('usage: node evals/probe-enhancements-ab.mjs --modes perf,som,tree,batch --rounds 3 [--provider opencode-go] [--models deepseek-v4.1-flash] [--perf-samples 5] [--timeout-min 4] [--out <file>]')
+  console.log('usage: node evals/probe-enhancements-ab.mjs --modes perf,som,tree,batch,guide-batch,guide-observe --rounds 3 [--provider opencode-go] [--models deepseek-v4.1-flash] [--perf-samples 5] [--timeout-min 4] [--out <file>]')
 }
 if (!process.argv.includes('--help')) {
   // continue
@@ -44,9 +54,12 @@ const val = (name, dflt = '') => {
   return i >= 0 && argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : dflt
 }
 const parseList = (s) => String(s || '').split(',').map((x) => x.trim()).filter(Boolean)
+const GUIDE_TARGETS = parseList(val('guide-targets', '')).map(Number).filter((n) => Number.isInteger(n) && n >= 0 && n < 100)
 const MODES = parseList(val('modes', 'perf,som,tree,batch'))
-for (const m of MODES) if (!['perf', 'som', 'tree', 'batch'].includes(m)) throw new Error(`unsupported --modes entry ${m}`)
+for (const m of MODES) if (!['perf', 'som', 'tree', 'batch', 'guide-batch', 'guide-observe', 'guide-value'].includes(m)) throw new Error(`unsupported --modes entry ${m}`)
 const ROUNDS = Math.max(1, Number(val('rounds', '3')) || 3)
+const GUIDE_ARMS = new Set(parseList(val('guide-arms', '')))
+const filterGuideArms = (arms) => (GUIDE_ARMS.size ? arms.filter((a) => GUIDE_ARMS.has(a.id)) : arms)
 const PERF_SAMPLES = Math.max(1, Number(val('perf-samples', '5')) || 5)
 const TIMEOUT_MIN = Math.max(1, Number(val('timeout-min', '4')) || 4)
 const PROVIDER = String(val('provider', 'opencode-go')).trim()
@@ -478,10 +491,16 @@ function analyzeEvents(events, state, oracle) {
   const firstObserveResultChars = firstObserveResult ? firstObserveResult.result.length : 0
   const firstObservePreview = firstObserveResult ? firstObserveResult.result.slice(0, 700) : ''
   const batchCalls = toolCalls.filter((c) => c.tool === 'computer_do' && c.input?.action === 'call' && c.input?.tool === 'computer_batch')
+  const catalogCalls = toolCalls.filter((c) => c.tool === 'computer_do' && c.input?.action === 'catalog')
+  const catalogResultChars = toolResults
+    .filter((r) => catalogCalls.some((c) => c.callId === r.callId))
+    .reduce((n, r) => n + r.result.length, 0)
   const usedAnnotate = observeCalls.some((c) => c.input?.annotate === true)
   const usedOcr = observeCalls.some((c) => c.input?.ocr === true)
   const usedDetailCompact = observeCalls.some((c) => c.input?.detail === 'compact')
+  const usedDetailAny = observeCalls.some((c) => c.input?.detail !== undefined && c.input?.detail !== 'default')
   const usedMaxNodes = observeCalls.some((c) => c.input?.max_nodes !== undefined)
+  const usedDepth = observeCalls.some((c) => c.input?.depth !== undefined)
   const oracleResult = oracle ? oracle(state, { finalText }) : null
   const rawError = JSON.stringify({ errorEvent, finalText, toolErrors: toolResults.filter((r) => r.status !== 'completed').map((r) => r.result.slice(0, 300)).slice(0, 2) })
   const envError = /QUOTA|402|401|403|MISSING_CREDENTIAL|INVALID_CREDENTIAL|RATE_LIMIT|MODEL_UNSUPPORTED|INVALID_REQUEST|ECONNREFUSED|ENOTFOUND|ECONNRESET|ETIMEDOUT|UND_ERR_CONNECT_TIMEOUT|TIMEOUT|TRANSPORT|PI_AI_ERROR|content_filter|fetch failed|socket/i.test(rawError)
@@ -503,7 +522,10 @@ function analyzeEvents(events, state, oracle) {
       avgPromptTokensPerStep: perStep.length ? Math.round(promptTokensTotal / perStep.length) : 0,
       promptTokensPerStep,
     },
-    usedAnnotate, usedOcr, usedDetailCompact, usedMaxNodes,
+    usedAnnotate, usedOcr, usedDetailCompact, usedDetailAny, usedMaxNodes, usedDepth,
+    catalogCalls: catalogCalls.length,
+    catalogResultChars,
+    observeCallCount: observeCalls.length,
     batchCalls: batchCalls.map((c) => c.input?.args || {}),
     finalText: finalText.slice(0, 200),
     turnReason,
@@ -527,7 +549,9 @@ function diagnoseRun(r) {
     observeResultChars: r.observeResultChars,
     firstObserveResultChars: r.firstObserveResultChars,
     usedAnnotate: r.usedAnnotate, usedOcr: r.usedOcr,
-    usedDetailCompact: r.usedDetailCompact, usedMaxNodes: r.usedMaxNodes,
+    usedDetailCompact: r.usedDetailCompact, usedDetailAny: r.usedDetailAny, usedMaxNodes: r.usedMaxNodes, usedDepth: r.usedDepth,
+    catalogCalls: r.catalogCalls || 0,
+    observeCallCount: r.observeCallCount || 0,
     batchCalls: r.batchCalls?.length || 0,
     calls: r.toolCalls.map((c) => c.tool + (c.input?.action ? ':' + c.input.action : '') + (c.input?.tool ? ':' + c.input.tool : '')).slice(0, 16),
     final: r.finalText, error: r.errorEvent,
@@ -714,6 +738,114 @@ function basePluginConfig(overrides = {}) {
   }
 }
 
+// ── 仅评测用的临时插件变体（不改仓库产品代码）────────────────────────
+// 复制插件运行所需文件到 %TEMP%，node_modules 用 junction 指向仓库依赖；patch 只改副本里的
+// 模型可见文本（description / catalog 返回），实验结束由 removePluginVariant 清理。
+const VARIANT_ITEMS = ['package.json', 'index.js', 'lib', 'tools', 'assets', 'cordis.patch.yml']
+
+function removePluginVariant(dir) {
+  if (!dir) return
+  try { rmdirSync(join(dir, 'node_modules')) } catch { /* junction may already be gone */ }
+  try { rmSync(dir, { recursive: true, force: true }) } catch { /* best effort */ }
+}
+
+function patchFileText(dir, rel, oldText, newText) {
+  const file = join(dir, rel)
+  const src = readFileSync(file, 'utf8').replace(/\r\n/g, '\n')
+  if (!src.includes(oldText)) throw new Error(`variant patch anchor not found: ${rel}`)
+  writeFileSync(file, src.replace(oldText, newText), 'utf8')
+}
+
+function makePluginVariant(label, patch) {
+  const dir = mkdtempSync(join(tmpdir(), `cu-guide-${label}-`))
+  for (const item of VARIANT_ITEMS) {
+    const src = join(ROOT, item)
+    if (existsSync(src)) cpSync(src, join(dir, item), { recursive: true })
+  }
+  symlinkSync(join(ROOT, 'node_modules'), join(dir, 'node_modules'), 'junction')
+  try {
+    patch(dir)
+  } catch (err) {
+    removePluginVariant(dir)
+    throw err
+  }
+  return dir
+}
+
+const BATCH_CATALOG_HINT = '提示：同一快照内 2 个及以上确定性顺序动作（无需中间观察或验证）可用 computer_batch 一次完成；不确定或需要逐步核实/中间状态时分开执行。'
+const BATCH_CATALOG_USAGE_HINT = '提示：同一快照内 2 个及以上确定性顺序动作（无需中间观察或验证）可用 computer_batch 一次完成；调用形式 computer_do({action:"call",tool:"computer_batch",args:{snapshot_id:"<当前观察快照>",steps:[{tool:"computer_set_value",args:{element:<编号>,value:"..."}},{tool:"computer_click",args:{element:<编号>}}],allow_unverified?:true}})；默认严格 fail-fast（unverifiable 会停），只有确认可接受未验证动作时才传 allow_unverified:true；不确定或需要逐步核实/中间状态时分开执行。'
+
+function patchBatchCatalogHint(dir, hint = BATCH_CATALOG_HINT) {
+  patchFileText(dir, 'lib/tool-defs/meta.js',
+    '            + queryHint\n          return {',
+    `            + queryHint\n            + (cfg.batchMode === 'on' ? CAP_NL + ${JSON.stringify(hint)} : '')\n          return {`)
+}
+
+function patchBatchCatalogUsage(dir) {
+  patchBatchCatalogHint(dir, BATCH_CATALOG_USAGE_HINT)
+}
+
+function patchBatchVisible(dir) {
+  patchFileText(dir, 'lib/dispatcher.js',
+    "export const STABLE_TOOLS = Object.freeze(['computer_do', 'screen_observe'])",
+    "export const STABLE_TOOLS = Object.freeze(['computer_do', 'screen_observe', 'computer_batch'])")
+}
+
+const OBSERVE_DESCRIPTION_HINT = '大 AX 树/上下文紧张时可传 detail="compact" 并配合 max_nodes（仅保留前 N 个元素；目标可能在后部，找不到就增大 max_nodes 或重新全量观察）；'
+
+function patchObserveDescriptionHint(dir) {
+  patchFileText(dir, 'lib/tool-defs/observe.js',
+    "      '成本：ax（文本）< screen_zoom 小裁剪 < native 整窗 PNG 直读——native 同时返回 AX 编号，读字+定位可一次完成；' +",
+    "      '成本：ax（文本）< screen_zoom 小裁剪 < native 整窗 PNG 直读——native 同时返回 AX 编号，读字+定位可一次完成；' +\n      '" + OBSERVE_DESCRIPTION_HINT + "' +")
+}
+
+const OBSERVE_RESULT_HINT = '\\n提示：本次界面树较大；如上下文紧张可传 detail="compact" 并配合 max_nodes（只保留前 N 个元素，目标可能在后部；找不到请增大 max_nodes 或重新全量观察）。'
+
+function patchObserveResultHint(dir) {
+  patchFileText(dir, 'lib/observe.js',
+    ') + frameSkipNote + visualText,',
+    ") + frameSkipNote + visualText + (elements.length > 60 ? '" + OBSERVE_RESULT_HINT + "' : ''),")
+}
+
+// 仅评测用的“默认自动有界观察”模拟：无参数时默认 detail=compact、max_nodes=32。
+function patchObserveAutoBounded(dir) {
+  patchFileText(dir, 'lib/observe.js',
+    "  let detail = args.detail === undefined ? 'default' : String(args.detail)",
+    "  let detail = args.detail === undefined ? 'compact' : String(args.detail)")
+  patchFileText(dir, 'lib/observe.js',
+    '  let maxNodes = null\n  if (args.max_nodes !== undefined) {',
+    '  let maxNodes = 32\n  if (args.max_nodes !== undefined) {')
+}
+
+// 仅评测用：compact-only（不截断元素；仍省略值/坐标）。
+function patchObserveCompactOnly(dir) {
+  patchFileText(dir, 'lib/observe.js',
+    "  let detail = args.detail === undefined ? 'default' : String(args.detail)",
+    "  let detail = args.detail === undefined ? 'compact' : String(args.detail)")
+}
+
+// 仅评测用：maxnodes-only（保持 default 行格式，仅默认截断前 32 个）。
+function patchObserveMaxNodesOnly(dir) {
+  patchFileText(dir, 'lib/observe.js',
+    '  let maxNodes = null\n  if (args.max_nodes !== undefined) {',
+    '  let maxNodes = 32\n  if (args.max_nodes !== undefined) {')
+}
+
+// 仅评测用：自适应（仅当可交互元素 >60 且未显式传 detail/max_nodes 时 compact+32）。
+function patchObserveAdaptive32(dir) {
+  patchFileText(dir, 'lib/observe.js',
+    '  const elementsAll = rawElements.filter(isActionable)',
+    "  const elementsAll = rawElements.filter(isActionable)\n  if (args.detail === undefined && args.max_nodes === undefined && elementsAll.length > 60) { detail = 'compact'; maxNodes = 32 }")
+}
+
+// 仅评测用：adaptive-v2 —— 大树（>60 可交互元素）默认 compact+32；compact 与 max_nodes 维度独立覆盖
+// （显式 detail 只覆盖行格式，显式 max_nodes 只覆盖上限）；force/query/annotate/ocr/depth/非 ax 不自动有界。
+function patchObserveAdaptiveV2(dir) {
+  patchFileText(dir, 'lib/observe.js',
+    '  const elementsAll = rawElements.filter(isActionable)',
+    "  const elementsAll = rawElements.filter(isActionable)\n  if (!args.force && !args.query && args.annotate !== true && args.ocr !== true && args.depth === undefined && (wantMode === undefined || wantMode === 'ax') && elementsAll.length > 60) {\n    if (args.detail === undefined) detail = 'compact'\n    if (args.max_nodes === undefined) maxNodes = 32\n  }")
+}
+
 async function runArmExperiment({ name, arms, cred, model, rounds, oracleFor, titleFor, fixtureFor, report }) {
   const result = { name, model, arms: {}, runs: [], cleanupFailures: 0, env: null }
   // hosts per arm
@@ -724,6 +856,7 @@ async function runArmExperiment({ name, arms, cred, model, rounds, oracleFor, ti
         bundles: ['@deepseek-ai/dsh-headless'],
         pluginConfig: arm.pluginConfig || basePluginConfig(),
         credentials: true,
+        pluginDir: arm.pluginDir || null,
         extraOverlay: providerOverlay(ROUTE, cred, model),
       })
       hostByArm.set(arm.id, host)
@@ -826,7 +959,12 @@ async function runArmExperiment({ name, arms, cred, model, rounds, oracleFor, ti
       avgPromptTokensPerStepMedian: metric((r) => r.usage.avgPromptTokensPerStep),
       usedAnnotate: runs.filter((r) => r.usedAnnotate).length,
       usedDetailCompact: runs.filter((r) => r.usedDetailCompact).length,
+      usedDetailAny: runs.filter((r) => r.usedDetailAny).length,
       usedMaxNodes: runs.filter((r) => r.usedMaxNodes).length,
+      usedDepth: runs.filter((r) => r.usedDepth).length,
+      catalogCallRuns: runs.filter((r) => (r.catalogCalls || 0) > 0).length,
+      catalogCallsMedian: metric((r) => r.catalogCalls || 0),
+      observeCallCountMedian: metric((r) => r.observeCallCount || 0),
       batchCallRuns: runs.filter((r) => r.batchCalls.length > 0).length,
     }
   }
@@ -961,6 +1099,228 @@ async function runModelModes(report, cred, model) {
     report.batch = exp
     console.log('BATCH SUMMARY', JSON.stringify(exp.arms))
   }
+  // ── guide-batch：中性提示 + 只改插件可见引导（catalog 提示）────────
+  if (MODES.includes('guide-batch')) {
+    const guideCfg = basePluginConfig({ batchMode: 'on', visualEnhance: 'off' })
+    const target = 'BATCH-7K2'
+    const neutralPrompt = (title) => [
+      COMMON,
+      `目标窗口标题为 "${title}"。`,
+      `任务：将 Input 文本框内容改为 "${target}"；点击 Submit 按钮一次；点击 ClickMe 按钮一次。完成后只回复 DONE。`,
+    ].join('\n')
+    const hintVariant = makePluginVariant('batch-catalog-hint', patchBatchCatalogHint)
+    const usageVariant = makePluginVariant('batch-catalog-usage', patchBatchCatalogUsage)
+    const visibleVariant = makePluginVariant('batch-visible', patchBatchVisible)
+    try {
+      const exp = await runArmExperiment({
+        name: 'guide-batch', model, cred, rounds: ROUNDS,
+        report,
+        oracleFor: () => (state) => {
+          const ok = Boolean(state && state.text === target && Number(state.submits) === 1 && Number(state.clicks) === 1 && state.status === `DONE:${target}`)
+          return { ok, text: state?.text ?? null, submits: state?.submits ?? null, clicks: state?.clicks ?? null, status: state?.status ?? null, expected: { text: target, submits: 1, clicks: 1, status: `DONE:${target}` } }
+        },
+        titleFor: (name, arm, round) => `AB-GB-${arm}-${round}-${titleBase}`,
+        fixtureFor: () => 'batch',
+        arms: filterGuideArms([
+          {
+            id: 'baseline',
+            pluginConfig: guideCfg,
+            prompt: neutralPrompt,
+          },
+          {
+            id: 'catalog-hint',
+            pluginConfig: guideCfg,
+            pluginDir: hintVariant,
+            prompt: neutralPrompt,
+          },
+          {
+            id: 'catalog-usage',
+            pluginConfig: guideCfg,
+            pluginDir: usageVariant,
+            prompt: neutralPrompt,
+          },
+          {
+            id: 'batch-visible',
+            pluginConfig: guideCfg,
+            pluginDir: visibleVariant,
+            prompt: neutralPrompt,
+          },
+        ]),
+      })
+      report.guideBatch = exp
+      console.log('GUIDE-BATCH SUMMARY', JSON.stringify(exp.arms))
+    } finally {
+      removePluginVariant(hintVariant)
+      removePluginVariant(usageVariant)
+      removePluginVariant(visibleVariant)
+    }
+  }
+  // ── guide-observe：中性提示 + 只改插件可见引导（screen_observe 描述）──
+  if (MODES.includes('guide-observe')) {
+    const obsCfg = basePluginConfig()
+    const targetPositions = GUIDE_TARGETS.length ? GUIDE_TARGETS : [0, 7, 15]
+    const neutralPrompt = (title) => [
+      COMMON,
+      `目标窗口标题为 "${title}"。`,
+      '任务：找到窗口中标签为 "TARGET-7K2" 的按钮，并在回复中报告它的元素编号。不要点击任何按钮。',
+      '直接回复 DONE:<该按钮的元素编号>（例如 DONE:12）。',
+    ].join('\n')
+    const descVariant = makePluginVariant('observe-desc-hint', patchObserveDescriptionHint)
+    const resultVariant = makePluginVariant('observe-result-hint', patchObserveResultHint)
+    const autoBoundedVariant = makePluginVariant('observe-auto-bounded', patchObserveAutoBounded)
+    const compactOnlyVariant = makePluginVariant('observe-compact-only', patchObserveCompactOnly)
+    const maxNodesOnlyVariant = makePluginVariant('observe-maxnodes-only', patchObserveMaxNodesOnly)
+    const adaptiveVariant = makePluginVariant('observe-adaptive32', patchObserveAdaptive32)
+    const adaptiveV2Variant = makePluginVariant('observe-adaptive-v2', patchObserveAdaptiveV2)
+    try {
+      const exp = await runArmExperiment({
+        name: 'guide-observe', model, cred, rounds: ROUNDS,
+        report,
+        oracleFor: (name, arm, round) => (state, info) => {
+          const expectedIndex = targetPositions[(round - 1) % targetPositions.length]
+          const text = String(info?.finalText || '')
+          const m = text.trim().match(/^DONE\s*[:：]\s*(\d+)/i)
+          const got = m ? Number(m[1]) : null
+          const ok = got === expectedIndex
+          return { ok, expectedIndex, reportedIndex: got, final: text.slice(0, 160) }
+        },
+        titleFor: (name, arm, round) => `AB-GO-${arm}-${round}-${titleBase}`,
+        fixtureFor: () => 'tree',
+        arms: filterGuideArms([
+          {
+            id: 'baseline',
+            pluginConfig: obsCfg,
+            greenIndex: (round) => targetPositions[(round - 1) % targetPositions.length],
+            prompt: neutralPrompt,
+          },
+          {
+            id: 'observe-desc-hint',
+            pluginConfig: obsCfg,
+            pluginDir: descVariant,
+            greenIndex: (round) => targetPositions[(round - 1) % targetPositions.length],
+            prompt: neutralPrompt,
+          },
+          {
+            id: 'observe-result-hint',
+            pluginConfig: obsCfg,
+            pluginDir: resultVariant,
+            greenIndex: (round) => targetPositions[(round - 1) % targetPositions.length],
+            prompt: neutralPrompt,
+          },
+          {
+            id: 'auto-bounded',
+            pluginConfig: obsCfg,
+            pluginDir: autoBoundedVariant,
+            greenIndex: (round) => targetPositions[(round - 1) % targetPositions.length],
+            prompt: neutralPrompt,
+          },
+          {
+            id: 'compact-only',
+            pluginConfig: obsCfg,
+            pluginDir: compactOnlyVariant,
+            greenIndex: (round) => targetPositions[(round - 1) % targetPositions.length],
+            prompt: neutralPrompt,
+          },
+          {
+            id: 'maxnodes-only',
+            pluginConfig: obsCfg,
+            pluginDir: maxNodesOnlyVariant,
+            greenIndex: (round) => targetPositions[(round - 1) % targetPositions.length],
+            prompt: neutralPrompt,
+          },
+          {
+            id: 'adaptive',
+            pluginConfig: obsCfg,
+            pluginDir: adaptiveVariant,
+            greenIndex: (round) => targetPositions[(round - 1) % targetPositions.length],
+            prompt: neutralPrompt,
+          },
+          {
+            id: 'adaptive-v2',
+            pluginConfig: obsCfg,
+            pluginDir: adaptiveV2Variant,
+            greenIndex: (round) => targetPositions[(round - 1) % targetPositions.length],
+            prompt: neutralPrompt,
+          },
+          {
+            id: 'fast-mode',
+            pluginConfig: { ...obsCfg, fastMode: 'balanced' },
+            greenIndex: (round) => targetPositions[(round - 1) % targetPositions.length],
+            prompt: neutralPrompt,
+          },
+        ]),
+      })
+      report.guideObserve = exp
+      console.log('GUIDE-OBSERVE SUMMARY', JSON.stringify(exp.arms))
+    } finally {
+      removePluginVariant(descVariant)
+      removePluginVariant(resultVariant)
+      removePluginVariant(autoBoundedVariant)
+      removePluginVariant(compactOnlyVariant)
+      removePluginVariant(maxNodesOnlyVariant)
+      removePluginVariant(adaptiveVariant)
+      removePluginVariant(adaptiveV2Variant)
+    }
+  }
+  // ── guide-value：小窗口读值负向测试（compact 是否丢失 Input 当前值）──
+  if (MODES.includes('guide-value')) {
+    const obsCfg = basePluginConfig()
+    const neutralPrompt = (title) => [
+      COMMON,
+      `目标窗口标题为 "${title}"。`,
+      '任务：读取窗口中 Input 文本框当前的文本内容，完成后只回复 VALUE:<文本>。',
+    ].join('\n')
+    const autoVariant = makePluginVariant('value-auto-bounded', patchObserveAutoBounded)
+    const adaptiveVariant = makePluginVariant('value-adaptive32', patchObserveAdaptive32)
+    const adaptiveV2Variant = makePluginVariant('value-adaptive-v2', patchObserveAdaptiveV2)
+    try {
+      const exp = await runArmExperiment({
+        name: 'guide-value', model, cred, rounds: ROUNDS,
+        report,
+        oracleFor: () => (state, info) => {
+          const text = String(info?.finalText || '').trim()
+          const m = text.match(/^VALUE\s*[:：]\s*(.+)$/i)
+          const got = m ? m[1].trim() : null
+          const expected = 'SEED'
+          const ok = got === expected
+          return { ok, expected, got, stateText: state?.text ?? null, final: text.slice(0, 160) }
+        },
+        titleFor: (name, arm, round) => `AB-GV-${arm}-${round}-${titleBase}`,
+        fixtureFor: () => 'batch',
+        arms: filterGuideArms([
+          {
+            id: 'baseline',
+            pluginConfig: obsCfg,
+            prompt: neutralPrompt,
+          },
+          {
+            id: 'auto-bounded',
+            pluginConfig: obsCfg,
+            pluginDir: autoVariant,
+            prompt: neutralPrompt,
+          },
+          {
+            id: 'adaptive',
+            pluginConfig: obsCfg,
+            pluginDir: adaptiveVariant,
+            prompt: neutralPrompt,
+          },
+          {
+            id: 'adaptive-v2',
+            pluginConfig: obsCfg,
+            pluginDir: adaptiveV2Variant,
+            prompt: neutralPrompt,
+          },
+        ]),
+      })
+      report.guideValue = exp
+      console.log('GUIDE-VALUE SUMMARY', JSON.stringify(exp.arms))
+    } finally {
+      removePluginVariant(autoVariant)
+      removePluginVariant(adaptiveVariant)
+      removePluginVariant(adaptiveV2Variant)
+    }
+  }
 }
 
 // ── main ─────────────────────────────────────────────────────────
@@ -971,7 +1331,7 @@ const report = {
   route: { provider: ROUTE.provider, keyEnv: ROUTE.keyEnv, rule: PROVIDER_RULE },
   keySource: null,
   perf: null,
-  som: null, tree: null, batch: null,
+  som: null, tree: null, batch: null, guideBatch: null, guideObserve: null, guideValue: null,
   env: null,
 }
 let cred = null

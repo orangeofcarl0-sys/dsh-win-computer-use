@@ -2,7 +2,7 @@
 
 > 目的：按“读者要做什么”组织全部文档，并明确每篇文档描述的是**当前实现**、**历史证据**还是**研究分析**。
 > 读者：使用者、集成者、维护者、安全审查者、评测者。
-> 状态：当前索引（最后核对 2026-12-24；npm `latest` 正式版 `0.9.0`（tag `v0.9.0`）；dev 预发布 **`0.10.0-dev.0`**（tag `v0.10.0-dev.0`、npm dist-tag `dev`）对应 dsh **`0.4.0-alpha.1`**，正式版仅在 dsh rc 版本发布；现有 web profile 的旧 0.9.0 副本因旧 engines 被跳过，dev 未部署）；由 `npm run docs:check` 校验关键事实与链接。
+> 状态：当前索引（最后核对 2026-12-28；npm `latest` 正式版 `0.9.0`（tag `v0.9.0`）；dev 预发布 **`0.10.0-dev.0`**（tag `v0.10.0-dev.0`、npm dist-tag `dev`）对应 dsh **`0.4.0-alpha.1`**，正式版仅在 dsh rc 版本发布；本机 dsh 已升级 **`0.4.0-rc.1`**（官方 CU `0.4.0-rc.1`）并完成差异审计、作用链路核对与基础测试（见 [EVIDENCE §81](EVIDENCE.md)）；快速模式 `fastMode: balanced`（opt-in，默认 off；39 键）与候选预设见 [CONFIGURATION §5.6](CONFIGURATION.md) 与 [FAST-MODE-PLAN](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/FAST-MODE-PLAN.md)，阶段 1 测量与 E1–E3 真实模型记录见 [EVIDENCE §82–§83](EVIDENCE.md)；只读 `--dump-config` 观察到用户 web profile 已安装 `0.10.0-dev.0`，本轮未修改）；由 `npm run docs:check` 校验关键事实与链接。
 
 ## 1. 先看这里
 
@@ -15,7 +15,8 @@
 | 维护/发布 | [MAINTAINING](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/MAINTAINING.md) | [ARCHITECTURE](ARCHITECTURE.md) · [TESTING](TESTING.md) · [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md) |
 | 评测/基准 | [TESTING](TESTING.md) | [ENHANCEMENTS-AB](ENHANCEMENTS-AB.md) · [evals/README](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/evals/README.md) · [RETIRED](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/evals/RETIRED.md) · [BLOCKED](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/evals/BLOCKED.md) · [EVIDENCE](EVIDENCE.md) · [TRAJECTORY-ANALYSIS](TRAJECTORY-ANALYSIS.md) · [CU-COMPARE](CU-COMPARE.md) |
 | 研究/方案对比 | [CU-RESEARCH](CU-RESEARCH.md) · [CU-COMPARE](CU-COMPARE.md) | [TRAJECTORY-ANALYSIS](TRAJECTORY-ANALYSIS.md) · [ARCHITECTURE](ARCHITECTURE.md) |
-| 查看官方 CU 0.4 吸收与后续改进计划（已拍板、待实施） | [IMPROVEMENT-PLAN](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/IMPROVEMENT-PLAN.md) | [AUTONOMY](AUTONOMY.md) · [PTC](PTC.md) · [ROADMAP](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/ROADMAP.md) |
+| 查看官方 CU 0.4 吸收与后续改进计划（阶段 1–4 已实施） | [IMPROVEMENT-PLAN](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/IMPROVEMENT-PLAN.md) | [AUTONOMY](AUTONOMY.md) · [PTC](PTC.md) · [ROADMAP](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/ROADMAP.md) |
+| 了解快速模式候选预设与前期研究（官方 CU 0.4.0-rc.1 + Skydive 高速思想吸收；阶段 1 文档/测量底座已落地，运行时未改） | [FAST-MODE-PLAN](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/FAST-MODE-PLAN.md) | [CONFIGURATION](CONFIGURATION.md) §5.6 · [CU-COMPARE](CU-COMPARE.md) · [ROADMAP](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/ROADMAP.md) |
 | 定方向/评审新功能/规划 LLM 活动 | [DESIGN-PRINCIPLES](DESIGN-PRINCIPLES.md) | [ARCHITECTURE](ARCHITECTURE.md) · [ENHANCEMENTS-AB](ENHANCEMENTS-AB.md) · [ROADMAP](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/ROADMAP.md) |
 | 查能力—应用面/按目标或任务选路线 | [CAPABILITY-MAP](CAPABILITY-MAP.md) | [DESIGN-PRINCIPLES](DESIGN-PRINCIPLES.md) · [TOOLS](TOOLS.md) · [WINDOWS](WINDOWS.md) |
 
@@ -45,6 +46,7 @@
 | 看增强能力（OCR/像素/SoM/detail+bounded/batch）的真实模型 A/B 与耗时结果 | [ENHANCEMENTS-AB](ENHANCEMENTS-AB.md) |
 | 判断一个功能该不该加、默认该开还是关，或规划 LLM 的 CU 活动 | [DESIGN-PRINCIPLES](DESIGN-PRINCIPLES.md) |
 | 查看官方 CU 0.4 影响、三个已拍板设计点与后续改进计划 | [IMPROVEMENT-PLAN](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/IMPROVEMENT-PLAN.md) |
+| 了解官方 CU 0.4.0-rc.1 与 Skydive 文档吸收决策、快速模式候选方案/实验计划/不吸收边界 | [FAST-MODE-PLAN](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/FAST-MODE-PLAN.md) |
 | 查某类应用/任务的能力路线、默认姿态与限制 | [CAPABILITY-MAP](CAPABILITY-MAP.md) |
 | 看模型在 t11/t12 等任务上的行为 | [TRAJECTORY-ANALYSIS](TRAJECTORY-ANALYSIS.md) |
 | 看 STORE 安装/启动/卸载证据 | [store-evidence](store-evidence.md) |
@@ -83,7 +85,7 @@
 | **历史证据** | 按日期追加，描述当时环境与结果，不代表当前行为 | [EVIDENCE](EVIDENCE.md)、[COMPATIBILITY-0.2.2](COMPATIBILITY-0.2.2.md)（别名页） |
 | **设计原则** | 规范性：好 CU 定义、目标活动、接口契约、功能准入、默认姿态与红线；不是运行证据 | [DESIGN-PRINCIPLES](DESIGN-PRINCIPLES.md) |
 | **能力—应用面** | 规范性分类 + 机器可读单一来源：24 能力 / 9 条件类 / 9 任务族、路由角色、默认姿态与限制；与 eval 分类并行 | [CAPABILITY-MAP](CAPABILITY-MAP.md) |
-| **研究分析** | 对模型行为、社区方案、内部结构的分析/规划；结论可能随版本变化 | [TRAJECTORY-ANALYSIS](TRAJECTORY-ANALYSIS.md)、[CU-RESEARCH](CU-RESEARCH.md)、[STRUCTURE-REVIEW](STRUCTURE-REVIEW.md)（审查与实施记录：阶段 0–4 已实施；2026-12-15 复审修复见 §11）、[IMPROVEMENT-PLAN](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/IMPROVEMENT-PLAN.md)（官方 CU 0.4 吸收计划：已拍板，待实施） |
+| **研究分析** | 对模型行为、社区方案、内部结构的分析/规划；结论可能随版本变化 | [TRAJECTORY-ANALYSIS](TRAJECTORY-ANALYSIS.md)、[CU-RESEARCH](CU-RESEARCH.md)、[STRUCTURE-REVIEW](STRUCTURE-REVIEW.md)（审查与实施记录：阶段 0–4 已实施；2026-12-15 复审修复见 §11）、[IMPROVEMENT-PLAN](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/IMPROVEMENT-PLAN.md)（官方 CU 0.4 吸收：阶段 1–4 已实施，阶段 5 待评估）、[FAST-MODE-PLAN](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/FAST-MODE-PLAN.md)（官方 CU 0.4.0-rc.1 + Skydive 高速思想吸收与未来快速模式规划：阶段 1 F0/F1 文档/测量底座与 E1–E3 真实模型 A/B 已落地，F2 运行时与 F4 配置键未实施） |
 | **内部** | 评测/开发手册，不进入 npm 包 | [evals/README](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/evals/README.md) |
 | **评测报告** | 单次真实模型/耗时测量结果与限制；不作为默认配置承诺 | [ENHANCEMENTS-AB](ENHANCEMENTS-AB.md) |
 
@@ -92,7 +94,7 @@
 | 事实 | 权威文档/数据 |
 |---|---|
 | 工具名、参数、默认值、工具数（25/23/18） | [TOOLS](TOOLS.md) + `tests/docs.facts.json` |
-| 配置键、默认值、环境变量（38 键） | [CONFIGURATION](CONFIGURATION.md) + `lib/config.js` |
+| 配置键、默认值、环境变量（39 键） | [CONFIGURATION](CONFIGURATION.md) + `lib/config.js` |
 | 插件方括号码/驱动码/失败语义 | [ERRORS](ERRORS.md) + `lib/*` 源码 |
 | 当前验证矩阵与未验证项 | [VERIFICATION](../VERIFICATION.md) |
 | 当前历史证据 | [EVIDENCE](EVIDENCE.md)（按日期追加，不改写旧结果） |

@@ -12,6 +12,9 @@
  * 用法：
  *   node evals/probe-cache-ab.mjs --provider opencode-go --models deepseek-v4.1-flash --surfaces dispatcher,hybrid,expand --rounds 3
  *   node evals/probe-cache-ab.mjs --provider deepseek-official --models deepseek-flash --surfaces dispatcher,expand --tasks light,heavy --rounds 1 --capture-wire --out %TEMP%/cache-ab-official.json
+ *   node evals/probe-cache-ab.mjs --provider opencode-go --surfaces dispatcher --plugin-config <fast-preset.json> --rounds 3 --out %TEMP%/cache-ab-fast.json
+ * 说明：--plugin-config <file> 是可选的插件配置覆盖 JSON（例如快速模式候选预设），合并到探针默认
+ *       pluginConfig 上并写入报告（不要放密钥）；未提供时保持历史默认配置不变。
  * 输出：
  *   报告写到 evals/headless-runs/cache-ab/<stamp>.json（已 gitignore）或 --out；stdout 打印摘要。
  */
@@ -65,6 +68,15 @@ const TIMEOUT_MIN = Math.max(1, Number(val('timeout-min', '6')) || 6)
 const DSH_BIN = val('dsh-bin', DEFAULT_DSH_BIN)
 const PROVIDER_RULE = val('provider-rule', ROUTE.defaultRule)
 const CAPTURE_WIRE = argv.includes('--capture-wire') || process.env.CACHE_AB_CAPTURE_WIRE === '1'
+const PLUGIN_CONFIG_FILE = val('plugin-config', '')
+const PLUGIN_CONFIG_OVERRIDES = (() => {
+  if (!PLUGIN_CONFIG_FILE) return {}
+  const parsed = JSON.parse(readFileSync(resolve(PLUGIN_CONFIG_FILE), 'utf8'))
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error(`--plugin-config must point to a JSON object: ${PLUGIN_CONFIG_FILE}`)
+  }
+  return parsed
+})()
 const STAMP = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)
 const REPORT_PATH = resolve(ROOT, val('out', join('evals', 'headless-runs', 'cache-ab', `${STAMP}.json`)))
 mkdirSync(dirname(REPORT_PATH), { recursive: true })
@@ -559,6 +571,7 @@ const report = {
     rule: cred?.ruleName || PROVIDER_RULE,
   },
   keySource: cred ? (String(cred.ruleName).startsWith('env:') ? 'env:DEEPSEEK_API_KEY' : `zcode/provider_config:${cred.ruleName}`) : null,
+  pluginConfigOverrides: PLUGIN_CONFIG_OVERRIDES,
   captureWire: CAPTURE_WIRE,
   runs: [],
   cleanup: { fixtures: [], cleanupFailures: 0, hostCleanup: [] },
@@ -591,6 +604,7 @@ try {
         pluginConfig: {
           surfaceMode: surface, ttlMs: 60000, maxElements: 300,
           passwordScan: 'off', deliveryMode: 'auto', nativeImage: 'auto',
+          ...PLUGIN_CONFIG_OVERRIDES,
         },
         credentials: true,
         proxyPlugin: true,

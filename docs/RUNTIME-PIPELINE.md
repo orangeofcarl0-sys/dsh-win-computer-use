@@ -2,7 +2,7 @@
 
 > 目的：把 dsh 宿主、插件工具面、观察/动作管线、cua-driver 传输、PowerShell sidecar、会话日志与 eval 串成一张可诊断的图。
 > 读者：排障者、集成者、维护者。
-> 状态：当前实现｜最后核对 2026-12-24（适用 dsh 0.2.2-rc.1 与 0.3/0.4 alpha；Windows 优先；0.4.0-alpha.1 迁移与基础验证见 EVIDENCE §77；rc.5 历史见 §76；rc.3 兼容、C28 与 C23 已提交推送 `4b87562`（未发版）；2026-12-17 对比重跑见 EVIDENCE §66）。
+> 状态：当前实现｜最后核对 2026-12-27（适用 dsh 0.2.2-rc.1 与 0.3/0.4 路径；Windows 优先；0.4.0-rc.1 官方 CU 差异审计、链路核对与基础测试见 EVIDENCE §81；0.4.0-alpha.1 迁移与基础验证见 §77；rc.5 历史见 §76；rc.3 兼容、C28 与 C23 已提交推送 `4b87562`（未发版）；2026-12-17 对比重跑见 EVIDENCE §66）。
 > 相关文档：[ARCHITECTURE](ARCHITECTURE.md) · [WINDOWS](WINDOWS.md) · [DRIVER-SDK](DRIVER-SDK.md) · [TESTING](TESTING.md) · [ERRORS](ERRORS.md) · [VERIFICATION](../VERIFICATION.md) · [EVIDENCE](EVIDENCE.md)。
 
 > **2026-12-17 未发布工作树增量**：`apply`/`computer_stop`/`computer_resume` 递增会话 generation，`runGuarded`/`cuaCall`/`cuaDeliver`/`foreground`/`snapshot` 在派发与状态提交前校验，跨代返回 `[generation_stale]` 并清快照；动作后可选 `settle_ms`/`observe_after`/`expect_effect`/`verify_region` 经 `lib/readback.js` 顺序执行；`computer_batch`（`batchMode:on`）逐步骤调用包装后的隐藏工具并检查快照/generation；`visualEnhance:auto` 时 OCR/像素/弹窗 helper 懒启动并在 `lib/lifecycle.js` 清理；默认 off/auto 路径下新增 helper 零 spawn。

@@ -367,7 +367,7 @@ LLM 只能看到三类东西：**工具定义与 schema、工具结果（文本�
 ### 8.2 参考
 
 - [ARCHITECTURE](ARCHITECTURE.md)：模块边界、工具面、快照与 14 条不变量。
-- [TOOLS](TOOLS.md) / [CONFIGURATION](CONFIGURATION.md)：25 个工具、38 个配置键与默认值。
+- [TOOLS](TOOLS.md) / [CONFIGURATION](CONFIGURATION.md)：25 个工具、39 个配置键与默认值。
 - [AUTONOMY](AUTONOMY.md) / [SECURITY](SECURITY.md)：零审批语义、策略模式与安全边界。
 - [ENHANCEMENTS-AB](ENHANCEMENTS-AB.md)：OCR/像素/SoM 耗时、SoM 成本、有界观察 token 降幅、批处理轮次与 wall time 的真实模型 A/B（n=3/臂）。
 - [EVIDENCE](EVIDENCE.md) §71/§72：本轮真机探针与 A/B 逐轮记录。

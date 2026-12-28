@@ -11,12 +11,12 @@
 [![Node.js](https://img.shields.io/badge/node-%3E%3D22.18.0-339933)](https://nodejs.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-> **版本状态（2026-12-24）**
-> - npm `latest` 正式版：`dsh-win-computer-use@0.9.0`（tag `v0.9.0`）；`main` / npm `dev` 预发布：**`0.10.0-dev.0`**（tag `v0.10.0-dev.0`），对应 dsh **`0.4.0-alpha.1`**；按版本策略**仅在 dsh 进入 rc 版本后发布正式版（latest）**。
+> **版本状态（2026-12-27）**
+> - npm `latest` 正式版：`dsh-win-computer-use@0.9.0`（tag `v0.9.0`）；`main` / npm `dev` 预发布：**`0.10.0-dev.0`**（tag `v0.10.0-dev.0`），对应 dsh **`0.4.0-alpha.1`**；按版本策略**仅在 dsh 进入 rc 版本后发布正式版（latest）**。本机 dsh 已升级 **`0.4.0-rc.1`**（官方 CU `0.4.0-rc.1`），既有兼容范围覆盖 rc.1，2026-12-27 完成官方 CU 差异审计、作用链路核对与基础测试（离线 42/1507、`release-live` 81/81、`verify-runtime` MCP+CLI 18/18、host 探针 restart 12/12 / fork 10/10 / ptc 8/8 / rc3 13/13 / task 6/6；见 [EVIDENCE §81](docs/EVIDENCE.md)）；正式版发布门禁待授权执行。
 > - 0.10.0-dev.0 包含 0.9.0 后新增的回执/验证/观察帧/宿主窗口保护/opt-in batch/可选视觉增强、能力—应用面与 D1–D10 修复、dsh 0.4 alpha 迁移、官方 CU 0.4 吸收（`autonomy.systemInput`/PTC `normalized`/键名规范化）与 alpha.1 对比复跑；详见 [CHANGELOG](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/CHANGELOG.md)。
 > - 上一正式版 `v0.9.0`（dsh 0.3.0-rc.3 官方 CU 兼容、审批超时、输入锁存、C28、复杂任务对比扩展）；更早 `v0.8.0` 等历史记录见 [CHANGELOG](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/CHANGELOG.md)。
 > - 旧名 `dsh-computer-use` 是上游包（latest 0.3.1），不是本项目；2026-11-10 起包名与仓库名改为 `dsh-win-computer-use`，旧 GitHub URL 自动 redirect。
-> - web profile 仍安装 0.9.0（备份 `dsh-win-computer-use.0.8.0-kept`）；0.10.0-dev.0 未部署 web profile；部署细节见 [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md)。
+> - 2026-12-27 只读 `dsh --profile web --dump-config` 观察到用户 web profile 已安装 `0.10.0-dev.0`（engines 覆盖 rc.1，未被跳过；本轮未修改用户 profile）；部署细节见 [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md)。
 
 ![verified desktop demo](assets/demo-verified.png)
 
@@ -156,7 +156,7 @@ screen_observe ──► 快照（默认 TTL 60s）──► 动作（element �
 | macOS | — | ◻ 未验证 |
 | Linux | — | ◻ 未验证 |
 | Node.js | `>=22.18.0` | ✅ |
-| dsh | `>=0.2.2-rc.1 <0.4.0-0 \|\| >=0.4.0-alpha.1 <0.5.0-0` | ✅ 基线 `0.4.0-alpha.1`（0.2.2/0.3 路径保留） |
+| dsh | `>=0.2.2-rc.1 <0.4.0-0 \|\| >=0.4.0-alpha.1 <0.5.0-0` | ✅ 基线 `0.4.0-rc.1`（官方 CU 0.4.0-rc.1 基础验证；alpha.1 历史基线；0.2.2/0.3 路径保留；EVIDENCE §81） |
 | cua-driver | `0.23.2` 基线 / `0.52.13` canary | ✅ 两者均实测；`0.53` 预期未验证 |
 | 模型 | 工具调用；native/zoom 需 image | ✅ |
 
@@ -164,7 +164,7 @@ macOS 与 Linux 均按未验证处理：macOS 只有 0.1–0.2 时期的基础�
 
 ## 文档
 
-**唯一文档索引是 [docs/README.md](docs/README.md)**（按读者/任务/状态组织，含术语表与阅读路径）。快速入口：[DESIGN-PRINCIPLES](docs/DESIGN-PRINCIPLES.md)（好 CU 定义、LLM 活动闭环与功能准入）· [CAPABILITY-MAP](docs/CAPABILITY-MAP.md)（能力—应用面：能力目录、条件类/任务族与路由）· [INSTALL](docs/INSTALL.md)（安装/升级/卸载）· [TOOLS](docs/TOOLS.md)（25 个工具）· [CONFIGURATION](docs/CONFIGURATION.md)（38 个配置键）· [PTC](docs/PTC.md)（对象层/协议/能力诊断）· [ERRORS](docs/ERRORS.md) / [TROUBLESHOOTING](docs/TROUBLESHOOTING.md)（错误码/排障）· [SECURITY](docs/SECURITY.md) / [PERMISSIONS](PERMISSIONS.md)（安全/权限）· [ARCHITECTURE](docs/ARCHITECTURE.md) / [RUNTIME-PIPELINE](docs/RUNTIME-PIPELINE.md)（内部结构）· [TESTING](docs/TESTING.md) / [VERIFICATION](VERIFICATION.md)（测试/当前验证矩阵） · [ENHANCEMENTS-AB](docs/ENHANCEMENTS-AB.md)（增强能力真实模型 A/B 报告）· [CU-COMPARE](docs/CU-COMPARE.md)（官方 Computer Use 来源、引用与实测对比）· [EVIDENCE](docs/EVIDENCE.md)（按日期的运行证据与失败样本）。
+**唯一文档索引是 [docs/README.md](docs/README.md)**（按读者/任务/状态组织，含术语表与阅读路径）。快速入口：[DESIGN-PRINCIPLES](docs/DESIGN-PRINCIPLES.md)（好 CU 定义、LLM 活动闭环与功能准入）· [CAPABILITY-MAP](docs/CAPABILITY-MAP.md)（能力—应用面：能力目录、条件类/任务族与路由）· [INSTALL](docs/INSTALL.md)（安装/升级/卸载）· [TOOLS](docs/TOOLS.md)（25 个工具）· [CONFIGURATION](docs/CONFIGURATION.md)（39 个配置键）· [PTC](docs/PTC.md)（对象层/协议/能力诊断）· [ERRORS](docs/ERRORS.md) / [TROUBLESHOOTING](docs/TROUBLESHOOTING.md)（错误码/排障）· [SECURITY](docs/SECURITY.md) / [PERMISSIONS](PERMISSIONS.md)（安全/权限）· [ARCHITECTURE](docs/ARCHITECTURE.md) / [RUNTIME-PIPELINE](docs/RUNTIME-PIPELINE.md)（内部结构）· [TESTING](docs/TESTING.md) / [VERIFICATION](VERIFICATION.md)（测试/当前验证矩阵） · [ENHANCEMENTS-AB](docs/ENHANCEMENTS-AB.md)（增强能力真实模型 A/B 报告）· [CU-COMPARE](docs/CU-COMPARE.md)（官方 Computer Use 来源、引用与实测对比）· [EVIDENCE](docs/EVIDENCE.md)（按日期的运行证据与失败样本）。
 
 开发与验证命令见 [TESTING](docs/TESTING.md)；维护者环境、硬知识与发布检查见 [MAINTAINING](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/MAINTAINING.md) 与 [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md)。
 
