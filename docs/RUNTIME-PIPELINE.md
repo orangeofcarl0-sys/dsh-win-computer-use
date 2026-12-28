@@ -215,6 +215,7 @@ humanAction / type / key / scroll / drag / set_value
 - `unverifiable` 的指针动作（click/scroll/drag）仅在**非 element_token 且回执 route 不是 `accessibility`/`uia`** 且有 pid 时触发 L3；**element_token 与 accessibility/uia 路由已发送的动作不再前台重试**（避免重复提交/双击）。强制前台 pointer 动作先 `bring_to_front` 再执行一次并恢复，不走失败后重试。
 - `hotkey`/组合键：组合键一律自动前台（后台 synthetic 不更新 OS 修饰键状态，`Ctrl+V` 只落 `v`）；`hotkey` 的 XAML 先验拒绝/超时不走 unverified L3。
 - 无 pid 的 desktop scope 无锁可绕，不升级；`bring_to_front` 返回 `ok:true + effect:"refused"` 按拒绝处理；`previous_fg_hwnd == 目标 window_id` 时跳过恢复自己；恢复 pid 依赖 `windowMap`（`list_windows` 时记录，未知补查），失败/未知在回执如实说明。
+- 0.87 的 `background_occluded`（`effect:"refused"` + 建议 foreground）按 `background_unavailable` 参与 L2 自动前台重试；`foreground_changed`（`effect:"unverifiable"` + error 文案说明动作已发送/勿重复）在 `v087` 归一化时保留 unverifiable、把 error 降为 warning，不误判为引擎拒绝。
 - `deliveryFailure(value)` 识别 `background_unavailable`、`foreground_unavailable`、硬 `delivery_failed`。顶层 `code/reason/message/detail/status/refusal` 中的 `delivery_failed`（词边界）判硬失败；`escalation.reason` 是升级建议，不单独判硬失败。
 - `background_delivery_failed` 与 0.52.13 `press_key` background 的 `effect:"unverifiable"` + `escalation:{reason:"delivery_failed",target:"foreground"}`（`route:"synthetic_events"`）属于“已发送但未验证 + 建议前台升级”，按 advisory 处理：`ok:true`、`actionSent:true`、`dispatchStatus:"possibly_sent"`、`retry:"reobserve"`，文案提示先观察勿重复。裸 escalation（无 `unverifiable` 证据）或顶层硬信号仍报 `DELIVERY_FAILED`。
 - `settleAction` 对硬投递失败返回 `ok:false`，不消费快照；`delivery_failed` 另标 suspect。普通 `effect:unverifiable` 仍是“已送达但未验证”：`ok:true` + `UNVERIFIED_NOTE`。

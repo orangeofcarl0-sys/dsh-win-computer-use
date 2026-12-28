@@ -322,6 +322,17 @@
 | 真机回归 | ✅ WPF fixture 默认 auto 坐标点击：主屏 150%(144dpi) 与副屏 100%(96dpi) 均 `clicks 0→1`、无 L3；精确清理 | 报告 `%TEMP%/cu-auto-click-fix-2026-12-28.json`；回执仍为后台 `unverifiable`（保留先观察提示）；F5 遗留风险关闭 |
 | 边界 | 仅豁免 route `accessibility`/`uia`；`synthetic_events`、无 route 坐标仍走 L3；`foreground:true`、element_token、策略 deny/ask 语义不变 | 未修改用户 `~/.dsh`/web profile；未 commit/push/tag/publish |
 
+### 1.23 2026-12-28 cua-driver 0.87.0 适配层首轮 canary
+
+> 按 §90 结论实现 0.87 兼容适配层（`lib/driver/transport.js` MCP 串行化/CLI `--socket`、`lib/driver/capabilities.js` `v087` 标志与 `hotkey→press_key`/`move_cursor→hover` 映射、`lib/cua.js` 接线、`lib/driver/normalize.js` `foreground_changed` 归一化、`lib/classify.js` `background_occluded` 识别、`lib/observe.js` zoom 整窗回退、`lib/ops.js` verify fail-closed/hover capture）；默认驱动仍 0.52.13，未改工具面/配置键（25/39）与默认值。详见 [EVIDENCE §93](docs/EVIDENCE.md)。
+
+| 项 | 结果 | 说明 |
+|---|---|---|
+| 离线测试/检查 | ✅ `npm test` exit 0（42 套 / 1512 项，断言并入现有检查）；`npm run check` exit 0（语法 123/123、docs 16、tasks 907） | 现有 transport/capabilities/normalize/delivery-chain 检查扩展；0.52 回归保持 |
+| 0.87 隔离 MCP canary | ✅ `probe-plugin-perf --profiles default --rounds 1` **12/12 PASS** | 独立 0.87.0 daemon/pipe；报告 `%TEMP%/canary087-adapter-default2.json`；`background_text` 复跑 3/3（`%TEMP%/canary087-adapter-bgtext3b.json`）；cleanup 全 0 |
+| 0.87 CLI canary | ✅ `CUA_DRIVER_TRANSPORT=cli --cases ax_full` 1/1 PASS（1505.1ms） | 显式 `--socket`；报告 `%TEMP%/canary087-adapter-cli.json` |
+| 适配边界 | ✅ observe/click/type/key/hotkey/hover(real/window)/native/zoom 回退/PTC 基础通过；`computer_verify(expect)` fail-closed unknown(`verify_state_unsupported`) | `zoom` 仅整窗回退（`fromZoom:false`，无裁剪）；未跑全量 oracle/perf/L1/L2/真实应用/F2 深树；临时 canary 已停止并删除，原 0.52.13 未覆盖；未 commit/push/tag/publish |
+
 ## 2. 当前验证矩阵（功能与契约）
 
 | 验证面 | 当前结果 | 平台 | 证据 |

@@ -2,7 +2,7 @@
 
 > 目的：让插件在用户安装的**不同 cua-driver 版本**上保持同一套内部语义，并记录持久 MCP 传输、请求/响应归一化、能力探测与错误分类的内部规范。
 > 读者：维护者、驱动适配者、排障者。
-> 状态：当前实现｜最后核对 2026-12-28（实测 0.23.2 → 0.52.13；0.53.0 按发布说明预留，未真机验证；2026-12-28 隔离 canary 0.87.0 发现工具面/响应与 MCP 并发存在 breaking，暂不直接升级，详见 [EVIDENCE](EVIDENCE.md) §90；Windows 0.52+ 默认持久 MCP stdio，初始化失败/旧驱动回退 CLI）。
+> 状态：当前实现｜最后核对 2026-12-28（实测 0.23.2 → 0.52.13；0.53.0 按发布说明预留，未真机验证；2026-12-28 对 0.87.0 完成隔离 canary 与首轮适配层：MCP 串行化、CLI `--socket`、hotkey→press_key、move_cursor→hover、zoom 整窗回退、verify_state fail-closed unknown、foreground_changed/background_occluded 归一化；**默认仍只支持 0.52.13，不覆盖/升级安装驱动，0.87 尚未做全量回归**，详见 [EVIDENCE](EVIDENCE.md) §90/§93；Windows 0.52+ 默认持久 MCP stdio，初始化失败/旧驱动回退 CLI）。
 > 相关文档：[COMPATIBILITY](COMPATIBILITY.md) · [WINDOWS](WINDOWS.md) · [ERRORS](ERRORS.md) · [RUNTIME-PIPELINE](RUNTIME-PIPELINE.md) · [ARCHITECTURE](ARCHITECTURE.md) · [EVIDENCE](EVIDENCE.md)。
 
 > **2026-12-17 未发布工作树增量**：`lib/cua.js` 的 `cuaCall`/`cuaDeliver` 在派发前后校验 `sessionGeneration`，跨代返回 `[generation_stale]` 且不提交状态；驱动接口/能力探测/错误分类未变；新增的 DWM/宿主扫描/OCR/像素/弹窗脚本属于插件 helper（非驱动工具），不改变默认驱动请求/坐标空间；`screen_observe` 帧 hash/尺寸元数据与 `imageDedup` 只作用于插件侧附件/截图 flow。
@@ -84,6 +84,7 @@ initialize → notifications/initialized → tools/call（可并发多个 id）
 - 0.23.2：无 `window`/`window_bounds`；元素只有 `frame`（屏幕像素）。
 - 0.52.13：顶层 `window_bounds`/`window_title`/`app_name`；元素仍是 `frame`，没有 `screenshot_frame`；像素动作要求截图上下文。
 - 0.53：预期新增 `screenshot_frame`；归一化用 `frame - screenshot_frame` 的中位差值校准坐标空间（`screen` / `screenshot`），再统一成屏幕坐标。
+- 0.87.0：实测顶层无 `window`、元素无 `screenshot_frame`（`window_bounds/window_title/app_name/coordinate_frame` 在顶层，`frame` 为桌面坐标，`depth` 语义排除匿名 wrapper）；`normalizeWindowState` 由顶层字段合成 `window`，`normalizeElement` 由 `frame - bounds` 计算截图坐标，`frameSpace` 自动校准为 `screen`。
 
 `frame_space` 为 `screenshot-unmapped` 时表示只有截图坐标、缺少窗口 bounds：`screen_observe` 会明确警告不要用元素 `@(x,y)` 做像素点击，改用 `screen_zoom + from_zoom=true`。`normalizeResponse` 保留未知字段，不把新字段丢给消费者造成静默变化。
 
@@ -93,7 +94,7 @@ initialize → notifications/initialized → tools/call（可并发多个 id）
 
 ### 2.3 `zoom`
 
-统一 `{ screenshot_png_b64, width, height, mime_type }`；接受 `mime_type|screenshot_mime_type|mime|format`。`screen_zoom` 用归一后的 MIME，不再写死 JPEG。
+统一 `{ screenshot_png_b64, width, height, mime_type }`；接受 `mime_type|screenshot_mime_type|mime|format`。`screen_zoom` 用归一后的 MIME，不再写死 JPEG。0.87 移除 `zoom` 工具：`screenZoom` 走整窗截图直读回退（`fromZoom:false`，明确提示不要用 `from_zoom`；暂无区域裁剪/from_zoom 等价能力）。
 
 ### 2.4 回执与拒绝
 
@@ -101,6 +102,8 @@ initialize → notifications/initialized → tools/call（可并发多个 id）
 
 - `delivery` 字符串 → `{ mode }`；
 - `verified:false` 且无 `effect` → `effect:'unverifiable'`；
+- 0.87 的 `background_occluded`（`effect:'refused'`，建议 foreground）按 `background_unavailable` 参与 L2 升级（`lib/classify.js`）；
+- 0.87 的 `foreground_changed`（`effect:'unverifiable'` + `error` 文案说 click was sent/do not repeat）在 `v087` 归一化时把 `error` 降为 `warning`，保留 unverifiable 而不是误判引擎拒绝；
 - 保留 `previous_fg_hwnd`/`route`/`foreground_restored` 等未知字段。
 
 `engineRefusal` 识别的负向词汇：
@@ -127,6 +130,8 @@ initialize → notifications/initialized → tools/call（可并发多个 id）
 | `frameSpace` | `screen` / `screenshot` / `null` | `screen` | `screen` | 首次响应校准 | `normalizeElement` |
 | `clickHold` | click 接受 `hold_ms` | ❌（已知版本 false） | ❌（schema 拒绝） | 预期 | `hold_ms` 选项诊断 |
 | `zoomMime` | zoom 返回 MIME 归一 | ✅ | ✅ | ✅ | 元数据，运行时未消费 |
+
+0.87.0 工具面单独标记 `v087: true`（版本 ≥0.87）：`hotkeyTool/moveCursorTool/zoomTool/verifyStateTool=false`、`serializeMcp=true`、`moveCursorScreen=false`、`screenshotFrame=false`、`flatWindow=true`、`pointerCapture/captureOnly=true`。请求映射（`mapToolRequest`）在 `cuaCall` 内完成：`hotkey({keys:[mods...,key]}) → press_key({key,modifiers})`（非 macOS 的 `cmd` 映射为 `ctrl`）；`move_cursor → hover`（若同时带 `target` 与 legacy `scope/pid/window_id`，去掉 legacy 字段避免 0.87 schema 冲突）。响应归一化仍按原工具名（保留 `hotkey/move_cursor` 的分类与回执语义）。
 
 检测顺序：
 
@@ -164,6 +169,14 @@ initialize → notifications/initialized → tools/call（可并发多个 id）
 | MCP 持久 transport：`mcp --socket` 可用，截图在 `content[type=image]` | 2026-12-15 探针：`result.structuredContent`；`mode` 默认 `mcp`，初始化失败回退 CLI | `createMcpTransport` + `mcpResultValue` 归一化；`verify-runtime` MCP/CLI 均 18/18 |
 
 > **capture-only 实测（0.52.13）**：先 `tree_format:"elements"` 得到 `snapshot_id=s00000206`；再 `include_accessibility_tree:false, include_screenshot:true` 返回**同一个 snapshot_id**、`capture_id` 和 36KB 截图；旧 `element_token` 的 background click 成功，坐标 click 与 `zoom` 也成功。因此 0.52+ 的像素预取不再需要 `markTokensStale`；0.23.2 没有该参数，保留旧路径。真机 t17 从 post-fix 86 步降到 29 步。
+
+### 4.1 0.87.0 适配层首轮 canary（2026-12-28，默认驱动仍 0.52.13）
+
+- **传输**：`createMcpTransport` 支持 `serialize`/`setSerialize(true)`，`cuaCall` 在 `caps.serializeMcp` 时串行化 `tools/call`（解决 `A turn is in progress. No actions queued.`；0.52 默认仍并发按 id 配对）；CLI `call` 在 socket 非空时显式传 `--socket <socket>`（0.87 CLI 不再读取环境变量，避免误连默认 0.52 daemon）。
+- **工具映射**：见 §3 的 `v087` 段；`hotkey→press_key`、`move_cursor→hover` 由 `mapToolRequest` 完成。
+- **观察/动作**：`get_window_state` 新响应由归一化兼容；`click`/`type_text`/`press_key` 旧参数仍兼容；`zoom` 回退整窗截图（`fromZoom:false`）；`verify_state` 不存在时 `computer_verify(expect)` 返回 `unknown(verify_state_unsupported)`（fail-closed，不是成功）；窗口 `hover` 前在 `v087` 下补 capture-only 截图上下文（否则 `screenshot_context_missing`）。
+- **隔离 canary 结果**：`probe-plugin-perf --profiles default --rounds 1` 在独立 0.87 daemon/pipe 上 **12/12 PASS**（default 7 项 + default-ptc 5 项）；`background_text` 复跑 3/3 PASS；CLI transport `ax_full` 1/1 PASS。报告见 `%TEMP%/canary087-adapter-*.json` 与 [EVIDENCE](EVIDENCE.md) §93。
+- **边界**：未覆盖安装驱动；未跑全量 oracle/perf/L1/L2/真实应用；0.87 真实模型/深树/`max_depth` 语义（F2）仍待验证；`zoom` 无区域裁剪、`verify_state` 无本地谓词等价实现；默认行为保持 0.52.13 基线。
 
 ## 5. 错误分类
 

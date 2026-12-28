@@ -79,7 +79,7 @@ function cliFallbackSpy() {
 const noLog = () => undefined
 
 const main = async () => {
-  await check('T1 成功：解析 stdout JSON', async () => {
+  await check('T1 成功：解析 stdout JSON；显式 socket 时 CLI argv 带 --socket', async () => {
     const calls = []
     const t = createTransport({
       bin: 'fake-cua',
@@ -90,6 +90,14 @@ const main = async () => {
     assert.deepEqual(v, { ok: true })
     assert.equal(calls[0].bin, 'fake-cua')
     assert.deepEqual(calls[0].argv, ['call', 'list_windows', '{"on_screen_only":true}'])
+    const sockCalls = []
+    const t2 = createTransport({
+      bin: 'fake-cua', socket: '\\\\.\\pipe\\canary-test',
+      spawnImpl: (bin, argv) => { sockCalls.push({ bin, argv }); return fakeChild({ out: '{"ok":true}' }) },
+      log: noLog,
+    })
+    await t2.rawCall('list_windows', {})
+    assert.deepEqual(sockCalls[0].argv, ['call', '--socket', '\\\\.\\pipe\\canary-test', 'list_windows', '{}'])
   })
 
   await check('T2 非零退出 → kind=exit，消息含 stderr', async () => {
@@ -293,6 +301,30 @@ const main = async () => {
     const [a, b] = await Promise.all([p1, p2])
     assert.deepEqual(a, { tool: 'list_apps' })
     assert.deepEqual(b, { tool: 'list_windows' })
+
+    // 0.87 MCP daemon 拒绝同一连接并发：serialize=true 时第二个请求排队，
+    // 直到第一个响应后才发出；0.52 默认 serialize=false 保持上面的并发行为。
+    const serialPending = []
+    const serialChild = mcpChild({
+      onTool: (msg, _c, respond) => serialPending.push({ msg, respond }),
+    })
+    const ts = createMcpTransport({
+      bin: 'fake-cua', enabled: true, serialize: true, spawnImpl: () => serialChild, log: noLog, fallback: fb.transport,
+    })
+    const sp1 = ts.rawCall('list_apps', {})
+    const sp2 = ts.rawCall('list_windows', {})
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    assert.equal(serialPending.length, 1)
+    assert.equal(serialPending[0].msg.params.name, 'list_apps')
+    const first = serialPending.shift()
+    first.respond({ jsonrpc: '2.0', id: first.msg.id, result: { structuredContent: { tool: 'list_apps' } } })
+    await sp1
+    for (let i = 0; i < 40 && serialPending.length === 0; i++) await new Promise((resolve) => setTimeout(resolve, 10))
+    assert.equal(serialPending.length, 1)
+    assert.equal(serialPending[0].msg.params.name, 'list_windows')
+    const second = serialPending.shift()
+    second.respond({ jsonrpc: '2.0', id: second.msg.id, result: { structuredContent: { tool: 'list_windows' } } })
+    assert.deepEqual(await sp2, { tool: 'list_windows' })
   })
 
   await check('T14 MCP isError → structured 拒绝保留 value', async () => {

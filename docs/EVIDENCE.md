@@ -1,7 +1,7 @@
 # EVIDENCE — 按日期归档的运行证据
 
 > 目的：保存逐轮步数、探针结果、一次性结论与失败样本；**不描述当前实现**。当前行为见 [README](../README.md) 与各参考文档。
-> 状态：历史证据（append-only；最后追加 2026-12-28；最新编号见文末 §92）。
+> 状态：历史证据（append-only；最后追加 2026-12-28；最新编号见文末 §93）。
 > 相关：[VERIFICATION](../VERIFICATION.md)（当前矩阵）· [TESTING](TESTING.md)（测试方法）· [TRAJECTORY-ANALYSIS](TRAJECTORY-ANALYSIS.md)（模型行为分析）· [CU-COMPARE](CU-COMPARE.md)（对比实测汇总）。
 > 读法：按倒序日期时间线阅读；每条记录保留运行时的环境、版本与原始数字。文档漂移修复或后续版本推翻旧结论时，在本文件追加新日期节并在当前参考文档更新，不回溯改写旧结果。
 
@@ -2204,3 +2204,23 @@ L1 汇总：**本插件 17/17 PASS；官方 15/17 PASS**。官方两处失败分
   - 主屏 150%（144 DPI，`screenOrigin={159,150,942x801}`，ClickMe 截图坐标 `(308,141)`）：`clicks 0→1`，回执为后台 `unverifiable`，无 `bring_to_front`/前台重试；精确清理 `closed=true, forcedExactPid=false, exitCode=0`。
   - 副屏 100%（96 DPI，`screenOrigin={2666,100,628x534}`，ClickMe 截图坐标 `(205,94)`）：`clicks 0→1`，同样后台 `unverifiable` 单次；精确清理 `closed=true, forcedExactPid=false, exitCode=0`。
   - 结论：默认 auto 坐标点击在 accessibility 路由下恢复精确一次；§91 的 F5 遗留风险关闭；仍保留 `unverifiable` 回执/“先观察勿重复”提示，不宣称动作已验证。未修改用户 `~/.dsh`/web profile，未 commit/push/tag/npm publish/部署。
+
+
+## 93. 2026-12-28 cua-driver 0.87.0 适配层首轮 canary（默认驱动仍 0.52.13）
+
+- 范围：按 §90 结论实现 0.87.0 首轮兼容适配层（不改默认驱动/不覆盖安装/不改工具面与配置键 39/25），并用独立 0.87.0 daemon 复跑隔离 canary；下载 `cua-driver-rs-0.87.0-windows-x86_64.zip` 到新 `%TEMP%/cua-driver-087-adapter`，SHA-256 `bb8848127a1712ce7dba7a259a274a4aa01d6d0bcec3b62d6ab1cd298b29194d` 与 checksums 一致；独立 daemon PID 3280（socket `\\.\pipe\cua-driver-087-adapter-test`）；结束时停止并删除临时目录，原安装 0.52.13 未覆盖。
+- 改动（仅适配层/兼容路径；无配置键/schema/默认值变化）：
+  - `lib/driver/transport.js`：CLI `createTransport` 在 socket 非空时传 `call --socket <socket> <tool> <json>`（兼容 0.52，修复 0.87 CLI 忽略环境变量误连默认 0.52 daemon）；MCP `createMcpTransport` 增加 `serialize` 选项/`setSerialize`，串行化 `tools/call`；`cuaCall` 在 `caps.serializeMcp` 时启用（0.52 默认保持并发按 id 配对）。
+  - `lib/driver/capabilities.js`：新增 `v087/serializeMcp/hotkeyTool/moveCursorTool/zoomTool/verifyStateTool` 标志；`version >= 0.87.0` 时启用 `v087`（`flatWindow`、`pointerCapture/captureOnly`、`serializeMcp`，`screenshotFrame/moveCursorScreen=false`，四工具标志 false）；新增 `mapToolRequest`：`hotkey({keys:[mods...,key]}) → press_key({key,modifiers})`（非 macOS `cmd→ctrl`）、`move_cursor → hover`（有 `target` 时移除 legacy `scope/pid/window_id` 避免 0.87 schema 冲突）。
+  - `lib/cua.js`：调用映射工具但响应归一化/学习/错误处理仍用原工具名；`STRUCTURED_VALUE_TOOLS`、`cuaDeliver` 分类语义保持。
+  - `lib/driver/normalize.js`：`v087` 下 `effect:"unverifiable"` + `error` 文案为 `foreground_changed`/`was sent`/`do not repeat` 时把 error 转 `warning`，保留 unverifiable（不误判引擎拒绝，也不宣称 confirmed）；0.52 保持原行为。
+  - `lib/classify.js`：`background_occluded` 与 `background_unavailable` 同属后台不可用，触发 L2 前台重试。
+  - `lib/observe.js`：`zoomTool=false` 时 `screenZoom` 用 capture-only `get_window_state` 整窗截图回退（`fromZoom:false`，明确告知 0.87 无 zoom/不可用 from_zoom；暂无区域裁剪）。
+  - `lib/ops.js`：`verifyStateTool=false` 时 `computer_verify(expect)` 返回 `unknown(verify_state_unsupported)`（fail-closed，ok:false，不伪装成功/失败）；窗口 `hover` 在 `v087` 下先补 capture-only 截图上下文（否则 `screenshot_context_missing`）。
+  - 测试（断言并入现有检查，离线计数仍 1512）：`tests/driver.transport.mjs` T1 增 CLI `--socket` argv 断言、T13 增 `serialize=true` 第二请求排队断言；`tests/driver.capabilities.mjs` C5 增 0.87 标志/映射断言；`tests/driver.normalize.mjs` N20 增 foreground_changed 归一化/0.52 不回归断言；`tests/delivery-chain.smoke.mjs` F 增 background_occluded 触发 L2 断言。
+- 隔离 canary 结果（实际 0.87.0 daemon/pipe，通过 `CUA_DRIVER_BIN`/`CUA_DRIVER_SOCKET` 注入；安装的 0.52.13 保持不变）：
+  - `probe-plugin-perf --profiles default --rounds 1`（MCP transport）：**12/12 PASS**（default 7：ax_full/ax_repeat/native_screenshot/element_actions/background_click/background_text/coordinate_click；default-ptc 5：getState/click/typeText/selectText/paste），`failures=0`、`cleanupFailures=0`、`clipboardRestoreFailures=0`；报告 `%TEMP%/canary087-adapter-default2.json`。
+  - `background_text` n=3 复跑：**3/3 PASS**（报告 `%TEMP%/canary087-adapter-bgtext3b.json`）；此前未处理 foreground_changed 时 n=3 报告 `%TEMP%/canary087-adapter-bgtext3.json` 为 1/3 PASS（r1/r3 click 实际发送但回执 foreground_changed error 被误判拒绝，促使上述归一化修复）。
+  - CLI transport：`CUA_DRIVER_TRANSPORT=cli ... --profiles default --cases ax_full --rounds 1` **1/1 PASS** 1505.1ms（修复后显式 `--socket` 连到 0.87 daemon，不再报 contract 0.8.0 vs SDK 0.12.0）；报告 `%TEMP%/canary087-adapter-cli.json`。
+  - 扩展项（自建 WPF fixture/临时脚本）：`screen_observe` native（get_desktop_state）成功且有图；`screen_zoom` 走整窗回退 `ok:true, fromZoom:false, image:true`（明确提示 0.87 无 zoom）；`computer_verify(expect)` 返回 `ok:false,status:"unknown",unknownReason:"verify_state_unsupported"`（fail-closed）；`computer_key ctrl+a`（hotkey→press_key modifiers）成功（keyEvents 2）；真实指针 `computer_hover(real=true)` 成功；窗口 `computer_hover` 初测 `screenshot_context_missing`（报告 `%TEMP%/canary087-adapter-extras2.json`），补 capture-only 上下文后重测 `ok:true`（输出“虚拟光标已移至 (20,20)（窗口覆盖层）”）。调试期曾见 1 次 0.87 WPF 前台 type_text 丢失首字符，后续 background_text 3/3 与全量 default 12/12 未复现，暂记为上游/环境抖动，不宣称稳定。
+- 结论/边界：0.87.0 适配层首轮完成，隔离 canary 核心观察/点击/输入/PTC 12/12 通过，可作为后续完整 canary 基础；**仍不默认升级驱动、不覆盖 0.52.13**。尚未做：全量 oracle 41/perf 72/L1/L2、真实应用/多显示器/0.87 深树与 `max_depth` 语义验证（F2 继续暂缓）、`zoom` 无区域裁剪/无 from_zoom 等价实现、`verify_state` 仅 fail-closed 尚未实现本地谓词等价；未改用户 `~/.dsh`/web profile，未 commit/push/tag/npm publish/部署。

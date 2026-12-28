@@ -15,7 +15,7 @@ import {
   normalizeReceipt, normalizeElement, unwrapDriverPayload, normalizeResponse,
 } from '../lib/driver/normalize.js'
 import {
-  baseCapabilities, learnFromResponse, mapRequest, capabilitySummary,
+  baseCapabilities, capabilitiesFor, learnFromResponse, mapRequest, capabilitySummary,
 } from '../lib/driver/capabilities.js'
 
 const root = dirname(fileURLToPath(import.meta.url))
@@ -214,10 +214,21 @@ check('N19 element_count 缺失时用 elements.length', () => {
   assert.equal(s.total_element_count, 3)
 })
 
-check('N20 normalizeResponse 按工具分派；未知工具原样返回', () => {
+check('N20 normalizeResponse 按工具分派；未知工具原样返回；0.87 foreground_changed 保留 unverifiable', () => {
   const s = normalizeResponse('get_window_state', v053, baseCapabilities())
   assert.equal(s.window.title, 'S4 Shape')
   assert.deepEqual(normalizeResponse('unknown_tool', { a: 1 }), { a: 1 })
+  const c87 = capabilitiesFor({ version: '0.87.0' })
+  const fg = normalizeResponse('click', {
+    effect: 'unverifiable', code: 'foreground_changed', error: 'foreground_changed: the click was sent; do not repeat',
+  }, c87)
+  assert.equal(fg.effect, 'unverifiable')
+  assert.equal(fg.error, undefined)
+  assert.match(String(fg.warning), /click was sent/)
+  const old = normalizeResponse('click', {
+    effect: 'unverifiable', code: 'foreground_changed', error: 'legacy error field',
+  }, capabilitiesFor({ version: '0.52.13' }))
+  assert.equal(old.error, 'legacy error field')
 })
 
 check('N21 mapRequest：默认加 tree_format 与 session，legacy profile 也不丢', () => {

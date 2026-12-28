@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict'
 import {
   compareVersions, parseVersionText, parseContractText, baseCapabilities,
-  capabilitiesFor, mapRequest, learnFromResponse, learnFromError,
+  capabilitiesFor, mapRequest, mapToolRequest, learnFromResponse, learnFromError,
   detectCapabilities, capabilitySummary,
 } from '../lib/driver/capabilities.js'
 import {
@@ -73,13 +73,33 @@ check('C4b 0.52.13 → 像素动作需要截图上下文，支持 capture-only',
   assert.equal(c.profile, 'modern')
 })
 
-check('C5 0.53.0 → latest，flat window + screenshot_frame', () => {
+check('C5 0.53.0 → latest，flat window + screenshot_frame；0.87 工具面兼容映射', () => {
   const c = capabilitiesFor({ version: '0.53.0' })
   assert.equal(c.profile, 'latest')
   assert.equal(c.dragModifier, true)
   assert.equal(c.flatWindow, true)
   assert.equal(c.screenshotFrame, true)
   assert.equal(c.captureOnly, true)
+  const c87 = capabilitiesFor({ version: '0.87.0' })
+  assert.equal(c87.v087, true)
+  assert.equal(c87.hotkeyTool, false)
+  assert.equal(c87.moveCursorTool, false)
+  assert.equal(c87.zoomTool, false)
+  assert.equal(c87.verifyStateTool, false)
+  assert.equal(c87.serializeMcp, true)
+  assert.equal(c87.moveCursorScreen, false)
+  assert.equal(c87.screenshotFrame, false)
+  const hot = mapToolRequest('hotkey', { session: 's', pid: 1, window_id: 7, keys: ['ctrl', 'shift', 's'], delivery_mode: 'foreground' }, c87)
+  assert.equal(hot.tool, 'press_key')
+  assert.deepEqual(hot.args, { session: 's', pid: 1, window_id: 7, delivery_mode: 'foreground', key: 's', modifiers: ['ctrl', 'shift'] })
+  const hov = mapToolRequest('move_cursor', { session: 's', x: 10, y: 20, scope: 'window' }, c87)
+  assert.equal(hov.tool, 'hover')
+  assert.deepEqual(hov.args, { session: 's', x: 10, y: 20, scope: 'window' })
+  const hovT = mapToolRequest('move_cursor', { session: 's', x: 10, y: 20, scope: 'window', pid: 1, window_id: 7, target: { kind: 'window', pid: 1, window_id: 7 } }, c87)
+  assert.equal(hovT.tool, 'hover')
+  assert.deepEqual(hovT.args, { session: 's', x: 10, y: 20, target: { kind: 'window', pid: 1, window_id: 7 } })
+  const old = mapToolRequest('hotkey', { keys: ['ctrl', 's'] }, capabilitiesFor({ version: '0.52.13' }))
+  assert.equal(old.tool, 'hotkey')
 })
 
 check('C6 显式 legacy 覆盖新版本能力', () => {

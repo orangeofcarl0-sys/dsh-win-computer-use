@@ -150,7 +150,18 @@ const payload = (extra = {}) => ({
       : { effect: 'confirmed', delivery: { mode: 'foreground' } }
   }
   const r = await cuaDeliver('type_text', payload({ text: 'hi' }), 'auto', { call })
-  check('F: L2 成功并附注记', /已前台重试一次/.test(r.note) && history.length === 2, `calls=${history.length}`)
+  const occHistory = []
+  const occCall = async (tool, args = {}) => {
+    occHistory.push({ tool, args })
+    return args.delivery_mode === 'background'
+      ? { effect: 'refused', code: 'background_occluded' }
+      : { effect: 'confirmed', delivery: { mode: 'foreground' } }
+  }
+  const rOcc = await cuaDeliver('click', payload(), 'auto', { call: occCall })
+  check('F: L2 成功并附注记；background_occluded 同样触发 L2',
+    /已前台重试一次/.test(r.note) && history.length === 2
+      && /已前台重试一次/.test(rOcc.note) && occHistory.length === 2,
+    `calls=${history.length} occ=${occHistory.length}`)
 }
 
 // ── G: bring_to_front 未确认 → 明确提示 ───────────────────────────────
