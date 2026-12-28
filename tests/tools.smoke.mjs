@@ -50,6 +50,22 @@ export async function cuaCall(tool, args = {}) {
     }
   }
   const mode = process.env.CUA_OPS_MODE || ''
+  if (tool === 'list_windows') {
+    if (mode === 'local-list-fail') throw new Error('list_windows failed (stub)')
+    return { windows: [{ window_id: 2, pid: 1, title: 'Stub', bounds: { x: 10, y: 20, width: 300, height: 200 } }] }
+  }
+  if (tool === 'get_window_state') {
+    return {
+      window_bounds: { x: 10, y: 20, width: 300, height: 200 },
+      elements: [
+        { element_index: 5, role: 'Edit', label: 'Input', value: 'SEED', enabled: true, frame: { x: 20, y: 30, w: 100, h: 24 } },
+        { element_index: 9, role: 'Button', label: 'ClickMe', value: '', enabled: true, frame: { x: 20, y: 70, w: 80, h: 30 } },
+      ],
+      element_count: 2,
+      screenshot_png_b64: args.include_screenshot ? 'iVBORw0KGgo=' : undefined,
+      screenshot_mime_type: 'image/png',
+    }
+  }
   if (tool === 'clipboard_write') {
     if (mode === 'clipboard-fail') return { capability: 'clipboard.write', error_code: 'clipboard_unavailable' }
     if (mode === 'clipboard-unsupported') return { supported: false }
@@ -78,7 +94,7 @@ export async function cuaCall(tool, args = {}) {
   }
   return {}
 }
-export async function cuaDriverCapabilities() { return { pointerCapture: false, dragModifier: false, treeFormat: true, profile: 'stub', frameSpace: null } }
+export async function cuaDriverCapabilities() { return { pointerCapture: false, dragModifier: false, treeFormat: true, profile: 'stub', frameSpace: null, verifyStateTool: process.env.CUA_STUB_LOCAL_VERIFY === '1' ? false : true } }
 `)
 writeFileSync(join(work, 'lib', 'privateDrag.js'), `
 export let stops = 0
@@ -117,9 +133,47 @@ check('A4: resume 解锁', state.stopped === false && gate(state, 'computer_clic
 const ctxNull = { get: () => null }
 const base = { pid: 1, window_id: 2 }
 let r = await verifyOnce(ctxNull, { ...base, expect: JSON.stringify([{ element: { selector: { label_contains: '命中确定' }, exists: true } }]) })
-check('B1: satisfied → ok:true', r.ok === true && r.status === 'satisfied' && r.results[0].status === 'satisfied')
+const b1Ok = r.ok === true && r.status === 'satisfied' && r.results[0].status === 'satisfied'
 r = await verifyOnce(ctxNull, { ...base, expect: [{ element: { selector: { label_contains: '未知目标' }, exists: true } }] })
 check('B2: unknown → ok:false + unknownReason（fail-closed）', r.ok === false && r.status === 'unknown' && r.results[0].unknownReason === 'observation_unavailable' && /unknown 表示无法观测/.test(r.result))
+
+// B.2 0.87 本地 verify_state 等价（caps.verifyStateTool=false）
+process.env.CUA_STUB_LOCAL_VERIFY = '1'
+const lv = async (expect, extra = {}, ctx = ctxNull) => verifyOnce(ctx, { ...base, expect: JSON.stringify(expect), ...extra })
+const lvSat = await lv([{ element: { selector: { role: 'Button', label_contains: 'ClickMe' }, exists: true } }])
+const lvZh = await lv([{ element: { selector: { role: '按钮', label_contains: 'clickme' }, exists: true } }])
+const lvUnsat = await lv([{ element: { selector: { label_contains: 'ClickMe' }, enabled: false } }])
+const lvVal = await lv([{ element: { selector: { label_contains: 'Input' }, value_equals: 'SEED' } }])
+const lvNoMatch = await lv([{ element: { selector: { label_contains: 'NOPE' }, exists: true } }])
+const lvUnsupported = await lv([{ element: { selector: { label_contains: 'ClickMe' }, selected: true } }])
+const lvInvalid = await lv([{ element: { selector: {}, exists: true } }])
+const lvMixed = await lv([{ element: { selector: { label_contains: 'ClickMe' }, enabled: true } }, { element: { selector: { label_contains: 'NOPE' }, exists: true } }])
+const lvWinOk = await lv([{ window: { bounds: { x: 12, y: 19, width: 300, height: 200, tolerance_px: 2 } } }])
+const lvWinBad = await lv([{ window: { exists: true } }], {}, { get: () => null })
+const lvBadWin = await lv([{ window: { exists: true } }], { window_id: 999 })
+const lvShot = await lv([{ window: { exists: true } }], { include_screenshot: true }, {
+  get: (name) => name === 'attachments' ? {
+    async saveImage(i) { return { attachmentId: 'sha256:' + 'b'.repeat(64), mediaType: i.mediaType, bytes: i.data.byteLength, name: i.name } },
+  } : null,
+})
+process.env.CUA_OPS_MODE = 'local-list-fail'
+const lvListFail = await lv([{ window: { exists: true } }])
+delete process.env.CUA_OPS_MODE
+delete process.env.CUA_STUB_LOCAL_VERIFY
+check('B1/B4: 驱动 verify satisfied + 0.87 本地 verify 三态/窗口/截图/列表失败（保持 fail-closed）', b1Ok && lvSat.ok === true && lvSat.status === 'satisfied' && lvSat.results[0].status === 'satisfied'
+  && lvZh.ok === true && lvZh.results[0].status === 'satisfied'
+  && lvUnsat.ok === false && lvUnsat.status === 'unsatisfied' && lvUnsat.results[0].status === 'unsatisfied'
+  && lvVal.ok === true && lvVal.results[0].status === 'satisfied'
+  && lvNoMatch.ok === false && lvNoMatch.status === 'unknown' && lvNoMatch.results[0].unknownReason === 'observation_unavailable'
+  && lvUnsupported.ok === false && lvUnsupported.results[0].unknownReason === 'unsupported_predicate'
+  && lvInvalid.ok === false && lvInvalid.results[0].unknownReason === 'invalid_predicate'
+  && lvMixed.ok === false && lvMixed.status === 'unknown' && lvMixed.results[0].status === 'satisfied'
+  && lvWinOk.ok === true && lvWinOk.status === 'satisfied'
+  && lvWinBad.status === 'satisfied'
+  && lvBadWin.ok === false && lvBadWin.status === 'unsatisfied'
+  && lvShot.ok === true && lvShot.image?.bytes === 8 && lvShot.image?.mediaType === 'image/png'
+  && lvListFail.ok === false && lvListFail.status === 'unknown' && lvListFail.results[0].unknownReason === 'observation_unavailable',
+  JSON.stringify({ sat: lvSat.status, zh: lvZh.status, unsat: lvUnsat.status, nomatch: lvNoMatch.results?.[0]?.unknownReason, unsupported: lvUnsupported.results?.[0]?.unknownReason, invalid: lvInvalid.results?.[0]?.unknownReason, mixed: lvMixed.status, winOk: lvWinOk.status, badWin: lvBadWin.status, shot: lvShot.image?.bytes, listFail: lvListFail.results?.[0]?.unknownReason }))
 let threw = ''
 try { await verifyOnce(ctxNull, { ...base, expect: '不是json' }) } catch (e) { threw = e.message }
 check('B3: expect 非法 JSON → 结构化报错', /expect 不是合法 JSON/.test(threw))
