@@ -11,7 +11,9 @@ import {
 import {
   configureDriver, ensureDriverInfo, resetDriverInfo, getDriverInfoSync,
 } from '../lib/driver/info.js'
-import { cropPng, readPngHeader, mapLocalZoomPoint, noteZoom, getLastZoom, clearZoom } from '../lib/observe.js'
+import { cropPng, readPngHeader } from '../lib/observe/png.js'
+import { mapLocalZoomPoint, noteZoom, getLastZoom, clearZoom } from '../lib/observe.js'
+import { roleKey, roleDisplay } from '../lib/roles.js'
 import { inflateSync } from 'node:zlib'
 
 let failures = 0
@@ -117,6 +119,11 @@ check('C5 0.53.0 → latest，flat window + screenshot_frame；0.87 工具面兼
   assert.deepEqual(mapLocalZoomPoint({ local: true, imageW: 100, imageH: 50, windowRect: { x: 20, y: 10, w: 200, h: 100 } }, 50, 25), { x: 120, y: 60 })
   assert.equal(mapLocalZoomPoint({ imageW: 100, imageH: 50 }, 50, 25), null)
   assert.equal(mapLocalZoomPoint({ local: true, imageW: 100, imageH: 50, windowRect: { x: 20, y: 10, w: 200, h: 100 } }, NaN, 25), null)
+  // 角色语义单一出口（roles.js）：本地化 UIA 角色与英文规范角色等价
+  assert.equal(roleKey('按钮'), 'button')
+  assert.equal(roleKey('button'), 'button')
+  assert.equal(roleDisplay('输入框'), 'Edit')
+  assert.equal(roleDisplay('unknownrole'), 'unknownrole')
   // noteZoom 必须保留本地裁剪窗口矩形（曾漏存导致 from_zoom 仍透传给 0.87 被拒）
   clearZoom(4242)
   noteZoom(4242, 7, { imageW: 160, imageH: 80, local: true, windowRect: { x: 228, y: 101, w: 160, h: 80 } })
