@@ -966,11 +966,14 @@ function errorCode(result) {
     && Array.isArray(unknown.__error?.details?.availableActions), JSON.stringify(unknown.__error?.details))
 
   globalThis.__ptcCalls = []
+  const pasteT0 = performance.now()
   const pasted = await cuaCall(s, 'paste', { appHandle: 'pid:4242', windowId: 77, text: 'x' })
+  const pasteMs = Math.round(performance.now() - pasteT0)
   const tools = globalThis.__ptcCalls.map((c) => c.tool)
-  check('E36 paste 覆盖剪贴板 + ctrl+v', pasted.dispatched === true
-    && pasted.clipboardOverwritten === true && tools.includes('clipboard_write') && tools.includes('hotkey'),
-  JSON.stringify({ tools, pasted }))
+  check('E36 paste 覆盖剪贴板 + ctrl+v（先写剪贴板、有界沉降后再发键）', pasted.dispatched === true
+    && pasted.clipboardOverwritten === true && tools.includes('clipboard_write') && tools.includes('hotkey')
+    && tools.indexOf('clipboard_write') < tools.indexOf('hotkey') && pasteMs >= 350,
+  JSON.stringify({ tools, pasted, pasteMs }))
   const html = await cuaCall(s, 'paste', { appHandle: 'pid:4242', windowId: 77, text: 'x', format: 'html' })
   check('E37 paste html → option 诊断', errorCode(html) === 'CAPABILITY_OPTION_UNAVAILABLE', errorCode(html))
 
