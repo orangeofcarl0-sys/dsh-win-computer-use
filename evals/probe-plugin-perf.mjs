@@ -331,15 +331,29 @@ const CASES = {
       const t0 = performance.now()
       const st = await plugin.cua('getState', { appHandle: pluginHandle(fx), windowId: fx.state.hwnd })
       if (!st.ok) return result(false, performance.now() - t0, { getStateOk: false }, { stage: 'getState' }, errText(st))
+      // WPF fixture 以 ShowActivated=false 启动；先显式激活并等待前台归属，
+      // 避免 Windows 前台锁/焦点竞争把 0.52 driver 的文本读回确认变成假阴性。
+      const act = await plugin.cua('activate', { appHandle: pluginHandle(fx), windowId: fx.state.hwnd })
+      let fg = null
+      for (let i = 0; i < 20; i++) {
+        await delay(100)
+        fg = getForegroundWindow()
+        if (fg === fx.state.hwnd) break
+      }
+      if (act.ok && fg !== fx.state.hwnd) await plugin.cua('activate', { appHandle: pluginHandle(fx), windowId: fx.state.hwnd })
+      await delay(250)
       const typed = await plugin.cua('typeText', { appHandle: pluginHandle(fx), windowId: fx.state.hwnd, text: 'PTC-OK' })
       const ms = performance.now() - t0
       await fx.waitState((s) => String(s.text || '').includes('PTC-OK'), 4000)
       await delay(300)
       const state = fx.readState()
       const oracleOk = String(state?.text || '').includes('PTC-OK')
-      return result(typed.ok && oracleOk, ms, { containsMarker: oracleOk, text: state?.text }, {
-        getStateMs: st.ms, typeMs: typed.ms,
-      }, errText(typed) || (!oracleOk ? 'typed text not observed' : ''))
+      return result(typed.ok && oracleOk, ms, {
+        containsMarker: oracleOk, text: state?.text,
+        activateOk: act.ok, foregroundAfterActivate: fg === fx.state.hwnd,
+      }, {
+        getStateMs: st.ms, activateMs: act.ms, typeMs: typed.ms,
+      }, errText(act) || errText(typed) || (!oracleOk ? 'typed text not observed' : ''))
     })
   },
 

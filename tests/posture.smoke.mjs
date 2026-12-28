@@ -63,7 +63,7 @@ const { guard } = await import(libUrl('guard.js'))
 const { setSnapshot } = await import(libUrl('snapshot.js'))
 const { screenObserve } = await import(libUrl('observe.js'))
 const { isActionableRole, isMaskedValue } = await import(libUrl('roles.js'))
-const { scanPasswords, createPasswordScanner, ensurePasswordScanReady, stopPasswordScan, markElementsFromScan } = await import(libUrl('passwordScan.js'))
+const { scanPasswords, createPasswordScanner, ensurePasswordScanReady, stopPasswordScan, markElementsFromScan, scanPasswordsCached, hasFreshPasswordScanCache, passwordScanFingerprint, clearPasswordScanCache } = await import(libUrl('passwordScan.js'))
 const { history } = await import(libUrl('cua.js'))
 
 const cfg = { ttlMs: 60000, maxElements: 500, allowedApps: [], extremeRes: [], passwordScan: 'off', deliveryMode: 'auto' }
@@ -234,8 +234,56 @@ check('H4h: ensureReady 后首次扫描复用同一进程',
   `spawns=${readySpawns} reqs=${readyChild?.requests.length}`)
 readyScanner.stop()
 
-check('H5: 离线冒烟 cfg passwordScan=off（零 spawn）', cfg.passwordScan === 'off'
-  && typeof stopPasswordScan === 'function' && typeof ensurePasswordScanReady === 'function')
+// 扫描缓存：同指纹+TTL 命中，几何/标题/元素标志/TTL/清理任一变化都重扫；失败不缓存
+clearPasswordScanCache()
+let cacheCalls = 0
+const fakeScan = { window: { left: 0, top: 0 }, password: [{ x: 1, y: 1, w: 2, h: 2 }] }
+const scanStub = async () => { cacheCalls++; return fakeScan }
+const cacheTarget = { pid: 7, windowId: 88, title: 'Login' }
+const cacheEls = [{ element_index: 1, role: 'Edit', label: '密码', frame: { x: 1, y: 1, w: 2, h: 2 } }]
+const c1 = await scanPasswordsCached({ ...cacheTarget, elements: cacheEls }, scanStub, () => 1000)
+const fresh1 = hasFreshPasswordScanCache(7, 88, 1000)
+const c2 = await scanPasswordsCached({ ...cacheTarget, elements: cacheEls }, scanStub, () => 1100)
+const movedEls = [{ ...cacheEls[0], frame: { x: 9, y: 1, w: 2, h: 2 } }]
+const c3 = await scanPasswordsCached({ ...cacheTarget, elements: movedEls }, scanStub, () => 1100)
+const c4 = await scanPasswordsCached({ ...cacheTarget, title: 'Other', elements: movedEls }, scanStub, () => 1100)
+const c5 = await scanPasswordsCached({ ...cacheTarget, title: 'Other', elements: movedEls }, scanStub, () => 1000 + 100 + 5001)
+const pwFlagDiff = passwordScanFingerprint({ title: 'Login' }, [{ ...cacheEls[0], is_password: true }])
+  !== passwordScanFingerprint({ title: 'Login' }, cacheEls)
+clearPasswordScanCache()
+const freshAfterClear = hasFreshPasswordScanCache(7, 88, 11500)
+const c6 = await scanPasswordsCached({ ...cacheTarget, title: 'Other', elements: movedEls }, scanStub, () => 1000)
+let failCalls = 0
+const badStub = async () => { failCalls++; return null }
+const f1 = await scanPasswordsCached({ ...cacheTarget, elements: cacheEls }, badStub, () => 2000)
+const f2 = await scanPasswordsCached({ ...cacheTarget, elements: cacheEls }, badStub, () => 2000)
+const freshAfterFail = hasFreshPasswordScanCache(7, 88, 2000)
+clearPasswordScanCache()
+// TTL 固定 5s 边界（不滑动续期）+ 16 条 FIFO 容量淘汰
+let ttlCalls = 0
+const ttlStub = async () => { ttlCalls++; return fakeScan }
+await scanPasswordsCached({ ...cacheTarget, elements: cacheEls }, ttlStub, () => 5000)
+const freshAt5s = hasFreshPasswordScanCache(7, 88, 5000 + 5000)
+const staleAfter5s = hasFreshPasswordScanCache(7, 88, 5000 + 5001)
+clearPasswordScanCache()
+let capCalls = 0
+const capStub = async () => { capCalls++; return fakeScan }
+for (let i = 1; i <= 17; i++) {
+  await scanPasswordsCached({ pid: 20, windowId: i, title: 'T', elements: [] }, capStub, () => 1000)
+}
+const oldestEvicted = !hasFreshPasswordScanCache(20, 1, 1000)
+const newestKept = hasFreshPasswordScanCache(20, 2, 1000) && hasFreshPasswordScanCache(20, 17, 1000)
+const capRecount = await scanPasswordsCached({ pid: 20, windowId: 1, title: 'T', elements: [] }, capStub, () => 1000)
+clearPasswordScanCache()
+const cacheOk = c1.cached === false && c2.cached === true && c2.scan === fakeScan && fresh1 === true
+  && c3.cached === false && c4.cached === false && c5.cached === false && c6.cached === false
+  && cacheCalls === 5 && pwFlagDiff && freshAfterClear === false
+  && f1.scan === null && f2.scan === null && failCalls === 2 && freshAfterFail === false
+  && ttlCalls === 1 && freshAt5s === true && staleAfter5s === false
+  && capCalls === 18 && oldestEvicted === true && newestKept === true && capRecount.cached === false
+check('H5: 离线冒烟 cfg passwordScan=off（零 spawn）+ 扫描缓存命中/失效/失败不缓存/5s TTL/16 条淘汰', cfg.passwordScan === 'off'
+  && typeof stopPasswordScan === 'function' && typeof ensurePasswordScanReady === 'function' && cacheOk,
+  `calls=${cacheCalls} failCalls=${failCalls} ttlCalls=${ttlCalls} capCalls=${capCalls} cached=${c1.cached},${c2.cached},${c3.cached},${c4.cached},${c5.cached},${c6.cached}`)
 
 // C. 极危注记（不阻断）
 setSnapshot({ at: Date.now(), ttlMs: cfg.ttlMs, pid: 1, windowId: 2, appName: 'A', snapshotId: 's1',

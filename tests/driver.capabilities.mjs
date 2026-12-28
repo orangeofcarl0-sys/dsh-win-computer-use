@@ -14,7 +14,7 @@ import {
 import { cropPng, readPngHeader } from '../lib/observe/png.js'
 import { mapLocalZoomPoint, noteZoom, getLastZoom, clearZoom } from '../lib/observe.js'
 import { roleKey, roleDisplay } from '../lib/roles.js'
-import { inflateSync } from 'node:zlib'
+import { crc32, deflateSync, inflateSync } from 'node:zlib'
 
 let failures = 0
 const check = (name, fn) => {
@@ -77,7 +77,7 @@ check('C4b 0.52.13 → 像素动作需要截图上下文，支持 capture-only',
   assert.equal(c.profile, 'modern')
 })
 
-check('C5 0.53.0 → latest，flat window + screenshot_frame；0.87 工具面兼容映射', () => {
+await checkAsync('C5 0.53.0 → latest，flat window + screenshot_frame；0.87 工具面兼容映射', async () => {
   const c = capabilitiesFor({ version: '0.53.0' })
   assert.equal(c.profile, 'latest')
   assert.equal(c.dragModifier, true)
@@ -107,7 +107,7 @@ check('C5 0.53.0 → latest，flat window + screenshot_frame；0.87 工具面兼
   // 0.87 本地裁剪 zoom：PNG 裁剪 + 1:1 坐标映射（图内像素 → 窗口截图坐标）
   const fixture = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAECAIAAAA8r+mnAAAAbElEQVR4nGNgYGRiYWXj4OTi4eUTEBQSERWTkJSSkZVjUFBUUlFV09DU0tHVMzA0MjE1s7C0srG1Y3BwdHJxdfPw9PLx9QsIDAoJDYuIjIqJjWNISExKSU3LyMzKyc0rKCwqKS2rqKyqqa0DAA7xF6Hf6E6tAAAAAElFTkSuQmCC', 'base64')
   assert.equal(readPngHeader(fixture)?.width, 8)
-  const cropped = cropPng(fixture, { x: 2, y: 1, w: 3, h: 2 })
+  const cropped = await cropPng(fixture, { x: 2, y: 1, w: 3, h: 2 })
   const ch = readPngHeader(cropped.png)
   assert.equal(ch?.width, 3)
   assert.equal(ch?.height, 2)
@@ -115,7 +115,71 @@ check('C5 0.53.0 → latest，flat window + screenshot_frame；0.87 工具面兼
   const raw = inflateSync(cropped.png.subarray(41, 41 + idatLen))
   // 源 RGB 像素值 = (y*8+x)*4+c；裁剪后应为 x=2..4,y=1..2
   assert.deepEqual([...raw.subarray(0, 10)], [0, 40, 41, 42, 44, 45, 46, 48, 49, 50])
-  assert.throws(() => cropPng(Buffer.from('not-png'), { x: 0, y: 0, w: 1, h: 1 }))
+  // 流式裁剪回归：跨 inflate chunk 边界 + 混合行滤波 0–4 + 多 IDAT 分片 + 像素等价
+  {
+    const w = 2048, h = 40, ch = 4, stride = w * ch
+    const pix = Buffer.alloc(stride * h)
+    for (let i = 0; i < pix.length; i++) pix[i] = (i * 131 + (i >> 7) * 17) & 0xff
+    const paeth = (a, b, c) => {
+      const p = a + b - c; const pa = Math.abs(p - a); const pb = Math.abs(p - b); const pc = Math.abs(p - c)
+      return pa <= pb && pa <= pc ? a : (pb <= pc ? b : c)
+    }
+    const rows = []
+    for (let y = 0; y < h; y++) {
+      const ft = y % 5
+      const line = Buffer.alloc(stride + 1); line[0] = ft
+      const cur = pix.subarray(y * stride, (y + 1) * stride)
+      const prev = y ? pix.subarray((y - 1) * stride, y * stride) : Buffer.alloc(stride)
+      for (let i = 0; i < stride; i++) {
+        const a = i >= ch ? cur[i - ch] : 0; const b = prev[i]; const c = i >= ch ? prev[i - ch] : 0
+        const pred = ft === 1 ? a : ft === 2 ? b : ft === 3 ? ((a + b) >> 1) : ft === 4 ? paeth(a, b, c) : 0
+        line[i + 1] = (cur[i] - pred) & 0xff
+      }
+      rows.push(line)
+    }
+    const comp = deflateSync(Buffer.concat(rows), { level: 1 })
+    const mkChunk = (type, data) => {
+      const head = Buffer.alloc(8); head.writeUInt32BE(data.length, 0); head.write(type, 4, 'ascii')
+      const tail = Buffer.alloc(4); tail.writeUInt32BE(crc32(Buffer.concat([head.subarray(4), data])), 0)
+      return Buffer.concat([head, data, tail])
+    }
+    const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 6
+    const sig = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+    const cut1 = Math.floor(comp.length / 3); const cut2 = Math.floor(comp.length * 2 / 3)
+    const streaming = Buffer.concat([
+      sig, mkChunk('IHDR', ihdr),
+      mkChunk('IDAT', comp.subarray(0, cut1)), mkChunk('IDAT', comp.subarray(cut1, cut2)),
+      mkChunk('IDAT', comp.subarray(cut2)), mkChunk('IEND', Buffer.alloc(0)),
+    ])
+    const rc = { x: 17, y: 5, w: 33, h: 11 }
+    const out = await cropPng(streaming, rc, { level: 1 })
+    assert.equal(out.width, 33); assert.equal(out.height, 11)
+    const idatOut = out.png.readUInt32BE(33)
+    const dec = inflateSync(out.png.subarray(41, 41 + idatOut))
+    for (let y = 0; y < rc.h; y++) {
+      assert.equal(dec[y * (rc.w * 4 + 1)], 0)
+      const off = y * (rc.w * 4 + 1) + 1
+      assert.ok(dec.subarray(off, off + rc.w * 4).equals(pix.subarray(((rc.y + y) * w + rc.x) * 4, ((rc.y + y) * w + rc.x + rc.w) * 4)))
+    }
+    // 截断压缩流（少 5 行）→ 拒绝，不返回半截图
+    const shortRaw = Buffer.concat(rows.slice(0, h - 5))
+    const truncated = Buffer.concat([sig, mkChunk('IHDR', ihdr), mkChunk('IDAT', deflateSync(shortRaw)), mkChunk('IEND', Buffer.alloc(0))])
+    await assert.rejects(() => cropPng(truncated, { x: 0, y: 0, w: 1, h: 1 }), /图像数据不完整/)
+    // 大 IDAT 背压 + 首行未知滤波 → 快速拒绝（不因 drain 等待挂起）
+    const badRaw = Buffer.concat(rows); badRaw[0] = 9
+    const badComp = deflateSync(badRaw, { level: 0 })
+    const badPng = Buffer.concat([sig, mkChunk('IHDR', ihdr), mkChunk('IDAT', badComp), mkChunk('IEND', Buffer.alloc(0))])
+    let badTimer = null
+    try {
+      await assert.rejects(() => Promise.race([
+        cropPng(badPng, { x: 0, y: 0, w: 1, h: 1 }),
+        new Promise((_, reject) => { badTimer = setTimeout(() => reject(new Error('cropPng timeout')), 2000) }),
+      ]), /未知行滤波类型/)
+    } finally {
+      if (badTimer) clearTimeout(badTimer)
+    }
+  }
+  await assert.rejects(() => cropPng(Buffer.from('not-png'), { x: 0, y: 0, w: 1, h: 1 }))
   assert.deepEqual(mapLocalZoomPoint({ local: true, imageW: 100, imageH: 50, windowRect: { x: 20, y: 10, w: 200, h: 100 } }, 50, 25), { x: 120, y: 60 })
   assert.equal(mapLocalZoomPoint({ imageW: 100, imageH: 50 }, 50, 25), null)
   assert.equal(mapLocalZoomPoint({ local: true, imageW: 100, imageH: 50, windowRect: { x: 20, y: 10, w: 200, h: 100 } }, NaN, 25), null)

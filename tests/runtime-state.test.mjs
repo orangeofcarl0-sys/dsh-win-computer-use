@@ -29,6 +29,13 @@ const ELS = [
 ]
 export async function cuaCall(tool, args = {}) {
   state.calls.push({ tool, args: { ...args } })
+  if (process.env.CUA_STUB_SLOW_END === '1' && tool === 'end_session') {
+    await new Promise((resolve) => {
+      const t = setTimeout(resolve, 3000)
+      if (typeof t.unref === 'function') t.unref()
+    })
+    return { ok: true }
+  }
   switch (tool) {
     case 'check_permissions': return { elevated: false, integrity_level: 'Medium', uia: true, postmessage: true }
     case 'list_windows': return { windows: WINDOWS }
@@ -54,6 +61,7 @@ export async function cuaDeliver(tool, payload) {
 const plugin = await loadPlugin(work)
 const snapshotMod = await import(pathToFileURL(join(work, 'lib', 'snapshot.js')).href)
 const runtimeMod = await import(pathToFileURL(join(work, 'lib', 'runtimeState.js')).href)
+const passwordScanMod = await import(pathToFileURL(join(work, 'lib', 'passwordScan.js')).href)
 const observeMod = await import(pathToFileURL(join(work, 'lib', 'observe.js')).href)
 const driver = await import(pathToFileURL(join(work, 'lib', 'cua.js')).href)
 const { check, state } = makeChecks()
@@ -181,10 +189,41 @@ const pressKey = async (agent, snapshotId) => {
   plugin.apply(ctx3, cfg)
   const oa = await reg3.get('screen_observe').execute({ window_id: 7 }, exec3)
   const lifecycle = effects.find((e) => e.label === 'dsh-win-computer-use.lifecycle')
+  // 动作型工具执行前后会清空密码扫描短缓存（即使动作被拒绝/失败也清）
+  const cacheRt = runtimeMod.runtimeFor({ agent: exec3.agent })
+  const cacheSeeded = await runtimeMod.runWithRuntime(exec3, async () => {
+    const seeded = await passwordScanMod.scanPasswordsCached({
+      pid: 42, windowId: 7, title: 'Alpha',
+      elements: [{ element_index: 0, role: 'Edit', label: 'Input', frame: { x: 120, y: 130, w: 60, h: 24 } }],
+      timeoutMs: 100,
+    }, async () => ({ window: { left: 0, top: 0 }, password: [] }), () => 1000)
+    return seeded.cached === false && cacheRt.passwordScanCache.size === 1
+  })
+  const actionRes = await reg3.get('computer_do').execute({ action: 'call', tool: 'computer_key', args: { key: 'return' } }, exec3)
+  const actionCleared = cacheRt.passwordScanCache.size === 0
+  const observeOnlyKeeps = await runtimeMod.runWithRuntime(exec3, async () => {
+    await passwordScanMod.scanPasswordsCached({
+      pid: 42, windowId: 7, title: 'Alpha',
+      elements: [{ element_index: 0, role: 'Edit', label: 'Input', frame: { x: 120, y: 130, w: 60, h: 24 } }],
+      timeoutMs: 100,
+    }, async () => ({ window: { left: 0, top: 0 }, password: [] }), () => 1000)
+    await reg3.get('screen_observe').execute({ window_id: 7 }, exec3)
+    return cacheRt.passwordScanCache.size === 1
+  })
+  driver.state.calls.length = 0
+  process.env.CUA_STUB_SLOW_END = '1'
+  const disposeStart = Date.now()
   const disposed = lifecycle?.dispose()
   if (disposed && typeof disposed.then === 'function') await disposed
+  const disposeElapsed = Date.now() - disposeStart
+  delete process.env.CUA_STUB_SLOW_END
+  const disposedBounded = disposeElapsed < 2000
+  const disposedEndedSession = driver.state.calls.some((c) => c.tool === 'end_session' && c.args?.session === 'runtime-state')
   check('RS11 apply 注册卸载清理，dispose 清空运行时',
-    oa.ok === true && Boolean(lifecycle) && runtimeMod.runtimeFor({ agent: exec3.agent }).snapshot === null)
+    oa.ok === true && Boolean(lifecycle) && disposedEndedSession && disposedBounded
+      && cacheSeeded && actionRes.ok === true && actionCleared && observeOnlyKeeps
+      && runtimeMod.runtimeFor({ agent: exec3.agent }).snapshot === null,
+    `disposedEndedSession=${disposedEndedSession} disposeElapsed=${disposeElapsed} cacheSeeded=${cacheSeeded} actionCleared=${actionCleared} observeOnlyKeeps=${observeOnlyKeeps}`)
 }
 
 if (!state.failures) cleanupWork(work)

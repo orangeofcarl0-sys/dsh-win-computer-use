@@ -86,6 +86,13 @@ export async function cuaCall(tool, args = {}) {
   }
   if (tool === 'end_session') {
     if (mode === 'stop-fail') return { error: 'end_session failed (stub)' }
+    if (mode === 'stop-timeout') {
+      await new Promise((resolve) => {
+        const t = setTimeout(resolve, 3000)
+        if (typeof t.unref === 'function') t.unref()
+      })
+      return {}
+    }
     return {}
   }
   if (tool === 'start_session') {
@@ -108,6 +115,7 @@ export function stopDefaultTransport(reason) { transportStops.push(reason) }
 
 const libUrl = (name) => pathToFileURL(join(work, 'lib', name)).href
 const { createOpsState, gate, stop, resume, verifyOnce, waitFor, clipboard, menu, hover } = await import(libUrl('ops.js'))
+const { history } = await import(libUrl('cua.js'))
 
 let failures = 0
 const check = (name, ok, detail = '') => {
@@ -159,6 +167,14 @@ const lvShot = await lv([{ window: { exists: true } }], { include_screenshot: tr
 process.env.CUA_OPS_MODE = 'local-list-fail'
 const lvListFail = await lv([{ window: { exists: true } }])
 delete process.env.CUA_OPS_MODE
+// 会话生命周期：stop 尽力 end_session 本地 verify 会话；下次本地 verify 前按需 start_session
+history.length = 0
+await stop(state)
+const lvStopEnded = history.some((h) => h.tool === 'end_session' && h.args?.session === 'smoke-verify')
+await resume(state)
+history.length = 0
+const lvAfterRestart = await lv([{ element: { selector: { label_contains: 'ClickMe' }, exists: true } }])
+const lvRestartStarted = history.some((h) => h.tool === 'start_session' && h.args?.session === 'smoke-verify')
 delete process.env.CUA_STUB_LOCAL_VERIFY
 check('B1/B4: 驱动 verify satisfied + 0.87 本地 verify 三态/窗口/截图/列表失败（保持 fail-closed）', b1Ok && lvSat.ok === true && lvSat.status === 'satisfied' && lvSat.results[0].status === 'satisfied'
   && lvZh.ok === true && lvZh.results[0].status === 'satisfied'
@@ -172,14 +188,14 @@ check('B1/B4: 驱动 verify satisfied + 0.87 本地 verify 三态/窗口/截图/
   && lvWinBad.status === 'satisfied'
   && lvBadWin.ok === false && lvBadWin.status === 'unsatisfied'
   && lvShot.ok === true && lvShot.image?.bytes === 8 && lvShot.image?.mediaType === 'image/png'
-  && lvListFail.ok === false && lvListFail.status === 'unknown' && lvListFail.results[0].unknownReason === 'observation_unavailable',
-  JSON.stringify({ sat: lvSat.status, zh: lvZh.status, unsat: lvUnsat.status, nomatch: lvNoMatch.results?.[0]?.unknownReason, unsupported: lvUnsupported.results?.[0]?.unknownReason, invalid: lvInvalid.results?.[0]?.unknownReason, mixed: lvMixed.status, winOk: lvWinOk.status, badWin: lvBadWin.status, shot: lvShot.image?.bytes, listFail: lvListFail.results?.[0]?.unknownReason }))
+  && lvListFail.ok === false && lvListFail.status === 'unknown' && lvListFail.results[0].unknownReason === 'observation_unavailable'
+  && lvStopEnded && lvRestartStarted && lvAfterRestart.ok === true && lvAfterRestart.status === 'satisfied',
+  JSON.stringify({ sat: lvSat.status, zh: lvZh.status, unsat: lvUnsat.status, nomatch: lvNoMatch.results?.[0]?.unknownReason, unsupported: lvUnsupported.results?.[0]?.unknownReason, invalid: lvInvalid.results?.[0]?.unknownReason, mixed: lvMixed.status, winOk: lvWinOk.status, badWin: lvBadWin.status, shot: lvShot.image?.bytes, listFail: lvListFail.results?.[0]?.unknownReason, lvStopEnded, lvRestartStarted, lvAfterRestart: lvAfterRestart.status }))
 let threw = ''
 try { await verifyOnce(ctxNull, { ...base, expect: '不是json' }) } catch (e) { threw = e.message }
 check('B3: expect 非法 JSON → 结构化报错', /expect 不是合法 JSON/.test(threw))
 
 // C. wait_for：第 3 次满足 / 超时
-const { history } = await import(libUrl('cua.js'))
 history.length = 0
 r = await waitFor(ctxNull, { ...base, expect: JSON.stringify([{ element: { selector: { label_contains: '未知目标' }, exists: true } }]), timeoutMs: 2500, pollMs: 250 })
 check('C1: 超时 → 结构化失败（含次数与时长）', r.ok === false && r.attempts >= 2 && typeof r.waitedMs === 'number' && /超时/.test(r.result))
@@ -253,7 +269,15 @@ check('G3: hover refusal → ok:false', r.ok === false && /拒绝/.test(r.result
 process.env.CUA_OPS_MODE = 'stop-fail'
 const s2 = createOpsState()
 r = await stop(s2)
-check('G4: stop 驱动失败仍锁存且如实注记', r.ok === true && s2.stopped === true && /未确认/.test(r.result), r.result)
+const stopFailOk = r.ok === true && s2.stopped === true && /未确认/.test(r.result)
+process.env.CUA_OPS_MODE = 'stop-timeout'
+const s2t = createOpsState()
+const stopT0 = Date.now()
+const rTimeout = await stop(s2t)
+const stopTimeoutMs = Date.now() - stopT0
+const stopTimeoutOk = rTimeout.ok === true && s2t.stopped === true && /timeout/.test(rTimeout.result) && stopTimeoutMs < 2000
+check('G4: stop 驱动失败/超时仍锁存且如实注记（总等待有界）', stopFailOk && stopTimeoutOk,
+  `${r.result} | timeoutMs=${stopTimeoutMs} ${rTimeout.result}`)
 process.env.CUA_OPS_MODE = 'resume-fail'
 r = await resume(s2)
 check('G5: resume 驱动失败 → ok:false 且保持锁存', r.ok === false && s2.stopped === true, r.result)
