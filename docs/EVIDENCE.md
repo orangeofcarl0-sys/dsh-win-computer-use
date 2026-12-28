@@ -2300,3 +2300,53 @@ L1 汇总：**本插件 17/17 PASS；官方 15/17 PASS**。官方两处失败分
   - 定向 `probe-plugin-perf --profiles default,ablation --cases ptc_paste --rounds 6`：**12/12 PASS**（default-ptc 6/6 中位 2927.4ms 范围 2609–11004.8ms；ablation 6/6 中位 2647.9ms 范围 2436.7–3606.8ms），`cleanupFailures=0`、`clipboardRestoreFailures=0`；报告 `%TEMP%/canary087-paste-settle-6x2.json`。
   - 完整 3 轮 72 项全矩阵（`probe-plugin-perf --profiles default,ablation --rounds 3`，报告 `%TEMP%/canary087-paste-settle-fullmatrix.json`）：**72/72 PASS**（default 21/21、default-ptc 15/15、ablation 36/36；`cleanupFailures=0`、`clipboardRestoreFailures=6 均成功`；6 次 `ptc_paste` 全部 `text:"SEEDPASTE-OK"`。`ptc_paste` 中位：default-ptc 3055.5ms（2759.6–4110.1ms，含 0.4s 沉降）、ablation 2396.4ms（2387.9–2442.5ms））。
 - 边界/残余：400ms 为固定沉降，会增加 PTC `paste` 约 0.4s 延迟；§97 对照中曾观察到约 1s 级的更长外部剪贴板占用，因此长锁极端情况下仍可能静默失败/回执 unverifiable，不宣称绝对不会失败、不自动重试；未改变 `paste` 的授权顺序（先 `authorizeNative` 再改剪贴板）。临时 0.87 canary 在矩阵后停止并删除，安装的 0.52.13 未覆盖；未改用户 `~/.dsh`/web profile；未 commit/push/tag/npm publish/部署。
+
+
+## 99. 2026-12-29 性能与占用优化（Phase 1/2/4 + 缓存卫生）
+
+- 范围：执行性能优化计划中低风险、收益明确的部分；不改工具面（25）、配置键（39）、默认值、工具 schema、安全/审批语义、默认驱动路径（0.52.13 仍为默认，未覆盖安装）。临时探针/基准脚本仅在本地运行，不进入仓库；真机 fixture 只按精确 HWND/PID 清理。本轮未 commit/push。
+- **Phase 1 会话生命周期清理（0.87 本地验证独立 session）**：
+  - `lib/verifyLocal.js` 增加 `endLocalVerifySession(timeoutMs=1000)`：仅当本轮实际使用过 `${CUA_SESSION}-verify` 时尽力 `end_session`（短超时、失败不抛错），并标记下次本地验证前需 `start_session`；`verifyStateLocal` 在需要时先按需重建该独立 session 再 `get_window_state`，不触碰主 session/token。
+  - `lib/ops.js` `stop` 在主 session `end_session` 后调用 `endLocalVerifySession(1000)`；`lib/lifecycle.js` `disposePluginResources` 在重置/停 transport 前尽力结束主 session 与本地验证 session，避免 0.87 daemon 累积未关闭会话。
+  - 离线守门（断言并入现有检查，计数仍 42 套 / 1512 项）：`tests/tools.smoke.mjs` B1/B4 扩展断言 `computer_stop` 发出 `end_session(smoke-verify)`、resume 后本地验证先 `start_session(smoke-verify)` 且仍 satisfied；`tests/runtime-state.test.mjs` RS11 断言 dispose 发出主会话 `end_session(runtime-state)`。
+- **Phase 2 密码扫描短缓存（默认 `passwordScan:auto`）**：
+  - `lib/runtimeState.js` per-Agent RuntimeState 增加 `passwordScanCache` Map；`lib/passwordScan.js` 新增 `passwordScanFingerprint(target,elements)`（sha1：title + 元素数 + 每项 `element_index|role|label|is_password|enabled|selected|frame.x|y|w|h`，不含普通文本值）、`scanPasswordsCached`、`hasFreshPasswordScanCache`、`clearPasswordScanCache`。固定 TTL 10s（不滑动续期）、最多 16 条（FIFO 淘汰）、失败/超时（`null`）不缓存并删旧条目；命中仅复用 scan 结果，仍对新观察元素重新 `markElementsFromScan`。
+  - `lib/observe.js` `markStructuralPasswords` 改用 `scanPasswordsCached({pid, windowId, title, elements, timeoutMs:5000})`；取树前仅当 `!hasFreshPasswordScanCache(pid, windowId)` 才调用 `ensurePasswordScanReady` 预热，缓存命中时跳过 sidecar 预热与扫描。`lib/ops.js` `stop`/`resume` 调用 `clearPasswordScanCache`；apply/dispose 经 `resetRuntimeState()` 丢弃整个 RuntimeState。
+  - 离线守门：`tests/posture.smoke.mjs` H5 并入缓存断言（同指纹同窗口二次命中 `cached:true` 且返回同一 scan；frame 移动/标题变化/`is_password` 标志变化/TTL 过期/清空后均重扫；扫描失败不缓存且下次重试），检查总数保持 1512。
+  - 安全残余（如实记录）：缓存窗口固定最长 10s；若某个控件在该窗口内原地变为原生密码框且标题/角色/标签/几何/标志完全不变（UIA `IsPassword` 位翻转未被元素树体现），结构扫描最多延迟 10s 才重标；此间启发式（角色/标签/掩码）仍生效，stop/resume/apply 立即清缓存。该取舍为降低默认 `passwordScan:auto` 每次观察 284–570ms sidecar 成本的计划内权衡。
+  - 0.52.13 真机（安装驱动，WPF fixture，临时 adapter `passwordScan:auto`、`observeDedup:off`、`actionGuard:on`、`screen_observe({force:true})` 同窗口连续 3 次）：首次 **7160.1ms**（含冷启动/Add-Type），第 2 次 **379.6ms**，第 3 次 **356.7ms**（短缓存命中，跳过预热与扫描）；`computer_stop → computer_resume` 后再次观察 **1442.1ms**（缓存清空且 sidecar 重建，预热生效）；fixture 精确关闭。`node evals/probe-safety-runtime.mjs` **13/13 PASS**（结构密码标记、密码拒绝 type/set_value、stop/resume 后观察/点击、驱动错误恢复）。
+- **Phase 4 PNG 裁剪流式化（0.87 `screen_zoom` 本地裁剪）**：
+  - `lib/observe/png.js` `cropPng` 改为 async：IDAT 分片经 `createInflate({ chunkSize: 256*1024 })` 流式解压并尊重 `drain`；仅保留 `prev`/`line` 两个行缓冲逐行反滤波（行滤波 0–4），只把裁剪区行写入 `filtered` 输出缓冲后重编码 PNG，不再 `inflateSync` 整图 raw 或保存全量 `rows` 数组。输入校验/尺寸钳制/不支持格式与隔行拒绝/截断拒绝/像素语义不变；`lib/observe.js` `zoomLocalCrop` 改为 `await cropPng(...)`。
+  - 离线守门：`tests/driver.capabilities.mjs` C5 改 `checkAsync` 并 `await cropPng`；并入流式回归（2048×40 RGBA、行滤波 0–4 混合、3 个 IDAT 分片、跨 256KB inflate chunk 边界朝裁剪、逐像素比对；少 5 行截断压缩流 `rejects` `图像数据不完整`）；非法 PNG 改 `assert.rejects`。
+  - 临时验证/基准（不进仓库）：4 种颜色类型（0/2/4/6）× 行滤波轮换 0–4 × IDAT 分片 1/3 = **40/40** 像素用例通过；越界 rect 钳制正确；截断/坏签名拒绝。合成 2560×1600 RGBA PNG（3,142,186B）裁剪 500×400，临时脚本复刻旧 `inflateSync`+全量 rows 对照 5 次：旧 **60.3–65.3ms**、首轮 rssDelta 约 **52.0MB** / externalDelta 约 **52.0MB**；新流式 **44.7–47.2ms**、首轮 rssDelta 约 **17.7MB** / externalDelta 约 **5.5MB**，后续 rssDelta 约 **0–6MB**；输出 PNG 像素一致。
+- **Phase 3/5 评估（低风险才实施）**：
+  - 0.87 `serializeMcp` 保持按版本启用（0.87 daemon 拒绝并发 turn，必须串行）；未改 `cuaCall` 调用顺序、未延迟 `apply/resume` 的 `start_session`（会改变首个动作零延迟语义与测试契约），未改 observe 的 `driverAccess` 权限面探测，避免为未量化的收益引入协议/延迟回归。
+  - 未合并 PowerShell sidecar（跨 helper 生命周期/失败语义耦合，默认 off 无收益）、未改轨迹写入为异步（默认 `trajectoryFile` 关闭时零开销；开启时同步追加保持顺序/崩溃可见性）；缓存卫生已通过 per-Agent RuntimeState、TTL/容量、失败不缓存、stop/resume/apply 清理完成。
+- 检查与边界：离线 `npm test` exit 0（**42 套 / 1512 项 / 0 失败**）；`npm run check` exit 0（语法 **125/125**、docs:check 16、tasks 907）；`npm pack --dry-run --json` **131 文件**。真机 `evals/probe-safety-runtime.mjs` 13/13；`evals/probe-plugin-perf.mjs --profiles default --rounds 1 --instrument` 首轮 10/12，失败 2 项均为 `text_delivery_stalled`（`background_text`、`ptc_typeText`，目标未在 2s 内读输入，与本次改动路径无关）；单独定向复跑 `background_text` 1/1 PASS、`ptc_typeText` 2/2 PASS，完整复跑 11/12（仅 `ptc_typeText` 同一 `text_delivery_stalled`）而定向再次 2/2 PASS，`cleanupFailures=0`、`clipboardRestoreFailures=0`；此项目标焦点/桌面波动此前已存在，本轮未改 `type_text`/PTC 路径。本轮尝试重新下载 0.87.0 隔离 canary 复核 `screen_zoom` 流式裁剪与 verify session 重建，但本机到 GitHub 的 TLS 握手失败（schannel/Node fetch 均失败），**未重跑 0.87 真机 canary**；相关路径由离线 C5/tools.smoke/runtime-state 与 0.52 真机覆盖。未改用户 `~/.dsh`/web profile，未 tag/npm publish/部署。
+
+
+## 100. 2026-12-29 边界清理：有界会话收尾、密码缓存动作失效 + 5s TTL、probe 焦点稳定化与 0.87 真机复核
+
+- 范围：执行 §99 边界清理计划（Step 0 + P0-1/P0-2/P1-1/P1-2，P2/P3 评估后保留）；不改工具面（25）、配置键（39）、默认值/schema/安全语义，默认驱动仍 0.52.13（安装 daemon PID 43988 未覆盖）。本轮未 commit/push。
+- **P0-1 有界清理路径与 PNG 背压错误**：
+  - `lib/lifecycle.js` 新增 `WAIT_TIMED_OUT`/`waitBounded(promise, ms)`（总时长竞速，底层 promise 错误仍由调用方吞掉）；`disposePluginResources` 先 `waitBounded` 等待主 `end_session`（≤1000ms），仅在主会话及时收尾后用剩余预算（总预算约 1500ms）有界等待 `endLocalVerifySession`，避免 `cuaCall` 内 `ensureDriverInfo`/能力探测阻塞卸载。
+  - `lib/ops.js` `stop` 主 `end_session({timeoutMs:1000})` 外层加 `waitBounded(1000ms)`（超时形成“驱动会话结束未确认：end_session timeout (1000ms)”注记，仍锁存），`endLocalVerifySession(1000)` 同样有界等待，最坏等待约 2s。
+  - `lib/observe/png.js` 流式 pump 的背压等待改为监听 drain/close/error（移除 `events.once` 潜在悬挂）；`tests/driver.capabilities.mjs` C5 增加大 IDAT（level 0，~328KB）+ 首行未知滤波 9 的快速拒绝回归（2s timeout 内 reject）。
+  - 离线守门：`tests/tools.smoke.mjs` G4 并入 stop-fail + stop-timeout（stub 3s 延迟）断言，实测有界返回 1010ms 且锁存/注记正确；`tests/runtime-state.test.mjs` RS11 以 3s 慢 `end_session` stub 实测 `disposeElapsed≈1003ms < 2000ms`，仍发出主会话 `end_session(runtime-state)` 并清空 RuntimeState。
+- **P1-1 密码扫描短缓存安全收口**：
+  - `lib/passwordScan.js` `SCAN_CACHE_TTL_MS` 10s→**5s**（固定 TTL、16 条 FIFO、失败不缓存不变）。
+  - `lib/pipeline.js` 对 `INPUT_MUTATION_TOOLS`（click/double/right/type/set_value/key/scroll/drag/batch/clipboard/menu/hover/app_launch/activate/task）在 `impl` 执行前后各调用一次 `clearPasswordScanCache()`（异常/超时也在 finally 清）；PTC 内层通过 wrapped tool 执行同样覆盖。
+  - 离线守门（计数保持 42 套 / 1512 项）：`tests/posture.smoke.mjs` H5 增加 TTL 边界（5000ms 仍新鲜、5001ms 过期）、17 次写入后最旧键淘汰/最新键保留/重扫计数；`tests/runtime-state.test.mjs` RS11 验证填入缓存 → `computer_key` 动作清空、仅观察不清空。
+  - 安全残余更新：原地变为原生密码框且结构完全不变的最坏陈旧窗口由 10s 降为 **5s**；任何输入动作（含失败）会立即清空，stop/resume/apply 仍立即清空。
+- **P1-2 probe 焦点稳定化与 0.52 诊断**：
+  - 复现确认：`ptc_typeText` 在连续 PTC 序列后可能返回 `text_delivery_stalled`，但 WPF fixture 状态已写入 `PTC-OKSEED`（0.52 driver 读回确认假阴性；文本单元已插入，driver 明确警告可能仍会出现）；插件不自动重试、保持 fail-closed 回执。
+  - `evals/probe-plugin-perf.mjs` `ptc_typeText` 在 getState 后先 `activate` 并等待前台归属（最多 2s，未归属则再 activate）再等 250ms 输入，与 `ptc_selectText` 同一稳定化模式；details 增加 `activateOk`/`foregroundAfterActivate`，不改产品代码/API。
+  - 0.52.13 真机：`probe-plugin-perf --profiles default --rounds 1 --instrument` 连续两轮均 **12/12 PASS**（`cleanupFailures=0`、`clipboardRestoreFailures=0`；报告 `%TEMP%/cu-plugin-perf-cleanup-r1.json`、`%TEMP%/cu-plugin-perf-cleanup-r2.json`）；`probe-safety-runtime.mjs` **13/13 PASS**（结构密码标记/拒绝、stop/resume）。
+- **P0-2 0.87.0 隔离 canary 补跑（网络恢复，TLS 恢复）**：
+  - 下载官方 `cua-driver-rs-0.87.0-windows-x86_64.zip` 到 `%TEMP%/cua-driver-087-cleanup-20261229`，SHA-256 `bb8848127a1712ce7dba7a259a274a4aa01d6d0bcec3b62d6ab1cd298b29194d` 与 `checksums.txt` 一致；启动独立 daemon PID `4728`（socket `\\.\pipe\cua-driver-087-cleanup-test`），安装的 0.52.13 PID 43988 保持运行。
+  - `probe-plugin-perf --profiles default --rounds 1 --instrument`（注入隔离 0.87 bin/socket）：**12/12 PASS**（default 7 + default-ptc 5；`cleanupFailures=0`、`clipboardRestoreFailures=0`；报告 `%TEMP%/canary087-cleanup-default.json`）。
+  - 异步流式 PNG 裁剪真机：`evals/probe-from-zoom.mjs`（WinForms fixture，0.87）：`screen_zoom` `ok:true, fromZoom:true`，裁剪 160×100、坐标空间 `zoom-image-px`，from_zoom 图内 (80,50) 点击命中 marker（`clicked`）。
+  - 本地 verify 会话生命周期（0.87 WPF fixture，`CUA_SESSION=dsh-cleanup-verify`，通过 `cua-driver sessions --json` 读取）：apply 后 `[dsh-cleanup-verify]`；observe 后 main + cursor overlay；首次 verify 增加 `dsh-cleanup-verify-verify` 且 `satisfied`；`computer_stop` 后 **0 个会话**；`computer_resume` 后 `[dsh-cleanup-verify]`；第二次 verify 再次按需 `start_session` 重建验证会话且 `satisfied`；最终 stop 后 **0 个会话**；fixture 精确关闭 exitCode 0。
+  - 清理：`cua-driver stop --expected-pid 4728` 停止隔离 daemon，删除 `%TEMP%/cua-driver-087-cleanup-20261229`；确认仅本机安装 0.52.13（PID 43988）仍在运行，无 orphan sidecar/临时 canary。
+- **P2/P3 决策**：0.87 `serializeMcp` 为协议必需保持不变；未实施 lazy `start_session`（默认 `cursorTheme:'cua.default'` 与首次动作零延迟语义耦合，需先行测量收益）；未调整 `driverAccess`/observe 调用顺序；sidecar 合并与轨迹异步继续延后（默认 off/单一常驻 sidecar，无量化收益）。
+- 检查：离线 `npm test` exit 0（**42 套 / 1512 项 / 0 失败**）；`npm run check` exit 0（语法 **125/125**、docs:check 16、tasks 907）；`npm pack --dry-run --json` **131 文件**；`git diff --check` 通过（仅 LF/CRLF 提示）。临时探针/测试报告（`%TEMP%/cu-plugin-perf-*.json`、`npm-test-phase124.txt`、`npm-pack-phase124.json*`、`cu-check-final.txt` 及本次 cleanup/canary 报告）在复核后按精确文件名清理；未改用户 `~/.dsh`/web profile，未 tag/npm publish/部署。

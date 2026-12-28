@@ -7,7 +7,7 @@
 
 > **2026-12-17 未发布工作树增量**：`apply`/`computer_stop`/`computer_resume` 递增会话 generation，`runGuarded`/`cuaCall`/`cuaDeliver`/`foreground`/`snapshot` 在派发与状态提交前校验，跨代返回 `[generation_stale]` 并清快照；动作后可选 `settle_ms`/`observe_after`/`expect_effect`/`verify_region` 经 `lib/readback.js` 顺序执行；`computer_batch`（`batchMode:on`）逐步骤调用包装后的隐藏工具并检查快照/generation；`visualEnhance:auto` 时 OCR/像素/弹窗 helper 懒启动并在 `lib/lifecycle.js` 清理；默认 off/auto 路径下新增 helper 零 spawn。
 
-> **2026-12-29 增量**：0.87 观察/验证/PTC 路径——`screenZoom` 本地裁剪走 `lib/observe/png.js`（失败回退整窗）；`verifyOnce` 在 `caps.verifyStateTool===false` 时调用 `lib/verifyLocal.js` 的本地只读三态等价（独立 session，不替换主快照 token）；PTC `paste` 在 `clipboard_write` 后等待 400ms 再 `Ctrl+V`（规避 Windows 剪贴板争用/WPF `CLIPBRD_E_CANT_OPEN`，不自动重试）；`fastMode:balanced` 仅在默认/ax、大树上自动有界观察（详见 CONFIGURATION §5.6）。
+> **2026-12-29 增量**：0.87 观察/验证/PTC 路径——`screenZoom` 本地裁剪走 `lib/observe/png.js`（失败回退整窗；`cropPng` 异步流式 `createInflate` 逐行裁剪，仅保留上一行+裁剪区）；`verifyOnce` 在 `caps.verifyStateTool===false` 时调用 `lib/verifyLocal.js` 的本地只读三态等价（独立 session，不替换主快照 token；stop/dispose 尽力 `end_session`，下次验证按需 `start_session`）；PTC `paste` 在 `clipboard_write` 后等待 400ms 再 `Ctrl+V`（规避 Windows 剪贴板争用/WPF `CLIPBRD_E_CANT_OPEN`，不自动重试）；`fastMode:balanced` 仅在默认/ax、大树上自动有界观察（详见 CONFIGURATION §5.6）；密码扫描 5s 结构指纹短缓存（同窗口重复观察命中时跳过 sidecar 预热/扫描，任意 `INPUT_MUTATION_TOOLS` 动作前后与 stop/resume/apply 清空，失败不缓存；EVIDENCE §99/§100）；`stop`/`dispose` 的会话收尾由 `waitBounded` 限制总等待。
 
 ## 1. 总览
 
@@ -48,7 +48,7 @@ eval（S1-S4）:
 - 插件从 profile 的 `node_modules/dsh-win-computer-use`（junction 到仓库）解析；`inject=['tools']` 使 fiber 等 ToolsService。
 - `apply()` 顺序：
   1. `resetSessionForApply('plugin apply')`：`resetRuntimeState()`、`resetWindowMap()`、`resetCursorMotion()`、`resetBackgroundInput()`、`stopPersistentHelpers()`（stop privateDrag/nativeUia/passwordScan + stop MCP transport）、`resetNativeButtonTrigger()`、`resetPolicySession()`；
-  2. 若宿主提供 `ctx.effect`，注册 `disposePluginResources('plugin dispose')` 卸载清理（停止后台输入、重置运行时/窗口/光标/按钮/策略、停止 sidecar/MCP）；0.2.2/测试 fake ctx 无 `effect` 时安全跳过；
+  2. 若宿主提供 `ctx.effect`，注册 `disposePluginResources('plugin dispose')` 卸载清理（先尽力 `end_session` 主/本地验证会话，再停止后台输入、重置运行时/窗口/光标/按钮/策略、停止 sidecar/MCP）；0.2.2/测试 fake ctx 无 `effect` 时安全跳过；
   3. 解析 `surfaceMode`（`expand` 在缺 `AgentToolRegistry`/`include` 时降级为 `dispatcher` 并记录 warning）；归一化 Config；
   4. `configureDriverProfile(cfg.driverProfile)` + fire-and-forget `cuaWarmup()`；异步 `cuaCall('start_session', {session: CUA_SESSION})` 与光标主题 `set_agent_cursor_theme`（失败回退 `cua.default`）；
   5. 创建 stop latch（`createOpsState`）、expand surface 状态机、`trajectoryStart({file: DSH_CU_TRAJECTORY_FILE || trajectoryFile})`、pipeline；
@@ -136,7 +136,7 @@ screenObserve(ctx, args, cfg, exec)
   -> rawElements.filter(isActionable)
   -> query 非空？清除旧快照、只读分支（不缓存/不 diff/不 dedup，snapshotId=null）
   -> resolveObserveMode（ax / native / vision；树空/降级自动降级）
-  -> markStructuralPasswords（Windows 持久 sidecar，max 5s；前端仅与取树并行做 sidecar ready 预热，实际 {hwnd} 扫描仍在取树后；失败→启发式）
+  -> markStructuralPasswords（Windows 持久 sidecar，max 5s；5s 结构指纹缓存命中复用 scan 且跳过预热/扫描，未命中才与取树并行 ensurePasswordScanReady 并在取树后扫描；失败→启发式；输入动作前后清缓存由 pipeline 负责）
   -> diffObserve（密码标记之后；默认 commitHistory=true）
   -> consumedBefore / suspectBefore（在 cacheSnapshot 之前捕获）
   -> cacheSnapshot（entries x/y 减 screenOrigin，替换当前 Agent 快照）
@@ -271,6 +271,7 @@ verifyOnce(ctx, { pid?, window_id, expect, include_screenshot? }, cfg, runtime)
          -> lib/verifyLocal.js verifyStateLocal：
               list_windows({})（窗口存在/bounds 以窗口外框为准）
               -> 有元素谓词或 include_screenshot 时，用独立 session `${CUA_SESSION}-verify` 调 get_window_state
+                 （stop/dispose 后首次使用先按需 start_session 重建验证会话；end_session 不触碰主会话）
                  （tree_format:"elements" 或 capture-only PNG；不替换主动作 session 的 element token）
               -> parseLocalPredicate 严格校验（空 selector/未知字段/越界 tolerance 等 → invalid_predicate）
               -> evaluateLocalWindow / evaluateLocalElement：
@@ -305,7 +306,7 @@ ensureDriverInfo（--version/status，进程级缓存 + generation guard）
 - 0.52+ 的**像素** click/drag/scroll 与 `zoom` 需要截图上下文：快照无 capture 时先发 `get_window_state(include_accessibility_tree:false, include_screenshot:true)` 的 capture-only 读。它只截图、不 walk UIA，**保留 snapshot/token**；0.23.2 没有该参数，退回 `max_elements:1`（会替换 index map，`markTokensStale`）。native 观察的截图只用于模型展示，不算 click capture；`pointerCaptureReady` 只由显式 capture-only/旧预取/zoom 置 true。
 - 非零退出 + JSON（如 `background_unavailable`）解析成 `DriverCallError.value`；动作类当回执值继续升级，观察类仍抛错走降级。
 - 持久 MCP 与 sidecar 子进程/stdio 在空闲时 unref、启动握手或有请求在途时 ref：dsh 0.3.0-rc.3 起 headless 等宿主在回合结束后自然退出，不会被空闲持久进程挂住，同时等待驱动响应期间事件循环保持存活（EVIDENCE §63）。
-- 观察侧进程级 `driverAccess` 缓存（30s TTL/在途合并，apply/reset 清除）与密码 sidecar ready 预热（`ensurePasswordScanReady`，不提前扫描 hwnd；`passwordScan:off` 零 spawn）用于隐藏首次权限探测/Add-Type 冷启动；PTC 显式 windowId+新鲜快照时直接复用快照应用/窗口身份，不引入跨调用缓存（EVIDENCE §64）。
+- 观察侧进程级 `driverAccess` 缓存（30s TTL/在途合并，apply/reset 清除）与密码 sidecar ready 预热（`ensurePasswordScanReady`，不提前扫描 hwnd；`passwordScan:off` 零 spawn；若当前窗口在 5s 密码扫描短缓存内则跳过预热；输入动作前后由 pipeline 清缓存）用于隐藏首次权限探测/Add-Type 冷启动；PTC 显式 windowId+新鲜快照时直接复用快照应用/窗口身份，不引入跨调用缓存（EVIDENCE §64/§99）。
 - `cuaCall` 的异常处理：`session_ended`（非 start_session）→ 重新 `start_session` 自愈一次并重发；`get_window_state` 的 `tree_format` 不识别 → 学习后去掉字段重试一次；结构化值工具 → 把 `err.value` 归一化返回；其余学习错误后抛出。
 - 完整能力矩阵与错误分类见 [DRIVER-SDK](DRIVER-SDK.md)。
 

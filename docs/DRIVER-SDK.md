@@ -2,7 +2,7 @@
 
 > 目的：让插件在用户安装的**不同 cua-driver 版本**上保持同一套内部语义，并记录持久 MCP 传输、请求/响应归一化、能力探测与错误分类的内部规范。
 > 读者：维护者、驱动适配者、排障者。
-> 状态：当前实现｜最后核对 2026-12-28（实测 0.23.2 → 0.52.13；0.53.0 按发布说明预留，未真机验证；2026-12-28 对 0.87.0 完成隔离 canary 与三轮适配层：MCP 串行化、CLI `--socket`、hotkey→press_key、move_cursor→hover、zoom 本地 PNG 裁剪+from_zoom 1:1 映射、verify_state 本地只读谓词等价、foreground_changed/background_occluded 归一化、bring_to_front 十六进制 HWND 归一化、type_text 前台预激活；**默认仍只支持 0.52.13，不覆盖/升级安装驱动，0.87 尚未做全量 oracle/L1/L2 回归**，详见 [EVIDENCE](EVIDENCE.md) §90/§93–§97；Windows 0.52+ 默认持久 MCP stdio，初始化失败/旧驱动回退 CLI）。
+> 状态：当前实现｜最后核对 2026-12-29（实测 0.23.2 → 0.52.13；0.53.0 按发布说明预留，未真机验证；2026-12-28 对 0.87.0 完成隔离 canary 与三轮适配层：MCP 串行化、CLI `--socket`、hotkey→press_key、move_cursor→hover、zoom 本地 PNG 裁剪+from_zoom 1:1 映射、verify_state 本地只读谓词等价、foreground_changed/background_occluded 归一化、bring_to_front 十六进制 HWND 归一化、type_text 前台预激活；**默认仍只支持 0.52.13，不覆盖/升级安装驱动，0.87 尚未做全量 oracle/L1/L2 回归**，详见 [EVIDENCE](EVIDENCE.md) §90/§93–§97；Windows 0.52+ 默认持久 MCP stdio，初始化失败/旧驱动回退 CLI）。
 > 相关文档：[COMPATIBILITY](COMPATIBILITY.md) · [WINDOWS](WINDOWS.md) · [ERRORS](ERRORS.md) · [RUNTIME-PIPELINE](RUNTIME-PIPELINE.md) · [ARCHITECTURE](ARCHITECTURE.md) · [EVIDENCE](EVIDENCE.md)。
 
 > **2026-12-17 未发布工作树增量**：`lib/cua.js` 的 `cuaCall`/`cuaDeliver` 在派发前后校验 `sessionGeneration`，跨代返回 `[generation_stale]` 且不提交状态；驱动接口/能力探测/错误分类未变；新增的 DWM/宿主扫描/OCR/像素/弹窗脚本属于插件 helper（非驱动工具），不改变默认驱动请求/坐标空间；`screen_observe` 帧 hash/尺寸元数据与 `imageDedup` 只作用于插件侧附件/截图 flow。
@@ -48,7 +48,7 @@ initialize → notifications/initialized → tools/call（可并发多个 id）
 - 回退：`startChild()` 初始化失败/启动失败/握手超时会设置 `disabled=true`，`rawCall` 自动回退每次固定 argv CLI `call` 并记忆；`CUA_DRIVER_TRANSPORT=cli` 可强制旧路径；`CUA_DRIVER_TRANSPORT=mcp` 可强制 MCP；非 Windows 默认 CLI。
 - 生命周期边界：显式 `stop()`/dispose（由 `stopDefaultTransport` 调用）会以启动 token 结算 pending start、清理 readiness timer、generation 保护旧子进程事件、reject inflight 与 pending 请求；因 stop 产生的错误带 `stopped` 标记，`rawCall` **不对它置 disabled 或回退 CLI**；真正的初始化失败/超时仍走 CLI 回退。`mode` getter 反映 `enabled`/`disabled`（`'mcp'` 或 `'cli-fallback'`）；已移除 `__logWarning` 等死调用。
 - 会话：MCP 请求与 CLI 共用 `CUA_SESSION`（默认 `dsh-win-computer-use-<pid>`，避免旧固定标签的 MCP transport lease `session_unavailable`）；`get_window_state` 的请求映射注入 `session`。
-- 清理集成：`computer_stop` 先经 `cuaCall('end_session')` 收尾，再 `stopDriverTransport('computer_stop')` 停止 MCP 子进程；`computer_resume` 调用 `start_session` 触发重连/重建；`apply` 与卸载 dispose 经 `lib/lifecycle.js` 停止上一轮 transport。版本/状态探测仍走一次性 CLI `runOnce`（只读固定 argv）。
+- 清理集成：`computer_stop` 先经 `cuaCall('end_session', { session: CUA_SESSION })` 收尾，再尽力 `endLocalVerifySession(1000)` 结束 0.87 本地验证独立会话并 `clearPasswordScanCache()`，然后 `stopDriverTransport('computer_stop')` 停止 MCP 子进程；`computer_resume` 调用 `start_session` 触发重连/重建并清密码扫描缓存；`apply` 与卸载 dispose 经 `lib/lifecycle.js` 停止上一轮 transport（dispose 前以 `waitBounded` 有界等待结束主/本地验证会话，总预算约 1.5s、失败不影响卸载；stop 主 end_session 与本地验证会话各自 1000ms 有界等待，超时仍锁存并注记）。版本/状态探测仍走一次性 CLI `runOnce`（只读固定 argv）。
 
 ### 1.2 transport 内部接口
 
@@ -94,7 +94,7 @@ initialize → notifications/initialized → tools/call（可并发多个 id）
 
 ### 2.3 `zoom`
 
-统一 `{ screenshot_png_b64, width, height, mime_type }`；接受 `mime_type|screenshot_mime_type|mime|format`。`screen_zoom` 用归一后的 MIME，不再写死 JPEG。0.87 移除 `zoom` 工具：`screenZoom` 先用 `get_window_state(include_accessibility_tree:false, include_screenshot:true, screenshot_format:"png")` 取整窗 PNG，由插件内联纯 Node PNG 裁剪（`node:zlib` only，8-bit 非隔行灰度/RGB/灰度+α/RGBA、行滤波 0–4）按 PNG 实际像素空间裁剪并返回 `fromZoom:true` / `coordinateSpace=zoom-image-px`（无驱动 padding/缩放）；`from_zoom` 坐标由 `mapLocalZoomPoint` 1:1 映射回窗口截图坐标后按普通坐标派发（0.87 `click` 不接受 `from_zoom` 参数）；`noteZoom` 保存基础 `local/windowRect`，要求同 pid/window 且 zoom 不早于当前观察。PNG 不可用/裁剪失败仍回退整窗直读（`fromZoom:false`）。
+统一 `{ screenshot_png_b64, width, height, mime_type }`；接受 `mime_type|screenshot_mime_type|mime|format`。`screen_zoom` 用归一后的 MIME，不再写死 JPEG。0.87 移除 `zoom` 工具：`screenZoom` 先用 `get_window_state(include_accessibility_tree:false, include_screenshot:true, screenshot_format:"png")` 取整窗 PNG，由插件内联纯 Node PNG 流式裁剪（`lib/observe/png.js` `cropPng` 异步 `createInflate` 逐行反滤波，仅保留上一行+裁剪区，不落整图 raw/rows；`node:zlib` only，8-bit 非隔行灰度/RGB/灰度+α/RGBA、行滤波 0–4）按 PNG 实际像素空间裁剪并返回 `fromZoom:true` / `coordinateSpace=zoom-image-px`（无驱动 padding/缩放）；`from_zoom` 坐标由 `mapLocalZoomPoint` 1:1 映射回窗口截图坐标后按普通坐标派发（0.87 `click` 不接受 `from_zoom` 参数）；`noteZoom` 保存基础 `local/windowRect`，要求同 pid/window 且 zoom 不早于当前观察。PNG 不可用/裁剪失败仍回退整窗直读（`fromZoom:false`）。
 
 ### 2.4 回执与拒绝
 
@@ -106,7 +106,7 @@ initialize → notifications/initialized → tools/call（可并发多个 id）
 - 0.87 的 `foreground_changed`（`effect:'unverifiable'` + `error` 文案说 click was sent/do not repeat）在 `v087` 归一化时把 `error` 降为 `warning`，保留 unverifiable 而不是误判引擎拒绝；
 - 0.87 的 `bring_to_front` 把 `previous_fg_hwnd/now_fg_hwnd/target_hwnd` 返回为十六进制字符串（如 `"0x710174c"`）；`normalizeReceipt` 将这类字符串归一为数字 HWND，否则插件恢复原前台时把字符串当 `window_id` 被驱动判越界（`bring_to_front_window_id_out_of_range`），前台动作后原前台未恢复；
 - `cuaDeliver` 对 `caps.v087` 的 `type_text` 在强制前台/L2 前台重试前先 `bring_to_front` → foreground 输入 → 恢复原前台（`bringToFrontAndRun` preflight）；规避 0.87 驱动在目标原本非前台时“激活后立即 SendInput”丢首字符（WPF 实测 `BG-OK` → `G-OK`）；受 `escalationGate` 系统输入策略与 generation 校验约束，0.52 行为不变；
-- `v087` 无 `verify_state`：`lib/verifyLocal.js` `verifyStateLocal`（由 `lib/ops.js` `verifyOnce` 调用）在本地对 `element`（selector role/label_contains、exists、enabled、selected、value_equals）与 `window`（exists、bounds/tolerance_px）谓词做只读三态求值：`list_windows({})` 取窗口是否存在/bounds（与 0.52 verify 观察一致），需要元素或 `include_screenshot` 时用**独立 session** `${CUA_SESSION}-verify` 调 `get_window_state`（`tree_format:"elements"`, `max_elements:2000` 或 capture-only PNG），不替换主 session 的 element token；无匹配 `exists:true` → `unknown(observation_unavailable)`（缺失不可证明），不支持的字段/值 → `unknown(unsupported_predicate)`，非法形状 → `unknown(invalid_predicate)`，enabled/value_equals 不符 → `unsatisfied`，窗口不存在 → `unsatisfied`；`list_windows`/`get_window_state` 异常 → unknown；单次只读采样（不模拟驱动 stable_samples 等待），`include_screenshot` 复用 `verifyOnce` attachments 保存 PNG；角色匹配经 `lib/roles.js` `roleKey`/`roleDisplay` 统一规范（接受规范英文与中文别名；0.52 驱动只接受规范英文，属等价增强）；
+- `v087` 无 `verify_state`：`lib/verifyLocal.js` `verifyStateLocal`（由 `lib/ops.js` `verifyOnce` 调用）在本地对 `element`（selector role/label_contains、exists、enabled、selected、value_equals）与 `window`（exists、bounds/tolerance_px）谓词做只读三态求值：`list_windows({})` 取窗口是否存在/bounds（与 0.52 verify 观察一致），需要元素或 `include_screenshot` 时用**独立 session** `${CUA_SESSION}-verify` 调 `get_window_state`（`tree_format:"elements"`, `max_elements:2000` 或 capture-only PNG），不替换主 session 的 element token；模块记录该会话是否使用及是否需要在下次验证前 `start_session`（stop/dispose 后重建），`computer_stop`/插件 dispose 会以 `waitBounded` 有界等待（总预算约 1–1.5s）尽力 `end_session` 清理，避免 daemon 会话累积；无匹配 `exists:true` → `unknown(observation_unavailable)`（缺失不可证明），不支持的字段/值 → `unknown(unsupported_predicate)`，非法形状 → `unknown(invalid_predicate)`，enabled/value_equals 不符 → `unsatisfied`，窗口不存在 → `unsatisfied`；`list_windows`/`get_window_state` 异常 → unknown；单次只读采样（不模拟驱动 stable_samples 等待），`include_screenshot` 复用 `verifyOnce` attachments 保存 PNG；角色匹配经 `lib/roles.js` `roleKey`/`roleDisplay` 统一规范（接受规范英文与中文别名；0.52 驱动只接受规范英文，属等价增强）；
 - 保留 `previous_fg_hwnd`/`route`/`foreground_restored` 等未知字段。
 
 `engineRefusal` 识别的负向词汇：

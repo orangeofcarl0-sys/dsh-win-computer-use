@@ -2,12 +2,14 @@
 
 > 目的：说明模块边界、工具面、请求/观察/动作管线、快照与状态隔离、投递链、委派、持久 helper 与扩展不变量。
 > 读者：要改代码、做代码审查或排查行为的人。
-> 状态：当前实现｜最后核对 2026-12-29（0.9.0 已发布；含 dsh 0.3.0-rc.3 兼容/审批超时/输入锁存、C28、C23 探针与对比扩展；2026-12-27 dsh 0.4.0-rc.1 官方 CU 差异审计、链路核对与基础测试见 [EVIDENCE §81](EVIDENCE.md)；2026-12-24 dsh 0.4.0-alpha.1 迁移与基础验证见 §77，rc.5 历史见 §76；默认路径持久化与生命周期/状态隔离修复自 0.8.0 起；结构收敛阶段 0–4 已实施，阶段 3 中 `screenZoom` 仍保留在 `observe.js` 以共享降级链；2026-12-29 增量边界收敛见 [STRUCTURE-REVIEW](STRUCTURE-REVIEW.md) §12）。
+> 状态：当前实现｜最后核对 2026-12-29（0.9.0 已发布；含 dsh 0.3.0-rc.3 兼容/审批超时/输入锁存、C28、C23 探针与对比扩展；2026-12-27 dsh 0.4.0-rc.1 官方 CU 差异审计、链路核对与基础测试见 [EVIDENCE §81](EVIDENCE.md)；2026-12-24 dsh 0.4.0-alpha.1 迁移与基础验证见 §77，rc.5 历史见 §76；默认路径持久化与生命周期/状态隔离修复自 0.8.0 起；结构收敛阶段 0–4 已实施，阶段 3 中 `screenZoom` 仍保留在 `observe.js` 以共享降级链；2026-12-29 增量边界收敛见 [STRUCTURE-REVIEW](STRUCTURE-REVIEW.md) §12；同日性能优化（会话收尾/密码扫描短缓存/PNG 流式裁剪）见 EVIDENCE §99）。
 > 相关文档：[RUNTIME-PIPELINE](RUNTIME-PIPELINE.md) · [TOOLS](TOOLS.md) · [CONFIGURATION](CONFIGURATION.md) · [ERRORS](ERRORS.md) · [SECURITY](SECURITY.md) · [STRUCTURE-REVIEW](STRUCTURE-REVIEW.md) · [DESIGN-PRINCIPLES](DESIGN-PRINCIPLES.md) · [CAPABILITY-MAP](CAPABILITY-MAP.md) · [docs/README](README.md)。
 
 > **2026-12-17 未发布工作树增量**：新增 `lib/readback.js`（settle/observe_after/expect_effect/readback 共享后处理）、`lib/batch.js`（opt-in `computer_batch`）、`lib/pixelEffect.js` + `lib/visual/{ocr,pixel,popup,expect}.js`（默认 off 视觉增强）、`lib/hostWindow.js` + `lib/windowsFrame.js` + `lib/observe/frames.js`；`lib/runtimeState.js` 增加 `sessionGeneration`（apply/stop/resume 递增）与 per-Agent `frames/windowFrames/visualExpect`；`lib/pipeline.js` 在动作前后校验 generation 并在跨代时清快照；`lib/lifecycle.js` 的 `stopSidecarHelpers` 纳入 OCR/像素 helper；`lib/toolCatalog.js` 25 工具 / 6 组 23 隐藏（observe 2 / actions 10 / apps 3 / verify 2 / ops 5 / task 1）。
 
 > **2026-12-29 结构梳理与增量**：0.87 适配新增 `lib/observe/png.js`（纯 Node PNG 区域裁剪，`screenZoom` 本地回退调用）、`lib/verifyLocal.js`（0.87 本地 `verify_state` 三态等价，独立 `${CUA_SESSION}-verify` session 不替换主动作 token）、`lib/roles.js` 导出 `roleKey`/`roleDisplay`（本地化角色别名→规范键/显示名）；`lib/ptc/tool-interact.js` `paste` 在 `clipboard_write` 后加 400ms 有界沉降再 `Ctrl+V`；`lib/config.js` opt-in `fastMode`（39 键）。结构复审见 [STRUCTURE-REVIEW](STRUCTURE-REVIEW.md) §12；`lib/**/*.js` 78 文件 / ~20.3k 行 / 0 循环依赖，基线语法 125/125、pack 131 文件。
+
+> **2026-12-29 性能与占用优化（EVIDENCE §99/§100）**：`lib/verifyLocal.js` 记录独立验证会话并在 stop/dispose 尽力 `end_session`、下次本地验证按需 `start_session`；`lib/passwordScan.js` 增加 per-Agent 短缓存（结构指纹 + 固定 5s TTL + 最多 16 条；`stop/resume/apply` 与任意 `INPUT_MUTATION_TOOLS` 动作前后清空；失败不缓存）；`lib/observe/png.js` `cropPng` 改异步流式 `createInflate` 逐行裁剪（不保留整图 raw/rows，8-bit 非隔行/滤波 0–4 语义不变）；`lib/lifecycle.js`/`lib/ops.js` 用 `waitBounded` 限制 stop/dispose 的会话收尾总等待。默认值/工具面/配置键（25/39）不变。
 
 ## 1. 目标与非目标
 
@@ -78,11 +80,11 @@ flowchart LR
 |---|---|---|
 | `index.js` | `Config`、`apply`、`toolDefinitions`：组合根；apply 生命周期、工具编译/注册、expand 与 PTC 桥接、日志 | 全部 lib |
 | `lib/config.js` | `Config`、`normalizeConfig`：39 个配置键 schema 与内部 cfg 归一化（默认值/正则/autonomy） | dispatcher / policy |
-| `lib/pipeline.js` | `createPipeline`：stop 锁存 → 全局输入安全锁存检查（输入类工具）→ 未知参数 → guard → 策略（authorizeAction）→ 重复抑制 → 实现 → 注记；超时/异常回执与 PTC rejection；`runWithRuntime` 包裹 | runtimeState / toolCatalog / guard / authorize / loopGuard / receipt / ptc.protocol / cua / ops |
+| `lib/pipeline.js` | `createPipeline`：stop 锁存 → 全局输入安全锁存检查（输入类工具）→ 未知参数 → guard → 策略（authorizeAction）→ 重复抑制 → 实现 → 注记；超时/异常回执与 PTC rejection；`runWithRuntime` 包裹；`INPUT_MUTATION_TOOLS` 执行前后清空密码扫描短缓存 | runtimeState / toolCatalog / guard / authorize / loopGuard / receipt / ptc.protocol / cua / ops / passwordScan |
 | `lib/authorize.js` | `authorizeAction`：`evaluatePolicy` → 审计日志 → `resolvePolicyDecision`（传入 `autonomy.approvalTimeoutMs`）的共享授权入口（普通工具与 PTC native 共用） | policy / trajectory |
 | `lib/tool-defs/*.js` | 五组工具定义（`observe`/`actions`/`task`/`ops`/`meta`）与共享 schema 常量 | observe / actions / task / ops / cua / policy / dispatcher |
 | `lib/observe.js` | `screenObserve`、`screenZoom`（编排与降级链）、`refreshSnapshotState`、`dedupEvaluate`、`dedupReset`、`driverAccess`（进程级缓存/并行）、`captureWindowBytes`、`noteZoom`/`clearZoom`/`getLastZoom`/`mapLocalZoomPoint` | cua / snapshot / attach / vision / passwordScan / roles / capture / runtimeState / request-scope / observe.* / observe/png |
-| `lib/observe/png.js` | `readPngHeader`、`cropPng`：纯 Node PNG 裁剪（仅 8-bit 非隔行灰度/RGB/灰度+α/RGBA，行滤波 0–4，zlib only；无依赖/helper/临时文件） | node:zlib |
+| `lib/observe/png.js` | `readPngHeader`、`cropPng`：纯 Node PNG 流式裁剪（异步 `createInflate` 逐行反滤波，双缓冲仅保留上一行+裁剪区输出；仅 8-bit 非隔行灰度/RGB/灰度+α/RGBA，行滤波 0–4，zlib only；无依赖/helper/临时文件） | node:zlib |
 | `lib/observe/format.js` | 角色缩写、安全字符串、坐标/几何与格式化纯函数 | roles |
 | `lib/observe/target.js` | `pickObserveTarget`、排序/别名、覆盖层与 shell 表面过滤、`currentPrefetchedWindows` 复用 | cua / windowMap / snapshot / request-scope / format |
 | `lib/observe/diff.js` | `diffObserve`（`commitHistory` 可关）、`dedupEvaluate`、`dedupReset`、`dedupStateSize`、`clearAppIdentityCache`（RuntimeState 存储） | crypto / runtimeState / snapshot / format |
@@ -95,10 +97,10 @@ flowchart LR
 | `lib/nativeButtonTrigger.js` | `tryNativeButtonClick`、`resetNativeButtonTrigger`：标准 Win32/WinForms Button 唯一匹配与 `BM_CLICK`；默认 off；10s latch | sidecar / `tools/native-button.ps1` |
 | `lib/backgroundInput.js` | `tryBackgroundClick`、`tryBackgroundType`、`tryBackgroundKey`、`stopBackgroundInput`、`resetBackgroundInput`、`createBackgroundInputClient`、`createShowWindowNative`、`screenPointOfTarget` | sidecar / `tools/background-input.ps1` |
 | `lib/inputGap.js` | `needsInputGap`、`inputGapGate`：可选 `inputGapMs` 前台/系统输入前等待用户停止键鼠 | backgroundInput |
-| `lib/passwordScan.js` | `scanPasswords`、`createPasswordScanner`、`ensurePasswordScanReady`、`stopPasswordScan`、`markElementsFromScan`：持久 UIA sidecar 的结构密码扫描与坐标标记、仅启动就绪预热；失败/超时→null | sidecar / `tools/uia-password-scan.ps1` |
+| `lib/passwordScan.js` | `scanPasswords`、`createPasswordScanner`、`ensurePasswordScanReady`、`stopPasswordScan`、`markElementsFromScan`、`passwordScanFingerprint`、`scanPasswordsCached`、`hasFreshPasswordScanCache`、`clearPasswordScanCache`：持久 UIA sidecar 的结构密码扫描与坐标标记、仅启动就绪预热；per-Agent 5s/TTL+结构指纹短缓存（失败不缓存、最多 16 条；动作前后与 stop/resume/apply 清空）；失败/超时→null | sidecar / `tools/uia-password-scan.ps1` |
 | `lib/sidecar.js` | `runSidecarJson`、`createPersistentSidecar`（含 `ensureReady` 仅启动预热）、`powershellArgv`、`powershellExecutable`、`helperTempDir`、`IS_WINDOWS`：唯一 PowerShell 进程边界；持久子进程/stdio 空闲时 unref、有请求时 ref（不阻止 rc.3+ 宿主自然退出） | node:child_process |
-| `lib/lifecycle.js` | `stopSidecarHelpers`、`stopDriverTransport`、`stopPersistentHelpers`、`resetSessionForApply`、`disposePluginResources` | runtimeState / windowMap / human / backgroundInput / ptc.native / passwordScan / privateDrag / driver.transport / nativeButtonTrigger / policy |
-| `lib/runtimeState.js` | `runtimeFor`、`currentRuntime`、`runWithRuntime`、`resetRuntimeState`：per-Agent `WeakMap<Agent, RuntimeState>` + `AsyncLocalStorage`；无上下文只用 `defaultRuntime`（无 `lastActive` 回退）；另含进程级全局输入安全锁存 `markInputCleanupSuspect`/`inputCleanupSuspect`/`clearInputCleanupSuspect`（清理失败跨 Agent 阻断输入，apply 清除）与进程级驱动权限面缓存（30s TTL/在途合并，reset 清除） | node:async_hooks |
+| `lib/lifecycle.js` | `stopSidecarHelpers`、`stopDriverTransport`、`stopPersistentHelpers`、`resetSessionForApply`、`disposePluginResources`（卸载前有界等待结束主/本地验证 session，总预算约 1.5s）、`waitBounded`/`WAIT_TIMED_OUT` | runtimeState / windowMap / human / backgroundInput / ptc.native / passwordScan / privateDrag / driver.transport / nativeButtonTrigger / policy / cua / verifyLocal |
+| `lib/runtimeState.js` | `runtimeFor`、`currentRuntime`、`runWithRuntime`、`resetRuntimeState`：per-Agent `WeakMap<Agent, RuntimeState>` + `AsyncLocalStorage`；无上下文只用 `defaultRuntime`（无 `lastActive` 回退）；RuntimeState 含 `passwordScanCache` 短缓存；另含进程级全局输入安全锁存 `markInputCleanupSuspect`/`inputCleanupSuspect`/`clearInputCleanupSuspect`（清理失败跨 Agent 阻断输入，apply 清除）与进程级驱动权限面缓存（30s TTL/在途合并，reset 清除） | node:async_hooks |
 | `lib/request-scope.js` | `runWithRequestScope`、`scopeLookup`、`invalidateRequestScope`、`withPrefetchedWindows`、`currentPrefetchedWindows`：单次请求 apps/windows 缓存与预取窗口上下文；observe 与 PTC 共用；无跨调用缓存 | node:async_hooks |
 | `lib/snapshot.js` | `setSnapshot`、`resolveToken`、`resolveWindow`、`validateSnapshotId`、`markConsumed`、`markSuspect`、`freshnessGate`、`markInputUnconfirmed`/`getInputUnconfirmed`/`clearInputUnconfirmed`、`noteScreenshotSize`、`relativeFrame`/`relativeToPixels` | runtimeState |
 | `lib/loopGuard.js` | `checkRepeat`、`noteObserveChange`、`resetLoopGuard`：同窗口/目标/投递模式 5s 重复点击抑制；状态在 RuntimeState | human / runtimeState |
@@ -121,8 +123,8 @@ flowchart LR
 | `lib/receipt.js` | `receipt`、`refusalReceipt`、`timeoutReceipt`、`settleAction`、`UNVERIFIED_NOTE`、`SUSPECTED_NOOP_NOTE`、`INPUT_UNVERIFIED_NOTE`、`SET_VALUE_NOTE`、`ACTION_META` | cua / engine / snapshot |
 | `lib/menu.js` / `lib/menuPath.js` | 菜单角色/顶层菜单判定；路径解析（`/`、`›`、`>`、`->`、`→`） | — |
 | `lib/keyFallback.js` | `canonicalKey`、`isFallbackKey`、`tryXamlKeyFallback`、`xamlKeyGuidance` | cua / snapshot / windowMap |
-| `lib/ops.js` | `createOpsState`、`gate`、`stop`、`resume`、`verifyOnce`、`waitFor`、`clipboard`、`menu`、`hover`；`verifyOnce` 按能力选择驱动 `verify_state` 或 `verifyStateLocal` 并统一回执映射；成功 `resume` 清除全局输入安全锁存 | cua / snapshot / attach / engine / receipt / menuPath / nativeMenus / lifecycle / backgroundInput / inputGap / runtimeState / verifyLocal |
-| `lib/verifyLocal.js` | `verifyStateLocal`、`parseLocalPredicate`、`evaluateLocalElement`、`evaluateLocalWindow`：0.87 本地只读三态谓词求值（`list_windows` + 独立 session `get_window_state`，不替换主动作 token；无匹配/不支持/非法/异常→unknown，enabled/value/窗口不存在→unsatisfied） | cua / roles |
+| `lib/ops.js` | `createOpsState`、`gate`、`stop`、`resume`、`verifyOnce`、`waitFor`、`clipboard`、`menu`、`hover`；`verifyOnce` 按能力选择驱动 `verify_state` 或 `verifyStateLocal` 并统一回执映射；`stop` 以 `waitBounded` 有界等待结束主会话（1000ms）与本地验证会话并清密码扫描缓存；成功 `resume` 清缓存与全局输入安全锁存 | cua / snapshot / attach / engine / receipt / menuPath / nativeMenus / lifecycle / backgroundInput / inputGap / runtimeState / verifyLocal / passwordScan |
+| `lib/verifyLocal.js` | `verifyStateLocal`、`endLocalVerifySession`、`parseLocalPredicate`、`evaluateLocalElement`、`evaluateLocalWindow`：0.87 本地只读三态谓词求值（`list_windows` + 独立 session `get_window_state`，不替换主动作 token；无匹配/不支持/非法/异常→unknown，enabled/value/窗口不存在→unsatisfied）；记录独立会话占用，stop/dispose 尽力 `end_session`，下次验证按需 `start_session` | cua / roles |
 | `lib/windowMap.js` | `rememberWindows`、`pidOfWindow`、`resetWindowMap`：list_windows 的 window_id→pid 缓存（进程级） | — |
 | `lib/attach.js` / `lib/vision.js` | 宿主 attachments 保存截图；route image 能力探测、DeepSeek 观察者、GLM 兜底 | 宿主 llm；GLM fetch |
 | `lib/trajectory.js` | `trajectoryStart`、`runTool`、`logDriverCall`、`logPolicyDecision`、`logPtcCall`、`trajectorySummary`、`sanitizeArgs`：JSONL、脱敏、驱动归属、loop/耗时/未验证/移动数 | node:fs / node:async_hooks |
@@ -512,6 +514,7 @@ RuntimeState = {
 | 驱动信息/能力缓存 | `lib/driver/info.js` | `configureDriverProfile`/`configureDriver` 在 apply 重置；generation guard |
 | 驱动 transport/MCP 子进程 | `lib/driver/transport.js` | `stopDefaultTransport()`（apply/stop/dispose）；`resume`/下一次调用重建 |
 | PowerShell sidecar 客户端/子进程 | `lib/sidecar.js` + `privateDrag`/`passwordScan`/`ptc.native`/`backgroundInput` | `stopSidecarHelpers()`、`stopBackgroundInput()`、`resetBackgroundInput()` |
+| 密码扫描短缓存（5s / 16 条） | RuntimeState `passwordScanCache`（`lib/passwordScan.js`） | `clearPasswordScanCache()`（`INPUT_MUTATION_TOOLS` 动作前后、stop/resume）；`resetRuntimeState()`（apply/dispose 丢弃整个 RuntimeState） |
 | PTC 请求作用域 | `lib/request-scope.js` | 每次 `runWithRequestScope` 新建；无跨调用缓存 |
 
 ### 11.3 apply / stop / resume / dispose
@@ -521,13 +524,13 @@ RuntimeState = {
 | 入口 | 行为 |
 |---|---|
 | `resetSessionForApply(reason)` | `resetRuntimeState()` → `resetWindowMap()` → `resetCursorMotion()` → `resetBackgroundInput()` → `stopPersistentHelpers(reason)`（sidecar + MCP transport）→ `resetNativeButtonTrigger()` → `resetPolicySession()` |
-| `disposePluginResources(reason)` | 启动 `stopBackgroundInput()`（失败忽略）→ 重置 runtime/windowMap/cursor/原生按钮/策略 → `stopPersistentHelpers(reason)` → `await background` |
+| `disposePluginResources(reason)` | 启动 `stopBackgroundInput()`（失败忽略）→ `waitBounded` 有界结束主会话（≤1000ms；主会话及时收尾后再用剩余预算 ≤约 500ms 结束本地验证会话，总预算约 1.5s，失败忽略）→ 重置 runtime/windowMap/cursor/原生按钮/策略 → `stopPersistentHelpers(reason)` → `await background` |
 | `stopSidecarHelpers()` | `stopPrivateDrag()`、`stopNativeUia()`、`stopPasswordScan()`（各自 try/catch） |
 | `stopDriverTransport(reason)` | `stopDefaultTransport(reason)` |
 | `stopPersistentHelpers(reason)` | `stopSidecarHelpers()` + `stopDriverTransport(reason)` |
 | `index.js apply` | 先 `resetSessionForApply('plugin apply')`；若宿主提供 `ctx.effect`，注册卸载清理 `disposePluginResources('plugin dispose')`（0.2.2/测试 fake ctx 无 `effect` 时跳过）；随后归一化 Config、配置 driver profile/warmup、发起 `start_session` 与光标主题、建立 pipeline、编译并注册工具 |
-| `computer_stop`（`lib/ops.js stop`） | `resetNativeButtonTrigger()`、`resetPolicySession()`、await `stopBackgroundInput()`、`stopSidecarHelpers()`；经当前 transport `cuaCall('end_session')`；`stopDriverTransport('computer_stop')`；`clearSnapshot()`、`clearInputUnconfirmed()`、`currentRuntime().lastClickTarget = null`；最后 `state.stopped = true`（即使 `end_session` 未确认也锁存并注明） |
-| `computer_resume` | `cuaCall('start_session')`（若 MCP 已停，则先重新初始化握手）；若驱动拒绝/异常则保持锁存并返回 `ok:false`；成功则清锁存、清快照/输入未确认，要求先观察再操作 |
+| `computer_stop`（`lib/ops.js stop`） | `resetNativeButtonTrigger()`、`resetPolicySession()`、await `stopBackgroundInput()`、`stopSidecarHelpers()`；经当前 transport 以 `waitBounded(1000ms)` 等待 `cuaCall('end_session', { session: CUA_SESSION }, { timeoutMs: 1000 })`（超时记 `end_session timeout`），再 `waitBounded(1000ms)` 等待 `endLocalVerifySession(1000)` 与 `clearPasswordScanCache()`；`stopDriverTransport('computer_stop')`；`clearSnapshot()`、`clearInputUnconfirmed()`、`currentRuntime().lastClickTarget = null`；最后 `state.stopped = true`（即使 `end_session` 未确认/超时也锁存并注明） |
+| `computer_resume` | `cuaCall('start_session')`（若 MCP 已停，则先重新初始化握手）；若驱动拒绝/异常则保持锁存并返回 `ok:false`；成功则清锁存、`clearPasswordScanCache()`、清快照/输入未确认，要求先观察再操作 |
 
 `computer_stop` 在 `end_session` 后停止 MCP transport，因此下一次 `computer_resume` 会重建 MCP/CLI 会话；`apply` 与 dispose 停止旧持久进程，避免重载后残留。
 
@@ -557,7 +560,7 @@ PTC 与 observe 共用同一模块：`lib/ptc/tool-core.js` 用 `scopeLookup` �
 - 一次性：读 stdout 最后一行 JSON；超时/非零/坏 JSON/缺脚本/spawn 失败映射为结构化状态；用于 `native-dialog.ps1`、`native-menu.ps1`、`native-button.ps1`。
 - 持久：ready 握手（可关闭）、按行 JSON、`inflight`/`queue`、`idleMs`（默认 120s）、`stderrTail`、generation；启动 token（proc/gen/timer/finish）结算 pending start；stop 清理 timer/kill/拒绝 inflight/queue；ready 前非 JSON kill/reset；`timeoutFromEnqueue:true` 让按入队计时（如 `passwordScan` 的 5s deadline）在排队超时后直接从队列移除，不影响在途请求；超时/坏响应按配置重置子进程（`privateDrag` 的 `killOnBadResponse:false` 保留兼容）。
 - 调用方：
-  - `passwordScan.js`：持久、ready、5s 入队 deadline、失败→`null`；支持旧 `spawnFn` 测试兼容（每次创建并 stop）。
+  - `passwordScan.js`：持久、ready、5s 入队 deadline、失败→`null`；`scanPasswordsCached` 以窗口 `pid:windowId` + 结构指纹（标题/元素数/index/role/label/is_password/enabled/selected/frame）做 5s 固定 TTL 短缓存（最多 16 条，FIFO 淘汰，不滑动续期，失败不缓存）；`observe` 命中时跳过 `ensurePasswordScanReady` 预热与 sidecar 扫描，仍对新取树逐元素重新 `markElementsFromScan`；`pipeline` 在任意 `INPUT_MUTATION_TOOLS` 执行前后清缓存（含 PTC 内层调用），`stop`/`resume` 清缓存；支持旧 `spawnFn` 测试兼容（每次创建并 stop）。
   - `privateDrag.js`：持久、无 ready、`killOnBadResponse:false`、15s 请求超时；`stopPrivateDrag`。
   - `ptc/native.js`：`uia-scroll.ps1`/`uia-text.ps1` 各一个持久 runner（ready，默认请求 8s、空闲 120s），`stopNativeUia`。
   - `backgroundInput.js`：持久、ready、各命令独立超时、`restore`+`shutdown`；`stopBackgroundInput`/`resetBackgroundInput`。
