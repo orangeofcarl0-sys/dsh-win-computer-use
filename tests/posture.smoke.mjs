@@ -275,15 +275,29 @@ const oldestEvicted = !hasFreshPasswordScanCache(20, 1, 1000)
 const newestKept = hasFreshPasswordScanCache(20, 2, 1000) && hasFreshPasswordScanCache(20, 17, 1000)
 const capRecount = await scanPasswordsCached({ pid: 20, windowId: 1, title: 'T', elements: [] }, capStub, () => 1000)
 clearPasswordScanCache()
+// 盲区保护：未被启发式/旧扫描覆盖的文本输入（如普通 Input 原地变密码框）必须重扫；
+// 新扫描已覆盖该元素后允许命中
+let riskCalls = 0
+const riskEls = [{ element_index: 0, role: 'Edit', label: 'Input', value: '', frame: { x: 10, y: 10, w: 100, h: 20 } }]
+const emptyScan = { window: { left: 0, top: 0 }, password: [] }
+const coverScan = { window: { left: 0, top: 0 }, password: [{ x: 10, y: 10, w: 100, h: 20 }] }
+const r1 = await scanPasswordsCached({ pid: 30, windowId: 1, title: 'T', elements: riskEls }, async () => { riskCalls++; return emptyScan }, () => 1000)
+const r2 = await scanPasswordsCached({ pid: 30, windowId: 1, title: 'T', elements: riskEls }, async () => { riskCalls++; return emptyScan }, () => 1200)
+const r3 = await scanPasswordsCached({ pid: 30, windowId: 2, title: 'T', elements: riskEls }, async () => { riskCalls++; return coverScan }, () => 1000)
+const r4 = await scanPasswordsCached({ pid: 30, windowId: 2, title: 'T', elements: riskEls }, async () => { riskCalls++; return coverScan }, () => 1200)
+clearPasswordScanCache()
+const riskOk = r1.cached === false && r2.cached === false && riskCalls === 3 && r3.cached === false
+  && r4.cached === true && r4.scan === coverScan && riskCalls === 3
 const cacheOk = c1.cached === false && c2.cached === true && c2.scan === fakeScan && fresh1 === true
   && c3.cached === false && c4.cached === false && c5.cached === false && c6.cached === false
   && cacheCalls === 5 && pwFlagDiff && freshAfterClear === false
   && f1.scan === null && f2.scan === null && failCalls === 2 && freshAfterFail === false
   && ttlCalls === 1 && freshAt5s === true && staleAfter5s === false
   && capCalls === 18 && oldestEvicted === true && newestKept === true && capRecount.cached === false
-check('H5: 离线冒烟 cfg passwordScan=off（零 spawn）+ 扫描缓存命中/失效/失败不缓存/5s TTL/16 条淘汰', cfg.passwordScan === 'off'
+  && riskOk
+check('H5: 离线冒烟 cfg passwordScan=off（零 spawn）+ 扫描缓存命中/失效/失败不缓存/5s TTL/16 条淘汰/盲区重扫', cfg.passwordScan === 'off'
   && typeof stopPasswordScan === 'function' && typeof ensurePasswordScanReady === 'function' && cacheOk,
-  `calls=${cacheCalls} failCalls=${failCalls} ttlCalls=${ttlCalls} capCalls=${capCalls} cached=${c1.cached},${c2.cached},${c3.cached},${c4.cached},${c5.cached},${c6.cached}`)
+  `calls=${cacheCalls} failCalls=${failCalls} ttlCalls=${ttlCalls} capCalls=${capCalls} riskCalls=${riskCalls} cached=${c1.cached},${c2.cached},${c3.cached},${c4.cached},${c5.cached},${c6.cached}`)
 
 // C. 极危注记（不阻断）
 setSnapshot({ at: Date.now(), ttlMs: cfg.ttlMs, pid: 1, windowId: 2, appName: 'A', snapshotId: 's1',

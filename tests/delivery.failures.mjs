@@ -46,6 +46,10 @@ function failure() {
   }
   if (mode === 'background_delivery_failed') return { effect: 'unverifiable', delivery: { mode: 'background' }, escalation: { reason: 'background_delivery_failed', target: 'foreground' } }
   if (mode === 'unverified') return { effect: 'unverifiable', delivery: { mode: 'background' } }
+  if (mode === 'text_stalled') return {
+    effect: 'refused', code: 'text_delivery_stalled',
+    message: 'text_delivery_stalled: the target did not read text units 1..5 within 2000 ms; those units were inserted and may still appear',
+  }
   return { ok: true, effect: 'confirmed', delivery: { mode: 'background' } }
 }
 export async function cuaDeliver() {
@@ -179,8 +183,15 @@ process.env.CUA_DELIVERY_MODE = 'background_delivery_failed'
 {
   const { call, obs } = await fresh()
   const r = await call('computer_type', { text: 'x', snapshot_id: obs.snapshotId })
-  check('D-bg-delivery-failed-type: 仍为 ok:true 且不报未送达',
-    r.ok === true && !/未送达/.test(r.result || '') && /未验证/.test(r.result || ''), r.result)
+  const bgDfOk = r.ok === true && !/未送达/.test(r.result || '') && /未验证/.test(r.result || '')
+  process.env.CUA_DELIVERY_MODE = 'text_stalled'
+  const { call: call2, obs: obs2 } = await fresh()
+  const r2 = await call2('computer_type', { text: 'x', snapshot_id: obs2.snapshotId })
+  check('D-bg-delivery-failed-type: 仍为 ok:true 且不报未送达 + text_delivery_stalled 提示先观察勿重试',
+    bgDfOk && r2.ok === false && /text_delivery_stalled/.test(r2.result || '')
+      && /可能已部分或全部写入/.test(r2.result || '')
+      && /不要直接重试/.test(r2.result || '') && /screen_observe/.test(r2.result || ''),
+    `${r.result} | ${r2.result}`)
 }
 
 process.env.CUA_DELIVERY_MODE = 'advisory_delivery_failed'
