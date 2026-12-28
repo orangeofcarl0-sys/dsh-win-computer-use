@@ -62,7 +62,7 @@
 | `taskTimeoutMin` | number | `5` | 调用级 1–60 | `computer_task` 默认超时；调用方 `timeout_min` 覆盖 |
 | `maxTaskCalls` | number | `3` | 正整数 | 每会话委派次数上限；`0`/非正数仍回退 `3` |
 | `allowedApps` | string[] | `[]` | 应用名/`aumid:`/`path:`/可执行路径 | 应用白名单；空＝不限制。约束操作类工具（click/type/key/scroll/drag/set_value）、`computer_menu`/`computer_hover`/`computer_activate`/`app_launch`；观察与 `app_list` 不受限 |
-| `passwordScan` | string | `auto` | `auto`/`off` | Windows UIA 结构密码扫描；`auto` 使用持久 sidecar（`off`＝零 spawn，退回启发式）。同窗口重复观察在 5s 结构性指纹短缓存内复用上次扫描结果并跳过预热/扫描（最多 16 条、固定 TTL、失败不缓存，输入动作前后与 stop/resume/apply 清空）；扫描失败/超时返回 `null` 并降级启发式，不阻塞观察 |
+| `passwordScan` | string | `auto` | `auto`/`off` | Windows UIA 结构密码扫描；`auto` 使用持久 sidecar（`off`＝零 spawn，退回启发式）。同窗口重复观察在 5s 结构性指纹短缓存内复用上次扫描结果并跳过预热/扫描（最多 16 条、固定 TTL、失败不缓存；若存在未被启发式或缓存密码矩形覆盖的文本输入盲区则强制重扫；输入动作前后与 stop/resume/apply 清空）；扫描失败/超时返回 `null` 并降级启发式，不阻塞观察 |
 | `extremePatterns` | string[] | `[]` | 正则源字符串 | 命中元素标签时附警告注记，**不阻断**；非法正则会在 `apply` 抛错 |
 
 ### 2.4 输入回退与驱动
@@ -176,7 +176,7 @@
 | `backgroundInput: auto` × 组合键/modifier/foreground | 一律跳过插件通道；组合键继续前台，modifier 继续前台 |
 | `passwordScan: off` × `computer_type` | 结构位扫描关闭，只剩角色/标签/掩码启发式；经典 Win32 `ES_PASSWORD` 可能漏标 |
 | `inputGapMs: >0` × 前台/系统输入入口 | 在 click/type/key/scroll/drag、activate、hover(real)、app_launch bring_to_front 之前等待最近输入空闲；不满足返回 `✗ [USER_ACTIVE]` 且本次未发送；默认 `0` 零开销 |
-| `passwordScan: auto` × 持久 sidecar | 同一 PowerShell 进程复用 `Add-Type`；请求超时从入队计时；同窗口 5s 结构指纹短缓存命中时跳过预热/扫描（标题/元素结构/几何/标志或 TTL 变化即重扫；输入动作前后清空）；失败/超时降级启发式；`apply`/`computer_stop`/卸载停止并清缓存 |
+| `passwordScan: auto` × 持久 sidecar | 同一 PowerShell 进程复用 `Add-Type`；请求超时从入队计时；同窗口 5s 结构指纹短缓存命中时跳过预热/扫描（标题/元素结构/几何/标志、TTL 变化、文本输入盲区或输入动作前后清空即重扫）；失败/超时降级启发式；`apply`/`computer_stop`/卸载停止并清缓存 |
 | `CUA_DRIVER_TRANSPORT` × 旧驱动或初始化失败 | 首次调用失败后自动回退固定 argv `cua-driver call` 并记忆；显式 `stop` 不触发 CLI 回退并 reject pending；`computer_resume` 重新握手/建会话 |
 | `ptcBridge: on` × `surfaceMode: expand` | 两套 `AgentToolRegistry` 可共存：PTC preset 额外有 `computer_cua`；expand 隐藏工具在 PTC 中以 `run_code` SDK 绑定于下一步出现；互不污染可见集 |
 | `surfaceMode: expand` × dsh 0.2.2 | 记录 warning 并降级 `dispatcher`；`status` 明示降级，不复活旧全局兜底 |

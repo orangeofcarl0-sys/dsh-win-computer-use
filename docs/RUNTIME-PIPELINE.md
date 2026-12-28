@@ -136,7 +136,7 @@ screenObserve(ctx, args, cfg, exec)
   -> rawElements.filter(isActionable)
   -> query 非空？清除旧快照、只读分支（不缓存/不 diff/不 dedup，snapshotId=null）
   -> resolveObserveMode（ax / native / vision；树空/降级自动降级）
-  -> markStructuralPasswords（Windows 持久 sidecar，max 5s；5s 结构指纹缓存命中复用 scan 且跳过预热/扫描，未命中才与取树并行 ensurePasswordScanReady 并在取树后扫描；失败→启发式；输入动作前后清缓存由 pipeline 负责）
+  -> markStructuralPasswords（Windows 持久 sidecar，max 5s；5s 结构指纹缓存命中且无“启发式/旧扫描未覆盖的文本输入盲区”时复用 scan 并跳过预热/扫描；否则重扫；未命中才与取树并行 ensurePasswordScanReady；失败→启发式；输入动作前后清缓存由 pipeline 负责）
   -> diffObserve（密码标记之后；默认 commitHistory=true）
   -> consumedBefore / suspectBefore（在 cacheSnapshot 之前捕获）
   -> cacheSnapshot（entries x/y 减 screenOrigin，替换当前 Agent 快照）

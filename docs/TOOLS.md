@@ -187,9 +187,10 @@
 | `snapshot_id` | string | 否 | — | 证据基线 |
 | `foreground` | boolean | 否 | `false` | 前台全局输入；WinUI 可能丢字/错字 |
 
-- 不指定 `element` 时输入到**快照窗口当前焦点**，不是当前前台窗口。
+- 不指定 `element` 时输入到**快照窗口当前焦点**，不是当前前台窗口；焦点不确定时先 `computer_click(element=输入框)` 或改用 `element` 指定目标。
 - **预填字段（如“另存为”文件名）优先 `computer_set_value` 覆盖**；`computer_type` 是追加输入，可能把新文本接在旧值后面。`ctrl+a` 在 WinUI 对话框/无菜单栏窗口可能不可用。
 - **不要在密码框使用**；`computer_type` 命中密码框会被硬拒。
+- 驱动返回 `text_delivery_stalled` 时保持 `ok:false` 且不自动重试；回执提示“文本可能已部分/全部写入，先 screen_observe 核对，仅补缺失部分”（0.52 读回确认假阴性复现见 EVIDENCE §101）。
 - 失败/未验证时对 Document/TextArea/Edit 做逐字回读（只报一致/不一致/无法回读与长度，不打印正文）；不一致或无法回读会设置 `inputUnconfirmed`，保存意图被拦。
 - 没有可回读控件的聚焦输入（Excel 网格、PPT 画布）不会刷新/清空快照，避免连续 Tab/Enter 得到 `[snapshot_missing]`。
 - 不支持 `from_zoom`；先用 `computer_click(..., from_zoom=true)` 点输入框，再 type。

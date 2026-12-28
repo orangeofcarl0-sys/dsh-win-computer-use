@@ -82,7 +82,7 @@ var shot = await win.getScreenshot({ emit: false });
 | `setValue` | `surface.setValue(id, value)` | 字符串/数字/布尔 |
 | `selectText` | `surface.selectText(id, text, opts)` | UIA TextPattern 查找并 Select；支持 `prefix`/`suffix`/`selectionType`（`text`/`cursor_before`/`cursor_after`）；按 `computer_key` 走同一 `autonomy` 重授权；密码控件拒绝（`password_protected`）；无 pattern/找不到文本时诊断 |
 | `paste` | `surface.paste(text, opts)` | text-only：先授权目标应用，再写剪贴板 + 400ms 有界沉降（规避 Windows 剪贴板争用/WPF `CLIPBRD_E_CANT_OPEN`，见 EVIDENCE §97/§98）+ Ctrl+V；覆盖且不恢复，不自动重试，回执 `clipboardOverwritten:true` |
-| `typeText` | `surface.typeText(text)` | 无快照时自动观察绑定窗口；`useSystemInput:true` 映射前台 |
+| `typeText` | `surface.typeText(text)` | 无快照时自动观察绑定窗口；`useSystemInput:true` 映射前台；无 element 入参时依赖当前焦点（先点击/聚焦输入框更稳）；`text_delivery_stalled` 保持失败且不自动重试（先观察核对再补缺失） |
 | `pressKey` | `surface.pressKey(key, mods, opts)` | `control→ctrl`、`option→alt`；`command/fn` 选项诊断；组合键由 `computer_key` 处理；键名按共享 Windows 词表归一（`enter`→`return`、`esc`→`escape`、`page_up`→`pageup`、`arrowup`→`up`；`delete` 保持删除；未知键 `INVALID_ARGUMENT`） |
 | `mouseMove` | `window.mouseMove(target)` | 默认虚拟覆盖层（`hoverRoute:'virtual-overlay'`，`effect:'unverified'`）；`useSystemPointer`/`useSystemInput` 映射真实指针路径；`normalized:true` 映射内部 `relative`；`moveBy:true` 返回 `CAPABILITY_OPTION_UNAVAILABLE`（驱动无原生相对位移能力） |
 | `click` | `window.click(target, opts)` | 左/右/双击；`relative` 与官方风格别名 `normalized`/modifier/holdMs/useSystemInput 透传；`normalized` 与 `relative:true`/`elementId` 互斥且坐标须 0–999 整数；middle、holdMs+双击、右键双击等选项会诊断 |

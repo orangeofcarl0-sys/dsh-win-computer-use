@@ -100,12 +100,12 @@
 
 ### 3.1 套件清单
 
-> 套件按 `package.json` 的 `npm test` 顺序串联；断言数取自 2026-12-28 工作树实际输出，合计 **1512**（42 套；较 2026-12-24 的 1507 新增 contracts fastMode B7–B11 共 5 项；2026-12-24 较 2026-12-18 基线 1440 新增 task T11 alpha 最终文本解析 3 项、systemInput/严格失败/PTC normalized/键名规范化 64 项：`system-input` 23、`policy` +15、`ptc` +19、`config.plumbing` +3、`key.xaml` +4；历史 1440 含缺陷修复 trajectory +4、contracts +7、batch +22、visual-enhance +15、ptc +1，共 +49，及能力—应用面新增 `capability-catalog` 10、`dispatcher` +6、`contracts` +1）。新增/删除断言后以实际输出为准，并同步 `tests/docs.facts.json`。
+> 套件按 `package.json` 的 `npm test` 顺序串联；断言数取自 2026-12-29 工作树实际输出，合计 **1512**（42 套；较 2026-12-24 的 1507 新增 contracts fastMode B7–B11 共 5 项；2026-12-24 较 2026-12-18 基线 1440 新增 task T11 alpha 最终文本解析 3 项、systemInput/严格失败/PTC normalized/键名规范化 64 项：`system-input` 23、`policy` +15、`ptc` +19、`config.plumbing` +3、`key.xaml` +4；历史 1440 含缺陷修复 trajectory +4、contracts +7、batch +22、visual-enhance +15、ptc +1，共 +49，及能力—应用面新增 `capability-catalog` 10、`dispatcher` +6、`contracts` +1）。新增/删除断言后以实际输出为准，并同步 `tests/docs.facts.json`。
 
 | 套件 | 断言 | 主要覆盖 |
 |---|---:|---|
-| `posture.smoke.mjs` | 45 | 零审批姿态、密码硬保护（AX/UIA/结构位/掩码）、极危注记、桌面降级、快照新鲜度、执行侧接线、zoom pid/500px/fromZoom、compact 明确失败；持久密码扫描 sidecar 复用/并发/失败降级 |
-| `tools.smoke.mjs` | 29 | stop/resume 锁存（含 stop 清理 privateDrag/MCP）、verify unknown≠成功、wait_for 超时、clipboard/menu/hover、失败回执、engineRefusal、menu 路径指引（`/`、`->`、`→`） |
+| `posture.smoke.mjs` | 45 | 零审批姿态、密码硬保护（AX/UIA/结构位/掩码）、极危注记、桌面降级、快照新鲜度、执行侧接线、zoom pid/500px/fromZoom、compact 明确失败；持久密码扫描 sidecar 复用/并发/失败降级；扫描短缓存命中/失效/5s TTL/16 条 FIFO/盲区强制重扫 |
+| `tools.smoke.mjs` | 29 | stop/resume 锁存（含 stop 清理 privateDrag/MCP；end_session 失败/超时有界等待与注记）、verify unknown≠成功、0.87 本地 verify 会话 end/start、wait_for 超时、clipboard/menu/hover、失败回执、engineRefusal、menu 路径指引（`/`、`->`、`→`） |
 | `delivery-chain.smoke.mjs` | 13 | 真实 `cuaDeliver`：三级链/恢复、hotkey 不 L3、background/foreground 模式、无 pid、未确认恢复、L3 重试失败不假报完成；element_token 不 L3；press_key advisory escalation 不升级；element_token click/scroll 不重复执行 |
 | `schema.conformance.mjs` | 52 | 25 个工具 / 52 个场景，按声明 schema 严格校验正常/拒绝/驱动错误/降级/query 只读/窗口激活/modifier click/relative 坐标形态（click/double/right/drag/hover） |
 | `observe.dedup.mjs` | 22 | summary/brief/off、force、动作后全量、标题/值/enabled/selected/actions 变化、filter/差分全量与关闭、时间噪声、apply 重置快照/身份缓存、DEDUP 缓存有界 ≤64 |
@@ -115,7 +115,7 @@
 | `menu.receipt.mjs` | 8 | `effect:unverifiable`/effect 缺失必须 ok:false + 先观察；confirmed 成功；数组 path 可用 |
 | `human.click.mjs` | 27 | 元素点击 TTL、background 不滑行、auto 单次/human 5 段/off 零移动、同目标跳过、tokenless 回退、from_zoom 映射/缺失/跨窗口拒绝、modifier 规范化/自动前台/非法值、hold_ms 透传/上限/驱动 clickHold=false 拒绝 |
 | `action.echo.mjs` | 44 | 坐标/元素回显、密码值隐藏、重复点击抑制、观察变化放行、actionGuard=off、double_click 不拦、modifier 签名区分、app_launch 语义、activate、stale 清快照、verifyAfterAction、输入回读/保存门禁、set_value、Document 不泄露、菜单注记、无 Document type 保留快照、标题栏拖动注记/清快照；内部回读不消费差分基线（set_value/type_text） |
-| `delivery.failures.mjs` | 34 | background/foreground/delivery_failed 对 click/type/scroll/drag/set_value 全部 ok:false；纯 unverifiable 仍 ok:true；`background_delivery_failed` 与 0.52.13 press_key advisory 形状按未验证成功；click/key/type 驱动超时回执分别指向对话框/不重复按键/部分写入；候选 window_id、目标已消失、enforce 消费 |
+| `delivery.failures.mjs` | 34 | background/foreground/delivery_failed 对 click/type/scroll/drag/set_value 全部 ok:false；纯 unverifiable 仍 ok:true；`background_delivery_failed` 与 0.52.13 press_key advisory 形状按未验证成功；click/key/type 驱动超时回执分别指向对话框/不重复按键/部分写入；`text_delivery_stalled` 失败回执提示先观察勿重试；候选 window_id、目标已消失、enforce 消费 |
 | `delivery.foreground.mjs` | 31 | 真实 `cuaDeliver`：force + foreground_unavailable → 精确 window_id 的 L3 → 恢复；重试失败如实报未送达；hotkey 升级；非 foreground 异常保持抛出；force + unverified 指针前置单次；type 不前置；preflight bring/click 超时透传；0.52.13 press_key advisory 分类/settleAction/PTC 映射 |
 | `observe.failure.mjs` | 10 | notFound/不同窗口降级保留旧快照；同窗口降级清空；overlay 拒绝保留；suspect 后去重强制全量 |
 | `trajectory.test.mjs` | 24 | 文本脱敏、驱动归属、AX 树不落盘、computer_do 透明、unverified/stub/suppressed/移动数、动作后复核不误报、modifier 独立签名、driver 手势参数保留、policy_decision 审计事件；driver escalation/hint/summary 隐私摘要；T20–T23 结构化 `ACTION_META` 白名单/安全后置摘要/计数器/哨兵不落盘/meta 优先 |
@@ -129,7 +129,7 @@
 | `dispatcher.test.mjs` | 42 | dispatcher/hybrid 注册面、catalog、隐藏工具不可直调、guard/stop/resume、参数校验、图片透传、data 字段、工具面稳定、宿主 schema、click modifier/drag from_zoom+steps、通用快照前置描述；能力—应用面 catalog 路由查询/无 query 提示/工具名优先（E1–E6） |
 | `dynamic-surface.test.mjs` | 71 | `expand` 分组枚举/校验、真实 `AgentToolRegistry` per-Agent 展开与隔离、`ToolStep` 步骤捕获边界、幂等/追加/顺序、`status/catalog/call`、展开工具仍走 `wrap/guard/stop/schema`、`agent/created`/`agent-preset/selected`/重载重置、PTC 双注册表共存、0.2.2 降级 dispatcher 与 warning/status |
 | `driver.normalize.mjs` | 24 | 0.23.2 与 0.53 fixtures 归一化一致；未知字段保留；坐标空间校准；0.52.13 press_key escalation/hint/summary 保留 |
-| `driver.capabilities.mjs` | 27 | 版本/能力/请求映射/自适应学习；`--version` 超时重试（5s→15s）、spawn 不重试、generation guard、clickHold 学习/已知版本 false |
+| `driver.capabilities.mjs` | 27 | 版本/能力/请求映射/自适应学习；`--version` 超时重试（5s→15s）、spawn 不重试、generation guard、clickHold 学习/已知版本 false；0.87 本地 zoom 映射、PNG 流式裁剪（混合滤波/多 IDAT/跨 chunk/截断/背压错误拒绝） |
 | `driver.transport.mjs` | 21 | fake spawn：超时/非 JSON/contract/session/结构化退出；per-call 超时覆盖；MCP 持久复用/并发 id/初始化失败回退/stop 期间握手与 readiness timeout/stop 不误回退；CLI 兼容 |
 | `driver.compat.mjs` | 6 | 真实 observe/refresh + 注入 transport 的端到端兼容 |
 | `package-manifest.test.mjs` | 11 | 包名/仓库、peer/dev 依赖、dsh 兼容范围、发布文件、权限声明（含 `uia-scroll.ps1`/`uia-text.ps1`/`dwm-frame.ps1`/`host-window-scan.ps1`/`ocr-scan.ps1`/`image-probe.ps1`/`popup-scan.ps1`）、测试脚本 |
@@ -144,7 +144,7 @@
 | `capability-catalog.test.mjs` | 10 | 能力—应用面数据/文档同步：24 能力/9 条件类/9 任务族枚举与 ID 唯一、25 工具全覆盖、路由引用/primary/别名唯一、查询解析与工具名优先级、docs/CAPABILITY-MAP 与 facts 同步 |
 | `visual-enhance.test.mjs` | 54 | 可选视觉增强：默认 off 零 helper 拒绝、OCR 行/密码重叠行隐藏/稀疏自动/`ocr:false`/不可用、SoM 标注与模型 image 能力、像素三态/阈值（D10/D11 零阈值与逆序拒绝）、`verify_region` 基线/越界/不可用与 D9 discard、`visual_expect` OCR 共享脱敏/截断与脱敏 fail-closed（E11–E16）、region 基线重抓/generation/stop-resume 清理（E17–E20）、`computer_popup` 只读/actionable/捕获范围与 OCR 摘要/schema（F3/F7/F8）、`[popup_scan_unavailable]` |
 | `tool-catalog.test.mjs` | 6 | `toolCatalog` 覆盖 25 工具；分组互斥覆盖 23 隐藏工具（observe 2/actions 10）；guard/policy/driver 派生集合与旧集合一致 |
-| `runtime-state.test.mjs` | 17 | per-Agent RuntimeState：两个 Agent 交替观察各自窗口/不串窗、快照 id 隔离、委派预算字段隔离、apply 重载清空旧快照、无 lastActive 串扰、lastClickTarget 隔离/清零、apply 注册卸载清理；全局输入安全锁存跨 Agent 生效/observation 仍可用/apply 清除 |
+| `runtime-state.test.mjs` | 17 | per-Agent RuntimeState：两个 Agent 交替观察各自窗口/不串窗、快照 id 隔离、委派预算字段隔离、apply 重载清空旧快照、无 lastActive 串扰、lastClickTarget 隔离/清零、apply 注册卸载清理（有界 end_session、动作清缓存、观察不清缓存）；全局输入安全锁存跨 Agent 生效/observation 仍可用/apply 清除 |
 | `ptc.test.mjs` | 232 | `ptcBridge` off/on、`when` preset gating（含 boot-order 延迟解析）、0.3 `AgentToolRegistry` 门控（Standard/PTC/新建/preset 切换）、computer_cua schema、应用/窗口/快照、元素 ID 生命周期、动作映射、show/scroll/performAction（含 `set_value`/ValuePattern.SetValue 别名、moved/percent/axis、scroll_no_effect/unverified/subtree 诊断）、show/scroll native 错误矩阵、scroll 参数/relative 边界、截图错误与尺寸基准、策略/stop 继承、hostWindowGuard 对 show/scroll/selectText/paste 拒绝且零 native/剪贴板副作用（F1b）、selectText 策略重授权（blocked/sensitive/guarded/locked/审计）与密码保护（F2d–F2i）、guarded 超时/全局输入锁存（F2f2/F2f3）、`ptc_call` 轨迹、能力诊断、facade 对象层、pressKey advisory、setValue→showDiff 顺序、请求级预取去重（不跨调用缓存）、持久 UIA/密码 sidecar 生命周期/超时/停止；`systemInput` deny/ask 继承与 capabilities 字段（F2j–F2o）；`normalized` 别名/互斥/越界、`moveBy` 诊断、键名规范化、`INPUT_CLEANUP_SUSPECT` 内层映射与 facade 透传（F3a–F3m） |
 
 ### 3.2 共享脚手架

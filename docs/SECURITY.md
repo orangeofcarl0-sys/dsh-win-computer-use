@@ -83,7 +83,7 @@
 | 机制 | 范围 | 绕过/例外 |
 |---|---|---|
 | 密码硬拒 | `computer_type`/`computer_set_value` 且目标元素被标记为密码 | 坐标输入/未指定 element 无法预知目标；只在 element 模式生效；`computer_click`/`computer_key` 仍可作用于密码框但自动输入被拒 |
-| 结构密码扫描 | Windows，`passwordScan: auto`（默认）；持久 sidecar 读取 UIA `IsPassword` ∨ `ES_PASSWORD` | 单请求入队 deadline 最多 5s；失败/超时返回 `null` 并降级启发式；per-Agent 5s 结构指纹短缓存仅复用同一窗口结构相同（标题/元素/几何/标志）的扫描结果，失败不缓存，任意输入动作前后与 stop/resume/apply 清空；缓存窗口内原地变为密码框且结构完全不变时最多延迟 5s 重标（启发式仍生效，见 EVIDENCE §100）；`passwordScan: off` 零 spawn；sidecar 在 apply/stop/dispose 清理 |
+| 结构密码扫描 | Windows，`passwordScan: auto`（默认）；持久 sidecar 读取 UIA `IsPassword` ∨ `ES_PASSWORD` | 单请求入队 deadline 最多 5s；失败/超时返回 `null` 并降级启发式；per-Agent 5s 结构指纹短缓存仅复用同一窗口结构相同（标题/元素/几何/标志）的扫描结果，失败不缓存，任意输入动作前后与 stop/resume/apply 清空；缓存命中前校验文本输入盲区：文本输入类元素若未被启发式或缓存密码矩形覆盖（典型：同标签/同几何的普通 `Edit` 原地切换 `UseSystemPasswordChar`/`ES_PASSWORD`）则强制重扫，避免漏放；残余仅为已标记密码框撤销/隐藏后最多 5s 保守延迟解除标记（偏安全，见 EVIDENCE §101）；`passwordScan: off` 零 spawn；sidecar 在 apply/stop/dispose 清理 |
 | 原生对话框点击 | Windows，`nativeDialogs: auto`（默认）；只对同 pid 标准 `#32770` 模态对话框的 Button | 只发 `BM_CLICK`；不自动选择 Yes/No；坐标/输入/双击/右键不走该路径；`off` 禁用且零 spawn |
 | 原生菜单命令 | Windows，`nativeMenus: auto`（默认 off）；只对同 pid 顶层窗口标准 HMENU 的精确叶子路径 | 只在驱动结构化拒绝后尝试；只发一次 `PostMessage(WM_COMMAND)`；不模糊匹配；超时可能已发送，不重试；`off` 零 spawn |
 | 原生 Button 触发 | Windows，`nativeButtonTrigger: auto`（默认 off）；只对同 pid 标准 Win32/WinForms Button 的单次左键 | 只发一次 `PostMessage(BM_CLICK)`；class/style/label/屏幕点唯一匹配；明确未匹配回退 driver；`owner_disabled`/超时不回退；10s latch；`off` 零 spawn |

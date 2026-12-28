@@ -217,7 +217,7 @@
 | kind | 含义 | 上层行为 |
 |---|---|---|
 | `spawn` | 找不到/无法启动驱动 | 结构化错误 + `CUA_DRIVER_BIN` 指引 |
-| `timeout` | 超过 `CUA_CALL_TIMEOUT_MS`（默认 30s） | 结构化超时；不自动重试。click 超时后回执提示“结果未知”：先等待 5–10s，再 observe 确认是否延迟成功；模态期间 UIA 树可能持续 0 元素，不要连续重试/换键/activate，完整操作指引见 [WINDOWS](WINDOWS.md) §6.1；根因见 [EVIDENCE](EVIDENCE.md) §18。type 超时提示可能已部分写入 |
+| `timeout` | 超过 `CUA_CALL_TIMEOUT_MS`（默认 30s） | 结构化超时；不自动重试。click 超时后回执提示“结果未知”：先等待 5–10s，再 observe 确认是否延迟成功；模态期间 UIA 树可能持续 0 元素，不要连续重试/换键/activate，完整操作指引见 [WINDOWS](WINDOWS.md) §6.1；根因见 [EVIDENCE](EVIDENCE.md) §18。type 超时提示可能已部分写入；`text_delivery_stalled`（0.52 读回确认超时但文本可能已写入）回执 `ok:false` 并提示先 `screen_observe` 核对、不要直接重试 |
 | `exit` | 非零退出且非 JSON | 原样报错 |
 | `structured` | 非零退出/MCP `isError` + JSON 拒绝 | 动作类当回执值；观察类抛错走降级 |
 | `nonjson` | 退出 0 但 stdout 非 JSON（或 MCP 握手前非 JSON） | 原样报错 / 初始化失败回退 CLI |

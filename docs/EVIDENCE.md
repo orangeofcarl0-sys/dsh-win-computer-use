@@ -2350,3 +2350,27 @@ L1 汇总：**本插件 17/17 PASS；官方 15/17 PASS**。官方两处失败分
   - 清理：`cua-driver stop --expected-pid 4728` 停止隔离 daemon，删除 `%TEMP%/cua-driver-087-cleanup-20261229`；确认仅本机安装 0.52.13（PID 43988）仍在运行，无 orphan sidecar/临时 canary。
 - **P2/P3 决策**：0.87 `serializeMcp` 为协议必需保持不变；未实施 lazy `start_session`（默认 `cursorTheme:'cua.default'` 与首次动作零延迟语义耦合，需先行测量收益）；未调整 `driverAccess`/observe 调用顺序；sidecar 合并与轨迹异步继续延后（默认 off/单一常驻 sidecar，无量化收益）。
 - 检查：离线 `npm test` exit 0（**42 套 / 1512 项 / 0 失败**）；`npm run check` exit 0（语法 **125/125**、docs:check 16、tasks 907）；`npm pack --dry-run --json` **131 文件**；`git diff --check` 通过（仅 LF/CRLF 提示）。临时探针/测试报告（`%TEMP%/cu-plugin-perf-*.json`、`npm-test-phase124.txt`、`npm-pack-phase124.json*`、`cu-check-final.txt` 及本次 cleanup/canary 报告）在复核后按精确文件名清理；未改用户 `~/.dsh`/web profile，未 tag/npm publish/部署。
+
+
+## 101. 2026-12-29 剩余边界清理：密码缓存盲区重扫、text_delivery_stalled 提示与 0.87 全量门禁
+
+- 范围：执行 §100 后的剩余边界计划（边界 1/2/3 + Phase 3 测量 + Phase 5/6 文档收口）；不改工具面（25）、配置键（39）、默认值/schema/安全语义，默认驱动仍 0.52.13；本轮未 commit/push。
+- **边界 1：密码扫描缓存盲区强制重扫（安全收口）**：
+  - 动态 WinForms 夹具验证（独立临时 PowerShell fixture，只按精确 PID 清理）：TextBox `AccessibleName='Input'`、同 label/同 frame/空值，首轮观察后由外部定时器切换 `UseSystemPasswordChar=true`（无插件动作）。修复前：首轮 scan 缓存（无密码矩形），第二次 `screen_observe` 155.5ms 命中缓存、无“结构密码标记”，`computer_type` 被允许（ok:true）；根因：raw driver 元素切换前后除 token 外完全一致（role Edit/label Input/value ''/frame 相同），指纹无法察觉 `IsPassword` 翻转，启发式也因 label 非密码词而漏判。
+  - 修复：`lib/roles.js` 导出 `isTextEntryRole(role)`；`lib/passwordScan.js` 新增 `hasUnverifiedTextEntry(elements, scan)` 并在缓存命中前检查：文本输入类元素若既未被启发式判为密码、也不在缓存扫描的密码矩形内（中心 ±8px 匹配）则强制重扫；新扫描结果已覆盖该元素后允许继续命中缓存。修复后复测：第二次 `screen_observe` 重扫并显示“结构密码标记 1 项”（186.3ms），`computer_type` 返回 `✘ 敏感输入保护：密码框拒绝自动输入`。
+  - 取舍与残余：含普通文本输入框的窗口每次观察都会重扫（安全优先）；无文本输入或文本输入均已被启发式/缓存密码矩形覆盖的窗口仍命中缓存。残余仅剩已标记密码框被撤销/隐藏后最多 5s 保守延迟解除标记（偏安全），不再存在未标记文本输入漏放窗口；SECURITY/CONFIGURATION/ARCHITECTURE/RUNTIME-PIPELINE 已同步。
+  - 离线守门：`tests/posture.smoke.mjs` H5 并入盲区断言（普通 Input 无密码扫描矩形时连续两次均重扫；扫描结果覆盖后第二次命中；计数保持 42 套 / 1512 项）。
+- **边界 2：`text_delivery_stalled` 提示与 0.52 稳定性**：
+  - `lib/actions.js` `typeText` 新增 `stalledTypeNote`：当驱动拒绝/错误含 `text_delivery_stalled` 时保持 `ok:false`/不自动重试，追加“文本可能已部分或全部写入；不要直接重试同一段文本，先 screen_observe 核对目标文本，仅补缺失部分”；`tests/delivery.failures.mjs` 在现有 D 检查内并入 stub 断言（计数不变）。TOOLS/PTC/ERRORS 同步焦点依赖与勿直接重试指引。
+  - 0.52.13 真机（安装驱动）3 轮 `probe-plugin-perf --profiles default --rounds 3 --instrument`：**36/36 PASS**（default 21 + default-ptc 15；`cleanupFailures=0`、3 次剪贴板恢复全部成功；报告 `%TEMP%/cu-plugin-perf-cleanup-052-3round.json`）；无 `text_delivery_stalled` 复现。
+- **边界 3：0.87.0 完整 3 轮 72 项门禁 + verify-runtime + safety**：
+  - 重新下载官方 0.87 zip 到 `%TEMP%/cua-driver-087-fullmatrix-20261229`，SHA-256 `bb884812...29194d` 与 checksums 一致；独立 daemon PID 49784、socket `\\.\pipe\cua-driver-087-fullmatrix-cleanup`，未触碰安装的 0.52.13 PID 43988。
+  - `probe-plugin-perf --profiles default,ablation --rounds 3 --instrument`：**72/72 PASS**（default 21/21、default-ptc 15/15、ablation 36/36；`cleanupFailures=0`、6 次剪贴板恢复全部 `ok/restored`；报告 `%TEMP%/canary087-fullmatrix-cleanup.json`）；`ptc_typeText` 两 profile 均 6/6、`ptc_paste` 两 profile 均 6/6。
+  - `verify-runtime.mjs`（注入 0.87 环境，只读当前 T3 Code 窗口）**18/18 PASS**（含 `screen_zoom` 区域直读 44897B 走异步流式裁剪）；`evals/probe-safety-runtime.mjs`（0.87 环境，WPF fixture）**13/13 PASS**（密码硬拒/普通输入/stop-resume/错误恢复）。
+  - 清理：执行 `cua-driver stop --expected-pid 49784` 并删除临时 canary 目录；停后 `cua-driver sessions` 为 0，仅安装的 0.52.13（PID 43988）保持运行；无残留 sidecar/canary。
+- **边界 4：Phase 3 调用链测量与决策（仅测量，不改产品）**：
+  - 0.87 instrumented 数据（`ax_full` 首轮）：driver 总耗时 2983ms，其中 `start_session` 99ms、`check_permissions` **1125ms**、`list_windows` 1165ms（含串行排队）、`get_window_state` 594ms；30s 权限缓存有效时（r2/r3）driver 仅 `list_windows`/`get_window_state` 总耗时 473/482ms。其他首轮用例（`native_screenshot r3` 等）在 TTL 过期时也出现 `check_permissions` ~1.0–1.1s。
+  - 空闲资源：apply 后 0.87 环境单会话下 `cua-driver.exe mcp` 子进程 **WS 27.2MB / private 3.7MB / 30 线程**，`computer_stop` 后 daemon sessions 归零。
+  - 决策：`serializeMcp` 为 0.87 daemon 协议必需保持不变；`check_permissions` 为信息性权限面（非门禁），但受 30s TTL/串行队列影响首轮约 +1s，调整调用顺序不减少总等待、延长 TTL 会延长高完整性变化后的权限面陈旧期，均需产品语义决策，本轮不盲改；`lazy start_session` 因默认 `cursorTheme:'cua.default'` 与 apply 即下发主题/config.plumbing B9/首动作零延迟契约耦合，且空闲成本约 27MB/30 线程，收益未超过契约变更风险，继续延后并记录。
+- **边界 5/6 文档与基线卫生**：`docs/STRUCTURE-REVIEW.md` 新增 §13（边界清理与延后决策）；`tests/docs.facts.json` `lastVerified` 2026-12-28→`2026-12-29`；`docs/TESTING.md` 同步 H5/C5/G4/RS11/D 检查覆盖；TOOLS/PTC/ERRORS/CONFIGURATION/SECURITY/ARCHITECTURE/RUNTIME-PIPELINE 已同步。
+- 检查：离线 `npm test` exit 0（**42 套 / 1512 项 / 0 失败**）；`npm run check` exit 0（语法 **125/125**、docs:check 16、tasks 907）；`npm pack --dry-run --json` **131 文件**；`git diff --check` 通过。临时探针/测试报告复核后按精确文件名删除；未改用户 `~/.dsh`/web profile，未 tag/npm publish/部署。

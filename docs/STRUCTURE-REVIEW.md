@@ -296,3 +296,19 @@ index.js（组合根：配置、宿主注册、PTC 桥接、生命周期 hook）
 - 测试：`npm test` exit 0（**42 套 / 1512 项 / 0 失败**，断言计数不变）；`npm run check` exit 0（语法 **125/125**、docs:check 16、tasks 907）；`npm pack --dry-run --json` **131 文件**（新增 `lib/verifyLocal.js`、`lib/observe/png.js`）。
 - 防回流规则（后续新增功能遵循）：①物理 I/O 只进 `driver/transport.js` 或 `sidecar.js`；②驱动版本兼容只在 `cua.js`/`driver/{capabilities,normalize}`/明确 fallback 层；③角色语义只进 `roles.js`；④纯编解码/几何放 `observe/*`，不放 `observe.js` 编排；⑤验证谓词求值放 `verifyLocal.js`，`ops.js` 只做工具编排；⑥不新增模块级可变会话状态（必须进 `runtimeState.js`）；⑦不新增配置/工具/权限清单的手工副本（以 `config.js`/`toolCatalog.js`/`capabilityCatalog.js` 为源）；⑧新文件必须同步 `tests/docs.facts.json`、`docs/store-evidence.md` 清单与本文基线。
 - 未做/暂缓：`lib/actions.js`/`lib/backgroundInput.js`/`lib/ptc/protocol.js` 等大文件按 2026-12-15 结论继续保留编排边界，仅在出现新的正交职责时再拆；本次未重跑真机 perf/canary（纯模块搬迁与文档同步，行为路径不变），也未 commit/push（等待用户指示）。
+
+
+## 13. 2026-12-29 边界清理收口与延后决策
+
+### 13.1 本轮边界清理（P1）
+
+1. **密码扫描缓存盲区强制重扫**：`lib/passwordScan.js` 新增 `hasUnverifiedTextEntry(elements, scan)`（`lib/roles.js` 导出 `isTextEntryRole`）：缓存命中前要求所有文本输入类元素要么已被启发式判为密码，要么落在缓存扫描的密码矩形内；否则（典型：同 label/同几何的普通 `Edit` 原地切换 `UseSystemPasswordChar`/`ES_PASSWORD`）强制重扫并覆盖缓存。动态 WinForms 夹具实测：修复前第二次 `screen_observe` 命中缓存（~155ms）未重标、`computer_type` 被允许；修复后第二次重扫标记 1 项、`computer_type` 硬拒。取舍：含普通文本输入框的窗口每次观察都会重扫（安全优先），无盲区文本输入或已覆盖密码框的窗口仍可命中缓存。
+2. **`text_delivery_stalled` 产品提示**：`lib/actions.js` `typeText` 在驱动返回 `text_delivery_stalled` 时保持 `ok:false`/不自动重试，并追加“文本可能已部分或全部写入；不要直接重试，先 screen_observe 核对，仅补缺失部分”注记；`tests/delivery.failures.mjs` 在现有 D 检查内并入断言。
+3. **探针稳定性与真机复核**：`evals/probe-plugin-perf.mjs` `ptc_typeText` 先显式激活 fixture 并等待前台归属再输入；0.52.13 连续 3 轮 default **36/36 PASS**；0.87.0 隔离 canary 完整 3 轮 `default,ablation` **72/72 PASS**、`verify-runtime` **18/18**、`probe-safety-runtime` **13/13**（EVIDENCE §101）。
+4. **文档与测试卫生**：`tests/docs.facts.json` `lastVerified` 更新为 `2026-12-29`；`docs/TESTING.md` 同步 H5/C5/G4/RS11/D 检查说明；TOOLS/PTC/ERRORS/CONFIGURATION/SECURITY/ARCHITECTURE/RUNTIME-PIPELINE 同步盲区重扫与 `text_delivery_stalled` 提示。
+
+### 13.2 评估后延后（不实施）
+
+- **Phase 3 调用链**：`serializeMcp` 为 0.87 协议必需，保持不变；`lazy start_session` 因默认 `cursorTheme:'cua.default'` 与 apply 即下发主题/首动作零延迟契约耦合，且未测出明确收益，暂不实施；observe 的 `driverAccess` 30s 进程级缓存/调用顺序保持不动（见 EVIDENCE §101 测量结论）。
+- **Phase 5 sidecar 合并与轨迹异步**：默认仅 `passwordScan` 一个常驻 sidecar，其余 helper 默认 off/按需；合并会耦合生命周期/超时/失败隔离，收益不足。轨迹默认关闭时零开销，开启时同步追加保持顺序/崩溃可见性。两者暂不实施；重新评估门槛：同时常驻 ≥2 个 sidecar 或轨迹单次 append 阻塞可测。
+- **0.87 晋级边界**：0.87 仍非默认驱动；完整 3 轮矩阵/verify-runtime/safety 通过结果记录在 EVIDENCE §101，后续如需将 0.87 升默认仍须按发布门禁单独决策，不自动 tag/publish/部署。
