@@ -175,7 +175,7 @@ initialize → notifications/initialized → tools/call（可并发多个 id）
 - **传输**：`createMcpTransport` 支持 `serialize`/`setSerialize(true)`，`cuaCall` 在 `caps.serializeMcp` 时串行化 `tools/call`（解决 `A turn is in progress. No actions queued.`；0.52 默认仍并发按 id 配对）；CLI `call` 在 socket 非空时显式传 `--socket <socket>`（0.87 CLI 不再读取环境变量，避免误连默认 0.52 daemon）。
 - **工具映射**：见 §3 的 `v087` 段；`hotkey→press_key`、`move_cursor→hover` 由 `mapToolRequest` 完成。
 - **观察/动作**：`get_window_state` 新响应由归一化兼容；`click`/`type_text`/`press_key` 旧参数仍兼容；`zoom` 回退整窗截图（`fromZoom:false`）；`verify_state` 不存在时 `computer_verify(expect)` 返回 `unknown(verify_state_unsupported)`（fail-closed，不是成功）；窗口 `hover` 前在 `v087` 下补 capture-only 截图上下文（否则 `screenshot_context_missing`）。
-- **隔离 canary 结果**：`probe-plugin-perf --profiles default --rounds 1` 在独立 0.87 daemon/pipe 上 **12/12 PASS**（default 7 项 + default-ptc 5 项）；`background_text` 复跑 3/3 PASS；CLI transport `ax_full` 1/1 PASS。报告见 `%TEMP%/canary087-adapter-*.json` 与 [EVIDENCE](EVIDENCE.md) §93。
+- **隔离 canary 结果**：`probe-plugin-perf --profiles default --rounds 1` 在独立 0.87 daemon/pipe 上 **12/12 PASS**（default 7 项 + default-ptc 5 项）；`background_text` 复跑 3/3 PASS；CLI transport `ax_full` 1/1 PASS；扩展 canary：`default,ablation --rounds 1` **24/24 PASS**、`verify-runtime` **18/18 PASS**、宿主探针 `restart 12/12`/`ptc 8/8`/`task 6/6`。报告见 `%TEMP%/canary087-adapter-*.json`、`%TEMP%/canary087-adapter2-*.json` 与 [EVIDENCE](EVIDENCE.md) §93/§94。
 - **边界**：未覆盖安装驱动；未跑全量 oracle/perf/L1/L2/真实应用；0.87 真实模型/深树/`max_depth` 语义（F2）仍待验证；`zoom` 无区域裁剪、`verify_state` 无本地谓词等价实现；默认行为保持 0.52.13 基线。
 
 ## 5. 错误分类

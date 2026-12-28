@@ -1,7 +1,7 @@
 # EVIDENCE — 按日期归档的运行证据
 
 > 目的：保存逐轮步数、探针结果、一次性结论与失败样本；**不描述当前实现**。当前行为见 [README](../README.md) 与各参考文档。
-> 状态：历史证据（append-only；最后追加 2026-12-28；最新编号见文末 §93）。
+> 状态：历史证据（append-only；最后追加 2026-12-28；最新编号见文末 §94）。
 > 相关：[VERIFICATION](../VERIFICATION.md)（当前矩阵）· [TESTING](TESTING.md)（测试方法）· [TRAJECTORY-ANALYSIS](TRAJECTORY-ANALYSIS.md)（模型行为分析）· [CU-COMPARE](CU-COMPARE.md)（对比实测汇总）。
 > 读法：按倒序日期时间线阅读；每条记录保留运行时的环境、版本与原始数字。文档漂移修复或后续版本推翻旧结论时，在本文件追加新日期节并在当前参考文档更新，不回溯改写旧结果。
 
@@ -2224,3 +2224,12 @@ L1 汇总：**本插件 17/17 PASS；官方 15/17 PASS**。官方两处失败分
   - CLI transport：`CUA_DRIVER_TRANSPORT=cli ... --profiles default --cases ax_full --rounds 1` **1/1 PASS** 1505.1ms（修复后显式 `--socket` 连到 0.87 daemon，不再报 contract 0.8.0 vs SDK 0.12.0）；报告 `%TEMP%/canary087-adapter-cli.json`。
   - 扩展项（自建 WPF fixture/临时脚本）：`screen_observe` native（get_desktop_state）成功且有图；`screen_zoom` 走整窗回退 `ok:true, fromZoom:false, image:true`（明确提示 0.87 无 zoom）；`computer_verify(expect)` 返回 `ok:false,status:"unknown",unknownReason:"verify_state_unsupported"`（fail-closed）；`computer_key ctrl+a`（hotkey→press_key modifiers）成功（keyEvents 2）；真实指针 `computer_hover(real=true)` 成功；窗口 `computer_hover` 初测 `screenshot_context_missing`（报告 `%TEMP%/canary087-adapter-extras2.json`），补 capture-only 上下文后重测 `ok:true`（输出“虚拟光标已移至 (20,20)（窗口覆盖层）”）。调试期曾见 1 次 0.87 WPF 前台 type_text 丢失首字符，后续 background_text 3/3 与全量 default 12/12 未复现，暂记为上游/环境抖动，不宣称稳定。
 - 结论/边界：0.87.0 适配层首轮完成，隔离 canary 核心观察/点击/输入/PTC 12/12 通过，可作为后续完整 canary 基础；**仍不默认升级驱动、不覆盖 0.52.13**。尚未做：全量 oracle 41/perf 72/L1/L2、真实应用/多显示器/0.87 深树与 `max_depth` 语义验证（F2 继续暂缓）、`zoom` 无区域裁剪/无 from_zoom 等价实现、`verify_state` 仅 fail-closed 尚未实现本地谓词等价；未改用户 `~/.dsh`/web profile，未 commit/push/tag/npm publish/部署。
+
+
+## 94. 2026-12-28 cua-driver 0.87.0 适配层扩展 canary（默认+ablation / verify-runtime / 宿主探针）
+
+- 范围：在 §93 适配层基础上做扩展隔离 canary；重新下载 0.87.0 zip 到新 `%TEMP%/cua-driver-087-adapter2`（SHA-256 与 checksums 一致 `bb884812...29194d`），独立 daemon PID 37352（socket `\\.\pipe\cua-driver-087-adapter2-test`）；结束时停止并删除临时目录，未覆盖本机 0.52.13。无需新增代码修复（沿用已提交 `c6a6a3e` 的适配层）。
+- `probe-plugin-perf --profiles default,ablation --rounds 1`（MCP transport，独立 0.87 daemon）：**24/24 PASS**（default 12 项 + ablation 12 项，含 ax_full/ax_repeat/native_screenshot/element_actions/background_click/background_text/coordinate_click 与 PTC getState/click/typeText/selectText/paste），`failures=0`、`cleanupFailures=0`、`clipboardRestoreFailures=0`；报告 `%TEMP%/canary087-adapter2-perf.json`。
+- `verify-runtime.mjs`（修订 `CUA_DRIVER_BIN`/`CUA_DRIVER_SOCKET` 指向隔离 0.87 daemon；只读观察当前 Firefox 窗口，未修改用户文档）：**18/18 PASS**（dispatcher 2 可见/catalog、ax 观察坐标一致、native 直读图片块+attachments、text-only route 拒绝、screen_zoom 回退整窗图片透传、vision 无 key 降级、坐标语义标注）；报告 `%TEMP%/canary087-adapter2-verify-runtime.json`。说明：`screen_zoom` 走 0.87 整窗回退，测试桩 attachments 记录 1×1 元数据，但实际回退截图字节完整（日志约 1.45MB）；仍无区域裁剪/from_zoom。
+- 宿主探针（`evals/probe-expand-host.mjs`，dsh 0.4.0-rc.1，临时 DSH_HOME/profile，环境注入 0.87 canary）：`--mode restart` **12/12 PASS**、`--mode ptc` **8/8 PASS**、`--mode task` **6/6 PASS**；验证 expand 动态工具面、toolHistory 投影、PTC 下一步绑定、子 Agent 委派在 0.87 适配层下正常；`fork`/`rc3` 模式本轮未复跑。
+- 边界：本轮是 1 轮工具级 default/ablation（不是发布门禁的 3 轮 72 项全矩阵），未跑 L1/L2 真实应用对比、完整 oracle 41、真实模型任务与 0.87 深树 `max_depth` 语义（F2 继续暂缓）；`zoom` 仍无区域裁剪/from_zoom 等价实现，`verify_state` 仍 fail-closed `unknown(verify_state_unsupported)`；默认驱动保持 0.52.13，未改用户 `~/.dsh`/web profile，未 commit/push/tag/npm publish/部署。

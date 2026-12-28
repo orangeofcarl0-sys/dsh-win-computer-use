@@ -332,6 +332,7 @@
 | 0.87 隔离 MCP canary | ✅ `probe-plugin-perf --profiles default --rounds 1` **12/12 PASS** | 独立 0.87.0 daemon/pipe；报告 `%TEMP%/canary087-adapter-default2.json`；`background_text` 复跑 3/3（`%TEMP%/canary087-adapter-bgtext3b.json`）；cleanup 全 0 |
 | 0.87 CLI canary | ✅ `CUA_DRIVER_TRANSPORT=cli --cases ax_full` 1/1 PASS（1505.1ms） | 显式 `--socket`；报告 `%TEMP%/canary087-adapter-cli.json` |
 | 适配边界 | ✅ observe/click/type/key/hotkey/hover(real/window)/native/zoom 回退/PTC 基础通过；`computer_verify(expect)` fail-closed unknown(`verify_state_unsupported`) | `zoom` 仅整窗回退（`fromZoom:false`，无裁剪）；未跑全量 oracle/perf/L1/L2/真实应用/F2 深树；临时 canary 已停止并删除，原 0.52.13 未覆盖；未 commit/push/tag/publish |
+| 扩展 canary（§94） | ✅ `default,ablation --rounds 1` **24/24 PASS**；`verify-runtime` **18/18 PASS**；host `restart 12/12` / `ptc 8/8` / `task 6/6` | 独立 0.87 daemon/pipe；报告 `%TEMP%/canary087-adapter2-perf.json`、`canary087-adapter2-verify-runtime.json`；1 轮工具级非 3 轮 72 全矩阵；临时 canary 已停止/删除，0.52.13 未覆盖；详见 [EVIDENCE §94](docs/EVIDENCE.md) |
 
 ## 2. 当前验证矩阵（功能与契约）
 
