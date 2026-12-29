@@ -55,13 +55,17 @@ export async function cuaCall(tool, args = {}) {
     return { windows: [{ window_id: 2, pid: 1, title: 'Stub', bounds: { x: 10, y: 20, width: 300, height: 200 } }] }
   }
   if (tool === 'get_window_state') {
+    const elements = [
+      { element_index: 5, role: 'Edit', label: 'Input', value: 'SEED', enabled: true, frame: { x: 20, y: 30, w: 100, h: 24 } },
+      { element_index: 9, role: 'Button', label: 'ClickMe', value: '', enabled: true, frame: { x: 20, y: 70, w: 80, h: 30 } },
+      ...(mode === 'local-untrusted' ? [
+        { element_index: 3, role: 'Document', label: '文本编辑器', value: 'LIVE-E2E-self-typed', enabled: true, frame: { x: 20, y: 100, w: 200, h: 80 } },
+      ] : []),
+    ]
     return {
       window_bounds: { x: 10, y: 20, width: 300, height: 200 },
-      elements: [
-        { element_index: 5, role: 'Edit', label: 'Input', value: 'SEED', enabled: true, frame: { x: 20, y: 30, w: 100, h: 24 } },
-        { element_index: 9, role: 'Button', label: 'ClickMe', value: '', enabled: true, frame: { x: 20, y: 70, w: 80, h: 30 } },
-      ],
-      element_count: 2,
+      elements,
+      element_count: elements.length,
       screenshot_png_b64: args.include_screenshot ? 'iVBORw0KGgo=' : undefined,
       screenshot_mime_type: 'image/png',
     }
@@ -150,6 +154,7 @@ process.env.CUA_STUB_LOCAL_VERIFY = '1'
 const lv = async (expect, extra = {}, ctx = ctxNull) => verifyOnce(ctx, { ...base, expect: JSON.stringify(expect), ...extra })
 const lvSat = await lv([{ element: { selector: { role: 'Button', label_contains: 'ClickMe' }, exists: true } }])
 const lvZh = await lv([{ element: { selector: { role: '按钮', label_contains: 'clickme' }, exists: true } }])
+const lvNullOpts = await lv([{ element: { selector: { role: 'Button', label_contains: 'ClickMe' }, exists: true, enabled: true, selected: null, value_equals: null } }])
 const lvUnsat = await lv([{ element: { selector: { label_contains: 'ClickMe' }, enabled: false } }])
 const lvVal = await lv([{ element: { selector: { label_contains: 'Input' }, value_equals: 'SEED' } }])
 const lvNoMatch = await lv([{ element: { selector: { label_contains: 'NOPE' }, exists: true } }])
@@ -164,6 +169,12 @@ const lvShot = await lv([{ window: { exists: true } }], { include_screenshot: tr
     async saveImage(i) { return { attachmentId: 'sha256:' + 'b'.repeat(64), mediaType: i.mediaType, bytes: i.data.byteLength, name: i.name } },
   } : null,
 })
+process.env.CUA_OPS_MODE = 'local-untrusted'
+const lvUntrustedDoc = await lv([{ element: { selector: { role: '文档', label_contains: 'LIVE-E2E' }, exists: true, enabled: true, selected: null, value_equals: null } }])
+const lvUntrustedRole = await lv([{ element: { selector: { role: 'Document' }, exists: true } }])
+const lvUntrustedMiss = await lv([{ element: { selector: { role: 'ListItem' }, exists: true } }])
+const lvTrustedWithDoc = await lv([{ element: { selector: { role: 'Button', label_contains: 'ClickMe' }, exists: true } }])
+delete process.env.CUA_OPS_MODE
 process.env.CUA_OPS_MODE = 'local-list-fail'
 const lvListFail = await lv([{ window: { exists: true } }])
 delete process.env.CUA_OPS_MODE
@@ -178,6 +189,11 @@ const lvRestartStarted = history.some((h) => h.tool === 'start_session' && h.arg
 delete process.env.CUA_STUB_LOCAL_VERIFY
 check('B1/B4: 驱动 verify satisfied + 0.87 本地 verify 三态/窗口/截图/列表失败（保持 fail-closed）', b1Ok && lvSat.ok === true && lvSat.status === 'satisfied' && lvSat.results[0].status === 'satisfied'
   && lvZh.ok === true && lvZh.results[0].status === 'satisfied'
+  && lvNullOpts.ok === true && lvNullOpts.status === 'satisfied'
+  && lvUntrustedDoc.ok === false && lvUntrustedDoc.status === 'unknown' && lvUntrustedDoc.results[0].unknownReason === 'untrusted_source'
+  && lvUntrustedRole.ok === false && lvUntrustedRole.results[0].unknownReason === 'untrusted_source'
+  && lvUntrustedMiss.ok === false && lvUntrustedMiss.results[0].unknownReason === 'untrusted_source'
+  && lvTrustedWithDoc.ok === true && lvTrustedWithDoc.status === 'satisfied'
   && lvUnsat.ok === false && lvUnsat.status === 'unsatisfied' && lvUnsat.results[0].status === 'unsatisfied'
   && lvVal.ok === true && lvVal.results[0].status === 'satisfied'
   && lvNoMatch.ok === false && lvNoMatch.status === 'unknown' && lvNoMatch.results[0].unknownReason === 'observation_unavailable'
@@ -190,7 +206,7 @@ check('B1/B4: 驱动 verify satisfied + 0.87 本地 verify 三态/窗口/截图/
   && lvShot.ok === true && lvShot.image?.bytes === 8 && lvShot.image?.mediaType === 'image/png'
   && lvListFail.ok === false && lvListFail.status === 'unknown' && lvListFail.results[0].unknownReason === 'observation_unavailable'
   && lvStopEnded && lvRestartStarted && lvAfterRestart.ok === true && lvAfterRestart.status === 'satisfied',
-  JSON.stringify({ sat: lvSat.status, zh: lvZh.status, unsat: lvUnsat.status, nomatch: lvNoMatch.results?.[0]?.unknownReason, unsupported: lvUnsupported.results?.[0]?.unknownReason, invalid: lvInvalid.results?.[0]?.unknownReason, mixed: lvMixed.status, winOk: lvWinOk.status, badWin: lvBadWin.status, shot: lvShot.image?.bytes, listFail: lvListFail.results?.[0]?.unknownReason, lvStopEnded, lvRestartStarted, lvAfterRestart: lvAfterRestart.status }))
+  JSON.stringify({ sat: lvSat.status, zh: lvZh.status, nullOpts: lvNullOpts.status, untrustedDoc: lvUntrustedDoc.results?.[0]?.unknownReason, untrustedRole: lvUntrustedRole.results?.[0]?.unknownReason, untrustedMiss: lvUntrustedMiss.results?.[0]?.unknownReason, trustedWithDoc: lvTrustedWithDoc.status, unsat: lvUnsat.status, nomatch: lvNoMatch.results?.[0]?.unknownReason, unsupported: lvUnsupported.results?.[0]?.unknownReason, invalid: lvInvalid.results?.[0]?.unknownReason, mixed: lvMixed.status, winOk: lvWinOk.status, badWin: lvBadWin.status, shot: lvShot.image?.bytes, listFail: lvListFail.results?.[0]?.unknownReason, lvStopEnded, lvRestartStarted, lvAfterRestart: lvAfterRestart.status }))
 let threw = ''
 try { await verifyOnce(ctxNull, { ...base, expect: '不是json' }) } catch (e) { threw = e.message }
 check('B3: expect 非法 JSON → 结构化报错', /expect 不是合法 JSON/.test(threw))
@@ -216,7 +232,7 @@ check('E: menu 路径直调', r.ok === true && /文件 › 另存为/.test(r.res
 
 // F. hover
 r = await hover({ pid: 1, window_id: 2, x: 100, y: 200 })
-check('F1: 默认覆盖层（scope=window + target）', r.ok === true && history.at(-1).args.scope === 'window' && history.at(-1).args.target?.kind === 'window')
+check('F1: 默认覆盖层（精确窗口 target，不混用 legacy scope）', r.ok === true && history.at(-1).args.target?.kind === 'window' && history.at(-1).args.scope === undefined)
 r = await hover({ x: 100, y: 200, real: true })
 check('F2: real → scope=desktop', r.ok === true && history.at(-1).args.scope === 'desktop' && /真实指针/.test(r.result))
 

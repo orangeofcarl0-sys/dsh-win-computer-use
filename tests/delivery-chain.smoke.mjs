@@ -176,7 +176,7 @@ const payload = (extra = {}) => ({
     }
     return {}
   }
-  const caps87 = { v087: true }
+  const caps87 = { v087: true, typeTextPreflight: true }
   const r87 = await cuaDeliver('type_text', payload({ text: 'hi' }), 'auto', { call: v87Call, caps: caps87 })
   const chain87 = v87.map((c) => `${c.tool}${c.args.delivery_mode ? ':' + c.args.delivery_mode : ''}${c.tool === 'bring_to_front' ? '@' + c.args.window_id : ''}`)
   check('F: L2 成功并附注记；background_occluded 同样触发 L2；0.87 type_text 前置+恢复',

@@ -99,7 +99,7 @@ import {
 } from './lib/actions.js'
 import { guard } from './lib/guard.js'
 import {
-  cuaCall, CUA_SESSION, configureDriverProfile, cuaWarmup, cuaDriverStatus,
+  cuaCall, CUA_SESSION, configureDriverProfile, cuaWarmup, cuaDriverStatus, cuaDriverCapabilities,
 } from './lib/cua.js'
 import {
   createOpsState, gate as opsGate, stop as opsStop, resume as opsResume,
@@ -170,13 +170,21 @@ export function apply(ctx, config) {
     const fallback = () => (cfg.cursorTheme === 'cua.default'
       ? undefined
       : setTheme('cua.default').catch(() => undefined))
-    setTheme(cfg.cursorTheme)
+    const applyTheme = () => setTheme(cfg.cursorTheme)
       .then((v) => {
         const refused = v && typeof v === 'object'
           && (v.code || v.error || v.refusal || v.ok === false || v.supported === false)
         return refused ? fallback() : undefined
       })
       .catch(() => fallback())
+    // 0.86+ 移除 set_agent_cursor_theme：能力探测后跳过，避免每次 apply 发一次必败调用。
+    cuaDriverCapabilities()
+      .catch(() => null)
+      .then((caps) => {
+        if (caps?.cursorThemeTool === false) return undefined
+        return applyTheme()
+      })
+      .catch(() => undefined)
   }
 
   /** 强杀锁存状态（PLAN-tools-v0.5 §6-D2=B）：stop 后全工具拒绝，resume 唯一解锁。 */
