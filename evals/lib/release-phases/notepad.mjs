@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
+import { captureClipboard, restoreClipboard } from '../cu-compare-fixture.mjs'
 
 export const name = 'notepad'
 const PS = process.env.DSH_POWERSHELL || process.env.S4_POWERSHELL || 'powershell.exe'
@@ -243,10 +244,18 @@ export async function run(ctx) {
         record(r, '未知参数拒绝(app=…)', badArg.value?.ok === false && /未知参数/.test(String(badArg.value?.result || '')),
           String(badArg.value?.result || '').slice(0, 80))
 
+        const clipBefore = captureClipboard()
         const cw = await call('computer_clipboard', { action: 'write', text: mark })
         const cr = await call('computer_clipboard', { action: 'read' })
-        const cOk = cw.value?.ok === true && String(cr.value?.text || '').includes(mark)
-        record(r, 'clipboard write→read', cOk, `read=${String(cr.value?.text || '').slice(0, 24)}`)
+        const clipIndependent = captureClipboard()
+        const cOk = cw.value?.ok === true && cr.value?.ok === true
+          && String(cr.value?.text || '').includes(mark)
+          && clipIndependent.ok === true && String(clipIndependent.text || '').includes(mark)
+        record(r, 'clipboard write→read (independent OS read)', cOk,
+          `plugin=${String(cr.value?.text || '').slice(0, 24)} os=${String(clipIndependent.text || '').slice(0, 24)}`)
+        const clipRestored = restoreClipboard(clipBefore)
+        record(r, 'clipboard restore independent', clipRestored.restored === true || clipBefore.hasText !== true,
+          `restored=${clipRestored.restored} reason=${clipRestored.reason || ''}`)
 
         const w = await call('computer_wait', { ms: 120 })
         record(r, 'computer_wait', w.value?.ok === true, `${w.ms}ms`)

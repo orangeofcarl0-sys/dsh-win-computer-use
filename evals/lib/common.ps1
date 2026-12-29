@@ -1227,6 +1227,24 @@ function Maximize-TestWindow {
   Start-Sleep -Milliseconds 700
 }
 
+function Get-WindowUiaIdentity([int]$Hwnd) {
+  # Optional stable UIA facts recorded at open and re-checked before close.
+  $id = ''
+  $fw = ''
+  $ct = ''
+  if ($Hwnd -le 0) { return [ordered]@{ automationId = ''; frameworkId = ''; controlType = '' } }
+  try {
+    Add-Type -AssemblyName UIAutomationClient
+    $el = [System.Windows.Automation.AutomationElement]::FromHandle([IntPtr]$Hwnd)
+    if ($el) {
+      try { $id = [string]$el.Current.AutomationId } catch {}
+      try { $fw = [string]$el.Current.FrameworkId } catch {}
+      try { $ct = [string]$el.Current.ControlType.ProgrammaticName } catch {}
+    }
+  } catch {}
+  return [ordered]@{ automationId = $id; frameworkId = $fw; controlType = $ct }
+}
+
 function Open-TestAppWindow {
   # Generic state-scoped app window opener for dirty-desktop tasks.
   # Requires a NEW top-level HWND whose process name matches and whose title
@@ -1329,10 +1347,13 @@ function Open-TestAppWindow {
   $wpid = Get-WindowPid $hwnd
   $clsName = ''
   try { $clsName = [string]$hit.className } catch {}
+  $uiaId = Get-WindowUiaIdentity $hwnd
   $state = [ordered]@{
     ok = $true; hwnd = $hwnd; title = [string]$hit.title; owned = $true
     pid = $wpid; processStart = (Get-ProcessStartIso $wpid)
     processName = $ProcessName; exe = $Exe; titleNeedle = @($TitleNeedle); className = $clsName
+    uiaAutomationId = [string]$uiaId.automationId; uiaFrameworkId = [string]$uiaId.frameworkId
+    uiaControlType = [string]$uiaId.controlType
     launcherPid = $launcherPid; launchedAt = $launchedAtUtc.ToString('o')
     at = (Get-Date).ToString('o')
   }
@@ -1367,6 +1388,14 @@ function Close-TestAppWindow {
   }
   if ($s.className -and $w) {
     try { $cls = Get-WindowClass ([int]$s.hwnd); if ($cls -and ([string]$s.className) -and ($cls -ne [string]$s.className)) { $res.reason = 'window class fingerprint mismatch (refusing to close)'; return $res } } catch {}
+  }
+  if ($s.uiaFrameworkId -or $s.uiaControlType -or $s.uiaAutomationId) {
+    try {
+      $curUia = Get-WindowUiaIdentity ([int]$s.hwnd)
+      if ($s.uiaAutomationId -and [string]$curUia.automationId -ne [string]$s.uiaAutomationId) { $res.reason = 'uia automationId fingerprint mismatch (refusing to close)'; return $res }
+      if ($s.uiaFrameworkId -and [string]$curUia.frameworkId -ne [string]$s.uiaFrameworkId) { $res.reason = 'uia frameworkId fingerprint mismatch (refusing to close)'; return $res }
+      if ($s.uiaControlType -and [string]$curUia.controlType -ne [string]$s.uiaControlType) { $res.reason = 'uia controlType fingerprint mismatch (refusing to close)'; return $res }
+    } catch {}
   }
   if (-not (Close-WindowUia ([int]$s.hwnd))) {
     [void][S4W32]::PostMessage([IntPtr]$s.hwnd, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero)

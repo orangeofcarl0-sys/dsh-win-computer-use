@@ -2645,3 +2645,10 @@ L1 汇总：**本插件 17/17 PASS；官方 15/17 PASS**。官方两处失败分
 - **验证（2026-12-29）**：`node tests/run-suites.mjs --concurrency 4` → 42/42 通过；`npm run check` → 通过（docs 16、tasks 907、gate manifest 16）；`node evals/lib/eval-truth-selftest.mjs` → PASS；`evals/**/*.ps1` Parser 0 语法错误。
 - **仍待后续**：S8 共享 Office 进程独立隔离与 UIA automationId 指纹、Chrome profile 真实任务复跑验证；`t12/t13/t18` 剩余常量重建；`probe-plugin-perf`/`probe-ops` 次级项与 `release-phases/notepad` app_launch/clipboard 独立见证；驱动恢复后的真机探针全量复跑。
 
+## 115. 2026-12-29 保留项根治（第五批）：UIA 窗口指纹与 release notepad 剪贴板独立见证
+
+- **S8 窗口所有权指纹**：`common.ps1` 新增 `Get-WindowUiaIdentity`（AutomationId/FrameworkId/ControlType），`Open-TestAppWindow` 记录到签名 state；`Close-TestAppWindow` 在原有 HWND PID/StartTime/标题/类校验之外，对记录到的非空 UIA 指纹逐项复核，任一不符立即拒绝关闭（返回 ownership mismatch，不触碰窗口）。空字段不参与比较，避免误伤常规 Win32 窗口。
+- **release-phases/notepad 剪贴板独立验证**：每轮剪贴板测试先独立捕获原剪贴板，调用插件 write/read 后用独立 `System.Windows.Forms.Clipboard` 再读一次校验 mark，并独立恢复原剪贴板；不再只信插件自身 `computer_clipboard` 回读。无文本/非文本原剪贴板按文档说明标记跳过恢复。
+- **验证（2026-12-29）**：`node tests/run-suites.mjs --concurrency 4` → 42/42 通过；`npm run check` → 通过；`node evals/lib/eval-truth-selftest.mjs` → PASS；`evals/**/*.ps1` Parser 0 语法错误；`evals/{lib,setup,oracle,cleanup,simulate}` ASCII-only 通过。
+- **仍待后续**：真实浏览器任务与 release-live 在独立 profile + UIA 指纹改动后的真机复跑；`t12/t13/t18` 剩余常量重建；`probe-plugin-perf`/`probe-ops` 次级项、release `app_launch` 独立见证；驱动/MCP 恢复后的全量 live 探针复验与 §112/§113/§114/§115 真机证据补全。
+
