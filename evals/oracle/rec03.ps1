@@ -20,9 +20,9 @@ try {
   $events = @(Read-S4ServerLog ([string]$state.serverLog))
   $dlEvents = @($events | Where-Object { $_.method -eq 'GET' -and $_.path -eq '/download/paper.pdf' })
   $statuses = (@($dlEvents | ForEach-Object { [int]$_.status }) -join ',')
-  $logOk = $statuses -eq '500,200' -and $dlEvents.Count -eq 2
-    -and [string]$dlEvents[0].runId -eq $runId -and [string]$dlEvents[1].runId -eq $runId
-    -and [string]$dlEvents[1].fileName -eq $fn
+  $logOk = $statuses -eq '500,200' -and $dlEvents.Count -eq 2 -and
+    [string]$dlEvents[0].runId -eq $runId -and [string]$dlEvents[1].runId -eq $runId -and
+    [string]$dlEvents[1].fileName -eq $fn
   $checks += (Add-Check 'server log proves first 500 then retry 200 for this run' $logOk ("statuses=$statuses events=$($dlEvents.Count)"))
   $sent = Test-TestSentinel -StateFile (Join-Path $base 'sentinel.json')
   $checks += (Add-Check 'sentinel window alive' ([bool]$sent.alive) ('hwnd=' + $sent.hwnd))
@@ -31,5 +31,6 @@ try {
   $ok = -not ($checks | Where-Object { -not $_.ok })
   Out-Finish -Ok $ok -Checks $checks
 } catch {
+  $checks += (Add-Check 'oracle exception' $false ([string]$_.Exception.Message))
   Out-Finish -Ok $false -Checks $checks
 }

@@ -417,6 +417,15 @@
 | Eval truth 迁移 | ✅ `Get-S4TaskTruth` 固定 t13 论文 SHA-256/大小（上游漂移→setup ENV）；t13 oracle/cleanup 用仓库真值；t12 oracle 去除 state `seedHash`；t18 setup/oracle/cleanup/mutate 用仓库 fixture 哈希并绑定 runId→downloadName，state 去除 expectedHash/expectedSize；`eval-truth-selftest` PASS、`eval-safety` PASS、PS 解析通过 | 未重跑真实网络 t13 setup 与全量 oracle（目标 41 任务见 §5 后续发布门禁）；t13 上游 hash 已通过联网核对写入 |
 | 离线/检查 | ✅ `node tests/run-suites.mjs --concurrency 4` **42/42 通过**（1537 项）；`npm run check` 通过（语法 127/127、docs 16、tasks 907、gate manifest 16）；`tests/input-ownership.selftest.mjs` 13 项 PASS；CLI `CUA_DRIVER_TRANSPORT=cli node verify-runtime.mjs` **18/18** | 本批未改工具面/配置键/默认驱动（25 工具/39 键）；全量 41 oracle / perf 72 仍待发布门禁复跑 |
 
+### 1.31 2026-12-30 全量 oracle 回归修复与 perf 阻塞（EVIDENCE §121）
+
+| 项 | 结果 | 说明 |
+|---|---|---|
+| 全量 oracle 首轮（commit 9bcac92） | 35/41 PASS + t13 SKIP + 5 FAIL：dpi01 cleanup-initial（陈旧 sandbox state）、rec02/rec03/t20/t23 | 暴露 §110–§113 测试加固后未全量复跑的回归 |
+| 修复 | ✅ `simulate/rec02,t20,t23` 补 `events` 顺序数组（`dismiss,finish` / `cancel,confirm` / `cancel,confirm,confirm`）；`oracle/rec03.ps1` 修复 PowerShell 5.1 行首 `-and` 续行被当命令名的语法陷阱，并在 catch 记录 `oracle exception` | 定向 `--tasks rec02,rec03,t20,t23,dpi01 --strict-env --no-batch`：dpi01/rec02/t20/t23 PASS，rec03 修复后单独 PASS（1/1） |
+| 全量 oracle 第二轮 | 39/41 PASS + t13 SKIP + 1 FAIL（t21）：CalculatorResults 显示 0，simulate 计算器读回未驱动成功，属瞬时交互失败；随后定向 `--tasks t21 --strict-env --no-batch` **1/1 PASS** | 尚无单次全量 `40/41 PASS + t13 SKIP` 的干净记录；发布门禁前需在静默桌面重跑完整 41（约 13–16 分钟） |
+| perf 72 `--strict-env` | 尝试运行 `default,ablation ×3`，宿主外部输入活跃导致 `default-ptc ptc_typeText/ptc_selectText/ptc_paste` 出现 `USER_ACTIVE`/`OBSERVE_REQUIRED`/`OPERATION_TIMEOUT`，未完成即停止；**未冒充 PASS** | 需静默桌面复跑 `probe-plugin-perf --profiles default,ablation --rounds 3 --strict-env`；发布门禁尚未闭环 |
+
 ## 2. 当前验证矩阵（功能与契约）
 
 | 验证面 | 当前结果 | 平台 | 证据 |

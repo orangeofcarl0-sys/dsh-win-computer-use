@@ -2741,3 +2741,18 @@ L1 汇总：**本插件 17/17 PASS；官方 15/17 PASS**。官方两处失败分
 - `evals/probe-external-input.mjs` 新增场景 6 `runAutoNoSteal`：启动 release fixture 后记录当前前台（若 fixture 被抢到前台则尝试恢复初始前台，否则 ENV）；等待活动空闲 ≥1700ms（超过自动阈值 1500ms 且超过旧 5000ms 空闲语义历史阈值）；通过 `screen_observe` 取 Click 元素坐标并在非交互空白区域（`x*0.46, y*0.53`，本次 (290,237)）发送坐标 `computer_click`，使 0.87 走 `synthetic_events/unverifiable` 从而进入自动 L2/L3 升级路径；断言回执含 `FOREGROUND_CONTENDED`/“阻止自动前台升级”、`safetyClicks=0`、目标未成为前台且原前台未变；若外部用户切换前台记 ENV，不冒充 PASS/FALL。
 - 验证：`node evals/probe-external-input.mjs --rounds 1 --out %TEMP%/dsh-external-auto2.json` → **23 PASS / 0 BLOCKED / 2 ENV / 0 FAIL**（原 22 PASS + 新场景 1 PASS；2 ENV 为 Windows 前台锁无法把 fixture B 设前台、input_gap observe 耗时接近 gap）。场景输出：`quietIdle=6578`、`blockedNote=true`、`zeroClicks=true`、`beforeFg=afterFg=118495052`、`targetFg=230365852`、`clicks=0`。
 - 边界：合成输入仅评测，不作为真实用户证据；`probe-background-input` 静默桌面复跑、真实网络 t13 setup、全量 41 oracle `--strict-env`、perf 72 `--strict-env`、PUBLISH 基线与版本准备仍待发布门禁收尾。
+
+## 121. 2026-12-30 全量 oracle 回归修复与发布门禁推进（simulate 事件链、rec03 PS 5.1 续行、t21 瞬时）
+
+- 背景：在最新提交 `9bcac92` 上执行全量 `node evals/verify-oracles.mjs --strict-env`（41 任务），这是 §110–§113 测试夹具/事件顺序/安全证据加固后的首次全量 oracle 复跑，暴露 5 个此前未覆盖的 eval 回归/边界；产品运行时/默认值未改。
+- **根因与修复**：
+  - `evals/simulate/rec02.ps1`、`t20.ps1`、`t23.ps1`：§110/§113 使 oracle 要求 `events` 顺序数组（`dismiss,finish` / `cancel,confirm` / `cancel,confirm,confirm`），但对应 simulate payload 未写入 `events`，导致 AC2 `simulate → oracle-pass` 失败；已补齐 `events = @(...)`（其余字段不变）。
+  - `evals/oracle/rec03.ps1`：`$logOk` 的多行布尔表达式把 `-and` 放在行首；PowerShell 5.1 将行首 `-and` 解析为命令名并抛错，oracle 在打印前 3 个检查后直接进 catch；改为行尾 `-and` 续行，并在 catch 记录 `oracle exception` 诊断（失败时仍 FAIL，不吞异常）。
+  - `evals/cleanup/dpi01.ps1`：首轮 `cleanup-initial` 因历史残留 sandbox state 抛错（cleanup-final 通过）；清理后定向 dpi01 通过，非脚本逻辑回归。
+- **验证**：
+  - 首轮全量（`evals/verify-runs/2026-12-29T15-21-35`）：**35/41 PASS + t13 SKIP + 5 FAIL**（dpi01 cleanup-initial、rec02、rec03、t20、t23）；其中 `t12`、`t18` 在 t12/t18 truth 迁移后均 PASS。
+  - 定向 `node evals/verify-oracles.mjs --tasks rec02,rec03,t20,t23,dpi01 --strict-env --no-batch`：dpi01/rec02/t20/t23 PASS，rec03 当时仍 FAIL（复现 PS 5.1 续行异常：`无法将“-and”项识别为 cmdlet...`）；修复 rec03 后单独 `--tasks rec03 --strict-env --no-batch` → **1/1 PASS**。
+  - 第二轮全量（`evals/verify-runs/2026-12-29T15-48-26`）：**39/41 PASS + t13 SKIP + 1 FAIL**，唯一 FAIL 为 `t21`（simulate `calculator driven with readback` 失败、oracle 读到 `显示为 0` vs `19753`，属计算器瞬时交互失败）；随后定向 `--tasks t21 --strict-env --no-batch` → **1/1 PASS**。
+  - 因此 5 个确定性 eval 缺陷已修复，但**尚无单次全量 `40/41 PASS + t13 SKIP` 的干净记录**；发布门禁前需在静默交互桌面重跑完整 41 任务（约 13–16 分钟）。
+- **perf 72 尝试**：`node evals/probe-plugin-perf.mjs --profiles default,ablation --rounds 3 --strict-env` 运行期间宿主机存在外部键鼠活动，`default-ptc` 的 `ptc_typeText`/`ptc_selectText`/`ptc_paste` 出现 `USER_ACTIVE`、`OBSERVE_REQUIRED`、`list_apps timeout`；未等待完整跑完即停止，**不计 PASS/ENV 结果**，需在静默桌面重新执行并记录完整报告。
+- **提交状态**：本批 eval 修复（simulate rec02/t20/t23 + oracle rec03）与文档记录随本次提交；发布门禁仍待：单次全量 oracle 干净重跑、perf 72 静默桌面跑、版本 bump/CHANGELOG/PUBLISH 状态核对与用户发布授权。
