@@ -79,11 +79,11 @@
 | `[click_hold_unavailable]` | 驱动不接受 `hold_ms`（0.52.13 `clickHold=false`）；本次未发送普通点击。去掉 `hold_ms`，或升级到支持显式按住的驱动；PTC 映射为 `CAPABILITY_OPTION_UNAVAILABLE` |
 | `[attachments_unavailable]` | PTC 截图需要宿主 attachments 服务；调整组合或改用 `getAccessibilityTree()` |
 | `[screenshot_unavailable]` | 驱动没有返回窗口截图；确认窗口可见后重新 `screenshot()` 或观察 |
-| `[USER_ACTIVE]` | 默认活动准入：外部键鼠仍活跃（最近输入 < 600ms；本进程刚发送的前台/拖拽/B1–B3 注入按自有注入账本扣除，不误判）；或 `inputGapMs>0` 时 `idleMs < gapMs`。本次未发送（`actionSent:false`/`not_sent`/`reobserve`），先停止键鼠/等待并重新观察，不要连续重试 |
-| `[FOREGROUND_CONTENDED]` | 自动 L2/L3 升级前检查：目标不在前台且外部近期有输入（< 5000ms）；为避免抢焦点已让出，未发送。等待用户空闲或显式 `computer_activate` 后再试 |
+| `[USER_ACTIVE]` | 默认活动准入（含发送边界 `preSendGuard`）：外部键鼠仍活跃（最近输入 < 600ms；helper `capturedAtUtc` 精确换算 `lastInputAt`，仅可完全证明落入本进程前台/拖拽/B1–B3 自有注入区间 `[start-50, end+5]` 的输入才扣除，长/交叠/歧义窗口 `ownAmbiguous` fail-closed）；或 `inputGapMs>0` 时 `idleMs < gapMs`。本次未发送（`actionSent:false`/`not_sent`/`reobserve`），先停止键鼠/等待并重新观察，不要连续重试 |
+| `[FOREGROUND_CONTENDED]` | 自动 L2/L3 升级前检查（租约内复查）：目标不在前台一律 `FOREGROUND_CONTENDED`（不再按 5000ms 空闲抢占用户前台）；目标已在前台但外部活跃则 `USER_ACTIVE`。为避免抢焦点已让出，未发送。等待空闲或显式 `computer_activate`/`foreground=true` 后再试 |
 | `[SECURE_DESKTOP]` | 当前不在 Default 输入桌面（安全桌面/UAC/锁屏）；拒绝自动化真实输入/前台操作 |
-| `[ACTIVITY_UNAVAILABLE]` / `[ACTIVITY_IDLE_UNKNOWN]` | 无法读取桌面活动或 `GetLastInputInfo` 空闲值不可信；真实输入/前台操作保守拒绝（未发送）。稍后重试并重新观察 |
-| `[FOREGROUND_PREEMPTED]` | 发送后抢占（0.87 `foreground_changed` 或代理激活目标被切换）：动作可能已发送但未验证；`actionSent:true`/`possibly_sent`/`reobserve`，未自动重试、未恢复旧前台；先观察，不要重复动作 |
+| `[ACTIVITY_UNAVAILABLE]` / `[ACTIVITY_IDLE_UNKNOWN]` | 无法读取桌面活动或 `GetLastInputInfo` 空闲值不可信（含 `inputGapGate` 的 helper 不可用/探针失败 fail-closed）；真实输入/前台操作保守拒绝（未发送）。稍后重试并重新观察 |
+| `[FOREGROUND_PREEMPTED]` | 发送后抢占（0.87 `foreground_changed` 或代理激活目标被切换）：动作可能已发送但未验证；`actionSent:true`/`possibly_sent`/`reobserve`，未自动重试、未恢复旧前台；先观察，不要重复动作。发送前 `preSendGuard` 因目标不再前台拒绝时回执为 `not_sent`（`actionSent:false`），同样不重试 |
 | `[USER_PREEMPTED]` | 外部移窗等用户抢占（如 B3 `window_changed_externally`）：未抢回/未继续、不锁存后续输入；先观察 |
 | `[INPUT_LEASE_BUSY]` | 进程内另一真实输入操作仍持有租约且等待超时；本次未发送（`not_sent`），稍后重新观察再试 |
 | `[INPUT_LEASE_ABORTED]` | 等待真实输入租约期间发生 stop/resume/apply 代次变化；本次未发送，重新观察后再操作 |
@@ -170,10 +170,10 @@
 | `OPERATION_LOCKED` | `computer_stop` 锁存 | 用户明示继续后 `computer_resume` |
 | `CAPABILITY_UNAVAILABLE` | 缺口方法/目标能力缺失：`sendKeyEvent`；`performAction` 未映射 action；`scroll` 无可用 UIA ScrollPattern；`selectText` 无 TextPattern/密码元素（`details.code=password_protected`）；`show` 不可用等 | 看 `details.alternatives`/`availableActions`/`details.code`；不要用坐标点击/输入猜 |
 | `CAPABILITY_OPTION_UNAVAILABLE` | 选项不支持（middle、holdMs+双击、右键双击、驱动 clickHold=false 的 holdMs、html paste、getState details/maxDepth/includeMenus、不支持修饰键、缺窗口原点、`mouseMove.moveBy` 无原生相对位移能力） | 去掉该选项或用替代路径（`moveBy` 改用绝对坐标或 `normalized:true`） |
-| `USER_ACTIVE` | 默认活动准入检测到外部键鼠活跃（<600ms）或 `inputGapMs>0` 时 `idleMs < gapMs`；本次未发送 | 先停止键鼠/等待并重新观察；不要连续重试 |
-| `FOREGROUND_CONTENDED` | 自动前台升级会让出（目标不在前台且外部近期有活动） | 等待空闲或显式 `computer_activate` 后重试 |
-| `SECURE_DESKTOP` / `ACTIVITY_UNAVAILABLE` | 非 Default 输入桌面或活动探针不可用/空闲值不可信；真实输入保守拒绝 | 回到用户桌面/确认 helper 后重新观察 |
-| `FOREGROUND_PREEMPTED` / `USER_PREEMPTED` | 发送后前台/窗口被用户或外部抢占（`details.actionSent:true`/`possibly_sent`）；未自动重试、未抢回 | 先重新观察确认界面；不要重复动作 |
+| `USER_ACTIVE` | 默认活动准入（含发送前 `preSendGuard`）检测到外部键鼠活跃（<600ms，精确 `capturedAtUtc` 归属；歧义 fail-closed）或 `inputGapMs>0` 时 `idleMs < gapMs`；本次未发送 | 先停止键鼠/等待并重新观察；不要连续重试 |
+| `FOREGROUND_CONTENDED` | 自动前台升级会让出（目标不在前台一律让出；不按空闲时长抢前台；目标已前台但外部活跃则 `USER_ACTIVE`） | 等待空闲或显式 `computer_activate`/`foreground=true` 后重试 |
+| `SECURE_DESKTOP` / `ACTIVITY_UNAVAILABLE` | 非 Default 输入桌面或活动探针不可用/空闲值不可信（含 `inputGapGate` helper 失败 fail-closed）；真实输入保守拒绝 | 回到用户桌面/确认 helper 后重新观察 |
+| `FOREGROUND_PREEMPTED` / `USER_PREEMPTED` | 发送后前台/窗口被用户或外部抢占（`details.actionSent:true`/`possibly_sent`）；未自动重试、未抢回；发送前 guard 目标不再前台则为 `not_sent`/`actionSent:false` | 先重新观察确认界面；不要重复动作 |
 | `INPUT_LEASE_BUSY` / `INPUT_LEASE_ABORTED` | 真实输入租约等待超时 / 等待期间 stop/resume/apply（后者映射 `OPERATION_LOCKED`）；未发送 | 稍后或重新观察后再试 |
 | `DELIVERY_FAILED` / `OPERATION_TIMEOUT` | 输入未送达/结果未知 | 不要重复；先重新观察 |
 | `OPERATION_FAILED` | 其他执行失败（含 `scroll_no_effect` 无移动、`scroll_partial` 部分轴/部分步进、`text_not_found`、重复点击抑制回执；`scroll_unverified` 则成功返回但 effect 未证明） | 按 message 与 `details.code`/`details.axisMoved`/`percentBefore/After` 处理 |
