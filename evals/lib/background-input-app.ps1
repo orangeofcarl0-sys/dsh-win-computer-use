@@ -79,10 +79,19 @@ public static class ProbeTouch
         try { File.AppendAllText(logPath, line + "\n"); } catch { }
     }
 
+    static string CoordOf(IntPtr l)
+    {
+        long v = l.ToInt64();
+        int x = (short)(v & 0xffff);
+        int y = (short)((v >> 16) & 0xffff);
+        return x + "," + y;
+    }
+
     static IntPtr WndProcImpl(IntPtr hwnd, uint msg, IntPtr w, IntPtr l)
     {
-        if (msg == 0x0201) { Log("MOUSEDOWN"); return IntPtr.Zero; }
-        if (msg == 0x0202) { Log("MOUSEUP"); return IntPtr.Zero; }
+        if (msg == 0x0201) { Log("MOUSEDOWN:" + CoordOf(l)); return IntPtr.Zero; }
+        if (msg == 0x0202) { Log("MOUSEUP:" + CoordOf(l)); return IntPtr.Zero; }
+        if (msg == 0x0003) { Log("MOVE:" + CoordOf(l)); return IntPtr.Zero; }
         if (msg == 0x0100) { Log("KEYDOWN:" + w.ToInt64()); return IntPtr.Zero; }
         if (msg == 0x0102) { Log("CHAR:" + w.ToInt64()); return IntPtr.Zero; }
         if (msg == 0x0246) { Log("TOUCHDOWN"); return IntPtr.Zero; }

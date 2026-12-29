@@ -87,6 +87,7 @@
 | `probe-cross-il` | 2026-11-22 | 只读 PASS；UAC 复跑 7 PASS / 0 BLOCKED | 高 IL sink/拒绝有证据（sink RID 12288/rank 2；helper medium/rank 1；`uipi`/0 events）；`IntegrityRank` off-by-one 修正后复跑通过 |
 | `probe-native-button` | 2026-11-21 | 4 PASS / 0 BLOCKED | 自建 WinForms Delete + MessageBox：原生触发 1.2s 返回、opened=1；native-dialog 点 No、cancelled=1；10s latch 阻止重复 |
 | `probe-background-input` | 2026-11-21 | 默认 14 PASS / 1 BLOCKED；提权 14 PASS / 0 BLOCKED | 自建 native message/pointer/touch-only/mouse-only/cover：B0 click/text/key、B1 synthetic、B1 WM_TOUCH-only、B1 mouse-only 鼠标提升、B3 window 通过；B1 光标 helper `cursorDrift=0` 判定；严格 B2 非提权 `BlockInput` 被拒 → BLOCKED，`--elevated`（UAC）PASS；`cursor-clip` PASS；0 FAIL |
+| `probe-background-input` / `probe-external-input`（B3 见证） | 2026-12-29 | 14 PASS/1 BLOCKED/0 FAIL；外部探针 22 PASS/2 ENV/0 FAIL | B3 window anchored 必须同时有独立见证：windowMoved=true、anchoredRect 与 cursorBefore-(50,50)-border 一致、夹具 WM_MOVE 日志匹配 anchoredClient、恰一次 MOUSEDOWN/MOUSEUP 落在请求客户区(50,50)、cursorStable=true；未移动/点击瞬间光标漂移记 BLOCKED/ENV，不记 PASS；夹具 DPI 逻辑坐标按窗口尺寸换算物理像素 | 见 EVIDENCE §109 |
 | `probe-native-freshness` | 历史记录 | 2 项 | 文本变化后 driver 截图与插件 native 图的 hash/字节数是否更新；未复现“AX 已变而 PNG 不变” |
 | `probe-driver-shape` | 0.52.13 记录 | 1 项 | 默认/显式 `tree_format`、window_bounds、frame/screenshot_frame、session、zoom MIME、click 回执 |
 | `probe-platform` | 2026-11-21 | 1 项 PASS（win32） | win32 + PowerShell 5.1 + 41 条任务定义 → PASS；非 Windows 只报 BLOCKED（Linux 非门禁） |

@@ -1259,6 +1259,17 @@ public static class DshInput
         Thread.Sleep(50);
         RECT finalRect;
         GetWindowRect(hwnd, out finalRect);
+        // Test-truth fields: independently observable anchored geometry, intended click client point,
+        // and whether the physical cursor stayed stable through the posted click. A drifting cursor
+        // must not let B3 report a clean PASS in tests (product click point is still clientX/clientY).
+        POINT cursorAfterClick = new POINT();
+        bool cursorStable = GetCursorPos(out cursorAfterClick)
+            && Math.Abs(cursorAfterClick.X - cursor.X) <= 2 && Math.Abs(cursorAfterClick.Y - cursor.Y) <= 2;
+        RECT anchored = original;
+        anchored.Left = newLeft; anchored.Top = newTop;
+        anchored.Right = newLeft + (original.Right - original.Left);
+        anchored.Bottom = newTop + (original.Bottom - original.Top);
+        POINT clickClient = new POINT(); clickClient.X = clientX; clickClient.Y = clientY;
         // Do not restore/fight a window the user moved after the click. The click was
         // already posted; report it as delivered but unverifiable instead of pretending
         // the window is still ours.
@@ -1279,6 +1290,12 @@ public static class DshInput
             ext["warning_code"] = "window_changed_externally";
             ext["originalRect"] = RectDict(original);
             ext["currentRect"] = RectDict(finalRect);
+            ext["anchoredRect"] = RectDict(anchored);
+            ext["clickScreen"] = PointDict(cursor);
+            ext["clickClient"] = PointDict(clickClient);
+            ext["cursorBefore"] = PointDict(cursor);
+            ext["cursorAfterClick"] = PointDict(cursorAfterClick);
+            ext["cursorStable"] = cursorStable;
             AddSideEffects(ext, false, true, false);
             return ext;
         }
@@ -1296,6 +1313,13 @@ public static class DshInput
         d["unreleased"] = unreleased;
         d["receiverDestroyed"] = receiverDestroyed;
         d["complete"] = restoredFinal && String.IsNullOrEmpty(warning) && !unreleased;
+        d["originalRect"] = RectDict(original);
+        d["anchoredRect"] = RectDict(anchored);
+        d["clickScreen"] = PointDict(cursor);
+        d["clickClient"] = PointDict(clickClient);
+        d["cursorBefore"] = PointDict(cursor);
+        d["cursorAfterClick"] = PointDict(cursorAfterClick);
+        d["cursorStable"] = cursorStable;
         if (!String.IsNullOrEmpty(warning) || unreleased) { d["partial"] = true; d["warning_code"] = String.IsNullOrEmpty(warning) ? "mouse_up_failed" : warning; }
         else if (!restoredFinal) d["warning_code"] = "window_restore_failed";
         AddSideEffects(d, false, moved, false);

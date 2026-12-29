@@ -71,6 +71,7 @@ $script:state = [ordered]@{
   keyEvents = 0; lastKey = ''
   scrollOffset = 0.0; scrollExtent = 0.0; scrollViewport = 0.0
   dragDown = $false; dragMoves = 0; dragUp = $false; dragCompleted = $false
+  dragStartX = 0.0; dragStartY = 0.0; dragEndX = 0.0; dragEndY = 0.0; dragMaxDistance = 0.0
   targetX = $TargetX; targetY = $TargetY; targetSize = 40
   targetHits = 0; targetMisses = 0; lastClickX = -1; lastClickY = -1
   windowState = 'Normal'; minimized = $false; focus = ''
@@ -167,6 +168,8 @@ $board.Add_MouseLeftButtonDown({
       $script:state.targetMisses = [int]$script:state.targetMisses + 1
     }
     $script:state.dragDown = $true
+    $script:state.dragStartX = [math]::Round($x, 1); $script:state.dragStartY = [math]::Round($y, 1)
+    $script:state.dragMaxDistance = 0.0
     $script:dragStart = @{ x = $x; y = $y; moved = 0.0 }
     [void]$board.CaptureMouse()
     Write-State
@@ -182,6 +185,7 @@ $board.Add_MouseMove({
         $dy = [double]$p.Y - [double]$script:dragStart.y
         $d = [math]::Sqrt($dx * $dx + $dy * $dy)
         if ($d -gt [double]$script:dragStart.moved) { $script:dragStart.moved = $d }
+        $script:state.dragMaxDistance = [math]::Round([double]$script:dragStart.moved, 1)
       }
       $script:state.dragMoves = [int]$script:state.dragMoves + 1
       Write-State
@@ -191,6 +195,8 @@ $board.Add_MouseMove({
 $board.Add_MouseLeftButtonUp({
   param($s, $e)
   try {
+    $p = $e.GetPosition($board)
+    $script:state.dragEndX = [math]::Round([double]$p.X, 1); $script:state.dragEndY = [math]::Round([double]$p.Y, 1)
     $script:state.dragUp = $true
     if ($script:state.dragDown -and $script:dragStart -and [double]$script:dragStart.moved -ge 8.0) {
       $script:state.dragCompleted = $true
@@ -399,6 +405,7 @@ $script:state = [ordered]@{
   windowX = 0; windowY = 0; windowWidth = 0; windowHeight = 0
   boardX = 0; boardY = 0; boardWidth = 0; boardHeight = 0
   dragDown = $false; dragMoves = 0; dragUp = $false; dragCompleted = $false
+  dragStartX = 0.0; dragStartY = 0.0; dragEndX = 0.0; dragEndY = 0.0; dragMaxDistance = 0.0
   windowState = 'Normal'; minimized = $false
 }
 function Write-State {
@@ -447,6 +454,8 @@ $board.Add_MouseDown({
   param($s, $e)
   try {
     $script:state.dragDown = $true
+    $script:state.dragStartX = [double]$e.X; $script:state.dragStartY = [double]$e.Y
+    $script:state.dragMaxDistance = 0.0
     $script:dragStart = @{ x = $e.X; y = $e.Y; moved = 0.0 }
     Write-State
   } catch {}
@@ -460,6 +469,7 @@ $board.Add_MouseMove({
         $dy = [double]$e.Y - [double]$script:dragStart.y
         $d = [math]::Sqrt($dx * $dx + $dy * $dy)
         if ($d -gt [double]$script:dragStart.moved) { $script:dragStart.moved = $d }
+        $script:state.dragMaxDistance = [math]::Round([double]$script:dragStart.moved, 1)
       }
       $script:state.dragMoves = [int]$script:state.dragMoves + 1
       Write-State
@@ -469,6 +479,7 @@ $board.Add_MouseMove({
 $board.Add_MouseUp({
   param($s, $e)
   try {
+    $script:state.dragEndX = [double]$e.X; $script:state.dragEndY = [double]$e.Y
     $script:state.dragUp = $true
     if ($script:state.dragDown -and $script:dragStart -and [double]$script:dragStart.moved -ge 8.0) { $script:state.dragCompleted = $true }
     $script:state.dragDown = $false

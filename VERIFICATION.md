@@ -385,6 +385,14 @@
 | 外部输入探针（合成输入，非真实用户证据） | ✅ 2026-12-29 `probe-external-input --rounds 1`（ext-8）**23 PASS / 0 BLOCKED / 1 ENV / 0 FAIL**（24 项；input_gap 打断/静默后前台点击成功 1 次、B0–B3、严格前置失败、default-activity 活跃时 activate/点击 `USER_ACTIVE` 零派发、静默后前台点击成功 1 次、多实例/stop/全局锁存）；唯一 ENV 为 fixture B 无法在 Windows 前台锁下设为前台（未 live 断言恢复）；用户中途切窗 CAS 由离线 F29/F30 覆盖 | 运行期间宿主存在另一间歇活跃输入源，部分轮次静默等待记 ENV；其他轮次（ext-4/ext-8）静默后前台点击成功并验证零派发。用户中途切窗 CAS 仍待真机合成切窗/专用空桌面会话复验 |
 | 边界/未做 | 未实现跨进程 broker、`autonomy.focusPolicy`、background per-target 锁、私有拖拽分段取消、M3 `cursorMotion: natural`、M2 剩余 C3/C4/C5、B2/B3 长期策略；perf 72/CU 对比本轮未重跑 | 见 [EVIDENCE §108](docs/EVIDENCE.md) 与 [07 实施规划](docs/research/07-implementation-plan.md) |
 
+### 1.28 2026-12-29 测试真值修正：B3 窗口锚定/拖拽见证与弱 oracle 收紧（EVIDENCE §109）
+
+| 项 | 结果 | 说明 |
+|---|---|---|
+| B3 窗口锚定见证 | ✅ `probe-background-input` **14 PASS / 1 BLOCKED / 0 FAIL**；`probe-external-input` **22 PASS / 2 ENV / 0 FAIL**（2 ENV 为前台锁/外部输入 quiet 超时，不冒充 PASS） | B3 PASS 需 `windowMoved=true`、`anchoredRect` 与 `cursorBefore-(50,50)-border` 一致、夹具 WM_MOVE 日志匹配 anchoredClient、恰一次 MOUSEDOWN/MOUSEUP 落在客户区 (50,50)、`cursorStable=true`；未移动或点击瞬间光标漂移记 BLOCKED/ENV；夹具逻辑坐标按窗口尺寸换算物理像素 |
+| L1 drag oracle | ✅ `probe-cu-compare --cases drag --arms plugin --rounds 1` **PASS**（14017.3ms） | 新增夹具 `dragStart/End/MaxDistance`；oracle 要求 Board 内起点/终点接近 20%/80%（容差 40.6px）、span=340≥0.4w、moves=36、dragUp/completed；不再仅凭任意 ≥8px move 判过 |
+| 回归 | ✅ 离线 42 套 / 1537 项 / 0 失败；`npm run check` 通过 | 本次仅改评测探针/夹具与 helper 回执见证字段，不改产品默认值/工具面/39 配置键 |
+
 ## 2. 当前验证矩阵（功能与契约）
 
 | 验证面 | 当前结果 | 平台 | 证据 |

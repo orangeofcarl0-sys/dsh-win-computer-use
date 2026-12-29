@@ -380,9 +380,43 @@ async function runBackgroundInput(round) {
           && before.windowRect.left === after.windowRect.left && before.windowRect.top === after.windowRect.top)
         if (res?.ok === true || res?.code !== 'desktop_busy') break
       }
-      const ok = res?.ok === true && res.windowRestored === true && restored && /MOUSEDOWN/.test(readLog(state.wndLog))
-      record(`${tag}/B3 静默后成功并还原窗口`, !res ? 'ENV' : ok ? 'PASS' : (res.code === 'desktop_busy' ? 'ENV' : 'FAIL'),
-        JSON.stringify({ ok: res?.ok, code: res?.code, windowRestored: res?.windowRestored, restored }), { response: res || null })
+      const b3Log = readLog(state.wndLog)
+      const downs = [...b3Log.matchAll(/^MOUSEDOWN:(-?\d+),(-?\d+)$/gm)].map((m) => ({ x: Number(m[1]), y: Number(m[2]) }))
+      const ups = [...b3Log.matchAll(/^MOUSEUP:(-?\d+),(-?\d+)$/gm)].map((m) => ({ x: Number(m[1]), y: Number(m[2]) }))
+      const moves = [...b3Log.matchAll(/^MOVE:(-?\d+),(-?\d+)$/gm)].map((m) => ({ x: Number(m[1]), y: Number(m[2]) }))
+      const near = (a, b, tol = 2) => Boolean(a && b) && Math.abs(a.x - b.x) <= tol && Math.abs(a.y - b.y) <= tol
+      const scaleX = before?.windowRect ? (before.windowRect.width || (before.windowRect.right - before.windowRect.left)) / 400 : null
+      const scaleY = before?.windowRect ? (before.windowRect.height || (before.windowRect.bottom - before.windowRect.top)) / 250 : null
+      const toPhysical = (p) => (p && scaleX && scaleY ? { x: p.x * scaleX, y: p.y * scaleY } : null)
+      const borderX = before?.clientOrigin && before?.windowRect ? before.clientOrigin.x - before.windowRect.left : null
+      const borderY = before?.clientOrigin && before?.windowRect ? before.clientOrigin.y - before.windowRect.top : null
+      const cursorBefore = res?.cursorBefore || before?.cursor
+      const expectedLeft = cursorBefore && borderX !== null ? cursorBefore.x - 50 - borderX : null
+      const expectedTop = cursorBefore && borderY !== null ? cursorBefore.y - 50 - borderY : null
+      const anchored = res?.anchoredRect
+      const anchorExpected = anchored && expectedLeft !== null
+        && Math.abs(anchored.left - expectedLeft) <= 3 && Math.abs(anchored.top - expectedTop) <= 3
+      const anchoredClient = anchored && borderX !== null
+        ? { x: anchored.left + borderX, y: anchored.top + borderY } : null
+      const moveLogged = Boolean(anchoredClient) && moves.some((m) => near(toPhysical(m), anchoredClient, 4))
+      const clickLogged = downs.length === 1 && ups.length === 1
+        && near(toPhysical(downs[0]), { x: 50, y: 50 }, 3) && near(toPhysical(ups[0]), { x: 50, y: 50 }, 3)
+      const windowMoved = res?.windowMoved === true && res?.side_effects?.windowMoved === true
+      const cursorStable = res?.cursorStable !== false
+      const proof = {
+        windowMoved, anchoredRect: anchored, expected: { left: expectedLeft, top: expectedTop },
+        anchoredClient, fixtureScale: { x: scaleX, y: scaleY }, moves: moves.map(toPhysical).slice(-4),
+        downs: downs.map(toPhysical).slice(-2), ups: ups.map(toPhysical).slice(-2),
+        cursorStable, cursorBefore: res?.cursorBefore || null, cursorAfterClick: res?.cursorAfterClick || null,
+        clickClient: res?.clickClient || null, restored,
+      }
+      const ok = res?.ok === true && res.windowRestored === true && res.complete === true && restored
+        && windowMoved && anchorExpected && moveLogged && clickLogged && cursorStable
+      const envCase = !res || ['desktop_busy', 'cursor_changed', 'window_changed_externally'].includes(res.code)
+        || (res.ok === true && (!windowMoved || !cursorStable))
+      record(`${tag}/B3 静默后成功并还原窗口`, ok ? 'PASS' : (envCase ? 'ENV' : 'FAIL'),
+        JSON.stringify({ ok: res?.ok, code: res?.code, windowRestored: res?.windowRestored, restored, ...proof }),
+        { response: res || null })
     }
     {
       let before = null

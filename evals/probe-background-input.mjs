@@ -361,14 +361,55 @@ try {
   await sleep(350)
   const after = await client.probe({ hwnd: state.message, pid: state.pid })
   const restored = before && after && before.windowRect.left === after.windowRect.left && before.windowRect.top === after.windowRect.top
-  if (w?.ok === true && w.windowRestored === true && restored && /MOUSEDOWN/.test(readLog(state.wndLog))) {
-    record('B3 window anchored', 'PASS', JSON.stringify(w))
+  // 独立见证：不仅看回执/还原，还要证明窗口真的被移动（moved）、MOVE 日志落到预期锚点、
+  // MOUSEDOWN/MOUSEUP 落在请求的客户区坐标，且点击瞬间光标未漂移；否则不记 PASS。
+  const b3Log = readLog(state.wndLog)
+  const downs = [...b3Log.matchAll(/^MOUSEDOWN:(-?\d+),(-?\d+)$/gm)].map((m) => ({ x: Number(m[1]), y: Number(m[2]) }))
+  const ups = [...b3Log.matchAll(/^MOUSEUP:(-?\d+),(-?\d+)$/gm)].map((m) => ({ x: Number(m[1]), y: Number(m[2]) }))
+  const moves = [...b3Log.matchAll(/^MOVE:(-?\d+),(-?\d+)$/gm)].map((m) => ({ x: Number(m[1]), y: Number(m[2]) }))
+  const near = (a, b, tol = 2) => Boolean(a && b) && Math.abs(a.x - b.x) <= tol && Math.abs(a.y - b.y) <= tol
+  // Fixture PowerShell is DPI-unaware: its WndProc lParam coordinates are logical pixels at the
+  // fixture's scale (window created 400x250 logical). Convert witness logs to physical pixels.
+  const scaleX = before?.windowRect ? (before.windowRect.width || (before.windowRect.right - before.windowRect.left)) / 400 : null
+  const scaleY = before?.windowRect ? (before.windowRect.height || (before.windowRect.bottom - before.windowRect.top)) / 250 : null
+  const toPhysical = (p) => (p && scaleX && scaleY ? { x: p.x * scaleX, y: p.y * scaleY } : null)
+  const borderX = before?.clientOrigin && before?.windowRect ? before.clientOrigin.x - before.windowRect.left : null
+  const borderY = before?.clientOrigin && before?.windowRect ? before.clientOrigin.y - before.windowRect.top : null
+  const cursorBefore = w?.cursorBefore || before?.cursor
+  const expectedLeft = cursorBefore && borderX !== null ? cursorBefore.x - 50 - borderX : null
+  const expectedTop = cursorBefore && borderY !== null ? cursorBefore.y - 50 - borderY : null
+  const anchored = w?.anchoredRect
+  const anchorExpected = anchored && expectedLeft !== null
+    && Math.abs(anchored.left - expectedLeft) <= 3 && Math.abs(anchored.top - expectedTop) <= 3
+  const anchoredClient = anchored && borderX !== null
+    ? { x: anchored.left + borderX, y: anchored.top + borderY } : null
+  const moveLogged = Boolean(anchoredClient) && moves.some((m) => near(toPhysical(m), anchoredClient, 4))
+  const clickLogged = downs.length === 1 && ups.length === 1
+    && near(toPhysical(downs[0]), { x: 50, y: 50 }, 3) && near(toPhysical(ups[0]), { x: 50, y: 50 }, 3)
+  const windowMoved = w?.windowMoved === true && w?.side_effects?.windowMoved === true
+  const cursorStable = w?.cursorStable !== false
+  const b3Proof = {
+    windowMoved, anchoredRect: anchored, expected: { left: expectedLeft, top: expectedTop },
+    anchoredClient, fixtureScale: { x: scaleX, y: scaleY }, moves: moves.map(toPhysical).slice(-4),
+    downs: downs.map(toPhysical).slice(-2), ups: ups.map(toPhysical).slice(-2),
+    cursorStable, cursorBefore: w?.cursorBefore || null, cursorAfterClick: w?.cursorAfterClick || null,
+    clickClient: w?.clickClient || null, restored,
+  }
+  if (w?.ok === true && w.windowRestored === true && w.complete === true && restored
+    && windowMoved && anchorExpected && moveLogged && clickLogged && cursorStable) {
+    record('B3 window anchored', 'PASS', JSON.stringify({ ...b3Proof, response: w }))
+  } else if (w?.ok === true && !windowMoved) {
+    record('B3 window anchored', 'BLOCKED',
+      '目标窗口已在目标锚点（windowMoved=false），未实际验证移动/还原路径，不记 PASS：' + JSON.stringify(b3Proof))
+  } else if (w?.ok === true && !cursorStable) {
+    record('B3 window anchored', 'BLOCKED',
+      '点击瞬间光标漂移（cursorStable=false，外部输入干扰）；不记 PASS：' + JSON.stringify(b3Proof))
   } else if (w?.ok === true && w?.warning_code === 'window_changed_externally') {
     record('B3 window anchored', 'BLOCKED', '点击后窗口被外部移动；未抢回，不冒充 PASS：' + JSON.stringify(w))
   } else if (['window_move_failed', 'cursor_changed', 'secure_desktop', 'uipi', 'desktop_busy', 'window_changed_externally', 'window_not_movable', 'clip_cursor'].includes(w?.code)) {
     record('B3 window anchored', 'BLOCKED', '脏桌面/输入桌面变化导致失败关闭；未发送点击，不冒充 PASS：' + JSON.stringify(w))
   } else {
-    record('B3 window anchored', 'FAIL', JSON.stringify(w) + ' log=' + JSON.stringify(readLog(state.wndLog).slice(-120)))
+    record('B3 window anchored', 'FAIL', JSON.stringify({ proof: b3Proof, response: w }) + ' log=' + JSON.stringify(b3Log.slice(-240)))
   }
 } catch (err) {
   if (!err?.blocked) record('探针异常', 'FAIL', String(err?.message || err).slice(0, 400))

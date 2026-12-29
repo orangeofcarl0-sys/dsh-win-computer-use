@@ -980,6 +980,31 @@ inspect('RESULT:' + JSON.stringify({ activate: __act, scroll: __scroll, treeLen:
         const sy = Math.max(0, Math.min(999, Math.round((br.y + br.height * 0.5 - wy) / wh * 1000)))
         const ex = Math.max(0, Math.min(999, Math.round((br.x + br.width * 0.8 - wx) / ww * 1000)))
         const ey = Math.max(0, Math.min(999, Math.round((br.y + br.height * 0.5 - wy) / wh * 1000)))
+        // Witness oracle: a drag must start near Board 20%, end near 80%, move enough distance,
+        // and stay inside the Board—not merely emit any move>=8px (which passes on drifting/wrong drags).
+        const dragTruth = (st) => {
+          const bw = Number(br.width) || 0
+          const bh = Number(br.height) || 0
+          const actualStart = { x: Number(st?.dragStartX), y: Number(st?.dragStartY) }
+          const actualEnd = { x: Number(st?.dragEndX), y: Number(st?.dragEndY) }
+          const expectedStart = { x: bw * 0.2, y: bh * 0.5 }
+          const expectedEnd = { x: bw * 0.8, y: bh * 0.5 }
+          const tol = Math.max(20, Math.min(45, bw * 0.07))
+          const inside = [actualStart.x, actualStart.y, actualEnd.x, actualEnd.y].every(Number.isFinite)
+            && actualStart.x >= 0 && actualStart.y >= 0 && actualStart.x <= bw && actualStart.y <= bh
+            && actualEnd.x >= 0 && actualEnd.y >= 0 && actualEnd.x <= bw && actualEnd.y <= bh
+          const nearStart = Math.abs(actualStart.x - expectedStart.x) <= tol && Math.abs(actualStart.y - expectedStart.y) <= tol
+          const nearEnd = Math.abs(actualEnd.x - expectedEnd.x) <= tol && Math.abs(actualEnd.y - expectedEnd.y) <= tol
+          const span = Math.hypot(actualEnd.x - actualStart.x, actualEnd.y - actualStart.y)
+          const ok = st?.dragCompleted === true && st?.dragUp === true && st?.dragDown === false
+            && Number(st?.dragMoves) > 0 && inside && nearStart && nearEnd && span >= bw * 0.4
+          return {
+            ok, expected: { start: expectedStart, end: expectedEnd, tolerance: tol },
+            actual: { start: actualStart, end: actualEnd, maxDistance: Number(st?.dragMaxDistance), moves: Number(st?.dragMoves) },
+            span: Math.round(span * 10) / 10, inside, nearStart, nearEnd,
+            dragDown: st?.dragDown, dragUp: st?.dragUp, dragCompleted: st?.dragCompleted,
+          }
+        }
         if (arm === 'official') {
           const r = await officialSelectAndRun(ctx, fx, `
 const __win = globalThis.__cmpWin;
@@ -992,12 +1017,12 @@ inspect('RESULT:' + JSON.stringify({ activate: __act, drag: __drag, treeLen: __o
           await fx.waitState((s) => s.dragCompleted === true || s.dragUp === true, 4000)
           await delay(350)
           const st = fx.readState()
-          const oracleOk = st?.dragCompleted === true && st?.dragUp === true
-          return passFail(r.ok && !r.parsed?.drag?.error && oracleOk, {
+          const truth = dragTruth(st)
+          return passFail(r.ok && !r.parsed?.drag?.error && truth.ok, {
             ms: r.ms,
-            oracle: { dragDown: st?.dragDown, dragMoves: st?.dragMoves, dragUp: st?.dragUp, dragCompleted: st?.dragCompleted, rel: { sx, sy, ex, ey } },
+            oracle: { ...truth, rel: { sx, sy, ex, ey } },
             details: { activate: r.parsed?.activate, drag: r.parsed?.drag, metrics },
-            error: r.error || r.parsed?.drag?.error || (!oracleOk ? 'drag not observed complete' : ''),
+            error: r.error || r.parsed?.drag?.error || (!truth.ok ? 'drag witness mismatch/incomplete' : ''),
           })
         }
         const t0 = performance.now()
@@ -1009,12 +1034,12 @@ inspect('RESULT:' + JSON.stringify({ activate: __act, drag: __drag, treeLen: __o
         await fx.waitState((s) => s.dragCompleted === true || s.dragUp === true, 4000)
         await delay(350)
         const st = fx.readState()
-        const oracleOk = st?.dragCompleted === true && st?.dragUp === true
-        return passFail(act.ok && drag.ok && oracleOk, {
+        const truth = dragTruth(st)
+        return passFail(act.ok && drag.ok && truth.ok, {
           ms,
-          oracle: { dragDown: st?.dragDown, dragMoves: st?.dragMoves, dragUp: st?.dragUp, dragCompleted: st?.dragCompleted, rel: { sx, sy, ex, ey } },
+          oracle: { ...truth, rel: { sx, sy, ex, ey } },
           details: { activate: act.ok ? act.value : act.error?.message, drag: drag.ok ? drag.value : drag.error?.message, metrics },
-          error: firstError(act, drag) || (!oracleOk ? 'drag not observed complete' : ''),
+          error: firstError(act, drag) || (!truth.ok ? 'drag witness mismatch/incomplete' : ''),
         })
       })
     },
