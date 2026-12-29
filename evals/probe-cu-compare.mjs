@@ -162,7 +162,7 @@ catch (__e) { inspect('RESULT:' + JSON.stringify({ ok: false, error: String(__e 
       cleanupLog.fixtures.push({ armFixture: 'wpf', title: fx.title, ...closeRes })
       const r = await ctx.plugin.cua('screenshot', { appHandle: handle, windowId: winId })
       const text = r.ok ? JSON.stringify(r.value).slice(0, 300) : String(r.error?.message || JSON.stringify(r.error || ''))
-      const structured = /WINDOW_NOT_FOUND|window_not_found|not\s*found|不存在|已关闭|closed|invalid.*window|WINDOW/i.test(text)
+      const structured = /WINDOW_NOT_FOUND|window_not_found|APP_NOT_FOUND|NOT_FOUND|not\s*found|不存在|已关闭|不再运行|closed|invalid.*window|WINDOW/i.test(text)
       const timedOut = /timeout|timed out/i.test(text)
       result = { ms: r.ms, refused: !r.ok && structured && !timedOut && r.error?.code !== 'TIMEOUT', error: text.slice(0, 500), observeOk: st.ok }
     }
@@ -407,15 +407,15 @@ inspect('RESULT:' + JSON.stringify({ width: __shot.width, height: __shot.height 
           const img = r.images?.[0]
           const info = getWindowInfo(fx.state.hwnd)
           const rect = info?.rect
-          const rectW = rect ? Math.abs(Number(rect.right) - Number(rect.left)) : 0
-          const rectH = rect ? Math.abs(Number(rect.bottom) - Number(rect.top)) : 0
+          const rectW = Array.isArray(rect) ? Math.abs(Number(rect[2]) - Number(rect[0])) : (rect ? Math.abs(Number(rect.right) - Number(rect.left)) : 0)
+          const rectH = Array.isArray(rect) ? Math.abs(Number(rect[3]) - Number(rect[1])) : (rect ? Math.abs(Number(rect.bottom) - Number(rect.top)) : 0)
           const dimsOk = Boolean(p && p.width > 0 && p.height > 0 && rectW > 0 && rectH > 0)
             && Math.abs((Number(p.width) / Number(p.height)) - (rectW / rectH)) <= 0.12
             && Number(p.width) >= rectW * 0.4 && Number(p.width) <= rectW * 2.5
             && Number(p.height) >= rectH * 0.4 && Number(p.height) <= rectH * 2.5
           const ok = r.ok && dimsOk && img && img.bytes > 100
           return passFail(ok, {
-            ms: r.ms, oracle: { ok, dimsOk, windowRect: rect ? { width: rectW, height: rectH } : null },
+            ms: r.ms, oracle: { ok, dimsOk, windowRect: rectW > 0 ? { width: rectW, height: rectH } : null },
             details: { width: p?.width, height: p?.height, imageBytes: img?.bytes || 0, mimeType: img?.mimeType || null },
             error: r.error || (!ok ? (!dimsOk ? 'image dimensions do not match fixture window' : 'no image content or dimensions') : ''),
           })
@@ -427,14 +427,14 @@ inspect('RESULT:' + JSON.stringify({ width: __shot.width, height: __shot.height 
         const h = Number(v?.pixelHeight ?? v?.height) || 0
         const info = getWindowInfo(fx.state.hwnd)
         const rect = info?.rect
-        const rectW = rect ? Math.abs(Number(rect.right) - Number(rect.left)) : 0
-        const rectH = rect ? Math.abs(Number(rect.bottom) - Number(rect.top)) : 0
+        const rectW = Array.isArray(rect) ? Math.abs(Number(rect[2]) - Number(rect[0])) : (rect ? Math.abs(Number(rect.right) - Number(rect.left)) : 0)
+        const rectH = Array.isArray(rect) ? Math.abs(Number(rect[3]) - Number(rect[1])) : (rect ? Math.abs(Number(rect.bottom) - Number(rect.top)) : 0)
         const dimsOk = w > 0 && h > 0 && rectW > 0 && rectH > 0
           && Math.abs((w / h) - (rectW / rectH)) <= 0.12
           && w >= rectW * 0.4 && w <= rectW * 2.5 && h >= rectH * 0.4 && h <= rectH * 2.5
         const ok = r.ok && dimsOk && bytes > 100
         return passFail(ok, {
-          ms: r.ms, oracle: { ok, dimsOk, windowRect: rect ? { width: rectW, height: rectH } : null },
+          ms: r.ms, oracle: { ok, dimsOk, windowRect: rectW > 0 ? { width: rectW, height: rectH } : null },
           details: { width: w, height: h, imageBytes: bytes, mimeType: v?.mimeType || null, coordinateSpace: v?.coordinateSpace || null, bounds: v?.bounds || null, hasAttachment: Boolean(v?.attachment) },
           error: r.error?.message || (!ok ? (!dimsOk ? 'image dimensions do not match fixture window' : 'no image data or dimensions') : ''),
         })
@@ -555,9 +555,12 @@ inspect('RESULT:' + JSON.stringify({ click: __click, type: __type, key: __key })
             && key.value?.actionSent === true && key.value?.dispatchStatus === 'possibly_sent'
             && key.value?.effect === 'unverifiable'
           const toolErrors = [click.error?.message, type.error?.message, key.error?.message].filter(Boolean)
-          return passFail(typeOk && keyOk && keyReceiptOk, {
+          const envHit = /USER_ACTIVE|FOREGROUND_CONTENDED|ACTIVITY_UNAVAILABLE|ACTIVITY_IDLE_UNKNOWN|desktop_busy/i.test(toolErrors.join(' '))
+          return passFail(typeOk && keyOk && keyReceiptOk && !envHit, {
+            verdict: envHit ? 'ENV' : null,
+            ...(envHit ? { envKind: 'activity_contention' } : {}),
             ms,
-            oracle: { typeOk, keyOk, keyDelta, keyReceiptOk, text: st?.text, keyEvents: st?.keyEvents, lastKey: st?.lastKey, foregroundChanged: fgBefore !== fgAfter },
+            oracle: { typeOk, keyOk, keyDelta, keyReceiptOk, envHit, text: st?.text, keyEvents: st?.keyEvents, lastKey: st?.lastKey, foregroundChanged: fgBefore !== fgAfter },
             details: {
               click: click.ok ? click.value : click.error?.message,
               type: type.ok ? type.value : type.error?.message,
@@ -566,7 +569,7 @@ inspect('RESULT:' + JSON.stringify({ click: __click, type: __type, key: __key })
               toolErrors,
               foreground: { before: fgBefore, after: fgAfter },
             },
-            error: (!typeOk ? 'text not observed' : (!keyOk ? `key event mismatch (delta=${keyDelta}, lastKey=${st?.lastKey})` : (!keyReceiptOk ? 'pressKey receipt not success-unverified' : ''))),
+            error: envHit ? 'environment contention (USER_ACTIVE); not a plugin PASS/FAIL' : (!typeOk ? 'text not observed' : (!keyOk ? `key event mismatch (delta=${keyDelta}, lastKey=${st?.lastKey})` : (!keyReceiptOk ? 'pressKey receipt not success-unverified' : ''))),
           })
         })
       }
@@ -1379,6 +1382,11 @@ async function main() {
               res.rawVerdict = res.verdict
               res.verdict = 'ENV'
               res.envKind = res.envKind || 'foreground_lock'
+            } else if (res.verdict === 'FAIL'
+              && /USER_ACTIVE|FOREGROUND_CONTENDED|ACTIVITY_UNAVAILABLE|ACTIVITY_IDLE_UNKNOWN|desktop_busy/i.test(String(res.error || ''))) {
+              res.rawVerdict = res.verdict
+              res.verdict = 'ENV'
+              res.envKind = res.envKind || 'activity_contention'
             }
             rRec.arms[arm] = res
             const msTxt = res.ms !== null && res.ms !== undefined ? ` ${res.ms}ms` : ''

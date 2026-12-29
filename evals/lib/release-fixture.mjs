@@ -88,7 +88,7 @@ $clickBtn.Name = 'Click'; $clickBtn.AccessibleName = 'Click'
 $clickBtn.Text = 'Click'; $clickBtn.Left = 360; $clickBtn.Top = 250; $clickBtn.Width = 120; $clickBtn.Height = 34
 
 $label = New-Object System.Windows.Forms.Label
-$label.Name = 'FeatureLabel'; $label.AccessibleName = 'FeatureLabel'
+$label.Name = 'FeatureLabel'; $label.AccessibleName = 'HELLO-ALPHA'
 $label.Text = 'HELLO-ALPHA'
 $label.Font = New-Object System.Drawing.Font('Segoe UI', 30, [System.Drawing.FontStyle]::Bold)
 $label.AutoSize = $true
@@ -132,11 +132,15 @@ $changeBtn.Add_Click({
     $script:state.changeClicks = [int]$script:state.changeClicks + 1
     if ($script:state.toggled) {
       $label.Text = 'HELLO-ALPHA'
+      $label.AccessibleName = 'HELLO-ALPHA'
+      $changeBtn.AccessibleName = 'Change HELLO-ALPHA'
       $label.BackColor = [System.Drawing.Color]::White
       $label.ForeColor = [System.Drawing.Color]::Black
       $script:state.toggled = $false
     } else {
       $label.Text = 'WORLD-BETA'
+      $label.AccessibleName = 'WORLD-BETA'
+      $changeBtn.AccessibleName = 'Change WORLD-BETA'
       $label.BackColor = [System.Drawing.Color]::Yellow
       $label.ForeColor = [System.Drawing.Color]::Blue
       $script:state.toggled = $true
@@ -166,6 +170,8 @@ $cmdTimer.Add_Tick({
             $script:state.passwordLen = 0
             $script:state.appliedSeq = $seq
             $label.Text = 'HELLO-ALPHA'
+            $label.AccessibleName = 'HELLO-ALPHA'
+            $changeBtn.AccessibleName = 'Change'
             $label.BackColor = [System.Drawing.Color]::White
             $label.ForeColor = [System.Drawing.Color]::Black
             $inputBox.Text = 'SEED'

@@ -2652,3 +2652,18 @@ L1 汇总：**本插件 17/17 PASS；官方 15/17 PASS**。官方两处失败分
 - **验证（2026-12-29）**：`node tests/run-suites.mjs --concurrency 4` → 42/42 通过；`npm run check` → 通过；`node evals/lib/eval-truth-selftest.mjs` → PASS；`evals/**/*.ps1` Parser 0 语法错误；`evals/{lib,setup,oracle,cleanup,simulate}` ASCII-only 通过。
 - **仍待后续**：真实浏览器任务与 release-live 在独立 profile + UIA 指纹改动后的真机复跑；`t12/t13/t18` 剩余常量重建；`probe-plugin-perf`/`probe-ops` 次级项、release `app_launch` 独立见证；驱动/MCP 恢复后的全量 live 探针复验与 §112/§113/§114/§115 真机证据补全。
 
+## 116. 2026-12-29 真机复验（本批改动后）：release-live 85/85 与 cu-compare 选定用例
+
+- 环境：cua-driver 0.87.0 (modern, tree_format/native-drag/pixel-capture/capture-only on)，Windows 11 本机；测试期间存在其他活跃键鼠输入源（部分前台用例按 ENV 记录，不冒充 PASS）。
+- **release-live 真机全量**（独立浏览器 profile、Notepad 独立剪贴板、UIA 指纹复核、forced/residual 清理协议接入后）：
+  - `node evals/release-live.mjs --out %TEMP%/dsh-release-live-batch5-final.json` → **85/85 PASS**：runtime 18/18、features 17/17、safety 14/14、notepad 36/36；fixture cleanup `hwndAlive=false closed=true forcedExactPid=false`。
+  - 过程发现并修正 release fixture 的弱可观测性：原 `FeatureLabel` 的 WinForms AccessibleName 固定为 `FeatureLabel`，UIA 树不暴露标签文本，导致本批收紧后的 `expect_effect(element label_contains WORLD-BETA)` 返回 `unknown/observation_unavailable`（点击效果其实已发生，fixture `click=1 toggled=True`）。修正为 Change 按钮切换时同步更新自身 `AccessibleName` 为 `Change WORLD-BETA`/`Change HELLO-ALPHA`、Label AccessibleName 同步文本；features 严格见证通过（`post_observe.status=changed`、`verification.status=satisfied`），release-live 85/85。
+- **probe-cu-compare 选定插件臂复验**（`ax_full,ax_diff,screenshot,background_text,coordinate_click,scroll,drag,paste,error_semantics`，rounds=1）：
+  - 首轮发现 3 处 oracle 自身问题并修正：
+    1. `getWindowInfo().rect` 实际是 `[L,T,R,B]` 数组，截图尺寸校验误取 `.right/.left` 得到 null → 支持数组/对象两种形态；screenshot 复验 PASS。
+    2. `APP_NOT_FOUND: pid=… 已不再运行` 未纳入 closed-window 结构化拒绝正则 → 加入 `APP_NOT_FOUND/NOT_FOUND/不再运行`；error_semantics 复验 PASS。
+    3. background_text/scroll 因外部活跃键鼠触发 `USER_ACTIVE` 被误记 FAIL → 插件臂 background_text 与主循环对 `USER_ACTIVE/FOREGROUND_CONTENDED/ACTIVITY_UNAVAILABLE/ACTIVITY_IDLE_UNKNOWN/desktop_busy` 归类为 ENV（保留 rawVerdict），不再误伤环境。
+  - 复验结果：`screenshot PASS`、`background_text PASS`（WPF+WinForms 双 fixture）、`paste PASS`（Input 点击落点 + 独立剪贴板）、`error_semantics PASS`、`ax_full PASS`、`ax_diff PASS`；`coordinate_click/scroll` 为 ENV（桌面输入不静默/外部 USER_ACTIVE，零派发）；首轮 9 用例 fixture cleanup `forced=0 cleanupFailures=0`，clipboardRestores restored=true。
+- **验证（2026-12-29）**：offline `42/42` 通过；`npm run check` 通过；`node evals/lib/eval-truth-selftest.mjs` PASS；`evals/**/*.ps1` Parser 0 语法错误。
+- **尚未真机复验/保留**：cu-compare 的 `coordinate_click/scroll/drag` 需静默桌面补跑；`probe-plugin-perf` 的 `ptc_paste`/`observe_repeat_image` 等本批新增见证尚未在静默会话复跑；`release-live` 未覆盖浏览器下载类任务（t18/combo02/rec03/b01/p01-03）在独立 profile 下的真实浏览器下载路径，需要专用静默会话验证；`t12/t13/t18` 剩余常量重建与 `release app_launch` 独立见证仍待后续。
+
