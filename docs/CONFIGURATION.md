@@ -176,9 +176,9 @@
 | `backgroundInput: auto` × 组合键/modifier/foreground | 一律跳过插件通道；组合键继续前台，modifier 继续前台 |
 | `passwordScan: off` × `computer_type` | 结构位扫描关闭，只剩角色/标签/掩码启发式；经典 Win32 `ES_PASSWORD` 可能漏标 |
 | 默认活动准入（无新配置键）× 真实输入/前台入口 | 显式前台/组合键/modifier/私有拖拽/hover(real)/B1–B3/activate/app_launch(bring_to_front) 前读取桌面活动（helper `activity`，本进程自有注入账本扣除）；外部键鼠活跃（<600ms）、安全桌面或活动不可信 → `USER_ACTIVE`/`SECURE_DESKTOP`/`ACTIVITY_*` 且本次未发送；前台恢复采用 CAS，用户切走不抢回。仅需真实输入时才懒启动 helper，纯后台路径零 spawn |
-| 自动 L2/L3 升级（`deliveryMode=auto`）× 用户活动 | 策略通过后再做活动/前台复查：用户活跃 → `USER_ACTIVE`；目标不在前台且外部空闲 <5000ms → `FOREGROUND_CONTENDED`；L1 未验证（可能已发送）被拦截时保留 `possibly_sent`/`userActive`，不冒充 not_sent |
+| 自动 L2/L3 升级（`deliveryMode=auto`）× 用户活动 | 策略通过后再做活动/前台复查：用户活跃 → `USER_ACTIVE`；目标不在前台时自动升级一律 `FOREGROUND_CONTENDED`（不按空闲时长抢前台，需显式 `computer_activate`/`foreground=true`）；L1 未验证（可能已发送）被拦截时保留 `possibly_sent`/`userActive`，不冒充 not_sent |
 | 进程内真实输入租约（无新配置键） | 同进程多 Agent/PTC/batch 的前台流程、私有拖拽、真实指针悬停、B1–B3、activate/前置与 PTC paste 整段串行；等待超时 `INPUT_LEASE_BUSY`，stop/resume/apply 取消等待者 `INPUT_LEASE_ABORTED`；后台 L1/读不占租约。只覆盖本进程，不宣称跨进程互斥 |
-| `inputGapMs: >0` × 前台/系统输入入口 | 在 click/type/key/scroll/drag、activate、hover(real)、app_launch bring_to_front 之前等待最近输入空闲；不满足返回 `✗ [USER_ACTIVE]` 且本次未发送。`inputGapMs=0` 时不做等待式轮询（仍有上面的默认活动准入） |
+| `inputGapMs: >0` × 前台/系统输入入口 | 在 click/type/key/scroll/drag、activate、hover(real)、app_launch bring_to_front 之前等待最近输入空闲；不满足返回 `✗ [USER_ACTIVE]` 且本次未发送。`inputGapMs=0` 时不做等待式轮询（仍有上面的默认活动准入）；输入空隙 helper 不可用/探针失败时 fail-closed 返回 `ACTIVITY_UNAVAILABLE`，不静默放行 |
 | `passwordScan: auto` × 持久 sidecar | 同一 PowerShell 进程复用 `Add-Type`；请求超时从入队计时；同窗口 5s 结构指纹短缓存命中时跳过预热/扫描（标题/元素结构/几何/标志、TTL 变化、文本输入盲区或输入动作前后清空即重扫）；失败/超时降级启发式；`apply`/`computer_stop`/卸载停止并清缓存 |
 | `CUA_DRIVER_TRANSPORT` × 旧驱动或初始化失败 | 首次调用失败后自动回退固定 argv `cua-driver call` 并记忆；显式 `stop` 不触发 CLI 回退并 reject pending；`computer_resume` 重新握手/建会话 |
 | `ptcBridge: on` × `surfaceMode: expand` | 两套 `AgentToolRegistry` 可共存：PTC preset 额外有 `computer_cua`；expand 隐藏工具在 PTC 中以 `run_code` SDK 绑定于下一步出现；互不污染可见集 |

@@ -52,7 +52,7 @@
 - 完整性读不到（99/NaN）时 fail-closed 归为 `unknown`，不把未知当同级。
 
 `probe` 每次动作前读取（profile 缓存 3s）：窗口类、pid、完整性、session、可见/最小化/最大化、前台、客户区/窗口 rect、焦点 HWND、`IsTouchWindow`、`ClipCursor`、当前光标、`inputIdleMs`。`lib/inputGap.js` 在 `inputGapMs>0` 时复用该 `probe` 的 `inputIdleMs` 做可选的键鼠空闲门禁（返回 `USER_ACTIVE` 时不发送；它不是安全边界，无法判断用户手势是否正在进行）。
-`activity` 是默认活动准入使用的只读命令（不占 driver 串行队列）：返回 `foregroundHwnd/foregroundPid`、`inputDesktop/secureDesktop`、`inputIdleMs/inputIdleValid`、当前光标与 helper 诊断；`InputIdleMs` 用无符号差值处理 32 位 tick 回绕，超过 `int.MaxValue` 的不可信值返回 `-1`（unknown，fail-closed），不再钳成极大空闲。纯后台路径零 spawn；首次真实输入/前台/激活路径懒启动同一 helper（冷启动约 1.5s，之后约 4ms/次；空闲 120s 退出）。
+`activity` 是默认活动准入使用的只读命令（不占 driver 串行队列）：返回 `foregroundHwnd/foregroundPid`、`inputDesktop/secureDesktop`、`inputIdleMs/inputIdleValid`、`capturedAtUtc`（与 idle 同一时刻的精确时钟锚点，用于精确归属自有注入 vs 外部输入）、当前光标与 helper 诊断；`InputIdleMs` 用无符号差值处理 32 位 tick 回绕，超过 `int.MaxValue` 的不可信值返回 `-1`（unknown，fail-closed），不再钳成极大空闲。纯后台路径零 spawn；首次真实输入/前台/激活路径懒启动同一 helper（冷启动约 1.5s，之后约 4ms/次；空闲 120s 退出）。
 
 ## 4. 通道矩阵
 
@@ -147,7 +147,7 @@ anchoredInput: off         # off | cursor | cursor-clip | window（B2/B3）
 - B1/B2/B3 还要求 `allowedApps` 非空且包含 `snap.appName`；B0 不强制。
 - B1 优先于 B2/B3；`syntheticPointer` 与 `anchoredInput` 各自只有一个取值。
 - `deliveryMode=foreground`/`foreground=true`/modifier/组合键/`from_zoom` 跳过本功能。
-- B1/B2/B3 真实输入/移窗路径在发送前做用户活动准入（外部键鼠活跃 → `background_input_user_active`/`[USER_ACTIVE]` 零派发；安全桌面 → `background_input_secure_desktop`；活动不可信 → `background_input_activity_unavailable`），并与插件前台/真实输入共享进程内真实输入租约；B0（消息/控件，不移动光标/焦点）不受影响。B3 期间窗口被外部移动归类为用户抢占（`[USER_PREEMPTED]`，不还原/不锁存后续输入）；只有真正清理失败才登记全局锁存。
+- B1/B2/B3 真实输入/移窗路径在发送前做用户活动准入（外部键鼠活跃 → `background_input_user_active`/`[USER_ACTIVE]` 零派发；安全桌面 → `background_input_secure_desktop`；活动不可信 → `background_input_activity_unavailable`），并与插件前台/真实输入共享进程内真实输入租约；B0（消息/控件，不移动光标/焦点；不发送 WM_ACTIVATE）不受影响。B3 期间窗口被外部移动归类为用户抢占（`[USER_PREEMPTED]`，不还原/不锁存后续输入）；只有真正清理失败才登记全局锁存。
 - 可选 `inputGapMs>0` 时，前台/系统输入前会先经 helper `probe` 检查 `inputIdleMs`；不满足返回 `USER_ACTIVE` 且不发送。该等待式门禁默认 0=off（不等待轮询）；默认活动准入仍生效。`GetLastInputInfo` 不是安全边界，仅提高安静桌面下的可靠性。
 
 ## 10. 回执与错误

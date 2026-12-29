@@ -2667,3 +2667,27 @@ L1 汇总：**本插件 17/17 PASS；官方 15/17 PASS**。官方两处失败分
 - **验证（2026-12-29）**：offline `42/42` 通过；`npm run check` 通过；`node evals/lib/eval-truth-selftest.mjs` PASS；`evals/**/*.ps1` Parser 0 语法错误。
 - **尚未真机复验/保留**：cu-compare 的 `coordinate_click/scroll/drag` 需静默桌面补跑；`probe-plugin-perf` 的 `ptc_paste`/`observe_repeat_image` 等本批新增见证尚未在静默会话复跑；`release-live` 未覆盖浏览器下载类任务（t18/combo02/rec03/b01/p01-03）在独立 profile 下的真实浏览器下载路径，需要专用静默会话验证；`t12/t13/t18` 剩余常量重建与 `release app_launch` 独立见证仍待后续。
 
+## 117. 2026-12-29 输入所有权根治第一批：精确归属、发送边界守卫与 helper/app_launch/B0 修正
+
+- 背景：用户反馈“不抢鼠标键盘热点仍有问题”。复核定位到 4 个根因：① `isOwnInputRange` 区间交集 fail-open 可把用户输入误判成自有注入（已用纯函数复现：idle=500 仍 ownInput=true/userActive=false）；② 检查点到真正发送间存在 MCP 队列/helper 启动/先 bring 后 mid-probe 竞态；③ 自动 L2/L3 以 5000ms 空闲自动抢非前台窗口；④ app_launch/private-drag/restore/B0/inputGap 未纳入统一协议。
+- **精确归属（activity.js / background-input.ps1）**：
+  - helper `Activity()` 返回与 `InputIdleMs()` 同一时刻的 `capturedAtUtc`；`classifyActivity` 用 `capturedAtUtc - idle` 计算精确 `lastInputAt` 并对比自有注入窗口 `[start-50, end+5]`。
+  - 长自有窗口（>1500ms）或旧响应无法完整证明区间属于自己时返回 `ownAmbiguous=true` 且 `ownInput=false`，不再因“交集”把用户输入当作 own；`userActive` 对 idle<阈值仍拒绝。
+  - `decideForegroundGate` 自动升级不再因 `ownInput` 把 `externalIdleMs` 视为 Infinity；且**目标不在前台时自动 L2/L3 一律 `FOREGROUND_CONTENDED`（不再按空闲时长抢用户前台）**；目标已在前台且无外部活跃仍允许。
+- **发送边界 preSendGuard（transport.js / cua.js）**：
+  - MCP `enqueueRequest` 在队列获得执行权并确保 child ready 后、写 stdin 前执行 `preSendGuard`；CLI transport 在 spawn 前同样执行；guard 拒绝抛 `pre_send_rejected`，`cuaCall` 转为结构化 `not_sent` 拒绝（不重试/不升级）。
+  - `cua.js` 对所有真实输入/前台/bring_to_front 驱动调用注入 guard：复查用户活动/安全桌面；非 bring 动作还要求目标仍在前台（否则 `FOREGROUND_PREEMPTED`）。`noActivityGate:true` 只跳过调用方早期预检，不跳过 transport 发送前 guard。
+  - 自有注入账本改为 transport `onSendStart/onSendEnd` 钩子在实际发送时刻登记/结束（不再包住 MCP 排队等待）。
+- **前台恢复 / 私有拖拽 / app_launch / B0 / inputGap**：
+  - `foreground.js`：`restoreForeground` 增加 `act.userActive===true` 跳过（不抢回用户开始交互的窗口，含 timeout/stale 路径）；`bringToFrontAndRun` mid-probe 发现用户活跃时，若当前前台仍是代理刚激活目标，按 CAS（`undoStolen` + `skipPreSendGuard` 仅限此内部撤销）尝试还原原前台，避免把抢来的焦点留在目标窗口。
+  - `private-drag.ps1` + `actions.js`：helper 新增 `previousFg/gateLastInputAt/minIdleMs` 参数；注入前在 helper 内再次检查用户活动（gate 之后新输入 >25ms 或 idle 不足即 `user_active` 零注入）；注入结束后以最后自有注入时刻为锚点检测外部新输入，若用户活跃/已切走则不恢复旧前台并标 `foregroundPreempted`；Node 侧将 driver 返回的 `previous_fg_hwnd` 传给 helper（修复 skipActivate 路径此前无法恢复原前台的问题）；midGate 失败/被抢占时尝试 CAS 撤销被本次前置抢走的前台；`user_active` 归为 preflight（不锁存 INPUT_CLEANUP_SUSPECT，回执 `userPreempted`）。
+  - `app_launch`：真实驱动路径启动前做活动准入并整段持有 `app-launch` 真实输入租约（stub 测试路径不改变）；用户活跃时拒绝启动（schema 不变）。
+  - `inputGapGate`：helper 不可用/探针失败/目标缺失由 fail-open `ok:true/unavailable` 改为 fail-closed `ACTIVITY_UNAVAILABLE`（回执说明“无法确认桌面输入活动”）。
+  - `tools/background-input.ps1`：移除 B0 `PostClick` 中的伪造 `Activate(hwnd)`（WM_ACTIVATE），B0 消息/控件路径不再改变目标应用激活态。
+- **测试与验证**：
+  - `tests/delivery.foreground.mjs` F23b 改为精确 capturedAt 归属/旧区间歧义/own 结束后外部输入三类断言；F22 扩展自动升级不抢非前台 + ownInput 不授予自动升级。
+  - 新增独立 `tests/input-ownership.selftest.mjs`（未计入 npm test 计数）：精确 own/外部/宽区间歧义/长窗口歧义、自动升级不抢非前台、inputGap fail-closed、transport preSendGuard 拒绝时零 spawn 且不触发 own 钩子、restoreForeground userActive 跳过——**全部 PASS**。
+  - `node tests/run-suites.mjs --concurrency 4` → **42/42 通过**（1537 项）；`npm run check` → 通过；`evals/lib/eval-truth-selftest.mjs` → PASS；`tools/private-drag.ps1`、`tools/background-input.ps1` ASCII-only 且 PowerShell 编译/坏窗口请求验证通过。
+  - 真机：`probe-background-input.mjs` B0 posted click/text/key 与 pointer 可达 PASS（移除伪造 WM_ACTIVATE 后仍正常），其余多数因外部光标持续移动被 BLOCKED（6 PASS / 8 BLOCKED / 0 FAIL，未把脏桌面记 PASS）；`release-live.mjs` **85/85 PASS**（runtime 18/18、features 17/17、safety 14/14、notepad 36/36）。
+- **未在本批变更/后续**：默认阈值仍为显式 600ms；自动升级“目标已在前台”仍按 600ms userActive 判定，阅读停顿/真实指针扰动的更高阈值与双采样策略待产品拍板；private-drag 真机探针与 `probe-external-input` 在静默桌面复跑待补；MCP serialize 队列 guard 的假 transport 单测仅覆盖 CLI 路径（同一 guardedRequest 代码路径）、真实队列竞态探针可后续加入。
+

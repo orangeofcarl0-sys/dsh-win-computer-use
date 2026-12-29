@@ -479,7 +479,9 @@ public static class DshInput
         bool secure = SecureDesktopInfo(out inputName, out inputError);
         POINT cursor;
         bool hasCursor = GetCursorPos(out cursor);
+        DateTime capturedUtc = DateTime.UtcNow;
         int idle = InputIdleMs();
+        d["capturedAtUtc"] = capturedUtc.ToString("o");
         d["foregroundHwnd"] = (long)fg.ToInt64();
         d["foregroundPid"] = (int)fgPid;
         d["inputDesktop"] = inputName;
@@ -678,7 +680,6 @@ public static class DshInput
         }
         childClass = ClassOf(target);
         childHwnd = (int)target.ToInt64();
-        Activate(hwnd);
         POINT client = screen;
         if (!ScreenToClient(target, ref client)) return false;
         IntPtr lp = MakeLParam(client.X, client.Y);

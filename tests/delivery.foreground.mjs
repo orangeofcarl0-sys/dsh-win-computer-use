@@ -405,19 +405,29 @@ function makeCall({ retry = 'ok' } = {}) {
       extAct.userActive === true && decideForegroundGate(extAct, { mode: 'explicit' }).code === 'USER_ACTIVE'
         && badIdle.ok === false && decideForegroundGate(badIdle, { mode: 'explicit' }).code === 'ACTIVITY_IDLE_UNKNOWN',
       JSON.stringify({ extAct, badIdle }))
-    // sidecar 响应延迟会让 now-idle 晚于真实输入时刻；probeStartedAt..now 区间求交仍识别自有输入。
+    // 精确 capturedAtUtc 锚点：lastInputAt 落在短自有窗口内才算 own；
+    // 旧响应区间与自有窗口仅相交（不能证明完整属于自己）及 own 结束后的外部输入都 fail-closed。
     const latencyAct = classifyActivity(
-      { ok: true, foregroundHwnd: 7, inputIdleMs: 140, inputIdleValid: true, inputDesktop: 'Default', secureDesktop: false },
+      { ok: true, foregroundHwnd: 7, inputIdleMs: 140, inputIdleValid: true, inputDesktop: 'Default', secureDesktop: false,
+        capturedAtUtc: new Date(now - 70).toISOString() },
       { now, probeStartedAt: now - 70 },
     )
     const latencyNoWindow = classifyActivity(
       { ok: true, foregroundHwnd: 7, inputIdleMs: 140, inputIdleValid: true, inputDesktop: 'Default', secureDesktop: false },
+      { now, probeStartedAt: now - 70 },
+    )
+    const exactExternal = classifyActivity(
+      { ok: true, foregroundHwnd: 7, inputIdleMs: 40, inputIdleValid: true, inputDesktop: 'Default', secureDesktop: false,
+        capturedAtUtc: new Date(now).toISOString() },
       { now },
     )
-    check('F23b: 探针响应延迟下自有注入区间仍匹配（不误判 USER_ACTIVE），无误判延迟时保守',
-      latencyAct.ownInput === true && latencyAct.userActive === false
-        && latencyNoWindow.ownInput === false && latencyNoWindow.userActive === true,
-      JSON.stringify({ latencyAct, latencyNoWindow }))
+    check('F23b: 精确 capturedAt 归属自有；区间歧义与自有后外部输入 fail-closed',
+      latencyAct.ownInput === true && latencyAct.userActive === false && latencyAct.clock === 'captured'
+        && latencyNoWindow.ownInput === false && latencyNoWindow.ownAmbiguous === true && latencyNoWindow.userActive === true
+        && exactExternal.ownInput === false && exactExternal.userActive === true
+        && decideForegroundGate(ownAct, { mode: 'auto-escalation', targetHwnd: 99 }).code === 'FOREGROUND_CONTENDED'
+        && decideForegroundGate(ownAct, { mode: 'auto-escalation', targetHwnd: 7 }).ok === true,
+      JSON.stringify({ latencyAct, latencyNoWindow, exactExternal }))
     resetOwnInjections()
   }
 

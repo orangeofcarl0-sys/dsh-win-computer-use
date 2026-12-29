@@ -60,6 +60,31 @@ public static class DshPrivateDrag
 
     [DllImport("user32.dll", SetLastError = true)]
     static extern uint SendInput(uint nInputs, INPUT[] pInputs, int cbSize);
+    [StructLayout(LayoutKind.Sequential)]
+    public struct LASTINPUTINFO { public uint cbSize; public uint dwTime; }
+    [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref LASTINPUTINFO pli);
+    [DllImport("kernel32.dll")] static extern uint GetTickCount();
+    static int InputIdleMs()
+    {
+        LASTINPUTINFO li = new LASTINPUTINFO();
+        li.cbSize = (uint)Marshal.SizeOf(typeof(LASTINPUTINFO));
+        if (!GetLastInputInfo(ref li)) return -1;
+        uint now = GetTickCount();
+        uint elapsed = unchecked(now - li.dwTime);
+        if (elapsed > 0x7FFFFFFFu)
+        {
+            if (elapsed >= 0xFFFFFF00u) return 0;
+            return -1;
+        }
+        return (int)elapsed;
+    }
+    static long NowUtcMs() { return DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(); }
+    static long LastInputUtcMs()
+    {
+        int idle = InputIdleMs();
+        if (idle < 0) return -1;
+        return NowUtcMs() - idle;
+    }
     [DllImport("user32.dll")]
     static extern bool SetCursorPos(int x, int y);
     [DllImport("user32.dll")]
@@ -198,7 +223,8 @@ public static class DshPrivateDrag
     }
 
     public static string Drag(int hwnd, int pid, int fromX, int fromY, int toX, int toY,
-        int steps, int durationMs, int dwellMs, int button, string[] modifiers, bool skipActivate)
+        int steps, int durationMs, int dwellMs, int button, string[] modifiers, bool skipActivate,
+        long previousFg, long gateLastInputAt, int minIdleMs)
     {
         int sent = 0;
         bool buttonDown = false;
@@ -251,7 +277,20 @@ public static class DshPrivateDrag
                 return Fail("bad_virtual_desk", sent, "virtual screen metrics unavailable");
             }
 
-            previous = GetForegroundWindow();
+            long lastInputBefore = LastInputUtcMs();
+            bool gateMoved = gateLastInputAt > 0 && lastInputBefore > 0 && lastInputBefore > gateLastInputAt + 25;
+            bool idleTooLow = false;
+            if (gateLastInputAt <= 0 && minIdleMs > 0)
+            {
+                int idleNow = InputIdleMs();
+                idleTooLow = idleNow < 0 || idleNow < minIdleMs;
+            }
+            if (gateMoved || idleTooLow)
+            {
+                return Fail("user_active", sent, gateMoved ? "user input active after activity gate" : "user input active before drag");
+            }
+            IntPtr currentFgBefore = GetForegroundWindow();
+            previous = previousFg > 0 ? new IntPtr(previousFg) : currentFgBefore;
             foregroundAfter = (long)previous.ToInt64();
             currentThread = GetCurrentThreadId();
             if (previous != IntPtr.Zero)
@@ -379,16 +418,19 @@ public static class DshPrivateDrag
                     held[i] = false;
                 }
             }
+            long lastOwnUtc = NowUtcMs();
+            long lastInputAfter = LastInputUtcMs();
+            bool userActiveAfterOwn = lastInputAfter > 0 && lastInputAfter > lastOwnUtc + 60;
             if (previous != IntPtr.Zero && previous != target)
             {
                 try
                 {
                     // CAS restore: only restore previous_fg_hwnd if the current foreground is
-                    // still the target we activated; if the user switched away, skip restore and
-                    // report foregroundPreempted (never steal focus back).
+                    // still the target we activated and no newer external input arrived after our
+                    // last injected event; otherwise skip restore and report foregroundPreempted.
                     IntPtr current = GetForegroundWindow();
                     foregroundAfter = (long)current.ToInt64();
-                    if (current == target)
+                    if (current == target && !userActiveAfterOwn)
                     {
                         uint pt = GetWindowThreadProcessId(previous, IntPtr.Zero);
                         uint ct = GetCurrentThreadId();
@@ -460,7 +502,8 @@ while ($true) {
         }
         $out = [DshPrivateDrag]::Drag(
             [int]$req.hwnd, [int]$req.pid, [int]$req.fromX, [int]$req.fromY, [int]$req.toX, [int]$req.toY,
-            [int]$req.steps, [int]$req.durationMs, [int]$req.dwellMs, [int]$req.button, $mods, [bool]$req.skipActivate)
+            [int]$req.steps, [int]$req.durationMs, [int]$req.dwellMs, [int]$req.button, $mods, [bool]$req.skipActivate,
+            [long]$req.previousFg, [long]$req.gateLastInputAt, [int]$req.minIdleMs)
         [Console]::Out.WriteLine($out)
     } catch {
         $msg = [string]$_.Exception.Message
