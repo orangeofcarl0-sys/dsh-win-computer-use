@@ -2,7 +2,7 @@
 
 > 目的：规范版本口径、发布前门禁、tag/npm 发布、web profile 部署、回滚与发布记录，避免把工作树或未发布改动当成已发布版本。
 > 读者：本仓库维护者、部署者。
-> 状态：维护｜最后核对 2026-12-24（最新正式版 `v0.9.0`，npm `latest`；当前 `main` 与 dev 通道为 **`v0.10.0-dev.0`**，对应 dsh `0.4.0-alpha.1`，npm dist-tag `dev`；按用户 2026-12-24 决策：dsh alpha 阶段发布 dev 预发布，**仅在 dsh rc 版本发布正式版**；dev 门禁见 §3.5/EVIDENCE §80，正式版仍需 §3 全量门禁与用户发布授权；历史 0.8.0/0.7.0/二次复跑记录见 §3.1–§3.3）。
+> 状态：维护｜最后核对 2026-12-29（最新正式版 `v0.9.0`，npm `latest`；当前 `main` 与 dev 通道为 **`v0.10.0-dev.0`**，对应 dsh `0.4.0-alpha.1`，npm dist-tag `dev`；本机 dsh `0.4.0-rc.1`、默认驱动 cua-driver 0.87.0；当前离线 42 套/1537 项、check 127/127 + docs 16 + tasks 907、pack 131、release-live 85/85、CLI verify-runtime 18/18、probe-private-drag 4/4、probe-external-input 23 PASS/2 ENV/0 FAIL；正式发布仍需 §3 全量门禁（全量 41 oracle/perf 72 最新干净记录早于本批夹具与输入所有权改动，需复跑）、版本 bump、干净提交与用户明确发布授权；历史记录见 §3.1–§3.3/EVIDENCE §117–§120）。
 > 相关：[CHANGELOG](CHANGELOG.md) · [VERIFICATION](VERIFICATION.md) · [MAINTAINING](MAINTAINING.md) · [ROADMAP](ROADMAP.md) · [docs/README](docs/README.md) · [docs/EVIDENCE](docs/EVIDENCE.md)。
 
 > **授权规则**：push / tag / npm publish / 部署切换**只在用户明确说“发布”时执行**；本地提交自主。发布物是**干净提交 + 注解 tag**，不是工作区。`v0.9.0` 已按用户明确“发布”授权完成 tag/npm publish/部署；`v0.10.0-dev.0` 已按用户 2026-12-24 授权合并并发布 dev 预发布（tag/npm dist-tag `dev`），未部署 web profile；后续改动在另行授权前不得 tag/npm publish/部署。
@@ -40,20 +40,20 @@
 
 > 发布前必须 `git status --short` 为空（发布物 = 干净提交）；若把当前工作树作为新版本发布，先完成 commit 并确认工作树干净，再在干净提交上重跑本门禁（只验文档/计数变更也要核对 `docs:facts` 与 pack 清单）。
 
-> **2026-12-29 起分层门禁**：日常/合并使用 `npm run gate:pr`（静态 + 离线并行，不占桌面）与 `npm run gate:merge`（release-live 81 + CLI runtime 18 + **gate-core 16 条 oracle** + perf default 1 轮+3 敏感用例 3 轮；约 8–11 min，需专用交互式桌面，不含全量 oracle/L1/L2/t13）；nightly 用 `npm run gate:nightly`（Day A/B/C 轮转，见 [docs/TESTING](docs/TESTING.md)）；正式发布仍用下面的完整 §3 清单（或等价的 `npm run gate:release`，它按本清单逐项执行）。`verify-oracles`/`probe-plugin-perf` 在门禁中使用 `--strict-env`（未解决 ENV 退出码 2，不再静默通过）；全量 41 + perf 72 不因 merge 裁剪而删除。
+> **2026-12-29 起分层门禁**：日常/合并使用 `npm run gate:pr`（静态 + 离线并行，不占桌面）与 `npm run gate:merge`（release-live 85 + CLI runtime 18 + **gate-core 16 条 oracle** + perf default 1 轮+3 敏感用例 3 轮；约 8–11 min，需专用交互式桌面，不含全量 oracle/L1/L2/t13）；nightly 用 `npm run gate:nightly`（Day A/B/C 轮转，见 [docs/TESTING](docs/TESTING.md)）；正式发布仍用下面的完整 §3 清单（或等价的 `npm run gate:release`，它按本清单逐项执行）。`verify-oracles`/`probe-plugin-perf` 在门禁中使用 `--strict-env`（未解决 ENV 退出码 2，不再静默通过）；全量 41 + perf 72 不因 merge 裁剪而删除。
 
 ```bash
 # 0. 工作树必须干净（发布物 = 提交，不是工作区）
 git status --short
 git diff --check
 
-# 1. 语法 + 安装脚本 + 文档/任务一致性（语法 125/125、docs:check 16 项、tasks 校验 907 项 + gate manifest）
+# 1. 语法 + 安装脚本 + 文档/任务一致性（语法 127/127、docs:check 16 项、tasks 校验 907 项 + gate manifest）
 npm run check; echo "check=$?"
 
 # 2. 离线测试（42 套 / 1537 项；&& 串联，必须看 $?；或并行 `npm run test:parallel`，失败判定相同）
 npm test; echo "test=$?"
 
-# 3. 真机发布聚合门禁（一次共享 fixture/进程：runtime 18 + features 17 + safety 13 + notepad 33 = 81/81）
+# 3. 真机发布聚合门禁（一次共享 fixture/进程：runtime 18 + features 17 + safety 14 + notepad 36 = 85/85）
 node evals/release-live.mjs
 #    兼容/单 phase 调试入口（旧命令仍可用）：
 #    node verify-runtime.mjs
@@ -85,7 +85,7 @@ npm run check; echo "check=$?"
 node -e "const f=require('./tests/docs.facts.json'); console.log(f)"
 ```
 
-当前受检基线（2026-12-24 工作树，dsh 0.4.0-alpha.1 已升级并完成迁移与基础验证）：工具 25（dispatcher 2 可见/23 隐藏、hybrid 7 可见/18 隐藏）、配置 38（含嵌套 `autonomy.systemInput`，不增顶层键）、离线 42 套/**1507** 项、`npm run check` 通过（语法 125/125、`docs:check` 16 项、tasks 校验 907 项）、pack 129 文件；alpha.1 基础真机：`evals/release-live.mjs` **81/81**（runtime 18/18、features 17 项全过、safety 13/13、notepad 33/33）、`CUA_DRIVER_TRANSPORT=cli node verify-runtime.mjs` 18/18、host restart 12/12 / fork 10/10 / ptc 8/8 / rc3 13/13 / task 6/6（EVIDENCE §77）；systemInput/严格失败/PTC normalized/键名规范化与外部输入探针 3 轮见 EVIDENCE §78；全量 oracle 40/41 + t13 SKIP（阶段汇总 S4 16/17 + t13 SKIP）、perf 72/72（default/ablation ×3）最近记录为 dsh 0.3.0-rc.3 发布前门禁（EVIDENCE §75）；能力—应用面与缺陷修复见 EVIDENCE §73/§74，rc.5 历史见 §76；发布前按 §3 复跑。任何计数变化先改 `tests/docs.facts.json` 与源头，再同步文档。
+当前受检基线（2026-12-29 工作树，dsh 0.4.0-rc.1 + cua-driver 0.87.0 默认；含 fastMode opt-in 与输入所有权两批改动）：工具 25（dispatcher 2 可见/23 隐藏、hybrid 7 可见/18 隐藏）、配置 39（含嵌套 `autonomy.systemInput` 与 opt-in `fastMode`）、离线 42 套/**1537** 项、`npm run check` 通过（语法 127/127、`docs:check` 16 项、tasks 校验 907 项）、pack 131 文件；`evals/release-live.mjs` **85/85**（runtime 18/18、features 17 项全过、safety 14/14、notepad 36/36，EVIDENCE §117/§119）、`CUA_DRIVER_TRANSPORT=cli node verify-runtime.mjs` 18/18、`probe-private-drag` 4/4 PASS、`probe-external-input --rounds 1` 23 PASS / 2 ENV / 0 FAIL；全量 oracle 40/41 + t13 SKIP、perf 72/72 最近干净记录早于本批 test 夹具/输入所有权改动（EVIDENCE §105）；发布前按 §3 复跑全量 oracle 与 perf，并更新本节。任何计数变化先改 `tests/docs.facts.json` 与源头，再同步文档。
 
 ### 3.1 最近一次工作树门禁重跑（2026-12-15，EVIDENCE §59）
 

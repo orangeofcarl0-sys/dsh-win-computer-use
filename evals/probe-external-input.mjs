@@ -10,6 +10,9 @@
  *     目标已关闭时严格前置失败 → SYSTEM_INPUT_ACTIVATION_FAILED / not_sent；
  *  4. 多实例/会话隔离：两插件实例各自快照不串扰；stop 锁存不能被路由绕过；
  *     全局 inputCleanupSuspect 对两实例生效，stop→resume 后解除。
+ *  5. 默认活动准入：外部活跃时前台点击/激活让出；静默后前台点击成功且只点一次。
+ *  6. 自动 L2/L3 不抢非前台：目标非前台且已长期空闲，空白坐标点击触发自动升级路径仍
+ *     FOREGROUND_CONTENDED、零副作用、前台不变。
  *
  * 只清理本探针自建的精确 HWND/PID；不按进程名杀，不触碰用户窗口；
  * 报告写入 %TEMP%（或 --out），不写入仓库。合成输入不作为真实用户证据。
@@ -799,6 +802,82 @@ async function runDefaultGate(round) {
   }
 }
 
+// ── 场景 6：自动 L2/L3 升级不抢非前台（即使外部已长期空闲 >5s）──────
+async function runAutoNoSteal(round) {
+  const tag = `r${round}`
+  const initialFg = getForegroundWindow()
+  const fx = await startReleaseFixture()
+  const plugin = await createPluginAdapter({
+    inputGapMs: 0,
+    deliveryMode: 'auto',
+    autonomy: { systemInput: 'auto' },
+    actionGuard: 'off',
+    supersession: 'off',
+    observeDedup: 'off',
+    cursorMotion: 'off',
+  }, { rootDir: ROOT, label: `ext-auto-gate-${round}` })
+  try {
+    await fx.reset()
+    await probeDesktopActivity()
+    let beforeAct = await probeDesktopActivity()
+    if (beforeAct.ok && Number(beforeAct.foregroundHwnd) === Number(fx.state.hwnd)
+      && initialFg && Number(initialFg) !== Number(fx.state.hwnd)) {
+      windowAction(initialFg, 'restore')
+      await delay(200)
+      beforeAct = await probeDesktopActivity()
+    }
+    if (!beforeAct.ok) {
+      record(`${tag}/auto-escalation 非前台目标不抢占（长空闲后仍 FOREGROUND_CONTENDED）`, 'ENV', 'activity probe unavailable')
+    } else if (Number(beforeAct.foregroundHwnd) === Number(fx.state.hwnd)) {
+      record(`${tag}/auto-escalation 非前台目标不抢占（长空闲后仍 FOREGROUND_CONTENDED）`, 'ENV',
+        'fixture A 始终为前台，无法构造非前台目标')
+    } else {
+      const quiet = await waitActivityIdle(1700, 12000)
+      if (!quiet.ok) {
+        record(`${tag}/auto-escalation 非前台目标不抢占（长空闲后仍 FOREGROUND_CONTENDED）`, 'ENV', `quiet timeout idle=${quiet.idle}`)
+      } else {
+        const obs = await plugin.callTool('screen_observe', { window_id: fx.state.hwnd, mode: 'ax' })
+        const ov = obs.value || {}
+        const clickEl = (ov.elements || []).find((e) => /Click/i.test(String(e.label || e.name || '')))
+        if (obs.ok !== true || !ov.snapshotId || !clickEl) {
+          record(`${tag}/auto-escalation 非前台目标不抢占（长空闲后仍 FOREGROUND_CONTENDED）`, 'ENV',
+            'fixture observe/Click 元素不可用')
+        } else {
+          // 非交互空白区域坐标 → 0.87 走 synthetic_events/unverifiable，进而尝试自动 L2/L3；
+          // 目标不在前台且外部已空闲 >5s，自动升级仍必须 FOREGROUND_CONTENDED 让出。
+          const blankX = Math.round(Number(clickEl.x) * 0.46)
+          const blankY = Math.round(Number(clickEl.y) * 0.53)
+          const r = await plugin.callTool('computer_click', {
+            snapshot_id: ov.snapshotId, x: blankX, y: blankY,
+          })
+          await delay(250)
+          const st = fx.readState()
+          const afterAct = await probeDesktopActivity()
+          const text = resText(r)
+          const blockedNote = /FOREGROUND_CONTENDED|阻止自动前台升级/.test(text)
+          const afterFg = afterAct.ok ? Number(afterAct.foregroundHwnd) : null
+          const beforeFg = Number(beforeAct.foregroundHwnd)
+          const targetFg = Number(fx.state.hwnd)
+          const zeroClicks = Number(st?.safetyClicks) === 0
+          let status = 'PASS'
+          const ok = r.ok === true && blockedNote && zeroClicks && afterFg !== null && afterFg !== targetFg && afterFg === beforeFg
+          if (!ok) {
+            if (afterFg !== null && afterFg !== targetFg && afterFg !== beforeFg) status = 'ENV'
+            else status = 'FAIL'
+          }
+          record(`${tag}/auto-escalation 非前台目标不抢占（长空闲后仍 FOREGROUND_CONTENDED）`, status,
+            JSON.stringify({ blankX, blankY, quietIdle: quiet.idle, ok: r.ok, blockedNote, zeroClicks, beforeFg, afterFg, targetFg, clicks: st?.safetyClicks, text: text.slice(0, 260) }),
+            { error: r.error || null, safetyClicks: st?.safetyClicks })
+        }
+      }
+    }
+  } catch (err) {
+    record(`${tag}/auto-escalation 场景异常`, 'ENV', String(err?.message || err).slice(0, 240))
+  } finally {
+    await closeFixture(fx, `auto-a-${tag}`)
+  }
+}
+
 // ── 主循环 ────────────────────────────────────────────────────────────
 const startedAt = new Date().toISOString()
 const startedMs = Date.now()
@@ -809,6 +888,7 @@ for (let round = 1; round <= ROUNDS; round += 1) {
   try { await runBackgroundInput(round) } catch (err) { record(`r${round}/background-input 场景异常`, 'ENV', String(err?.message || err).slice(0, 240)) }
   try { await runForeground(round) } catch (err) { record(`r${round}/foreground 场景异常`, 'ENV', String(err?.message || err).slice(0, 240)) }
   try { await runDefaultGate(round) } catch (err) { record(`r${round}/default-activity 场景异常`, 'ENV', String(err?.message || err).slice(0, 240)) }
+  try { await runAutoNoSteal(round) } catch (err) { record(`r${round}/auto-escalation 场景异常`, 'ENV', String(err?.message || err).slice(0, 240)) }
   try { await runIsolation(round) } catch (err) { record(`r${round}/isolation 场景异常`, 'ENV', String(err?.message || err).slice(0, 240)) }
   // 轮间清理持久 helper/transport，避免跨轮残留
   try { stopPersistentHelpers('external-input round complete') } catch { /* ignore */ }

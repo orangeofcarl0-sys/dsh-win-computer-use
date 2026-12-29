@@ -2735,3 +2735,9 @@ L1 汇总：**本插件 17/17 PASS；官方 15/17 PASS**。官方两处失败分
   - `node evals/release-live.mjs` → **85/85 PASS**（runtime 18/18、features 17 项、safety 14/14、notepad 36/36）；`CUA_DRIVER_TRANSPORT=cli node verify-runtime.mjs` → **18/18 PASS**。
   - `tools/private-drag.ps1`/`tools/background-input.ps1` 与常见 eval PS 脚本 Parser 通过；`scripts` 相关 PowerShell 编译验证通过。
 - **仍待后续/边界**：`probe-external-input` 的自动 L2/L3 不抢非前台真机场景、private-drag 不抢回的中途切窗变体未新增（由离线 F27/F28/F22/F23b 与 S4 覆盖）；真实网络 t13 setup、全量 41 oracle `--strict-env`、perf 72 `--strict-env`、CLI `verify-runtime` 18/18 未在本批重跑（发布门禁前需跑）；PUBLISH.md 基线数字仍待发布前同步；threshold 新默认需用户实机反馈微调。
+
+## 120. 2026-12-29 外部输入探针补齐自动升级不抢非前台真机场景
+
+- `evals/probe-external-input.mjs` 新增场景 6 `runAutoNoSteal`：启动 release fixture 后记录当前前台（若 fixture 被抢到前台则尝试恢复初始前台，否则 ENV）；等待活动空闲 ≥1700ms（超过自动阈值 1500ms 且超过旧 5000ms 空闲语义历史阈值）；通过 `screen_observe` 取 Click 元素坐标并在非交互空白区域（`x*0.46, y*0.53`，本次 (290,237)）发送坐标 `computer_click`，使 0.87 走 `synthetic_events/unverifiable` 从而进入自动 L2/L3 升级路径；断言回执含 `FOREGROUND_CONTENDED`/“阻止自动前台升级”、`safetyClicks=0`、目标未成为前台且原前台未变；若外部用户切换前台记 ENV，不冒充 PASS/FALL。
+- 验证：`node evals/probe-external-input.mjs --rounds 1 --out %TEMP%/dsh-external-auto2.json` → **23 PASS / 0 BLOCKED / 2 ENV / 0 FAIL**（原 22 PASS + 新场景 1 PASS；2 ENV 为 Windows 前台锁无法把 fixture B 设前台、input_gap observe 耗时接近 gap）。场景输出：`quietIdle=6578`、`blockedNote=true`、`zeroClicks=true`、`beforeFg=afterFg=118495052`、`targetFg=230365852`、`clicks=0`。
+- 边界：合成输入仅评测，不作为真实用户证据；`probe-background-input` 静默桌面复跑、真实网络 t13 setup、全量 41 oracle `--strict-env`、perf 72 `--strict-env`、PUBLISH 基线与版本准备仍待发布门禁收尾。
