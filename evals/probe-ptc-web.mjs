@@ -647,7 +647,7 @@ ck('invoke dispatched', inv && inv.dispatched === true, inv);
 await new Promise((r) => setTimeout(r, 400));
 const after = await ctx();
 const statusLine = String(after.tree).split(/\r?\n/).find((l) => /SUBMITTED:/.test(l)) || '';
-ck('submit effect', /SUBMITTED:/.test(after.tree), statusLine || String(after.tree).slice(0, 200));
+ck('submit effect', /SUBMITTED:WEB-BRAVOWEB-CHARLIE/.test(after.tree), statusLine || String(after.tree).slice(0, 200));
 `
   }
   if (phase === 'C') {
@@ -795,9 +795,15 @@ try {
     events: Array.isArray(fstate.events) ? fstate.events.length : 0,
     windowState: fstate.windowState,
   }
-  check('fixture submit effect', String(fstate.submitted || '').startsWith('SUBMITTED:') && Number(fstate.submitCount) >= 1, report.fixture.state)
-  check('fixture scroll effect', Number(fstate.offset) > 0 && Number(fstate.horizontalOffset) > 0, report.fixture.state)
-  check('fixture scroll events', Array.isArray(fstate.events) && fstate.events.length >= 2, report.fixture.state)
+  const evs = Array.isArray(fstate.events) ? fstate.events : []
+  const hasVUp = evs.some((e) => Number(e.change) > 0)
+  const hasVDown = evs.some((e) => Number(e.change) < 0)
+  const hasH = evs.some((e) => Math.abs(Number(e.hChange || 0)) > 0)
+  const showRestored = fstate.minimized === false && fstate.windowState !== 'Minimized'
+  check('fixture submit effect exact WEB-BRAVOWEB-CHARLIE', String(fstate.submitted || '') === 'SUBMITTED:WEB-BRAVOWEB-CHARLIE' && Number(fstate.submitCount) >= 1, report.fixture.state)
+  check('fixture scroll effect both axes with directional changes', Number(fstate.offset) > 0 && Number(fstate.horizontalOffset) > 0 && hasVUp && hasVDown && hasH, report.fixture.state)
+  check('fixture scroll events', evs.length >= 2, report.fixture.state)
+  check('fixture restored from minimized (independent state)', showRestored, { minimized: fstate.minimized, windowState: fstate.windowState })
 } catch (error) {
   check('probe execution', false, error && error.message)
   report.error = String(error && error.message)

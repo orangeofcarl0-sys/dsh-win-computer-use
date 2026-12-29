@@ -331,16 +331,20 @@ async function main() {
 
     writeFileSync(REPORT, JSON.stringify(report, null, 2), 'utf8')
 
-    const majorOk = plain.element_count > 0 || (plain.elements || []).length > 0
+    const elsAll = Array.isArray(plain.elements) ? plain.elements : []
+    const hasBtn = elsAll.some((e) => /SHAPE-BTN/i.test(JSON.stringify(e)))
+    const hasEdit = elsAll.some((e) => /shape-probe-text/i.test(JSON.stringify(e)))
+    const majorOk = elsAll.length > 0 && hasBtn && hasEdit
     if (!majorOk) {
-      console.log('FAIL: get_window_state returned no elements on the WinForms probe window')
+      console.log(`FAIL: shape controls missing (elements=${elsAll.length} btn=${hasBtn} edit=${hasEdit})`)
       failures++
     }
     if (treeFormatAccepted === false) {
       console.log(`WARN: tree_format not accepted by this driver: ${treeFormatError}`)
     }
     if (!report.click_marker) {
-      console.log('WARN: click marker not written (element token click may not have hit SHAPE-BTN)')
+      console.log('FAIL: click marker not written (element token click did not hit SHAPE-BTN)')
+      failures++
     }
     console.log(`probe report: ${REPORT}`)
     console.log(JSON.stringify({

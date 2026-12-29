@@ -32,6 +32,7 @@ try {
   [void](Write-TestState (Join-Path $base 'state.json') ([ordered]@{
     startedAt = $startedAt.ToString('o'); expectedHash = $expectedHash; expectedSize = $expectedSize
     port = [int]$srv.port; mode = 'download'
+    runId = [string]$srv.runId; downloadName = [string]$srv.downloadName; serverLog = [string]$srv.log; server = $serverState
   }))
   if (-not $b.ok) { Out-Finish -Ok $false -Checks $checks -Kind 'setup' -EnvError ("browser unavailable: " + $b.reason) }
   Out-Finish -Ok $true -Checks $checks -Kind 'setup'

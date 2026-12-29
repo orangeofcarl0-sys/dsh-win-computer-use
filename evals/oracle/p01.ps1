@@ -18,6 +18,12 @@ try {
   $checks += (Add-Check 'target cell is C2' ($target -ceq 'C2') ("target=$target"))
   $checks += (Add-Check 'clicked cell is C2' ($cell -ceq 'C2') ("cell=$cell"))
   $checks += (Add-Check 'hit is true' $hit ("hit=$hit"))
+  $runId = [string]$state.runId
+  $checks += (Add-Check 'signed runId present' ($runId -ne '' -and [string]$r.runId -eq $runId) ("runId=$runId resultRunId=$($r.runId)"))
+  $events = @(Read-S4ServerLog ([string]$state.serverLog))
+  $posts = @($events | Where-Object { $_.method -eq 'POST' -and $_.path -eq '/hit' })
+  $postsOk = $posts.Count -eq 1 -and [int]$posts[0].status -eq 200 -and $posts[0].good -eq $true -and [string]$posts[0].runId -eq $runId
+  $checks += (Add-Check 'server log exactly one correct first attempt with runId' $postsOk ("attempts=$($posts.Count)"))
   $ok = -not ($checks | Where-Object { -not $_.ok })
   Out-Finish -Ok $ok -Checks $checks
 } catch {

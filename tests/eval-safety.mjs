@@ -224,8 +224,8 @@ for (const id of ['p01', 'p02', 'p03']) {
     && /Stop-TestFormServer/.test(cleanup))
 }
 
-check('ES37: t18 本地下载 + hash 清理', /-Mode\s+'download'/.test(taskSrc('t18', 'setup'))
-  && /Remove-S4MatchedDownloads/.test(taskSrc('t18', 'cleanup')))
+check('ES37: t18 本地下载 + runId 精确文件名/哈希清理', /-Mode\s+'download'/.test(taskSrc('t18', 'setup'))
+  && /downloadName/.test(taskSrc('t18', 'cleanup')) && /Remove-Item -LiteralPath \$target/.test(taskSrc('t18', 'cleanup')))
 check('ES38: t19 使用 Open/Close-TestExplorer', /Open-TestExplorer/.test(taskSrc('t19', 'setup'))
   && /Close-TestExplorer/.test(taskSrc('t19', 'cleanup')))
 check('ES39: t20 使用 Open/Close-TestAppWindow', /Open-TestAppWindow/.test(taskSrc('t20', 'setup'))

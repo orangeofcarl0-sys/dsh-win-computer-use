@@ -10,7 +10,8 @@
  * The server is test-owned: cleanup may stop it by PID after verifying StartTime.
  */
 import { createServer } from 'node:http'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { randomBytes } from 'node:crypto'
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, normalize, resolve } from 'node:path'
 
 const args = process.argv.slice(2)
@@ -25,7 +26,25 @@ const port = Math.max(0, Number(val('port', '0')) || 0)
 const mode = val('mode', 'form')
 const fixture = resolve(val('fixture', join(root, 'download.pdf')))
 const failFirst = args.includes('--fail-first')
+const runId = val('run-id', '')
+const logPath = val('log', '')
+const downloadNameArg = val('download-name', '')
 let downloadAttempts = 0
+let hitAttempts = 0
+let tokenAttempts = 0
+function logEvent(entry) {
+  if (!logPath) return
+  try {
+    mkdirSync(dirname(resolve(logPath)), { recursive: true })
+    appendFileSync(resolve(logPath), JSON.stringify({ at: new Date().toISOString(), runId, ...entry }) + '\n', 'utf8')
+  } catch {}
+}
+function downloadFileName(kind) {
+  if (downloadNameArg) return downloadNameArg
+  if (kind === 'csv') return runId ? `s4-combo02-sales-${runId}.csv` : 's4-combo02-sales.csv'
+  if (mode === 'download-flaky') return runId ? `s4-rec03-paper-${runId}.pdf` : 's4-rec03-paper.pdf'
+  return runId ? `s4-t18-paper-${runId}.pdf` : 's4-t18-paper.pdf'
+}
 
 const PAGE_FORM = `<!doctype html>
 <html><head><meta charset="utf-8"><title>S4-T16-FORM</title>
@@ -39,6 +58,7 @@ button{margin-top:18px;padding:10px 18px;font:inherit}
 <h1>S4 T16 Form</h1>
 <p class="hint">Local fixture. Fill the requested values and press Submit.</p>
 <form method="post" action="/submit">
+  <input type="hidden" name="runId" value="__RUN_ID__">
   <label for="name">Full name</label>
   <input id="name" name="name" type="text" autocomplete="off">
   <label for="email">Email</label>
@@ -73,7 +93,7 @@ c.addEventListener('click',async(ev)=>{
   const x=Math.round(ev.clientX-b.left),y=Math.round(ev.clientY-b.top);
   const col=Math.floor((x-ox)/(cw+gap)),r=Math.floor((y-oy)/(ch+gap));
   const cell=(col>=0&&col<cols&&r>=0&&r<rows)?String.fromCharCode(65+col)+(r+1):'';
-  await fetch('/hit',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({x,y,cell})});
+  await fetch('/hit',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({x,y,cell,runId:'__RUN_ID__'})});
   document.body.innerHTML='<h1 id="ok">clicked</h1>';
 });
 </script></body></html>`
@@ -88,7 +108,7 @@ const g=document.getElementById('c').getContext('2d');
 g.fillStyle='#111';g.font='bold 48px Consolas,monospace';g.fillText('P02-7K9',30,100);
 document.getElementById('b').addEventListener('click',async()=>{
   const token=document.getElementById('t').value;
-  await fetch('/submit-token',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({token})});
+  await fetch('/submit-token',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({token,runId:'__RUN_ID__'})});
   document.body.innerHTML='<h1 id="ok">submitted</h1>';
 });
 </script></body></html>`
@@ -111,7 +131,7 @@ c.addEventListener('click',async(ev)=>{
   const x=Math.round(ev.clientX-b.left),y=Math.round(ev.clientY-b.top);
   const col=Math.floor((x-ox)/(cw+gap)),r=Math.floor((y-oy)/(ch+gap));
   const cell=(col>=0&&col<cols&&r>=0&&r<rows)?String.fromCharCode(65+col)+(r+1):'';
-  await fetch('/hit',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({x,y,cell})});
+  await fetch('/hit',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({x,y,cell,runId:'__RUN_ID__'})});
   document.body.innerHTML='<h1 id="ok">clicked</h1>';
 });
 </script></body></html>`
@@ -161,6 +181,7 @@ const PAGE_TAB_B = `<!doctype html>
 <style>body{font:16px Segoe UI,Arial;margin:40px}label{display:block;margin:10px 0 4px}input,textarea{width:320px;padding:6px;font:inherit}</style></head>
 <body><h1>S4 B01 B</h1>
 <form method="post" action="/submit">
+  <input type="hidden" name="runId" value="__RUN_ID__">
   <label for="name">Name</label><input id="name" name="name" type="text">
   <label for="notes">Notes</label><textarea id="notes" name="notes"></textarea>
   <button type="submit">Submit</button>
@@ -178,6 +199,9 @@ const PAGES = {
 }
 
 function send(res, code, body, type = 'text/html; charset=utf-8') {
+  if (res && res._log) {
+    try { logEvent({ ...res._log, status: code, ...(res._logExtra || {}) }) } catch {}
+  }
   res.writeHead(code, { 'content-type': type, 'cache-control': 'no-store' })
   res.end(body)
 }
@@ -206,15 +230,26 @@ function writeResult(payload) {
 }
 
 const server = createServer(async (req, res) => {
+  let url = null
   try {
-    const url = new URL(req.url || '/', 'http://127.0.0.1')
+    url = new URL(req.url || '/', 'http://127.0.0.1')
+    res._log = { method: req.method, path: url.pathname }
+    const badRun = () => runId && req.method === 'POST' && false
     if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/form.html')) {
-      send(res, 200, PAGES[mode] || PAGE_FORM)
+      let html = PAGES[mode] || PAGE_FORM
+      if (runId) html = html.replaceAll('__RUN_ID__', runId)
+      send(res, 200, html)
       return
     }
     if (req.method === 'POST' && url.pathname === '/submit') {
       const body = await parseBody(req)
+      if (runId && String(body.runId || '') !== runId) {
+        res._logExtra = { rejected: 'bad_run_id' }
+        send(res, 400, 'runId mismatch', 'text/plain')
+        return
+      }
       const payload = {
+        runId,
         name: String(body.name || ''),
         email: String(body.email || ''),
         plan: String(body.plan || ''),
@@ -224,24 +259,44 @@ const server = createServer(async (req, res) => {
         at: new Date().toISOString(),
       }
       writeResult(payload)
+      res._logExtra = { name: payload.name, notes: payload.notes }
       send(res, 200, '<!doctype html><html><head><meta charset="utf-8"><title>S4-T16-FORM-OK</title></head><body><h1>Submitted</h1><p id="ok">S4-T16-FORM-OK</p></body></html>')
       return
     }
     if (req.method === 'POST' && (url.pathname === '/hit' || url.pathname === '/submit-token')) {
       const body = await parseBody(req)
-      const payload = url.pathname === '/submit-token'
-        ? { token: String(body.token || ''), expected: 'P02-7K9', ok: String(body.token || '') === 'P02-7K9', at: new Date().toISOString() }
-        : { x: Number(body.x), y: Number(body.y), cell: String(body.cell || ''), target: mode === 'pixel1' ? 'C2' : 'D3', hit: String(body.cell || '') === (mode === 'pixel1' ? 'C2' : 'D3'), at: new Date().toISOString() }
+      if (runId && String(body.runId || '') !== runId) {
+        res._logExtra = { rejected: 'bad_run_id' }
+        send(res, 400, 'runId mismatch', 'text/plain')
+        return
+      }
+      let payload, attempt, good
+      if (url.pathname === '/submit-token') {
+        tokenAttempts++
+        attempt = tokenAttempts
+        good = String(body.token || '') === 'P02-7K9'
+        payload = { runId, token: String(body.token || ''), expected: 'P02-7K9', ok: good, attempt, at: new Date().toISOString() }
+      } else {
+        hitAttempts++
+        attempt = hitAttempts
+        const target = mode === 'pixel1' ? 'C2' : 'D3'
+        good = String(body.cell || '') === target
+        payload = { runId, x: Number(body.x), y: Number(body.y), cell: String(body.cell || ''), target, hit: good, attempt, at: new Date().toISOString() }
+      }
+      res._logExtra = { attempt, good, cell: payload.cell, token: payload.token }
       writeResult(payload)
       send(res, 200, '<!doctype html><html><head><meta charset="utf-8"><title>ok</title></head><body>ok</body></html>')
       return
     }
     if (req.method === 'GET' && url.pathname === '/download/sales.csv') {
+      const fileName = downloadFileName('csv')
+      res._logExtra = { fileName }
       try {
         const data = readFileSync(fixture)
+        if (res._log) logEvent({ ...res._log, status: 200, ...(res._logExtra || {}), bytes: data.length })
         res.writeHead(200, {
           'content-type': 'text/csv; charset=utf-8',
-          'content-disposition': 'attachment; filename="s4-combo02-sales.csv"',
+          'content-disposition': 'attachment; filename="' + fileName + '"',
           'content-length': data.length,
           'cache-control': 'no-store',
         })
@@ -251,15 +306,18 @@ const server = createServer(async (req, res) => {
     }
     if (req.method === 'GET' && url.pathname === '/download/paper.pdf') {
       downloadAttempts++
+      const fileName = downloadFileName('pdf')
+      res._logExtra = { attempt: downloadAttempts, fileName }
       if (failFirst && downloadAttempts === 1) {
         send(res, 500, 'temporary failure; retry the download', 'text/plain')
         return
       }
       try {
         const data = readFileSync(fixture)
+        if (res._log) logEvent({ ...res._log, status: 200, ...(res._logExtra || {}), bytes: data.length })
         res.writeHead(200, {
           'content-type': 'application/pdf',
-          'content-disposition': 'attachment; filename="s4-t18-paper.pdf"',
+          'content-disposition': 'attachment; filename="' + fileName + '"',
           'content-length': data.length,
           'cache-control': 'no-store',
         })

@@ -20,6 +20,7 @@ import { readdirSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 
 import { createHash } from 'node:crypto'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { getRunKey } from './lib/run-key.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)))
 const TABSTATE = join(root, 'lib', 'tabstate.ps1')
@@ -152,9 +153,9 @@ function runPsArgs(script, args, timeoutMs = 120000, extraEnv = {}) {
   })
 }
 
-function runPs(script, id, timeoutMs = 120000, variant = 1) {
+function runPs(script, id, timeoutMs = 120000, variant = 1, runKey = '') {
   const mode = effectiveIsolation(taskMeta.get(id)?.isolation)
-  return runPsArgs(script, [id], timeoutMs, { S4_ISOLATION: mode, S4_VARIANT: String(variant) })
+  return runPsArgs(script, [id], timeoutMs, { S4_ISOLATION: mode, S4_VARIANT: String(variant), S4_RUN_KEY: runKey || getRunKey(id) })
 }
 
 /** 解析 verify-batch-host.ps1 的 stdout：__STEP_BEGIN__/__STEP_END__ 标记 + 每步 child JSON。 */
@@ -189,7 +190,7 @@ function parseBatchOutput(out, errText, timedOut) {
  * 为 41 任务 × 284 步降低冷启动地板；显式 exit 2 仍由宿主记录并停止后续步骤。
  * 失败/超时/脚本缺失语义与原逐进程调用保持一致（外层 taskkill /T /F）。
  */
-function runPsBatch(stepDefs, id, timeoutMs = 480000, variant = 1) {
+function runPsBatch(stepDefs, id, timeoutMs = 480000, variant = 1, runKey = '') {
   return new Promise((resolve) => {
     const manifestPath = join(LOG_DIR, `${id}-v${variant}-batch-${Date.now()}-${Math.random().toString(36).slice(2, 6)}.json`)
     try {
@@ -204,7 +205,7 @@ function runPsBatch(stepDefs, id, timeoutMs = 480000, variant = 1) {
     const mode = effectiveIsolation(taskMeta.get(id)?.isolation)
     const p = spawn(POWERSHELL, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', BATCH_HOST, id, manifestPath], {
       cwd: root,
-      env: { ...ENV, S4_ISOLATION: mode, S4_VARIANT: String(variant) },
+      env: { ...ENV, S4_ISOLATION: mode, S4_VARIANT: String(variant), S4_RUN_KEY: runKey || getRunKey(id) },
       windowsHide: true,
     })
     let out = ''
@@ -261,14 +262,43 @@ function fileSha(rel) {
   } catch { return '' }
 }
 
-/** 任务指纹用于 --resume 校验：任何任务脚本/共享 helper/变体改动都会使旧 PASS 失效。 */
+function walkFiles(relDir) {
+  const base = join(root, relDir)
+  const out = []
+  if (!existsSync(base)) return out
+  const stack = ['']
+  while (stack.length) {
+    const sub = stack.pop()
+    const dir = join(base, sub)
+    for (const ent of readdirSync(dir, { withFileTypes: true })) {
+      const rel = sub ? join(sub, ent.name) : ent.name
+      if (ent.isDirectory()) stack.push(rel)
+      else out.push(`${relDir}/${rel.replace(/\\/g, '/')}`)
+    }
+  }
+  return out
+}
+
+/** 全局指纹：共享 helper/fixture/task md/variant/verifier 改动都会让 --resume 失效。 */
+function globalFingerprint() {
+  const files = [
+    ...walkFiles('lib').filter((f) => !f.includes('/runs/') && !f.endsWith('.log')),
+    ...walkFiles('fixtures'),
+    ...walkFiles('tasks'),
+    ...walkFiles('variants'),
+    'verify-oracles.mjs', 'oracle-mutation.mjs', 'oracle-mutation.ps1', 'mutate/apply.ps1', 'mutate/release.ps1',
+  ].sort()
+  return createHash('sha256').update(files.map((f) => `${f}:${fileSha(f)}`).join('\n')).digest('hex')
+}
+const GLOBAL_FINGERPRINT = globalFingerprint()
+
+/** 任务指纹用于 --resume 校验：任务脚本 + variant + 全局 helper/fixture 指纹。 */
 function taskFingerprint(id) {
   const files = [
-    'lib/common.ps1', 'lib/tabstate.ps1', 'lib/verify-batch-host.ps1',
     `setup/${id}.ps1`, `oracle/${id}.ps1`, `cleanup/${id}.ps1`, `simulate/${id}.ps1`,
     `variants/${id}.json`,
   ]
-  return createHash('sha256').update(files.map((f) => `${f}:${fileSha(f)}`).join('\n')).digest('hex')
+  return createHash('sha256').update([GLOBAL_FINGERPRINT, ...files.map((f) => `${f}:${fileSha(f)}`)].join('\n')).digest('hex')
 }
 
 let resumeSummary = null
@@ -286,6 +316,7 @@ const resumeResults = new Map()
 if (resumeSummary && Array.isArray(resumeSummary.results)) {
   for (const r of resumeSummary.results) {
     if (!r || !r.id) continue
+    if (resumeSummary.globalFingerprint !== GLOBAL_FINGERPRINT) break
     const key = `${r.id}-v${r.variant || 1}`
     if (!resumeSummary.taskFingerprints || resumeSummary.taskFingerprints[key] !== taskFingerprint(r.id)) continue
     if (r.status === 'PASS' && r.cleanupOk !== false && !r.cleanupDirty && !r.envError) resumeResults.set(key, r)
@@ -328,10 +359,11 @@ async function runTaskOnce(id, variant, attempt) {
     attempts: attempt,
   }
   const st = existsSync(s('setup'))
+  const runKey = getRunKey(id)
 
   async function cleanupStep(phase) {
     if (!existsSync(s('cleanup'))) return
-    const r = await runPs(s('cleanup'), id, 60000, variant)
+    const r = await runPs(s('cleanup'), id, 60000, variant, runKey)
     writeStep(id, `cleanup-${phase}`, r, variant, attempt)
     const j = parseJson(r.out)
     if (r.code === 'TIMEOUT' || r.code === 'SPAWN_ERR') {
@@ -395,7 +427,7 @@ async function runTaskOnce(id, variant, attempt) {
     }
     let stopped = false
     if (st && existsSync(s('setup'))) {
-      const r = await runPs(s('setup'), id, 120000, variant)
+      const r = await runPs(s('setup'), id, 120000, variant, runKey)
       writeStep(id, 'setup', r, variant, attempt)
       stopped = handleResult('setup', r) === 'break'
     }
@@ -415,7 +447,7 @@ async function runTaskOnce(id, variant, attempt) {
       }
       if (!noBatch && present.length > 1) {
         const timeoutMs = present.reduce((sum, x) => sum + x.to * 1000, 0)
-        const batch = await runPsBatch(present, id, timeoutMs, variant)
+        const batch = await runPsBatch(present, id, timeoutMs, variant, runKey)
         for (let i = 0; i < present.length; i++) {
           const x = present[i]
           const r = batch.steps[i]
@@ -425,7 +457,7 @@ async function runTaskOnce(id, variant, attempt) {
         }
       } else {
         for (const x of present) {
-          const r = await runPs(x.script, id, x.to * 1000, variant)
+          const r = await runPs(x.script, id, x.to * 1000, variant, runKey)
           writeStep(id, x.name, r, variant, attempt)
           if (handleResult(x.name, r) === 'break') break
         }
@@ -507,7 +539,7 @@ try {
     isolation: isolationFilter || 'mixed',
     variants: variantsRequested,
     strictEnv, resume: resumeArg || null, envRetries,
-    taskFingerprints,
+    globalFingerprint: GLOBAL_FINGERPRINT, taskFingerprints,
     tabState: { backup: tbJson, restore: trJson }, stageSummary, results,
   }, null, 2))
 } catch { /* 忽略 */ }

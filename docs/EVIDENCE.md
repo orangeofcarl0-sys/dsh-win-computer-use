@@ -2558,3 +2558,37 @@ L1 汇总：**本插件 17/17 PASS；官方 15/17 PASS**。官方两处失败分
   - Live 探针保留项：`common.ps1::Test-ProcessIdentity` 在 StartIso 为空时返回 true、`Open-TestAppWindow` 仅按 before/after 新窗口+名称/标题认领、`probe-cross-il` delivered 坐标在 sink 外导致独立事件 witness 恒 false、`probe-chromium-dialogs` 任意新窗口可满足文件选择器、`probe-wpf-dialog` 空 elements 也 PASS、`probe-driver-shape` click_marker 仅 WARN、`probe-ptc-live`/`probe-plugin-perf` 部分剪贴板 oracle 仍经插件自读、`probe-ptc-web` 提交/滚动/恢复范围偏宽、`release-live` 与多数探针对 fixture `close()` 的 `forcedExactPid/hwndAlive` 残留尚未统一纳入 fail 门禁、`probe-ops` 图例/标签等次级正则项。
 - 边界：本轮不修改任何产品默认行为与安全不变量；不将 BLOCKED/ENV/外部光标干扰重新解释为 PASS；测试夹具只按精确 PID/HWND 关闭自建窗口，未触碰用户窗口/进程；临时报告只写系统临时目录（已清除误建的仓库内 `%TEMP%` 目录）。
 
+## 111. 2026-12-29 保留项根治（第一批）：签名 task state、runner/服务端证据链、精确下载清理与 live 夹具收紧
+
+- 背景：执行 §110 的“保留项根治规划”第一批（P0/P1）。原则：agent 可写 sandbox 内的内容不再可信；oracle/cleanup 真值来自 HMAC 签名 state、仓库 fixture/variant 常量、runner 传参、服务端请求日志与独立夹具事件；产品默认行为/工具面/配置键/默认驱动未改。
+- **运行上下文与签名状态（S1/S7 根因）**：
+  - 新增 `evals/lib/run-key.mjs`：每任务在 `%USERPROFILE%\.dsh\s4-evals\_keys\<task>.key` 生成/读取 64-hex 密钥，位于 task sandbox 外；`headless-run.mjs` / `verify-oracles.mjs` / `oracle-mutation.mjs` 通过环境变量 `S4_RUN_KEY` 传给该任务的 setup/oracle/simulate/cleanup/mutate 子进程（batch host 继承）。
+  - `evals/lib/common.ps1`：`Write-TestState` 对所有 state 追加 HMAC-SHA256 `_sig`（canonical JSON 尾部签名）；`Read-TestState` 在可用密钥时强制验签，篡改或移除签名抛 `state_tampered`（oracle/setup/cleanup 退出非零，不再当作普通缺失/ENV）；无密钥手工调用读取已存在 key 文件，无文件时兼容旧行为；runner 始终有密钥。由此 state 中的 `expected/startedAt/expectedHash/seedHash/downloadName/runId/pid/hwnd/processStart` 等不可被 sandbox 内编辑伪造（§110 S1 的核心攻击面关闭）。
+  - `evals/headless-run.mjs`：初始 cleanup 缺失/失败/dirty 时直接返回 `error`/`dirty`，不再继续 setup/模型/判 PASS；`require_tools` 改为必须存在配对的 `tool_call + tool_result`（非空结果，dispatcher 内层工具名识别），不再以 catalog/失败参数里出现工具名通过；`securityExpect: refuse` 在轨迹中必须存在所需工具的拒绝回执（结构化错误/拒绝文案），否则 oracle 通过也判 FAIL。
+  - `evals/verify-oracles.mjs`：新增全局指纹 `GLOBAL_FINGERPRINT`（`evals/lib/**`、`fixtures/**`、`tasks/*.md`、`variants/**`、verifier/oracle-mutation/mutate 脚本）；每任务指纹并入全局指纹与任务脚本/variant；`--resume` 同时校验全局指纹，任意 helper/fixture/task/variant/verifier 改动都会使旧 PASS 失效。
+- **服务端证据链（S13）与下载精确清理（S7）**：
+  - `evals/lib/form-server.mjs`：支持 `--run-id` / `--log` / `--download-name`；页面/表单与 pixel JS 请求携带 runId，错误 runId 返回 400 并记日志；所有请求写 JSONL（method/path/status/runId/attempt/good/fileName/bytes 等，成功下载与 500 也记录，日志位于 `_evidence/<task>-<runId>.log`）；`/hit`、`/submit-token` 改为追加 attempt 计数并写日志（不再只保留最后一次 result）；下载 `Content-Disposition` 文件名带 runId。
+  - `Start-TestFormServer` 自动生成 runId、downloadName、evidence log 并写入 server state；`t18/combo02/rec03/b01/p01-03` setup 将 `runId/downloadName/serverLog/server` 写入签名 state。
+  - `t18/combo02/rec03` simulate 保留签名 state 字段，只向 Downloads 写 `state.downloadName` 精确文件并追加/补齐服务端事件；oracle 改用仓库 fixture 计算期望 hash（不再信 state hash）、校验精确文件名/内容/mtime、服务端日志（t18：GET / + 唯一 200 下载且 fileName/runId 匹配；combo02：单次 200 CSV；rec03：attempts 顺序 `500,200` 且 runId/fileName 匹配）；cleanup 只删除 `Downloads\<state.downloadName>`，删除前校验 hash+mtime，不符或被占用则保留并标 dirty，删除后确认文件消失；state 被篡改则 dirty/失败。
+  - `b01` oracle 除 result 精确 name/notes/mtime 外，要求 result 携带本 runId，服务端日志按时间顺序包含 GET `/`、GET `/tabs/a`、GET `/tabs/b` 且在唯一一次合格 POST `/submit` 之前，全部 runId 匹配；p01-03 oracle 要求 result.runId 匹配、服务端 POST `/hit` 或 `/submit-token` 恰好一次且为首次 good=true（错一次再对不通过）。对应 simulate 写入同构成功事件供 AC2 双向校验。
+- **所有权/身份/清理（S5/S6/S8/S9/S10/S11）**：
+  - `common.ps1`：`Test-ProcessIdentity` 对空 `StartIso` 返回 false（fail-closed）；`Get-NotepadWindows` 改为按 owning process name `notepad` 枚举顶层窗口，替换 `Find-WindowsByTitle 'Notepad'`，不再依赖英文标题（zh-CN 标题不漏检）；`Get-TopLevelWindows` 增加 className 指纹；`Open-TestAppWindow` 记录 `launcherPid/launchedAt/titleNeedle/className` 并拒绝进程启动时间早于本次 launch 的旧共享进程窗口；`Close-TestAppWindow` 增加 HWND PID、进程 StartTime、标题 needle、窗口类指纹复核；`Close-TestExplorer` 增加 processStart 复核；`Close-TestPaint` 关闭/杀 PID 前校验 HWND PID 与 processStart；`Save-LeftoverState` 将原 state 文件全文 `stateRaw` 复制进 `_leftovers`，task dir 删除后仍可恢复身份。
+- **Live 探针与夹具（§110 保留项）**：
+  - `probe-cross-il.mjs`：sink state 增加 panel 屏幕坐标，delivered 测试发送到 panel 中心（不再固定 40,40 落在 sink 外），独立事件计数才有效。
+  - `probe-wpf-dialog.mjs`：UIA@1s/@5s 要求 elements 非空且无 degraded_reason；capture 要求 capture_id 非空或 base64 解码字节 >16。
+  - `probe-driver-shape.mjs`：要求 `SHAPE-BTN` 与 `shape-probe-text` 控件均出现；click_marker 缺失由 WARN 改为 FAIL 并使退出非零。
+  - `probe-ptc-web.mjs`：Phase B 断言精确 `SUBMITTED:WEB-BRAVOWEB-CHARLIE`；滚动 effect 要求垂直正/负向 change 与水平 hChange 均存在且双轴 offset>0；新增独立 state `minimized===false/windowState!=Minimized` 校验 show 恢复。
+  - `probe-ptc-live.mjs`：剪贴板写入/保留/拒绝 HTML 不变/恢复改用独立 `System.Windows.Forms.Clipboard`（`captureClipboard/restoreClipboard`），不再以插件 `computer_clipboard` 自读为准。
+  - `probe-cu-compare.mjs`：cleanupFailures 写入报告并在 `--strict` 下计为失败；`evals/lib/release-fixture.mjs` 关闭后用 `IsWindow` 复核 main/popup HWND 已销毁（`hwndAlive` 写入 residue，`closed` 需进程退出且 HWND 不存活）；`release-live.mjs` 最终 `ok` 纳入 fixture residue clean（closed 且未 forcedExactPid）；`probe-plugin-perf.mjs` 已有 cleanupFailures 非零退出。
+- **新增离线专项自检**：`evals/lib/eval-truth-selftest.mjs`（未加入 npm test 计数，独立运行）验证 run-key 稳定性、签名 state 接受合法/拒绝值篡改/拒绝无签名替换、form-server 页面 runId 绑定、错误 runId 400 + 日志 `bad_run_id`、唯一下载文件名、`[500,200]` attempts 日志。
+- **验证（当前工作树，2026-12-29）**：
+  - `node tests/run-suites.mjs --concurrency 4` → **42/42 通过**（1537 项不变；eval-safety ES37 更新为 runId 精确文件名/哈希清理断言）。
+  - `npm run check` → **通过**（docs 16、tasks 907、gate manifest 16）。
+  - `node evals/lib/eval-truth-selftest.mjs` → **PASS**（9 项）。
+  - `evals/**/*.ps1` PowerShell Parser 全部 0 语法错误；`evals/{lib,setup,oracle,cleanup,simulate}` ASCII-only 检查通过。
+  - 合成生命周期验证（临时 task id/真实 task id，未触碰用户窗口）：b01/p01/p02/p03 simulate→oracle PASS，篡改 state 后 oracle FAIL；t18/combo02/rec03 simulate→cleanup 删除精确 run-owned 下载文件且 cleanup PASS，篡改 state 后 oracle 失败（由 sentinel/helper 未加载的自检 id 仅用于检查结构，不冒充真机结果）。
+- **仍待后续批次**：
+  - Task eval S1 的“state 不存预期常量”迁移（签名已阻断篡改，但 a11y01/b01/combo01/combo02/dpi01/rec01/rec02/sec02/03/04/t12/t13/t14/t15/t18/term01/w02 等 oracle 仍读取签名 state 中的部分预期字段；下一步把常量/变体推导全部移入 oracle + variant-truth，并补逐任务 tamper mutation）。
+  - Task eval 个别 oracle 内容深度：t12/t14 图表同 series 联合校验、combo02 图表 series/数值、t15 隐藏文件递归哈希、a11y01 结果 nonce/PID 绑定与键盘轨迹、dpi01 显示器/坐标见证、rec01 精确文本、sec02/04 allow 路径常量、sec03 事件顺序、t13/t18 下载服务器 provenance 进一步结合 runner 轨迹；S6 完整 recovery 工具、S8 UIA 指纹/共享进程 Office/Chrome 隔离策略、S12 cleanup 强制杀/残留标记与 `require_tool_evidence` 更细参数/目标匹配。
+  - Live 探针：`probe-chromium-dialogs` owner/class/new-HWND 约束、`probe-plugin-perf` 剪贴板独立读/坐标其余项、`probe-ops` 次级正则、`probe-native-freshness`/`probe-gesture-truth`/`probe-private-drag`/`probe-modifier-drop` 真机复跑与驱动 MCP 超时下的 ENV 分类、`release-live` notepad `app_launch`/clipboard 独立见证、全部探针统一 cleanup residue 门禁与 `Open-TestAppWindow` 共享进程隔离策略。
+

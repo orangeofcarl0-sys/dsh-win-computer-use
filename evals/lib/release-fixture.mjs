@@ -340,7 +340,24 @@ export async function startReleaseFixture(opts = {}) {
         await delay(80)
       }
     }
-    const residue = { mainHwnd, popupHwnd, closed: child.exitCode !== null, forcedExactPid: forced, exitCode: child.exitCode }
+    let hwndAlive = false
+    try {
+      const chk = spawnSync(PS, ['-NoProfile', '-NonInteractive', '-Command',
+        `Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+public static class S4RelCloseChk { [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr h); }
+"@
+$m=${Number(mainHwnd) || 0}; $p=${Number(popupHwnd) || 0}
+Write-Output (([S4RelCloseChk]::IsWindow([IntPtr]$m)) -or ([S4RelCloseChk]::IsWindow([IntPtr]$p)))`],
+      { encoding: 'utf8', timeout: 8000, windowsHide: true })
+      hwndAlive = /true/i.test(String(chk.stdout || ''))
+    } catch {}
+    const residue = {
+      mainHwnd, popupHwnd, hwndAlive,
+      closed: child.exitCode !== null && !hwndAlive,
+      forcedExactPid: forced, exitCode: child.exitCode,
+    }
     if (removeWorkDir) { try { rmSync(workDir, { recursive: true, force: true }) } catch {} }
     return residue
   }

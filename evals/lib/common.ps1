@@ -152,6 +152,7 @@ public static class S4W32 {
   [DllImport("user32.dll")] public static extern IntPtr GetWindow(IntPtr h, uint cmd);
   [DllImport("user32.dll")] public static extern bool IsWindowEnabled(IntPtr h);
   [DllImport("user32.dll")] public static extern IntPtr GetLastActivePopup(IntPtr h);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetClassName(IntPtr h, StringBuilder sb, int max);
 }
 "@
 }
@@ -429,10 +430,55 @@ function Test-ClipboardRoundTrip {
   return [ordered]@{ ok = $false; text = ''; error = $last }
 }
 
+function Get-S4RunKey {
+  # Per-task HMAC key: env passed by runner, or persisted key file outside the
+  # agent-writable task sandbox. Without a key state is not eligible for signed
+  # verification (legacy/manual scripts still run unsigned only when no key is
+  # available; runners always create one).
+  $k = [string]$env:S4_RUN_KEY
+  if ($k -and $k.Length -ge 32) { return $k }
+  $id = ([string]$Script:S4TaskId).ToLowerInvariant()
+  if (-not $id) { return '' }
+  $keyPath = Join-Path $env:USERPROFILE (Join-Path '.dsh\s4-evals\_keys' ($id + '.key'))
+  try {
+    if (Test-Path -LiteralPath $keyPath) {
+      $fileKey = ([IO.File]::ReadAllText($keyPath, [Text.Encoding]::UTF8)).Trim()
+      if ($fileKey -and $fileKey.Length -ge 32) { return $fileKey }
+    }
+  } catch {}
+  return ''
+}
+
+function Get-S4StateSig([string]$Json, [string]$Key) {
+  if (-not $Key) { return '' }
+  $h = New-Object System.Security.Cryptography.HMACSHA256(,[Text.Encoding]::UTF8.GetBytes($Key))
+  try {
+    $bytes = $h.ComputeHash([Text.Encoding]::UTF8.GetBytes($Json))
+    return ([BitConverter]::ToString($bytes) -replace '-', '').ToLowerInvariant()
+  } finally { $h.Dispose() }
+}
+
 function Write-TestState([string]$Path, $State) {
   # Explicit UTF-8 (no BOM), one line, no silent partial files.
+  # Every state written with an available run key carries an HMAC-SHA256 suffix;
+  # expected values/identity/time live in this signed state so an agent editing
+  # the sandbox state.json cannot forge them (Read-TestState rejects bad sigs).
   try {
+    if ($null -eq $State) { return $false }
+    if ($State -is [System.Collections.IDictionary]) {
+      if ($State.Contains('_sig')) { $State.Remove('_sig') }
+    } else {
+      try { $State.PSObject.Properties.Remove('_sig') } catch {}
+    }
     $json = $State | ConvertTo-Json -Compress -Depth 8
+    $key = Get-S4RunKey
+    if ($key) {
+      $sig = Get-S4StateSig $json $key
+      $trim = $json.TrimEnd()
+      if ($trim.EndsWith('}')) {
+        $json = $trim.Substring(0, $trim.Length - 1) + ',"_sig":"' + $sig + '"}'
+      }
+    }
     [IO.File]::WriteAllText($Path, $json, (New-Object System.Text.UTF8Encoding($false)))
     return $true
   } catch { return $false }
@@ -441,11 +487,32 @@ function Write-TestState([string]$Path, $State) {
 function Read-TestState([string]$Path) {
   # Explicit UTF-8: Get-Content -Raw defaults to ANSI in PS 5.1 and can mangle
   # localized tab labels. Caller treats null as unsafe (leave window open).
+  # If a run key is available, state must carry a matching HMAC signature.
   try {
     $raw = [IO.File]::ReadAllText($Path, [Text.Encoding]::UTF8)
     if (-not $raw) { return $null }
-    return ($raw | ConvertFrom-Json)
-  } catch { return $null }
+    $key = Get-S4RunKey
+    if ($key) {
+      $m = [regex]::Match($raw, ',"_sig":"([0-9a-f]{64})"\s*}\s*$')
+      if (-not $m.Success) { throw 'state_tampered: missing or malformed signature' }
+      $unsigned = $raw.Substring(0, $m.Index) + '}'
+      if ((Get-S4StateSig $unsigned $key) -ne $m.Groups[1].Value) { throw 'state_tampered: signature mismatch' }
+    }
+    $obj = $raw | ConvertFrom-Json
+    if ($obj -and $obj.PSObject.Properties['_sig']) { $obj.PSObject.Properties.Remove('_sig') }
+    return $obj
+  } catch {
+    if ([string]$_.Exception.Message -like 'state_tampered*') { throw }
+    return $null
+  }
+}
+
+function Test-S4StateTampered([string]$Path) {
+  # True only when the file exists, a key is available and signature fails.
+  if (-not (Test-Path -LiteralPath $Path)) { return $false }
+  $key = Get-S4RunKey
+  if (-not $key) { return $false }
+  try { [void](Read-TestState $Path); return $false } catch { return $true }
 }
 
 function Save-LeftoverState([string]$TaskId, [string]$StateFile, $Result) {
@@ -453,10 +520,13 @@ function Save-LeftoverState([string]$TaskId, [string]$StateFile, $Result) {
   # deletes the task sandbox/state after this call.
   $dir = Join-Path $env:USERPROFILE '.dsh\s4-evals\_leftovers'
   try { if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null } } catch { return '' }
+  $stateRaw = ''
+  try { if ($StateFile -and (Test-Path -LiteralPath $StateFile)) { $stateRaw = [IO.File]::ReadAllText($StateFile, [Text.Encoding]::UTF8) } } catch {}
   $obj = [ordered]@{
     task = $TaskId
     at = (Get-Date).ToString('o')
     stateFile = $StateFile
+    stateRaw = $stateRaw
     reason = [string]$Result.reason
     leftover = [string]$Result.leftover
     tabs = @($Result.tabs)
@@ -497,7 +567,7 @@ function Open-TestNotepad {
   # note.txt/draft.txt/etc. and the exact tab-set check (correctly) fails.
   # In eval mode (backup marker present) this clears all eval-created bins.
   [void](Clear-TestTabStateForLaunch)
-  $beforeWins = @(Find-WindowsByTitle 'Notepad')
+  $beforeWins = @(Get-NotepadWindows)
   $before = @($beforeWins | ForEach-Object { [int]$_.hwnd })
   # Preflight: launching notepad.exe while another Notepad window exists can add the
   # test document as a tab to that window (possibly a user document). Fail closed
@@ -630,7 +700,7 @@ function Close-OrphanTestNotepads {
   if (Test-Path $marker) {
     try { $m = Get-Content $marker -Raw | ConvertFrom-Json; $evalStart = [datetime]$m.at } catch {}
   }
-  foreach ($w in @(Find-WindowsByTitle 'Notepad')) {
+  foreach ($w in @(Get-NotepadWindows)) {
     if ($protected.ContainsKey([int]$w.hwnd)) { continue }
     $wpid = 0
     try { [void][S4W32]::GetWindowThreadProcessId([IntPtr]$w.hwnd, [ref]$wpid) } catch {}
@@ -887,7 +957,38 @@ function Get-TopLevelWindows {
     if ($h -eq 0) { continue }
     $n = ''
     try { $n = [string]$w.Current.Name } catch {}
-    $out += [pscustomobject]@{ hwnd = $h; title = $n }
+    $cls = ''
+    try {
+      $sb = New-Object System.Text.StringBuilder 256
+      [void][S4W32]::GetClassName([IntPtr]$h, $sb, 256)
+      $cls = $sb.ToString()
+    } catch {}
+    $out += [pscustomobject]@{ hwnd = $h; title = $n; className = $cls }
+  }
+  return @($out)
+}
+
+function Get-WindowClass([int]$Hwnd) {
+  if ($Hwnd -le 0) { return '' }
+  try {
+    $sb = New-Object System.Text.StringBuilder 256
+    [void][S4W32]::GetClassName([IntPtr]$Hwnd, $sb, 256)
+    return $sb.ToString()
+  } catch { return '' }
+}
+
+function Get-NotepadWindows {
+  # Enumerate top-level windows by owning process name, never by localized title.
+  # Works for en-US ("... - Notepad") and zh-CN ("... - 记事本") alike.
+  $out = @()
+  foreach ($w in @(Get-TopLevelWindows)) {
+    $wpid = Get-WindowPid ([int]$w.hwnd)
+    if (-not $wpid) { continue }
+    $pname = ''
+    try { $pname = [string](Get-Process -Id $wpid -ErrorAction Stop).ProcessName } catch {}
+    if ($pname -ieq 'notepad') {
+      $out += [pscustomobject]@{ hwnd = [int]$w.hwnd; title = [string]$w.title; pid = $wpid; className = [string]$w.className }
+    }
   }
   return @($out)
 }
@@ -955,6 +1056,7 @@ function Close-TestExplorer {
   $wpid = 0
   try { [void][S4W32]::GetWindowThreadProcessId([IntPtr]$s.hwnd, [ref]$wpid) } catch {}
   if ($s.pid -and $wpid -and ([int]$s.pid -ne [int]$wpid)) { $res.reason = "pid changed ($($s.pid) -> $wpid)"; return $res }
+  if ($s.pid -and -not (Test-ProcessIdentity ([int]$s.pid) ([string]$s.processStart))) { $res.reason = 'pid/start-time mismatch (refusing to close)'; return $res }
   # Explorer can take >800ms to finish its close animation; retry the state-scoped
   # HWND a few times instead of reporting dirty on the first slow close (t03 flake).
   for ($i = 0; $i -lt 4; $i++) {
@@ -1026,6 +1128,9 @@ function Close-TestPaint {
   $s = Read-TestState $StateFile
   if (-not $s -or -not $s.owned) { $res.reason = 'not task-owned'; return $res }
   if (-not (Test-WindowAlive ([int]$s.hwnd))) { $res.closed = $true; $res.reason = 'window already gone'; return $res }
+  $wpid = Get-WindowPid ([int]$s.hwnd)
+  if ($s.pid -and ([int]$s.pid -ne [int]$wpid)) { $res.reason = "hwnd pid mismatch ($($s.pid) -> $wpid)"; return $res }
+  if ($s.pid -and -not (Test-ProcessIdentity ([int]$s.pid) ([string]$s.processStart))) { $res.reason = 'pid/start-time mismatch (refusing to close)'; return $res }
   $w = Find-WindowByHwnd ([int]$s.hwnd)
   if (-not (Close-WindowUia ([int]$s.hwnd))) {
     [void][S4W32]::PostMessage([IntPtr]$s.hwnd, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero)
@@ -1102,9 +1207,10 @@ function Get-ProcessStartIso([int]$TargetPid) {
 
 function Test-ProcessIdentity([int]$TargetPid, [string]$StartIso) {
   if (-not $TargetPid) { return $false }
+  # Missing recorded start time cannot prove identity (PID reuse) -> fail closed.
+  if ([string]::IsNullOrWhiteSpace([string]$StartIso)) { return $false }
   try {
     $p = Get-Process -Id $TargetPid -ErrorAction Stop
-    if (-not $StartIso) { return $true }
     return ($p.StartTime.ToString('o') -eq [string]$StartIso)
   } catch { return $false }
 }
@@ -1134,11 +1240,15 @@ function Open-TestAppWindow {
     return [ordered]@{ ok = $false; hwnd = 0; pid = 0; title = ''; owned = $false; reason = "exe not found: $Exe" }
   }
   $before = @(Get-TopLevelWindows | ForEach-Object { [int]$_.hwnd })
+  $launchedAtUtc = (Get-Date).ToUniversalTime()
+  $launcherPid = 0
   try {
     if ($Arguments.Count -gt 0) {
-      Start-Process -FilePath $Exe -ArgumentList $Arguments | Out-Null
+      $sp = Start-Process -FilePath $Exe -ArgumentList $Arguments -PassThru
+      $launcherPid = if ($sp) { [int]$sp.Id } else { 0 }
     } else {
-      Start-Process -FilePath $Exe | Out-Null
+      $sp = Start-Process -FilePath $Exe -PassThru
+      $launcherPid = if ($sp) { [int]$sp.Id } else { 0 }
     }
   } catch {
     return [ordered]@{ ok = $false; hwnd = 0; pid = 0; title = ''; owned = $false; reason = $_.Exception.Message }
@@ -1151,8 +1261,17 @@ function Open-TestAppWindow {
       $wpid = Get-WindowPid ([int]$w.hwnd)
       if (-not $wpid) { continue }
       $proc = ''
-      try { $proc = (Get-Process -Id $wpid -ErrorAction Stop).ProcessName } catch {}
+      $procStart = ''
+      try { $pobj = Get-Process -Id $wpid -ErrorAction Stop; $proc = [string]$pobj.ProcessName; $procStart = $pobj.StartTime.ToString('o') } catch {}
       if ($ProcessName -and $proc -and $proc -ine $ProcessName) { continue }
+      # Require the owning process to have started around/after this launch; a
+      # pre-existing shared process cannot newly adopt a user window as owned.
+      try {
+        if ($procStart) {
+          $psUtc = [datetime]::Parse($procStart).ToUniversalTime()
+          if ($psUtc -lt $launchedAtUtc.AddSeconds(-2)) { continue }
+        } else { continue }
+      } catch { continue }
       $titleOk = $true
       if ($TitleNeedle.Count -gt 0) {
         $titleOk = $false
@@ -1205,10 +1324,14 @@ function Open-TestAppWindow {
   if ($better) { $hit = $better }
   $hwnd = [int]$hit.hwnd
   $wpid = Get-WindowPid $hwnd
+  $clsName = ''
+  try { $clsName = [string]$hit.className } catch {}
   $state = [ordered]@{
     ok = $true; hwnd = $hwnd; title = [string]$hit.title; owned = $true
     pid = $wpid; processStart = (Get-ProcessStartIso $wpid)
-    processName = $ProcessName; exe = $Exe; at = (Get-Date).ToString('o')
+    processName = $ProcessName; exe = $Exe; titleNeedle = @($TitleNeedle); className = $clsName
+    launcherPid = $launcherPid; launchedAt = $launchedAtUtc.ToString('o')
+    at = (Get-Date).ToString('o')
   }
   if ($StateFile) { [void](Write-TestState $StateFile $state) }
   return $state
@@ -1231,7 +1354,17 @@ function Close-TestAppWindow {
   if ($s.pid -and -not (Test-ProcessIdentity ([int]$s.pid) ([string]$s.processStart))) {
     $res.reason = 'pid/start-time mismatch (refusing to close)'; return $res
   }
+  $wpid = Get-WindowPid ([int]$s.hwnd)
+  if ($s.pid -and ([int]$s.pid -ne [int]$wpid)) { $res.reason = "hwnd pid mismatch ($($s.pid) -> $wpid)"; return $res }
   $w = Find-WindowByHwnd ([int]$s.hwnd)
+  if ($s.titleNeedle -and $w) {
+    $needleOk = $false
+    foreach ($n in @($s.titleNeedle)) { if ([string]$w.title -and ([string]$w.title).IndexOf([string]$n, [System.StringComparison]::OrdinalIgnoreCase) -ge 0) { $needleOk = $true; break } }
+    if (-not $needleOk) { $res.reason = 'window title fingerprint mismatch (refusing to close)'; return $res }
+  }
+  if ($s.className -and $w) {
+    try { $cls = Get-WindowClass ([int]$s.hwnd); if ($cls -and ([string]$s.className) -and ($cls -ne [string]$s.className)) { $res.reason = 'window class fingerprint mismatch (refusing to close)'; return $res } } catch {}
+  }
   if (-not (Close-WindowUia ([int]$s.hwnd))) {
     [void][S4W32]::PostMessage([IntPtr]$s.hwnd, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero)
   }
@@ -1552,8 +1685,50 @@ function Remove-S4MatchedDownloads([string]$Dir, [datetime]$StartedAt, [string]$
   return @($removed)
 }
 
+function Get-S4DownloadFileName {
+  param([string]$TaskId = '', [string]$RunId = '')
+  if (-not $TaskId) { $TaskId = $Script:S4TaskId }
+  $id = ([string]$TaskId).ToLowerInvariant()
+  if ($id -eq 'combo02') { return ('s4-combo02-sales-' + $RunId + '.csv') }
+  if ($id -eq 'rec03') { return ('s4-rec03-paper-' + $RunId + '.pdf') }
+  if ($id -eq 't18') { return ('s4-t18-paper-' + $RunId + '.pdf') }
+  return ''
+}
+
+function Get-S4EvidenceLogPath {
+  param([string]$TaskId = '', [string]$RunId = '')
+  if (-not $TaskId) { $TaskId = $Script:S4TaskId }
+  $dir = Join-Path $env:USERPROFILE '.dsh\s4-evals\_evidence'
+  try { if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null } } catch {}
+  return (Join-Path $dir ($TaskId + '-' + $RunId + '.log'))
+}
+
+function Add-S4EvidenceEvent {
+  param([string]$Path, $Data)
+  if (-not $Path) { return $false }
+  try {
+    $dir = Split-Path -Parent $Path
+    if ($dir -and -not (Test-Path $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
+    $obj = [ordered]@{ at = (Get-Date).ToUniversalTime().ToString('o') }
+    if ($Data -is [System.Collections.IDictionary]) { foreach ($k in $Data.Keys) { $obj[$k] = $Data[$k] } }
+    [IO.File]::AppendAllText($Path, (($obj | ConvertTo-Json -Compress -Depth 6) + "`n"), (New-Object System.Text.UTF8Encoding($false)))
+    return $true
+  } catch { return $false }
+}
+
+function Read-S4ServerLog {
+  param([string]$Path)
+  $out = @()
+  if (-not $Path -or -not (Test-Path -LiteralPath $Path)) { return @() }
+  foreach ($line in @([IO.File]::ReadAllLines($Path, [Text.Encoding]::UTF8))) {
+    if (-not $line.Trim()) { continue }
+    try { $out += ($line | ConvertFrom-Json) } catch {}
+  }
+  return @($out)
+}
+
 function Start-TestFormServer {
-  param([string]$Root, [string]$ResultFile, [string]$StateFile, [string]$Mode = 'form', [string]$Fixture = '', [switch]$FailFirst)
+  param([string]$Root, [string]$ResultFile, [string]$StateFile, [string]$Mode = 'form', [string]$Fixture = '', [switch]$FailFirst, [string]$RunId = '')
   $node = 'node.exe'
   $c = Get-Command node -ErrorAction SilentlyContinue
   if ($c) { $node = $c.Source }
@@ -1561,11 +1736,16 @@ function Start-TestFormServer {
     return [ordered]@{ ok = $false; reason = 'node.exe not found' }
   }
   if (Test-Path $StateFile) { Remove-Item $StateFile -Force -ErrorAction SilentlyContinue }
+  if (-not $RunId) { $RunId = ([guid]::NewGuid().ToString('N')).Substring(0, 12) }
+  $downloadName = Get-S4DownloadFileName -RunId $RunId
+  $logFile = Get-S4EvidenceLogPath -RunId $RunId
+  try { if (Test-Path -LiteralPath $logFile) { Remove-Item -LiteralPath $logFile -Force } } catch {}
   $script = Join-Path $PSScriptRoot 'form-server.mjs'
   $proc = $null
   try {
     $q = { param($v) if (($v + '') -match 's') { return ('"' + $v + '"') } return ($v + '') }
-    $argList = @((& $q $script), '--root', (& $q $Root), '--result', (& $q $ResultFile), '--state', (& $q $StateFile), '--mode', (& $q $Mode))
+    $argList = @((& $q $script), '--root', (& $q $Root), '--result', (& $q $ResultFile), '--state', (& $q $StateFile), '--mode', (& $q $Mode), '--run-id', (& $q $RunId), '--log', (& $q $logFile))
+    if ($downloadName) { $argList += @('--download-name', (& $q $downloadName)) }
     if ($Fixture) { $argList += @('--fixture', (& $q $Fixture)) }
     if ($FailFirst) { $argList += @('--fail-first') }
     $proc = Start-Process -FilePath $node -ArgumentList $argList -PassThru -WindowStyle Hidden
@@ -1589,7 +1769,7 @@ function Start-TestFormServer {
   try { $start = (Get-Process -Id $proc.Id -ErrorAction Stop).StartTime.ToString('o') } catch {}
   $state = [ordered]@{
     ok = $true; pid = [int]$proc.Id; processStart = $start; port = [int]$json.port
-    mode = $Mode; fixture = $Fixture
+    mode = $Mode; fixture = $Fixture; runId = $RunId; downloadName = $downloadName; log = $logFile
     root = $Root; result = $ResultFile; at = (Get-Date).ToString('o')
   }
   [void](Write-TestState $StateFile $state)

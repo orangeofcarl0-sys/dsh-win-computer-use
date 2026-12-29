@@ -33,6 +33,7 @@ try {
   [void](Write-TestState (Join-Path $base 'state.json') ([ordered]@{
     startedAt = (Get-Date).ToUniversalTime().ToString('o'); csv = $csv; csvHash = $csvHash
     xlsx = $xlsx; seedHash = $seedHash; server = $serverState
+    runId = [string]$srv.runId; downloadName = [string]$srv.downloadName; serverLog = [string]$srv.log
   }))
   $ok = [bool]$srv.ok -and [bool]$viewer.ok -and [bool]$excel.ok
   $envErr = ''

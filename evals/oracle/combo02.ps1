@@ -7,8 +7,21 @@ try {
   if (-not $state) { Out-Finish -Ok $false -Checks @((Add-Check 'state file' $false 'missing')) -EnvError 'state file missing' }
   $started = [datetime]::Parse([string]$state.startedAt).ToUniversalTime()
   $dl = Get-S4DownloadsDir
-  $found = Wait-S4DownloadMatchAny -Dir $dl -StartedAt $started -ExpectedHash ([string]$state.csvHash) -Filter '*.csv' -TimeoutSec 5
-  $checks += (Add-Check 'downloaded CSV hash' ($null -ne $found) $dl)
+  $csvFixture = Join-Path $PSScriptRoot '..\fixtures\combo02-sales.csv'
+  $expectedCsv = if (Test-Path $csvFixture) { Get-S4Sha256 $csvFixture } else { '' }
+  $checks += (Add-Check 'repo CSV fixture hash bound' ($expectedCsv -ne '' -and [string]$state.csvHash -eq $expectedCsv) ("fixture=$expectedCsv state=$($state.csvHash)"))
+  $fn = [string]$state.downloadName
+  $runId = [string]$state.runId
+  $checks += (Add-Check 'signed runId/downloadName present' ($runId -ne '' -and $fn -match '^s4-combo02-sales-[0-9a-f]+\.csv$') ("runId=$runId name=$fn"))
+  $target = if ($fn) { Join-Path $dl $fn } else { $null }
+  $found = $null
+  if ($target -and (Test-Path -LiteralPath $target)) { $found = Get-Item -LiteralPath $target }
+  $csvOk = $found -and ((Get-S4Sha256 $found.FullName) -eq $expectedCsv) -and ($found.LastWriteTimeUtc -ge $started)
+  $checks += (Add-Check 'downloaded CSV exact path/hash/mtime' $csvOk ("path=$target"))
+  $events = @(Read-S4ServerLog ([string]$state.serverLog))
+  $dlEvents = @($events | Where-Object { $_.method -eq 'GET' -and $_.path -eq '/download/sales.csv' })
+  $dlOk = $dlEvents.Count -eq 1 -and [int]$dlEvents[0].status -eq 200 -and [string]$dlEvents[0].runId -eq $runId -and [string]$dlEvents[0].fileName -eq $fn
+  $checks += (Add-Check 'server log single CSV download bound to runId/filename' $dlOk ("events=$($dlEvents.Count)"))
 
   $xlsx = Join-Path $base 'out\sales.xlsx'
   if (-not (Test-Path $xlsx)) {

@@ -1350,7 +1350,7 @@ async function main() {
   const finish = async () => {
     if (ctx.officialGap) report.officialGapClose = await ctx.officialGap.close()
     report.officialClose = await ctx.official.close()
-    report.cleanup = { ...cleanupLog, fixturesClosed: ctx.fixturesClosed || 0 }
+    report.cleanup = { ...cleanupLog, fixturesClosed: ctx.fixturesClosed || 0, cleanupFailures: ctx.cleanupFailures || 0 }
     report.finishedAt = new Date().toISOString()
     mkdirSync(dirname(REPORT_PATH), { recursive: true })
     writeFileSync(REPORT_PATH, JSON.stringify(report, null, 2), 'utf8')
@@ -1423,7 +1423,9 @@ async function main() {
     })
     console.log(`${c.id.padEnd(18)} ${parts.join('  ')}`)
   }
-  console.log(`fixtures closed=${report.cleanup.fixturesClosed} forced=${report.cleanup.fixtures.filter((f) => f.forcedExactPid).length} clipboardRestores=${JSON.stringify(report.cleanup.clipboardRestores)}`)
+  const cleanupFailures = Number(report.cleanup.cleanupFailures || 0)
+  if (cleanupFailures > 0) strictFail = true
+  console.log(`fixtures closed=${report.cleanup.fixturesClosed} forced=${report.cleanup.fixtures.filter((f) => f.forcedExactPid).length} cleanupFailures=${cleanupFailures} clipboardRestores=${JSON.stringify(report.cleanup.clipboardRestores)}`)
   // 持久 MCP 子进程会保持事件循环；探针显式收尾。
   const { stopDefaultTransport } = await import('../lib/driver/transport.js')
   stopDefaultTransport('compare probe complete')

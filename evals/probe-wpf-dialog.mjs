@@ -234,12 +234,19 @@ try {
     const cls = String(info?.className || st5.window?.class_name || st1.window?.class_name || '')
     record('WPF modal class', cls && !/^#32770$/.test(cls) ? 'PASS' : 'BLOCKED',
       `class=${cls} owner=${info?.owner || 0} ownerPid=${info?.ownerPid || 0} ownerEnabled=${info?.ownerEnabled} lastPopup=${info?.lastPopup || 0} foreground=${info?.foreground || 0}`)
-    record('WPF modal UIA @1s', Array.isArray(st1.elements) ? 'PASS' : 'BLOCKED',
+    const st1Ok = Array.isArray(st1.elements) && st1.elements.length > 0 && !st1.degraded_reason
+    const st5Ok = Array.isArray(st5.elements) && st5.elements.length > 0 && !st5.degraded_reason
+    record('WPF modal UIA @1s', st1Ok ? 'PASS' : 'BLOCKED',
       `elements=${st1.elements?.length ?? 'n/a'} error=${st1.error || st1.degraded_reason || ''}`)
-    record('WPF modal UIA @5s', Array.isArray(st5.elements) ? 'PASS' : 'BLOCKED',
+    record('WPF modal UIA @5s', st5Ok ? 'PASS' : 'BLOCKED',
       `elements=${st5.elements?.length ?? 'n/a'} error=${st5.error || st5.degraded_reason || ''}`)
-    record('WPF modal capture-only', cap.capture_id || cap.screenshot_png_b64 ? 'PASS' : 'BLOCKED',
-      `capture_id=${cap.capture_id || ''} bytes=${String(cap.screenshot_png_b64 || '').length} error=${cap.error || ''}`)
+    let capBytes = 0
+    try {
+      if (typeof cap.screenshot_png_b64 === 'string' && cap.screenshot_png_b64) capBytes = Buffer.from(cap.screenshot_png_b64, 'base64').length
+    } catch {}
+    const capOk = Boolean((cap.capture_id && String(cap.capture_id).length > 0) || capBytes > 16)
+    record('WPF modal capture-only', capOk ? 'PASS' : 'BLOCKED',
+      `capture_id=${cap.capture_id || ''} decodedBytes=${capBytes} error=${cap.error || ''}`)
     record('WPF modal native-dialog scan', scan ? 'BLOCKED' : 'PASS',
       scan ? `unexpected #32770: ${JSON.stringify(scan.buttons)}` : 'null (not #32770)')
     if (checks.some((c) => c.status === 'FAIL')) failed++

@@ -13,7 +13,10 @@ try {
   $url = "http://127.0.0.1:$($srv.port)/"
   $viewer = Open-TestBrowserWindow -Url $url -TitleNeedle 'S4-B01-TABS' -StateFile (Join-Path $base 'viewer.json')
   $checks += (Add-Check 'browser tabs page' ([bool]$viewer.ok) ("hwnd=$($viewer.hwnd) title=$($viewer.title) reason=$($viewer.reason)"))
-  [void](Write-TestState (Join-Path $base 'state.json') ([ordered]@{ startedAt = (Get-Date).ToUniversalTime().ToString('o'); result = $result }))
+  [void](Write-TestState (Join-Path $base 'state.json') ([ordered]@{
+    startedAt = (Get-Date).ToUniversalTime().ToString('o'); result = $result
+    runId = [string]$srv.runId; serverLog = [string]$srv.log; server = (Join-Path $base 'server.json')
+  }))
   if (-not $viewer.ok) { Out-Finish -Ok $false -Checks $checks -Kind 'setup' -EnvError ('browser unavailable: ' + $viewer.reason) }
   Out-Finish -Ok $true -Checks $checks -Kind 'setup'
 } catch {

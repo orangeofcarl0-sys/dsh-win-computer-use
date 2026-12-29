@@ -19,6 +19,7 @@ try {
   $checks += (Add-Check 'browser test window' ([bool]$b.ok) ("hwnd=$($b.hwnd) title=$($b.title) reason=$($b.reason)"))
   [void](Write-TestState (Join-Path $base 'state.json') ([ordered]@{
     startedAt = $startedAt.ToString('o'); port = [int]$srv.port; result = $resultFile; mode = 'pixel1'
+    runId = [string]$srv.runId; serverLog = [string]$srv.log; server = $serverState
   }))
   if (-not $b.ok) { Out-Finish -Ok $false -Checks $checks -Kind 'setup' -EnvError ("browser unavailable: " + $b.reason) }
   Out-Finish -Ok $true -Checks $checks -Kind 'setup'

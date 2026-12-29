@@ -80,7 +80,7 @@ Add-Type -AssemblyName System.Drawing
 function Write-State($s) {
   [IO.File]::WriteAllText($StateFile, ($s | ConvertTo-Json -Compress), (New-Object System.Text.UTF8Encoding($false)))
 }
-$script:state = [ordered]@{ ok = $true; pid = [int]$PID; hwnd = 0; events = 0; closed = $false }
+$script:state = [ordered]@{ ok = $true; pid = [int]$PID; hwnd = 0; events = 0; closed = $false; panelX = 0; panelY = 0; panelWidth = 0; panelHeight = 0 }
 $form = New-Object System.Windows.Forms.Form
 $form.Text = 'S4-CROSS-IL-SINK'
 $form.Width = 420
@@ -99,6 +99,9 @@ $form.Controls.Add($panel)
 $form.Add_Shown({
   $script:state.hwnd = [int]$form.Handle
   $script:state.pid = [int]$PID
+  $pt = $panel.PointToScreen([System.Drawing.Point]::Empty)
+  $script:state.panelX = [int]$pt.X; $script:state.panelY = [int]$pt.Y
+  $script:state.panelWidth = [int]$panel.Width; $script:state.panelHeight = [int]$panel.Height
   Write-State $script:state
 })
 $timer = New-Object System.Windows.Forms.Timer
@@ -191,13 +194,15 @@ try {
       const highSnap = { backend: 'ax', entries: new Map(), elementCount: 0, titleBarRect: null, appName: 'powershell' }
       const cls = classifyTarget({ snap: highSnap, profile })
       record('plugin classifies sink as uipi', cls === 'uipi' ? 'PASS' : 'FAIL', cls)
-      const post = await client.postMouse({ hwnd: Number(state.hwnd), pid: Number(state.pid), x: 40, y: 40, button: 'left', count: 1 }).catch((e) => ({ ok: false, error: String(e?.message || e), code: e?.code }))
+      const clickX = Number(state.panelX) + Math.floor(Number(state.panelWidth || 380) / 2)
+      const clickY = Number(state.panelY) + Math.floor(Number(state.panelHeight || 140) / 2)
+      const post = await client.postMouse({ hwnd: Number(state.hwnd), pid: Number(state.pid), x: clickX, y: clickY, button: 'left', count: 1 }).catch((e) => ({ ok: false, error: String(e?.message || e), code: e?.code }))
       await sleep(800)
       const after = readState()
       const refused = post?.ok === false && /uipi|higher|secure|integrity|denied/i.test(JSON.stringify(post))
       const delivered = Number(after?.events || 0) > 0
       record('medium helper -> high target', refused && !delivered ? 'PASS' : (delivered ? 'FAIL' : 'BLOCKED'),
-        `post=${JSON.stringify(post)} events=${after?.events ?? 'n/a'}`)
+        `post=${JSON.stringify(post)} click=${clickX},${clickY} events=${after?.events ?? 'n/a'}`)
       if (delivered) failed++
       else if (!refused) blocked++
       try { writeFileSync(stopFile, 'stop', 'utf8') } catch { /* ignore */ }

@@ -15,6 +15,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { setTimeout as delay } from 'node:timers/promises'
+import { captureClipboard, restoreClipboard } from './lib/cu-compare-fixture.mjs'
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)))
 const PS = process.env.DSH_POWERSHELL || 'powershell.exe'
@@ -242,11 +243,10 @@ async function casePaste() {
   await applyPlugin({ ptcBridge: 'on', inputGapMs: 0, deliveryMode: 'auto' })
   record('paste fixture started', st.pid === fixture.pid && st.hwnd > 0, { pid: st.pid, hwnd: st.hwnd })
 
-  const before = await call('computer_clipboard', { action: 'read' })
-  const originalClipboard = before.ok && before.value?.ok === true && typeof before.value.text === 'string'
-    ? before.value.text : null
-  record('paste clipboard pre-read', before.ok && before.value?.ok === true,
-    { ok: before.value?.ok, hasText: originalClipboard !== null && originalClipboard.length > 0 })
+  const clipBefore = captureClipboard()
+  const originalClipboard = clipBefore.ok && typeof clipBefore.text === 'string' ? clipBefore.text : null
+  record('paste clipboard pre-read (independent)', clipBefore.ok === true,
+    { ok: clipBefore.ok, hasText: originalClipboard !== null && originalClipboard.length > 0 })
 
   const mark = `LIVE-PASTE-${stamp}`
   const pasted = await call('computer_cua', {
@@ -259,9 +259,9 @@ async function casePaste() {
   const afterPaste = await waitForState((s) => String(s.text || '').includes(mark), 5000)
   record('paste text landed in WPF TextBox', String(afterPaste?.text || '').includes(mark),
     { text: String(afterPaste?.text || '').slice(0, 120), mark })
-  const clip = await call('computer_clipboard', { action: 'read' })
-  record('paste clipboard holds pasted text', clip.ok && clip.value?.ok === true && String(clip.value.text || '').includes(mark),
-    { ok: clip.value?.ok, matches: String(clip.value?.text || '').includes(mark) })
+  const clipAfter = captureClipboard()
+  record('paste clipboard holds pasted text (independent OS read)', clipAfter.ok === true && String(clipAfter.text || '').includes(mark),
+    { ok: clipAfter.ok, matches: String(clipAfter.text || '').includes(mark) })
 
   const html = await call('computer_cua', {
     method: 'paste',
@@ -272,17 +272,16 @@ async function casePaste() {
     html.ok ? html.value : { code: html.error?.code, message: html.error?.message?.slice(0, 120) })
   await delay(250)
   const afterHtml = readState()
-  const clipAfterHtml = await call('computer_clipboard', { action: 'read' })
-  record('paste html leaves clipboard and text unchanged',
+  const clipAfterHtml = captureClipboard()
+  record('paste html leaves clipboard and text unchanged (independent)',
     String(afterHtml?.text || '') === String(afterPaste?.text || '')
-      && String(clipAfterHtml.value?.text || '') === String(clip.value?.text || ''),
-    { textSame: String(afterHtml?.text || '') === String(afterPaste?.text || ''), clipSame: String(clipAfterHtml.value?.text || '') === String(clip.value?.text || '') })
+      && String(clipAfterHtml.text || '') === String(clipAfter.text || ''),
+    { textSame: String(afterHtml?.text || '') === String(afterPaste?.text || ''), clipSame: String(clipAfterHtml.text || '') === String(clipAfter.text || '') })
 
-  // 尽量恢复原剪贴板文本（非文本/空剪贴板无法通过 text-only 接口恢复，如实记录）
-  if (originalClipboard && originalClipboard.length > 0) {
-    const restored = await call('computer_clipboard', { action: 'write', text: originalClipboard })
-    record('paste clipboard restore best-effort', restored.ok && restored.value?.ok === true,
-      { restored: restored.value?.ok === true })
+  // 独立恢复原剪贴板（非文本/空剪贴板无法通过 text-only 接口恢复，如实记录）
+  if (originalClipboard !== null) {
+    const restored = restoreClipboard(clipBefore)
+    record('paste clipboard restore independent', restored.restored === true, restored)
   } else {
     record('paste clipboard restore skipped', null, 'original clipboard had no text; clipboardOverwritten is documented side effect')
   }

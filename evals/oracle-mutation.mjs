@@ -24,6 +24,7 @@ import { readdirSync, existsSync, mkdirSync, readFileSync, writeFileSync, rmSync
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { homedir } from 'node:os'
+import { getRunKey } from './lib/run-key.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)))
 const TABSTATE = join(root, 'lib', 'tabstate.ps1')
@@ -140,7 +141,7 @@ function runPs(script, id, timeoutMs = 120000) {
   const mode = effectiveIsolation(taskMeta.get(id)?.isolation)
   // Mutation fixtures are authored against variant 1; pin it even if the caller
   // exported S4_VARIANT for a manual run.
-  return runPsArgs(script, [id], timeoutMs, { S4_ISOLATION: mode, S4_VARIANT: '1' })
+  return runPsArgs(script, [id], timeoutMs, { S4_ISOLATION: mode, S4_VARIANT: '1', S4_RUN_KEY: getRunKey(id) })
 }
 
 function parseJson(out) {

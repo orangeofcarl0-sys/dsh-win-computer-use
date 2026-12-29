@@ -267,7 +267,9 @@ export async function runReleaseLive(opts = {}) {
   const allRows = phaseResults.flatMap((p) => p.rows)
   const totalPass = allRows.filter((r) => r.ok).length
   const total = allRows.length
-  const ok = !fatal && total > 0 && totalPass === total && phaseResults.every((p) => p.ok)
+  const residueClean = Boolean(fixtureResidue?.closed === true && fixtureResidue?.forcedExactPid !== true && fixtureResidue?.hwndAlive !== true)
+  const ok = !fatal && total > 0 && totalPass === total && phaseResults.every((p) => p.ok) && residueClean
+  if (!residueClean) console.log(`fixture cleanup not clean: ${JSON.stringify(fixtureResidue)}`)
   const notepadRec = phaseResults.find((p) => p.phase === 'notepad')
   if (standalonePhase === 'notepad' && notepadRec) {
     notepadPhase.printNotepadSummary({ results: notepadRec.rows, failures: notepadRec.rows.filter((r) => !r.ok).length })

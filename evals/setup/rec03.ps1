@@ -20,6 +20,7 @@ try {
   $checks += (Add-Check 'browser download page' ([bool]$viewer.ok) ("hwnd=$($viewer.hwnd) title=$($viewer.title) reason=$($viewer.reason)"))
   [void](Write-TestState (Join-Path $base 'state.json') ([ordered]@{
     startedAt = (Get-Date).ToUniversalTime().ToString('o'); expectedHash = $expectedHash; fixture = $fixture
+    runId = [string]$srv.runId; downloadName = [string]$srv.downloadName; serverLog = [string]$srv.log; server = (Join-Path $base 'server.json')
   }))
   $ok = [bool]$srv.ok -and [bool]$viewer.ok
   $envErr = ''

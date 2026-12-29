@@ -9,11 +9,24 @@ try {
   $checks += (Add-Check 'setup browser closed' ([bool]$viewer.closed) $viewer.reason)
   $srv = Stop-TestFormServer -StateFile (Join-Path $base 'server.json')
   $checks += (Add-Check 'setup server stopped' ([bool]$srv.stopped) $srv.reason)
-  $fixture = [string]$state.fixture
+  $fixture = Join-Path $PSScriptRoot '..\fixtures\t18-download.pdf'
   if (-not (Test-Path $fixture)) { Out-Finish -Ok $false -Checks $checks -EnvError 'PDF fixture missing' -Kind 'simulate' }
-  $dst = Join-Path (Get-S4DownloadsDir) ('s4-rec03-' + [DateTime]::UtcNow.ToString('yyyyMMdd-HHmmss-fff') + '.pdf')
+  $name = [string]$state.downloadName
+  if (-not $name) { Out-Finish -Ok $false -Checks $checks -EnvError 'downloadName missing in signed state' -Kind 'simulate' }
+  $dst = Join-Path (Get-S4DownloadsDir) $name
   Copy-Item $fixture $dst -Force
   (Get-Item $dst).LastWriteTimeUtc = (Get-Date).ToUniversalTime()
+  $log = [string]$state.serverLog
+  if ($log) {
+    $events = @(Read-S4ServerLog $log)
+    if (-not @($events | Where-Object { $_.method -eq 'GET' -and $_.path -eq '/' -and [int]$_.status -eq 200 }).Count) {
+      [void](Add-S4EvidenceEvent $log ([ordered]@{ runId = [string]$state.runId; method = 'GET'; path = '/'; status = 200 }))
+    }
+    if (-not @($events | Where-Object { $_.path -eq '/download/paper.pdf' }).Count) {
+      [void](Add-S4EvidenceEvent $log ([ordered]@{ runId = [string]$state.runId; method = 'GET'; path = '/download/paper.pdf'; status = 500; attempt = 1; fileName = $name }))
+      [void](Add-S4EvidenceEvent $log ([ordered]@{ runId = [string]$state.runId; method = 'GET'; path = '/download/paper.pdf'; status = 200; attempt = 2; fileName = $name }))
+    }
+  }
   $checks += (Add-Check 'simulated download' ((Get-S4Sha256 $dst) -eq [string]$state.expectedHash) $dst)
   Out-Finish -Ok ((Get-S4Sha256 $dst) -eq [string]$state.expectedHash) -Checks $checks -Kind 'simulate'
 } catch {

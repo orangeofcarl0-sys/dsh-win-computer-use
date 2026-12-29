@@ -7,10 +7,31 @@ try {
   $state = Read-TestState (Join-Path $base 'state.json')
   if ($state) {
     $started = [datetime]::Parse([string]$state.startedAt).ToUniversalTime()
-    $removed = @(Remove-S4MatchedDownloads -Dir (Get-S4DownloadsDir) -StartedAt $started -ExpectedHash ([string]$state.expectedHash))
-    $remain = @(Get-S4NewPdfCandidates (Get-S4DownloadsDir) $started | Where-Object { (Test-S4PdfFile $_.FullName) -and ((Get-S4Sha256 $_.FullName) -eq [string]$state.expectedHash) })
-    $checks += (Add-Check 'matched PDF downloads removed' ($remain.Count -eq 0) ("removed=$($removed.Count) remain=$($remain.Count)"))
-    if ($remain.Count -gt 0) { $dirty = $true }
+    $fn = [string]$state.downloadName
+    $expected = [string]$state.expectedHash
+    $removed = 0
+    if ($fn -match '^s4-[a-z0-9-]+-[0-9a-f]+\.(pdf|csv)$') {
+      $target = Join-Path (Get-S4DownloadsDir) $fn
+      if (Test-Path -LiteralPath $target) {
+        $fi = Get-Item -LiteralPath $target
+        $hash = Get-S4Sha256 $target
+        if ($hash -eq $expected -and $fi.LastWriteTimeUtc -ge $started) {
+          try { Remove-Item -LiteralPath $target -Force -ErrorAction Stop; $removed++ } catch {}
+        } else {
+          $checks += (Add-Check 'download file identity mismatch left untouched' $false ("path=$target hash=$hash expected=$expected"))
+          $dirty = $true
+        }
+      }
+      $still = Test-Path -LiteralPath $target
+      $checks += (Add-Check 'run-owned download removed (exact filename)' (-not $still) ("removed=$removed name=$fn"))
+      if ($still) { $dirty = $true }
+    } else {
+      $checks += (Add-Check 'signed downloadName valid for cleanup' $false ("downloadName=$fn"))
+      $dirty = $true
+    }
+  } elseif (Test-S4StateTampered (Join-Path $base 'state.json')) {
+    $checks += (Add-Check 'state signature valid' $false 'state.json tampered')
+    $dirty = $true
   }
   $viewer = Close-TestBrowserWindow -StateFile (Join-Path $base 'viewer.json')
   if (-not $viewer.closed) {
