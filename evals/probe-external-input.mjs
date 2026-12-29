@@ -26,7 +26,7 @@ import {
   getInputIdleMs, injectHarmlessInput, getForegroundWindow, windowAction, getWindowInfo,
   waitInputIdle, startCursorMotion, waitMotionReady, getCursorPoint, PS,
 } from './lib/external-input.mjs'
-import { createBackgroundInputClient } from '../lib/backgroundInput.js'
+import { createBackgroundInputClient, probeDesktopActivity } from '../lib/backgroundInput.js'
 import * as runtimeMod from '../lib/runtimeState.js'
 import { stopPersistentHelpers } from '../lib/lifecycle.js'
 
@@ -59,11 +59,20 @@ function record(name, status, detail = '', data = undefined) {
 const errText = (r) => {
   if (!r) return ''
   if (r.ok) return ''
-  return [r.error?.code, r.error?.message, JSON.stringify(r.error?.details || {})].filter(Boolean).join(' | ')
+  const parts = [r.error?.code, r.error?.message].filter(Boolean).map(String)
+  const details = r.error?.details
+  if (details && typeof details === 'object' && Object.keys(details).length > 0) {
+    parts.push(JSON.stringify(details))
+  }
+  return parts.join(' | ')
 }
 const resText = (r) => {
   if (!r) return ''
-  if (r.ok === false) return errText(r)
+  if (r.ok === false) {
+    const e = errText(r)
+    if (e) return e
+    return String(r.value?.result || JSON.stringify(r.value || {}))
+  }
   return `${r.value?.result || ''} ${JSON.stringify(r.value || {})}`
 }
 
@@ -130,6 +139,7 @@ async function runInputGap(round) {
     cursorMotion: 'off',
   }, { rootDir: ROOT, label: `ext-gap-${round}` })
   try {
+    await probeDesktopActivity()
     const GAP = 8000
     // A. 注入输入后立即前台点击 → USER_ACTIVE、零派发
     {
@@ -152,18 +162,25 @@ async function runInputGap(round) {
       }
     }
 
-    // B. 等待静默超过 gap 后重试一次成功且副作用恰好一次
+    // B. 等待静默超过 gap 后重试一次成功且副作用恰好一次（外部输入中途插入 → ENV，不冒充 PASS/FAIL）
     {
+      const { target } = await observeClickTarget(plugin, fx)
       const quiet = await waitInputIdle(GAP + 200, 30000)
+      const idleBeforeClick = getInputIdleMs()
       if (!quiet.ok) {
         record(`${tag}/input_gap 静默后重试一次成功且只点一次`, 'ENV', `idle timeout (idle=${quiet.idle})`)
+      } else if (idleBeforeClick === null || idleBeforeClick < GAP - 500) {
+        record(`${tag}/input_gap 静默后重试一次成功且只点一次`, 'ENV',
+          `外部输入在静默后插入（quietIdle=${quiet.idle} idleBeforeClick=${idleBeforeClick}）`)
       } else {
-        const { target } = await observeClickTarget(plugin, fx)
         const r = await clickTarget(plugin, fx, target, { foreground: true })
         const st = fx.readState()
+        const idleAfter = getInputIdleMs()
+        const interrupted = r.ok === false && (r.error?.code === 'USER_ACTIVE' || /USER_ACTIVE/.test(resText(r)))
+          && (idleAfter === null || idleAfter < 550)
         const ok = r.ok === true && Number(st?.safetyClicks) === 1
-        record(`${tag}/input_gap 静默后重试一次成功且只点一次`, ok ? 'PASS' : 'FAIL',
-          JSON.stringify({ quietIdle: quiet.idle, ok: r.ok, code: r.error?.code, clicks: st?.safetyClicks, result: String(r.value?.result || '').slice(0, 120) }),
+        record(`${tag}/input_gap 静默后重试一次成功且只点一次`, interrupted ? 'ENV' : (ok ? 'PASS' : 'FAIL'),
+          JSON.stringify({ quietIdle: quiet.idle, idleBeforeClick, idleAfter, ok: r.ok, code: r.error?.code, clicks: st?.safetyClicks, interrupted, result: String(r.value?.result || '').slice(0, 120) }),
           { safetyClicks: st?.safetyClicks, error: r.error || null })
       }
     }
@@ -310,7 +327,7 @@ async function runBackgroundInput(round) {
       cleanupLog.motions.push({ name, code: motionDone.code, restored: /restored=/.test(motionDone.out), out: motionDone.out.slice(0, 80) })
       const code = String(res?.code || '')
       const rejected = ready && res && res.ok === false && res.delivered !== true
-        && /desktop_busy|cursor_changed/.test(code)
+        && /desktop_busy|cursor_changed|user_active/.test(code)
       record(`${tag}/${name} 外部输入期间失败关闭`, rejected ? 'PASS' : (ready ? 'FAIL' : 'ENV'),
         JSON.stringify({ code, delivered: res?.delivered, error: String(res?.error || '').slice(0, 100), motion: motionDone.out }),
         { response: res || null })
@@ -454,6 +471,7 @@ async function runForeground(round) {
     cursorMotion: 'off',
   }, { rootDir: ROOT, label: `ext-fg-${round}` })
   try {
+    await probeDesktopActivity()
     // 目标 A 在后台、B 在前台：foreground 点击应只点一次并尽力恢复 B
     await fxB.reset()
     const { target } = await observeClickTarget(plugin, fxA)
@@ -469,6 +487,10 @@ async function runForeground(round) {
     if (!fgSet) {
       record(`${tag}/foreground 目标前置与恢复`, 'ENV', `无法把自建 fixture B 设为前台（fg=${getForegroundWindow()} B=${fxB.state.hwnd}）`)
     } else {
+      const quiet = await waitActivityIdle(700, 8000)
+      if (!quiet.ok) {
+        record(`${tag}/foreground 目标在后台只点一次并恢复/如实报告原前台`, 'ENV', `quiet timeout (idle=${quiet.idle})`)
+      } else {
       const fgBefore = getForegroundWindow()
       // 用直调工具读取完整回执（含原前台恢复注记）；PTC 返回仅稳定动作元数据。
       const r = await plugin.callTool('computer_click', {
@@ -480,35 +502,41 @@ async function runForeground(round) {
       const st = fxA.readState()
       const fgAfter = getForegroundWindow()
       const text = String(r.value?.result || resText(r))
+      const envActive = r.ok === false && /USER_ACTIVE/.test(text)
       const bPopup = Number(fxB.state.popupHwnd) || 0
       const match = Number(fgAfter) === Number(fxB.state.hwnd) ? 'main'
         : bPopup && Number(fgAfter) === bPopup ? 'popup'
           : initialFg && Number(fgAfter) === Number(initialFg) ? 'initial'
             : 'other'
       const restored = match === 'main' || match === 'popup'
-      const honestFail = !restored && /恢复未确认|未恢复|foreground_restored=false|原前台未恢复|原前台即目标窗口/.test(text)
-      const claimedRestored = /已恢复原前台窗口|原前台即目标窗口/.test(text)
+      const honestFail = !restored && /恢复未确认|未恢复|foreground_restored=false|原前台未恢复|原前台即目标窗口|原前台已在位/.test(text)
+      const claimedRestored = /已恢复原前台窗口|原前台即目标窗口|原前台已在位/.test(text)
       const ok = r.ok === true && Number(st?.safetyClicks) === 1 && (restored || honestFail)
         && !(claimedRestored && match === 'other' && !honestFail)
-      record(`${tag}/foreground 目标在后台只点一次并恢复/如实报告原前台`, ok ? 'PASS' : 'FAIL',
-        JSON.stringify({ ok: r.ok, clicks: st?.safetyClicks, fgBefore, fgAfter, bHwnd: fxB.state.hwnd, bPopup, initialFg, match, restored, honestFail, result: text.slice(0, 500) }),
+      record(`${tag}/foreground 目标在后台只点一次并恢复/如实报告原前台`, envActive ? 'ENV' : (ok ? 'PASS' : 'FAIL'),
+        JSON.stringify({ ok: r.ok, clicks: st?.safetyClicks, fgBefore, fgAfter, bHwnd: fxB.state.hwnd, bPopup, initialFg, match, restored, honestFail, envActive, result: text.slice(0, 500) }),
         { fgAfter, bHwnd: fxB.state.hwnd, bPopup, initialFg, match, error: r.error || null, result: text.slice(0, 800) })
+      }
     }
 
     // 目标窗口已关闭：严格前置激活失败 → SYSTEM_INPUT_ACTIVATION_FAILED / not_sent
     {
       const { target } = await observeClickTarget(plugin, fxClosed)
       const closed = await closeFixture(fxClosed, `fg-closed-${tag}`)
+      const quiet = await waitActivityIdle(700, 8000)
       if (!closed?.closed) {
         record(`${tag}/foreground 严格前置激活失败`, 'ENV', 'fixture 未能关闭')
+      } else if (!quiet.ok) {
+        record(`${tag}/foreground 严格前置激活失败`, 'ENV', `quiet timeout (idle=${quiet.idle})`)
       } else {
         const r = await clickTarget(plugin, fxClosed, target, { foreground: true })
         const detail = r.error?.details || {}
         const text = resText(r)
         const code = r.error?.code || ''
+        const envActive = code === 'USER_ACTIVE'
         const ok = r.ok === false && (code === 'SYSTEM_INPUT_ACTIVATION_FAILED' || /system_input_activation_failed/.test(text))
           && (detail.actionSent === false || /not_sent/.test(JSON.stringify(detail)))
-        record(`${tag}/foreground 严格前置失败 → SYSTEM_INPUT_ACTIVATION_FAILED/not_sent`, ok ? 'PASS' : 'FAIL',
+        record(`${tag}/foreground 严格前置失败 → SYSTEM_INPUT_ACTIVATION_FAILED/not_sent`, envActive ? 'ENV' : (ok ? 'PASS' : 'FAIL'),
           JSON.stringify({ code, actionSent: detail.actionSent, dispatchStatus: detail.dispatchStatus, retry: detail.retry, text: text.slice(0, 120) }),
           { error: r.error || null })
       }
@@ -599,6 +627,94 @@ async function runIsolation(round) {
   }
 }
 
+// 热 helper 快速读取活动（约 4ms），避免一次性 PowerShell 测量本身耗 ~1s 把刚注入的 idle 变老。
+async function readActivityIdle() {
+  const a = await probeDesktopActivity()
+  return a.ok ? a.inputIdleMs : null
+}
+
+async function waitActivityIdle(minMs, timeoutMs = 10000) {
+  const until = Date.now() + timeoutMs
+  let idle = null
+  while (Date.now() < until) {
+    idle = await readActivityIdle()
+    if (idle === null) return { ok: false, idle: null }
+    if (idle >= minMs) return { ok: true, idle }
+    await delay(60)
+  }
+  return { ok: false, idle }
+}
+
+// ── 场景 5：默认活动准入（无 inputGapMs）：用户活跃让出 + 静默后恢复 ────
+async function runDefaultGate(round) {
+  const tag = `r${round}`
+  const fx = await startReleaseFixture()
+  const plugin = await createPluginAdapter({
+    inputGapMs: 0,
+    deliveryMode: 'auto',
+    autonomy: { systemInput: 'auto' },
+    actionGuard: 'off',
+    supersession: 'off',
+    observeDedup: 'off',
+    cursorMotion: 'off',
+  }, { rootDir: ROOT, label: `ext-default-gate-${round}` })
+  try {
+    await fx.reset()
+    // 预热只读活动 helper（冷启动约 1.5s）；否则冷启动耗时会让刚注入的输入“变老”，无法验证即时让出。
+    await probeDesktopActivity()
+    const { target } = await observeClickTarget(plugin, fx)
+    const inj = injectHarmlessInput()
+    const idleAfter = await readActivityIdle()
+    if (!inj.ok || idleAfter === null || idleAfter >= 400) {
+      record(`${tag}/default-activity 活跃时前台点击/激活让出`, 'ENV',
+        `inject 后空闲不足（inj=${inj.ok} idle=${idleAfter}）`)
+    } else {
+      // 注意：getForegroundWindow/getInputIdleMs 是一次性 PowerShell（~0.7-1s），
+      // 放在注入与前台动作之间会把刚注入的输入“等老”到 600ms 阈值外；这里只用热探针。
+      const beforeAct = await probeDesktopActivity()
+      const beforeFg = beforeAct.ok ? beforeAct.foregroundHwnd : null
+      const act = await plugin.callTool('computer_activate', { window_id: fx.state.hwnd, pid: fx.state.pid })
+      const actText = resText(act)
+      const afterProbe = await probeDesktopActivity()
+      const afterFg = afterProbe.ok ? afterProbe.foregroundHwnd : null
+      const actRejected = act.ok === false && (act.error?.code === 'USER_ACTIVE' || /USER_ACTIVE/.test(actText))
+      record(`${tag}/default-activity 活跃时 computer_activate 让出（不抢前台）`, actRejected ? 'PASS' : 'FAIL',
+        JSON.stringify({ inj: inj.ok, idleAfter, code: act.error?.code, beforeFg, afterFg, text: actText.slice(0, 160) }),
+        { error: act.error || null })
+      const r = await clickTarget(plugin, fx, target, { foreground: true })
+      const st = fx.readState()
+      const text = resText(r)
+      const rejected = r.ok === false && (r.error?.code === 'USER_ACTIVE' || /USER_ACTIVE/.test(text))
+        && r.error?.details?.actionSent === false && r.error?.details?.dispatchStatus === 'not_sent'
+      const ok = rejected && Number(st?.safetyClicks) === 0
+      record(`${tag}/default-activity 活跃时前台点击 → USER_ACTIVE 零派发/not_sent`, ok ? 'PASS' : 'FAIL',
+        JSON.stringify({ idleAfter, code: r.error?.code, actionSent: r.error?.details?.actionSent, clicks: st?.safetyClicks, text: text.slice(0, 160) }),
+        { error: r.error || null, safetyClicks: st?.safetyClicks })
+    }
+    const obs = await observeClickTarget(plugin, fx)
+    const quiet = await waitActivityIdle(750, 10000)
+    const idleBeforeClick = await readActivityIdle()
+    if (!quiet.ok) {
+      record(`${tag}/default-activity 静默后前台点击成功且只点一次`, 'ENV', `quiet timeout (idle=${quiet.idle})`)
+    } else if (idleBeforeClick === null || idleBeforeClick < 600) {
+      record(`${tag}/default-activity 静默后前台点击成功且只点一次`, 'ENV',
+        `外部输入在静默后插入（quietIdle=${quiet.idle} idleBeforeClick=${idleBeforeClick}）`)
+    } else {
+      const r = await clickTarget(plugin, fx, obs.target, { foreground: true })
+      const st = fx.readState()
+      const idleAfter = await readActivityIdle()
+      const interrupted = r.ok === false && (r.error?.code === 'USER_ACTIVE' || /USER_ACTIVE/.test(resText(r)))
+        && (idleAfter === null || idleAfter < 550)
+      const ok = r.ok === true && Number(st?.safetyClicks) === 1
+      record(`${tag}/default-activity 静默后前台点击成功且只点一次`, interrupted ? 'ENV' : (ok ? 'PASS' : 'FAIL'),
+        JSON.stringify({ quietIdle: quiet.idle, idleBeforeClick, idleAfter, ok: r.ok, code: r.error?.code, clicks: st?.safetyClicks, interrupted, result: String(r.value?.result || '').slice(0, 160) }),
+        { safetyClicks: st?.safetyClicks, error: r.error || null })
+    }
+  } finally {
+    await closeFixture(fx, `default-gate-${tag}`)
+  }
+}
+
 // ── 主循环 ────────────────────────────────────────────────────────────
 const startedAt = new Date().toISOString()
 const startedMs = Date.now()
@@ -608,6 +724,7 @@ for (let round = 1; round <= ROUNDS; round += 1) {
   try { await runInputGap(round) } catch (err) { record(`r${round}/input_gap 场景异常`, 'ENV', String(err?.message || err).slice(0, 240)) }
   try { await runBackgroundInput(round) } catch (err) { record(`r${round}/background-input 场景异常`, 'ENV', String(err?.message || err).slice(0, 240)) }
   try { await runForeground(round) } catch (err) { record(`r${round}/foreground 场景异常`, 'ENV', String(err?.message || err).slice(0, 240)) }
+  try { await runDefaultGate(round) } catch (err) { record(`r${round}/default-activity 场景异常`, 'ENV', String(err?.message || err).slice(0, 240)) }
   try { await runIsolation(round) } catch (err) { record(`r${round}/isolation 场景异常`, 'ENV', String(err?.message || err).slice(0, 240)) }
   // 轮间清理持久 helper/transport，避免跨轮残留
   try { stopPersistentHelpers('external-input round complete') } catch { /* ignore */ }

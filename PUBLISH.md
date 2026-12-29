@@ -50,7 +50,7 @@ git diff --check
 # 1. 语法 + 安装脚本 + 文档/任务一致性（语法 125/125、docs:check 16 项、tasks 校验 907 项 + gate manifest）
 npm run check; echo "check=$?"
 
-# 2. 离线测试（42 套 / 1512 项；&& 串联，必须看 $?；或并行 `npm run test:parallel`，失败判定相同）
+# 2. 离线测试（42 套 / 1537 项；&& 串联，必须看 $?；或并行 `npm run test:parallel`，失败判定相同）
 npm test; echo "test=$?"
 
 # 3. 真机发布聚合门禁（一次共享 fixture/进程：runtime 18 + features 17 + safety 13 + notepad 33 = 81/81）

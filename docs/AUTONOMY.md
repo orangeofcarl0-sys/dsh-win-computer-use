@@ -121,7 +121,8 @@ opsGate（computer_stop 锁存；computer_do 外壳自身跳过，由内层工�
 - 子 Agent 不能询问：敏感应用返回 `policy_subagent_app`，真实指针返回 `policy_subagent_pointer`，系统输入返回 `policy_subagent_system_input`；`resolvePolicyDecision` 还会拒绝 `origin=subagent` 的 ask。
 - `ctx.get('userQuestions')` 缺失、无 agent、非超时异常 → fail-closed（`policy_approval_unavailable`）；用户拒绝 → `policy_approval_denied`；超时 → `policy_approval_timeout`。
 - **严格前置失败**：已批准/允许的系统输入动作在目标激活明确失败且尚未发送任何输入时，返回 `[system_input_activation_failed]`（`SYSTEM_INPUT_ACTIVATION_FAILED`，`actionSent:false`，`dispatchStatus:'not_sent'`，`retry:'reobserve'`），不发送动作、保留快照与批准缓存；`bring_to_front` 超时仍按既有 `OPERATION_TIMEOUT` 报告。若此前 L1/L2 结果未验证（可能已发送）或已尝试投递，不得标 `not_sent`：保留 `possibly_sent`/`reobserve` 语义。
-- **隐式升级门禁**：`deliveryMode=auto` 的 L2/L3 升级前，在升级真正发生那一刻通过单次工具调用的上下文复用同一 `systemInput` 策略与批准缓存；`deny` 禁止升级并返回 `policy_system_input_denied`（L1 后台已试但不可用 → 未发送）；`ask` 按会话询问。L1 为 `unverifiable` 时策略拒绝只阻止升级、保留后台未验证回执（`actionSent:true`/`possibly_sent`），不冒充 `not_sent`。
+- **隐式升级门禁**：`deliveryMode=auto` 的 L2/L3 升级前，在升级真正发生那一刻通过单次工具调用的上下文复用同一 `systemInput` 策略与批准缓存；`deny` 禁止升级并返回 `policy_system_input_denied`（L1 后台已试但不可用 → 未发送）；`ask` 按会话询问。策略通过后还必须在真实输入租约内通过默认活动/前台准入（外部键鼠活跃 → `USER_ACTIVE`；目标不在前台且外部空闲 <5000ms → `FOREGROUND_CONTENDED`）；L1 为 `unverifiable` 时被活动/策略拦截只阻止升级、保留后台未验证回执（`actionSent:true`/`possibly_sent`/`userActive:true`），不冒充 `not_sent`。
+- **运行时输入所有权（非授权层）**：默认活动准入（只读 `activity` + 自有注入账本）、前台 CAS 恢复、`foreground_changed` 抢占映射与进程内真实输入租约独立于 `systemInput` 生效；它们只做“用户优先让出/不抢回/同进程不交错”，不是权限审批。`systemInput=deny` 仍不覆盖窗口激活/焦点管理（`computer_activate`/`app_launch(bring_to_front)`/`show`），但真实前台切换默认受活动准入约束（用户活跃时返回 `USER_ACTIVE`，不抢焦点）；本轮不新增 `focusPolicy` 配置键。
 - **全局输入安全锁存**：held-input/清理失败或结果未知（privateDrag 异常/stuck/超时、background-input `unreleased`/清理失败、helper 超时/退出等）会登记进程级锁存；后续产生输入/副作用的工具在 guard/policy/driver 前被拒为 `[input_cleanup_suspect]`（跨 Agent），只允许观察/验证/等待/状态/`computer_stop`/`computer_resume`。`computer_resume` 成功或 `apply` 清除锁存，不自动修复桌面状态。
 - 不持久化、不提供“Always allow”；询问选项只有“允许本会话/拒绝”。
 
@@ -162,7 +163,7 @@ opsGate（computer_stop 锁存；computer_do 外壳自身跳过，由内层工�
 - 所有输入动作经现有工具执行，因此 `computer_cua` 进入现有工具的 `guard → evaluatePolicy → checkRepeat`；`computer_do` 不能路由 `computer_cua`。
 - `show`、`scroll`、`paste`、`selectText` 是 direct native 动作，在桥接层用同一 `evaluatePolicy` 重新授权：`show` 按 `computer_activate`、`scroll` 按 `computer_scroll`、`paste` 与 `selectText` 按 `computer_key`（`paste` 在写剪贴板前授权；`selectText` 在调用 helper 前授权，策略拒绝不产生选区副作用）。`selectText` 还拒绝 `is_password` 元素/密码候选控件（`CAPABILITY_UNAVAILABLE`，`details.code=password_protected`），helper 侧跳过 `UIA IsPassword` 候选。
 - `blockedApps` 观察允许、动作拒绝；`sensitiveApps` 在 auto 下只读；`locked` 只允许 `allowedApps`；`computer_stop` 锁存对 `computer_cua` 同样生效（`OPERATION_LOCKED`）。
-- 子 Agent 默认不能移动真实指针；`useSystemPointer`（以及 `mouseMove.useSystemInput`）映射到 `computer_hover(real=true)`，其余动作的 `useSystemInput` 映射前台投递，均受 `autonomy.systemInput` 策略约束；缺少窗口原点时得到 `CAPABILITY_UNAVAILABLE` 缺口诊断。`paste` 的 Ctrl+V、`pressKey` 组合键同样继承系统输入策略；`show`/`scroll`（UIA ScrollPattern）/`selectText`（UIA TextPattern）属于窗口管理/只读 UIA 路径，不因 `systemInput=deny` 被拒。
+- 子 Agent 默认不能移动真实指针；`useSystemPointer`（以及 `mouseMove.useSystemInput`）映射到 `computer_hover(real=true)`，其余动作的 `useSystemInput` 映射前台投递，均受 `autonomy.systemInput` 策略约束与真实输入租约/活动准入约束（同进程多 Agent 的前台流程串行，不互相插入 bring→动作→恢复）；缺少窗口原点时得到 `CAPABILITY_UNAVAILABLE` 缺口诊断。`paste` 的 clipboard_write→沉降→Ctrl+V 在同一真实输入租约内原子完成；`pressKey` 组合键同样继承系统输入策略；`show`/`scroll`（UIA ScrollPattern）/`selectText`（UIA TextPattern）属于窗口管理/只读 UIA 路径，不因 `systemInput=deny` 被拒。
 - `getCapabilities` 新增 `systemInputMode`（`foreground`/`approval`/`disabled`）与 `systemInputPolicy`（`auto`/`ask`/`deny`），`systemInput`/`systemPointer` 反映当前策略；`normalized:true` 是 `relative:true` 的官方风格别名（与 `relative:true`/`elementId` 互斥，0–999 整数）；`mouseMove({moveBy:true})` 返回 `CAPABILITY_OPTION_UNAVAILABLE` 与替代路径，不近似实现。
 - PTC 内层工具与 direct native 的全局输入锁存统一映射为 `INPUT_CLEANUP_SUSPECT`（不再落成 `OPERATION_LOCKED`/`OPERATION_FAILED`）。
 - `performAction` 仅支持 Invoke 与 ValuePattern.SetValue；`selectText`/`paste` 已落地（见 [PTC](PTC.md)）；`sendKeyEvent` 不近似，返回 `CAPABILITY_UNAVAILABLE`。替代路径是 `pressKey()`。
@@ -195,8 +196,8 @@ allowedApps: [Calculator, Notepad]
 | 层 | 证据 |
 |---|---|
 | 离线策略 | `tests/policy.test.mjs`：auto/locked/guarded 矩阵、`policy_subagent_app`、guarded 缓存按 Agent 隔离、子 Agent、委派预算、相对坐标、图像预检、`systemInput` auto/ask/deny 矩阵与组合审批、B1–B3 分类、升级策略 |
-| 端到端系统输入 | `tests/system-input.test.mjs`：真实 pipeline/cuaDeliver/foreground 接线；deny 显式/组合键/修饰键/真实指针/私有拖拽零派发；auto 升级拒绝、unverified 保留 `possibly_sent`、ask 缓存/拒绝/子 Agent；严格前置失败 `SYSTEM_INPUT_ACTIVATION_FAILED` 与快照/批准缓存保留；`config.plumbing` 动态哨兵；`ptc.test` deny/ask 继承与 `INPUT_CLEANUP_SUSPECT` 映射 |
+| 端到端系统输入 | `tests/system-input.test.mjs`：真实 pipeline/cuaDeliver/foreground 接线；deny 显式/组合键/修饰键/真实指针/私有拖拽零派发；auto 升级拒绝、unverified 保留 `possibly_sent`、ask 缓存/拒绝/子 Agent；严格前置失败 `SYSTEM_INPUT_ACTIVATION_FAILED` 与快照/批准缓存保留；`config.plumbing` 动态哨兵；`ptc.test` deny/ask 继承与 `INPUT_CLEANUP_SUSPECT` 映射；输入所有权默认活动准入/前台 CAS/抢占/进程内租约（`delivery.foreground.mjs` F22–F42、`background-input.test.mjs` I5c/I5d） |
 | 离线 PTC 策略 | `tests/ptc.test.mjs`：`launchApp` 的 blockedApps（name/path:/aumid:）、show/scroll/selectText 的 `POLICY_DENIED`、sensitiveApps auto/guarded fail-closed、locked/allowedApps、selectText 策略审计与密码保护、hostWindowGuard 对 show/scroll/selectText/paste 的拒绝（携带 pid/window_id、零 native/剪贴板副作用）、`computer_cua` 继承 stop/guard/policy |
-| 机器检查 | `npm run check`（含 `docs:check` 校验配置键、错误码、链接与计数）；离线基线 42 套 / 1512 项（2026-12-28 工作树：含 fastMode contracts +5；2026-12-24 为 1507；含 systemInput/PTC/键名 +64；历史 2026-12-18 为 1440） |
+| 机器检查 | `npm run check`（含 `docs:check` 校验配置键、错误码、链接与计数）；离线基线 42 套 / 1537 项（2026-12-29 输入所有权 Phase 1a/2 扩展 +25；2026-12-28 含 fastMode contracts +5 为 1512；2026-12-24 为 1507；历史 2026-12-18 为 1440） |
 | 真机基线 | `node verify-runtime.mjs` 18/18；`node tests/live-action.e2e.mjs 3` 33/33；安全探针 `node evals/probe-safety-runtime.mjs` 13/13（密码检测、拒绝、stop/resume） |
 | 历史/专项 | 安全与自治相关真机记录见 [EVIDENCE](EVIDENCE.md) §47；当前矩阵见 [VERIFICATION](../VERIFICATION.md) |

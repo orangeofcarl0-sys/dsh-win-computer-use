@@ -198,7 +198,7 @@ public static class DshPrivateDrag
     }
 
     public static string Drag(int hwnd, int pid, int fromX, int fromY, int toX, int toY,
-        int steps, int durationMs, int dwellMs, int button, string[] modifiers)
+        int steps, int durationMs, int dwellMs, int button, string[] modifiers, bool skipActivate)
     {
         int sent = 0;
         bool buttonDown = false;
@@ -209,6 +209,8 @@ public static class DshPrivateDrag
         uint previousThread = 0;
         uint currentThread = 0;
         bool foregroundRestored = true;
+        bool foregroundPreempted = false;
+        long foregroundAfter = 0;
         bool cleanupOk = true;
         string failure = "";
 
@@ -250,25 +252,38 @@ public static class DshPrivateDrag
             }
 
             previous = GetForegroundWindow();
+            foregroundAfter = (long)previous.ToInt64();
             currentThread = GetCurrentThreadId();
             if (previous != IntPtr.Zero)
             {
                 previousThread = GetWindowThreadProcessId(previous, IntPtr.Zero);
             }
-            if (IsIconic(target)) ShowWindow(target, 9);
-            if (previousThread != 0 && previousThread != currentThread)
+            if (skipActivate)
             {
-                AttachThreadInput(currentThread, previousThread, true);
+                // Caller already activated and re-checked activity/foreground: helper must never
+                // steal focus again; if the target is not foreground, fail the precondition.
+                if (previous != target)
+                {
+                    return Fail("foreground_unavailable", sent, "target is not foreground (activation skipped)");
+                }
             }
-            SetForegroundWindow(target);
-            if (previousThread != 0 && previousThread != currentThread)
+            else
             {
-                AttachThreadInput(currentThread, previousThread, false);
-            }
-            Thread.Sleep(90);
-            if (GetForegroundWindow() != target)
-            {
-                return Fail("foreground_unavailable", sent, "target did not become foreground");
+                if (IsIconic(target)) ShowWindow(target, 9);
+                if (previousThread != 0 && previousThread != currentThread)
+                {
+                    AttachThreadInput(currentThread, previousThread, true);
+                }
+                SetForegroundWindow(target);
+                if (previousThread != 0 && previousThread != currentThread)
+                {
+                    AttachThreadInput(currentThread, previousThread, false);
+                }
+                Thread.Sleep(90);
+                if (GetForegroundWindow() != target)
+                {
+                    return Fail("foreground_unavailable", sent, "target did not become foreground");
+                }
             }
             if (!IsWindow(target) || (pid > 0 && (int)PidOf(target) != pid))
             {
@@ -368,12 +383,31 @@ public static class DshPrivateDrag
             {
                 try
                 {
-                    if (IsIconic(previous)) { }
-                    uint pt = GetWindowThreadProcessId(previous, IntPtr.Zero);
-                    uint ct = GetCurrentThreadId();
-                    if (pt != 0 && pt != ct) AttachThreadInput(ct, pt, true);
-                    foregroundRestored = SetForegroundWindow(previous);
-                    if (pt != 0 && pt != ct) AttachThreadInput(ct, pt, false);
+                    // CAS restore: only restore previous_fg_hwnd if the current foreground is
+                    // still the target we activated; if the user switched away, skip restore and
+                    // report foregroundPreempted (never steal focus back).
+                    IntPtr current = GetForegroundWindow();
+                    foregroundAfter = (long)current.ToInt64();
+                    if (current == target)
+                    {
+                        uint pt = GetWindowThreadProcessId(previous, IntPtr.Zero);
+                        uint ct = GetCurrentThreadId();
+                        if (pt != 0 && pt != ct) AttachThreadInput(ct, pt, true);
+                        foregroundRestored = SetForegroundWindow(previous);
+                        if (pt != 0 && pt != ct) AttachThreadInput(ct, pt, false);
+                        IntPtr fgNow = GetForegroundWindow();
+                        foregroundAfter = (long)fgNow.ToInt64();
+                        if (!foregroundRestored && fgNow == previous) foregroundRestored = true;
+                    }
+                    else if (current == previous)
+                    {
+                        foregroundRestored = true;
+                    }
+                    else
+                    {
+                        foregroundRestored = false;
+                        foregroundPreempted = true;
+                    }
                 }
                 catch { foregroundRestored = false; }
             }
@@ -391,15 +425,18 @@ public static class DshPrivateDrag
             }
         }
         bool clean = cleanupOk && !stuckButton && stuck.Length == 0;
+        string fgFields = ",\"foregroundRestored\":" + (foregroundRestored ? "true" : "false")
+            + ",\"foregroundPreempted\":" + (foregroundPreempted ? "true" : "false")
+            + ",\"foregroundBefore\":" + (long)previous.ToInt64()
+            + ",\"foregroundAfter\":" + foregroundAfter;
         if (failure.Length > 0)
         {
             return "{\"ok\":false,\"code\":\"exception\",\"sent\":" + sent
-                + ",\"detail\":\"" + Esc(failure) + "\",\"foregroundRestored\":" + (foregroundRestored ? "true" : "false")
+                + ",\"detail\":\"" + Esc(failure) + "\"" + fgFields
                 + ",\"stuckButton\":" + (stuckButton ? "true" : "false")
                 + ",\"stuckModifiers\":\"" + Esc(stuck.ToString()) + "\",\"cleanupOk\":" + (clean ? "true" : "false") + "}";
         }
-        return "{\"ok\":true,\"code\":\"\",\"sent\":" + sent
-            + ",\"foregroundRestored\":" + (foregroundRestored ? "true" : "false")
+        return "{\"ok\":true,\"code\":\"\",\"sent\":" + sent + fgFields
             + ",\"stuckButton\":" + (stuckButton ? "true" : "false")
             + ",\"stuckModifiers\":\"" + Esc(stuck.ToString()) + "\",\"cleanupOk\":" + (clean ? "true" : "false") + "}";
     }
@@ -423,7 +460,7 @@ while ($true) {
         }
         $out = [DshPrivateDrag]::Drag(
             [int]$req.hwnd, [int]$req.pid, [int]$req.fromX, [int]$req.fromY, [int]$req.toX, [int]$req.toY,
-            [int]$req.steps, [int]$req.durationMs, [int]$req.dwellMs, [int]$req.button, $mods)
+            [int]$req.steps, [int]$req.durationMs, [int]$req.dwellMs, [int]$req.button, $mods, [bool]$req.skipActivate)
         [Console]::Out.WriteLine($out)
     } catch {
         $msg = [string]$_.Exception.Message

@@ -149,7 +149,7 @@
 | `element` | integer | 否 | — | 观察编号；与 `x/y` 二选一，优先 |
 | `x` / `y` | integer | 否 | — | 窗口截图坐标；必须成对 |
 | `snapshot_id` | string | 否 | — | 证据基线；与当前快照不一致则 `[snapshot_mismatch]` |
-| `foreground` | boolean | 否 | `false` | 强制前台投递；更慢，且会短暂切换焦点；受 `autonomy.systemInput` 约束（deny 拒绝、ask 会话级批准） |
+| `foreground` | boolean | 否 | `false` | 强制前台投递；更慢，会短暂切换焦点并进入真实输入面（SendInput，可能移动真实指针）；受 `autonomy.systemInput` 约束（deny 拒绝、ask 会话级批准）与默认活动准入/租约约束（用户活跃 `USER_ACTIVE` 不发送；CAS 不抢回） |
 | `from_zoom` | boolean | 否 | `false` | 坐标来自 `screen_zoom` 图；与 `element` 互斥 |
 | `relative` | boolean | 否 | `false` | `x/y` 为窗口宽高 0–999 千分比；与 `from_zoom`/`element` 互斥；需要快照带截图尺寸 |
 | `modifier` | string[] | 否 | — | `ctrl`/`shift`/`alt`/`win`；Ctrl+click 多选等 |
@@ -161,6 +161,7 @@
 - `element` 走 `element_token`，支持后台/隐藏窗口，不受 DPI 混合影响；像素路径 best-effort。
 - `relative: true` 把 `x/y` 当作窗口宽高的 0–999 整数千分比，按快照截图尺寸换算并 clamp；适合只看到缩放预览/无法可靠估像素时。与 `from_zoom`、`element` 互斥。`computer_drag` 与 `computer_hover(real=false)` 同样支持。
 - 投递与干扰层级：先 `screen_observe` → 优先后台 UIA/PostMessage → 后台不可用时由 `deliveryMode=auto` 前台升级 → 最后才显式 `foreground=true`/真实指针/系统输入。`autonomy.systemInput=deny` 拒绝显式/隐式系统输入但允许后台路径；严格前置激活失败且未发送时返回 `[system_input_activation_failed]`（`actionSent:false`、`not_sent`、`reobserve`），保留快照与批准缓存。
+- **默认用户活动准入/租约**：真实输入/前台入口会先读桌面活动（不新增配置键）：外部键鼠活跃（<600ms）、安全桌面或活动不可信时返回 `USER_ACTIVE`/`SECURE_DESKTOP`/`ACTIVITY_*`，本次不发送且保留快照；自动 L2/L3 升级还要求目标已在前台或外部长期无活动，否则 `FOREGROUND_CONTENDED`。用户中途切走时前台恢复 CAS 跳过恢复（不抢回），`ACTION_META` 可含 `userPreempted/foregroundBefore/foregroundAfter/realPointerMoved/userActive`；0.87 `foreground_changed` 返回 `[FOREGROUND_PREEMPTED]`（`actionSent:true`/`possibly_sent`/`reobserve`，不重试）。同进程多 Agent 的真实输入整段由进程内输入租约串行（`INPUT_LEASE_BUSY`）；后台 UIA/PostMessage/B0 不受活动门禁影响，可与用户并行。
 - `native-dialog` 快照的按钮是 **Win32 原生控件**：只支持 `computer_click(element=编号)` 单次左键（`BM_CLICK`，异步/未验证）；坐标点击、type/key/scroll/drag、double/right、modifier/count>1/from_zoom 一律拒绝。点击后先 `screen_observe` 确认对话框是否关闭；不要重复点击或自动选择 Yes/No。
 - 实验性兜底通道（后台输入/原生 Button，默认 off）统一见 §4.2。
 - 坐标点击按快照条目中心 24px 内取最近元素，回执回显目标（编号/角色/标签/当前值；密码值隐藏）。
@@ -530,7 +531,7 @@
 - `performAction` 的未映射 action、`scroll` 的无 ScrollPattern 目标、`selectText` 的 `text_pattern_missing` 也返回 `CAPABILITY_UNAVAILABLE`（带 `availableActions`/替代）。
 - 选项缺口：`CAPABILITY_OPTION_UNAVAILABLE`（middle click、`holdMs`+双击、html paste、`details`、`mouseMove.moveBy:true` 等）。
 - 新错误映射：`normalized`/`elementId`/`relative` 冲突、越界比例坐标、未知键 → `INVALID_ARGUMENT`；`systemInput=deny/ask` 拒绝 → `POLICY_DENIED`；严格前置激活失败 → `SYSTEM_INPUT_ACTIVATION_FAILED`（`details.actionSent:false`/`dispatchStatus:'not_sent'`/`retry:'reobserve'`）；全局输入锁存 → `INPUT_CLEANUP_SUSPECT`。
-- `inputGapMs>0` 且最近键鼠仍活跃：`USER_ACTIVE`，本次未发送。
+- `inputGapMs>0` 且最近键鼠仍活跃，或默认真实输入活动准入检测到外部用户活跃（最近输入 <600ms）：`USER_ACTIVE`，本次未发送；自动升级目标不在前台且外部空闲不足为 `FOREGROUND_CONTENDED`；发送后被用户/外部抢占为 `FOREGROUND_PREEMPTED`（`actionSent:true`/`possibly_sent`，不重试、不抢回）。
 - 快照/策略/stop 错误：`OBSERVE_REQUIRED`、`STALE_SNAPSHOT`、`POLICY_DENIED`、`OPERATION_LOCKED`。
 
 ### 11.4 约束

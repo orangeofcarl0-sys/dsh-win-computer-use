@@ -703,6 +703,7 @@ try {
 
     calls.win.length = 0
     real.clearProfileCache()
+    realRuntime.clearInputCleanupSuspect()
     const ext = await real.tryBackgroundClick({
       tool: 'click', target, snap, args: {}, cfg: b3cfg,
       client: {
@@ -717,6 +718,40 @@ try {
     check('I5b: B3 外部移动 → 保留回执/警告，不宣称已还原', ext.value.window_restored === false
       && ext.value.warning_code === 'window_changed_externally'
       && /window_changed_externally/.test(ext.note || ''), JSON.stringify(ext.value))
+    check('I5c: B3 外部移窗归类用户抢占且不锁存后续输入',
+      ext.value.user_preempted === true && realRuntime.inputCleanupSuspect() === null,
+      JSON.stringify({ preempted: ext.value.user_preempted, suspect: realRuntime.inputCleanupSuspect() }))
+
+    // B1–B3 真实输入/移窗路径：用户键鼠活跃 → 让出（零派发）；B0 消息路径不受影响。
+    {
+      const activeClient = {
+        ...client,
+        activity: async () => ({
+          ok: true, foregroundHwnd: 99, foregroundPid: 1, inputDesktop: 'Default',
+          secureDesktop: false, inputIdleMs: 80, inputIdleValid: true,
+        }),
+      }
+      calls.syn.length = 0; calls.cur.length = 0; calls.win.length = 0; calls.post.length = 0
+      real.clearProfileCache()
+      const g1 = await real.tryBackgroundClick({
+        tool: 'click', target, snap, args: {}, cfg: b1cfg,
+        client: { ...activeClient, probe: async () => ({ ...profile, className: 'UnityWndClass', touchWindow: true }) },
+      })
+      real.clearProfileCache()
+      const g2 = await real.tryBackgroundClick({ tool: 'click', target, snap, args: {}, cfg: b2cfg, client: activeClient })
+      real.clearProfileCache()
+      const g3 = await real.tryBackgroundClick({ tool: 'click', target, snap, args: {}, cfg: b3cfg, client: activeClient })
+      real.clearProfileCache()
+      const b0Active = await real.tryBackgroundClick({ tool: 'click', target, snap, args: {}, cfg: baseCfg, client: activeClient })
+      check('I5d: 用户活跃时 B1/B2/B3 让出（USER_ACTIVE 零派发），B0 仍可投递',
+        g1?.value?.ok === false && g1.value.code === 'background_input_user_active'
+          && /\[USER_ACTIVE\]/.test(g1.refusalNote || '')
+          && g2?.value?.code === 'background_input_user_active'
+          && g3?.value?.code === 'background_input_user_active'
+          && calls.syn.length === 0 && calls.cur.length === 0 && calls.win.length === 0
+          && calls.post.length === 1 && b0Active?.value?.delivery?.mode === 'background-message',
+        JSON.stringify({ g1: g1?.value?.code, g2: g2?.value?.code, g3: g3?.value?.code, calls, b0: b0Active?.value?.delivery }))
+    }
 
     const fg = await real.tryBackgroundClick({ tool: 'click', target, snap, args: { foreground: true }, cfg: baseCfg, client })
     const md = await real.tryBackgroundClick({ tool: 'click', target, snap, args: {}, cfg: baseCfg, extra: { modifier: ['ctrl'] }, client })

@@ -13,7 +13,7 @@
 
 - 只在快照**没有可交互 UIA 元素**时接管；
 - 只接管 `click` 家族、普通 `key`、`type`；不接管拖拽/滚轮/组合键/`from_zoom`/前台；
-- 默认三键全关：零 PowerShell spawn，行为与未启用时一致；
+- 默认三键全关：B0/B1–B3 插件后台路由不启用、纯后台路径零 PowerShell spawn，行为与未启用时一致；默认真实输入活动准入在首次真实输入/前台/激活/移窗路径懒启动同一 helper 的只读 `activity`（见 §3）；
 - 命中后不进入 `cuaDeliver`，避免 L2/L3 重复投递；
 - 失败/未验证不自动换通道、不自动升级前台；
 - 所有动作仍受快照 TTL、密码守卫、stop 锁存、`allowedApps` 与 `autonomy` 策略约束（B1/B2/B3 额外要求 `allowedApps` 包含目标应用）。
@@ -52,6 +52,7 @@
 - 完整性读不到（99/NaN）时 fail-closed 归为 `unknown`，不把未知当同级。
 
 `probe` 每次动作前读取（profile 缓存 3s）：窗口类、pid、完整性、session、可见/最小化/最大化、前台、客户区/窗口 rect、焦点 HWND、`IsTouchWindow`、`ClipCursor`、当前光标、`inputIdleMs`。`lib/inputGap.js` 在 `inputGapMs>0` 时复用该 `probe` 的 `inputIdleMs` 做可选的键鼠空闲门禁（返回 `USER_ACTIVE` 时不发送；它不是安全边界，无法判断用户手势是否正在进行）。
+`activity` 是默认活动准入使用的只读命令（不占 driver 串行队列）：返回 `foregroundHwnd/foregroundPid`、`inputDesktop/secureDesktop`、`inputIdleMs/inputIdleValid`、当前光标与 helper 诊断；`InputIdleMs` 用无符号差值处理 32 位 tick 回绕，超过 `int.MaxValue` 的不可信值返回 `-1`（unknown，fail-closed），不再钳成极大空闲。纯后台路径零 spawn；首次真实输入/前台/激活路径懒启动同一 helper（冷启动约 1.5s，之后约 4ms/次；空闲 120s 退出）。
 
 ## 4. 通道矩阵
 
@@ -142,11 +143,12 @@ syntheticPointer: off      # off | auto | promote（B1）
 anchoredInput: off         # off | cursor | cursor-clip | window（B2/B3）
 ```
 
-- 三键全 off：零 spawn、零行为变化（PTC `show` 是单独的按需路径，见 §11）。
+- 三键全 off：B0/B1–B3 插件后台路由零 spawn、零行为变化（纯后台路径不启动 helper）；PTC `show` 是单独的按需路径（见 §11）；默认真实输入活动准入在首次真实输入/前台/激活/移窗路径懒启动同一 helper 的只读 `activity` 命令。
 - B1/B2/B3 还要求 `allowedApps` 非空且包含 `snap.appName`；B0 不强制。
 - B1 优先于 B2/B3；`syntheticPointer` 与 `anchoredInput` 各自只有一个取值。
 - `deliveryMode=foreground`/`foreground=true`/modifier/组合键/`from_zoom` 跳过本功能。
-- 可选 `inputGapMs>0` 时，前台/系统输入前会先经 helper `probe` 检查 `inputIdleMs`；不满足返回 `USER_ACTIVE` 且不发送。此门禁默认 0=off，仅提高安静桌面下的可靠性，不是安全边界。
+- B1/B2/B3 真实输入/移窗路径在发送前做用户活动准入（外部键鼠活跃 → `background_input_user_active`/`[USER_ACTIVE]` 零派发；安全桌面 → `background_input_secure_desktop`；活动不可信 → `background_input_activity_unavailable`），并与插件前台/真实输入共享进程内真实输入租约；B0（消息/控件，不移动光标/焦点）不受影响。B3 期间窗口被外部移动归类为用户抢占（`[USER_PREEMPTED]`，不还原/不锁存后续输入）；只有真正清理失败才登记全局锁存。
+- 可选 `inputGapMs>0` 时，前台/系统输入前会先经 helper `probe` 检查 `inputIdleMs`；不满足返回 `USER_ACTIVE` 且不发送。该等待式门禁默认 0=off（不等待轮询）；默认活动准入仍生效。`GetLastInputInfo` 不是安全边界，仅提高安静桌面下的可靠性。
 
 ## 10. 回执与错误
 
@@ -165,7 +167,7 @@ anchoredInput: off         # off | cursor | cursor-clip | window（B2/B3）
 - `confirmed`：只有控件消息/回读可确认时；
 - `unverifiable`：B0 鼠标、B1、B2、B3；B0 文本可能 `confirmed`（helper 回读一致时）或 `unverifiable`；
 - 未验证会触发 `markSuspect`，下一次动作先观察；部分投递/还原失败会带 `warning_code` 与 `complete:false`。
-- 清理失败/结果未知（`unreleased=true`、`key_down_uncertain=true`、`mouse_up_failed`/`key_up_failed`/`inject_up_failed`/`receiver_changed`/`cursor_restore_failed`/`clip_restore_failed`/`input_unblock_failed`/`window_restore_failed`、`complete=false` 且非 `receiver_destroyed`，或 helper 超时/退出/坏响应）会登记**全局输入安全锁存**；后续输入被 `[input_cleanup_suspect]` 拒绝（跨 Agent），需检查桌面后 `computer_stop` → `computer_resume` 或 apply 解锁；`receiver_destroyed=true` 仅丢弃记录，不锁存。
+- 清理失败/结果未知（`unreleased=true`、`key_down_uncertain=true`、`mouse_up_failed`/`key_up_failed`/`inject_up_failed`/`receiver_changed`/`cursor_restore_failed`/`clip_restore_failed`/`input_unblock_failed`/`window_restore_failed`、`complete=false` 且非 `receiver_destroyed`，或 helper 超时/退出/坏响应）会登记**全局输入安全锁存**；后续输入被 `[input_cleanup_suspect]` 拒绝（跨 Agent），需检查桌面后 `computer_stop` → `computer_resume` 或 apply 解锁；`receiver_destroyed=true` 仅丢弃记录，不锁存。**例外**：B3 `window_changed_externally`（窗口被外部移动/用户抢占）不登记锁存，回执标 `user_preempted:true`/`[USER_PREEMPTED]`，释放并让出。
 
 拒绝码：
 
@@ -179,7 +181,9 @@ anchoredInput: off         # off | cursor | cursor-clip | window（B2/B3）
 | `background_input_window_not_movable` | 最小化/最大化/全屏/拒绝移动 |
 | `background_input_window_move_failed` | 移动/对齐失败 |
 | `background_input_cursor_changed` | 操作期间光标被外部移动 |
-| `background_input_window_changed_externally` | 窗口被外部移动；未抢回、未继续 |
+| `background_input_window_changed_externally` | 窗口被外部移动（用户抢占）；未抢回、未继续、不锁存后续输入；回执 `user_preempted:true`/`[USER_PREEMPTED]` |
+| `background_input_user_active` | 用户键鼠活跃（<600ms）；B1–B3 让出，未发送；`[USER_ACTIVE]` |
+| `background_input_activity_unavailable` | 活动探针不可用/空闲值不可信；B1–B3 保守拒绝，未发送；`[ACTIVITY_UNAVAILABLE]` |
 | `background_input_block_input_denied` | B2 `BlockInput` 被当前会话拒绝；未移动光标；回执带 `win32_error`/`diagnostics`（`helperElevated`/`helperUIAccess`/session/desktop） |
 | `background_input_desktop_busy` | 静默预检发现光标仍在移动；未发送；回执带 `drift` |
 | `background_input_input_recent` | 可选 `inputGapMs>0` 时最近键鼠输入仍活跃；未发送；回执带 `idleMs`/`gapMs`（插件侧映射为 `USER_ACTIVE` 回执语义） |
@@ -239,7 +243,7 @@ anchoredInput: off         # off | cursor | cursor-clip | window（B2/B3）
 
 ## 14. 回滚与排查
 
-- 三键全 `off`：零 spawn、零行为变化（除 PTC `show` 的显式按需路径）。
+- 三键全 `off`：B0/B1–B3 插件后台路由零 spawn、零行为变化（纯后台路径不启动 helper）；PTC `show` 与默认真实输入活动准入按需懒启动同一 helper。
 - 删除 `lib/backgroundInput.js` + `tools/background-input.ps1` 即回到无本功能的行为；无数据迁移。
 - `computer_stop` 会 await `stopBackgroundInput()`：发 `restore` + `shutdown` 停止 B1 worker 并释放 anchor；B2/B3 在各自请求的 `finally` 内还原光标/窗口。若请求已挂死、客户端超时 kill helper，仍可能残留移动后的光标/窗口，需人工检查。
 - 排查顺序：确认三键与 `allowedApps` 配置 → 看回执 `code`/`warning_code`/`diagnostics` → `screen_observe` 确认快照无交互 UIA 且目标未被遮挡/最小化 → 检查 `probe` 读到的完整性/session/桌面（`helperElevated`/`helperUIAccess`/`secureDesktop`）→ 再考虑 B1/B2/B3 升级或改用前台投递。

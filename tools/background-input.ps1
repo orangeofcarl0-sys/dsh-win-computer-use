@@ -452,9 +452,48 @@ public static class DshInput
         LASTINPUTINFO li = new LASTINPUTINFO();
         li.cbSize = (uint)Marshal.SizeOf(typeof(LASTINPUTINFO));
         if (!GetLastInputInfo(ref li)) return -1;
+        // GetTickCount/LASTINPUTINFO.dwTime are 32-bit and wrap after 49.7 days.
+        // Unsigned subtraction handles a real wrap; a value > int.MaxValue cannot
+        // be represented as a finite idle duration, so return -1 (unknown) instead
+        // of clamping to a huge "idle" value that would fail-open input gates.
         uint now = GetTickCount();
-        uint elapsed = now >= li.dwTime ? now - li.dwTime : (uint)(0xFFFFFFFFu - li.dwTime + now + 1u);
-        return elapsed > int.MaxValue ? int.MaxValue : (int)elapsed;
+        uint elapsed = unchecked(now - li.dwTime);
+        if (elapsed > 0x7FFFFFFFu)
+        {
+            // Input can arrive between GetLastInputInfo and GetTickCount; a few
+            // ticks "in the future" mean the user just acted (idle = 0), not corrupt.
+            if (elapsed >= 0xFFFFFF00u) return 0;
+            return -1;
+        }
+        return (int)elapsed;
+    }
+
+    public static Dictionary<string, object> Activity()
+    {
+        Dictionary<string, object> d = Ok();
+        IntPtr fg = GetForegroundWindow();
+        uint fgPid = 0;
+        if (fg != IntPtr.Zero) GetWindowThreadProcessId(fg, out fgPid);
+        string inputName;
+        int inputError;
+        bool secure = SecureDesktopInfo(out inputName, out inputError);
+        POINT cursor;
+        bool hasCursor = GetCursorPos(out cursor);
+        int idle = InputIdleMs();
+        d["foregroundHwnd"] = (long)fg.ToInt64();
+        d["foregroundPid"] = (int)fgPid;
+        d["inputDesktop"] = inputName;
+        d["inputDesktopError"] = inputError;
+        d["secureDesktop"] = secure;
+        d["inputIdleMs"] = idle;
+        d["inputIdleValid"] = idle >= 0;
+        if (hasCursor) d["cursor"] = PointDict(cursor);
+        Dictionary<string, object> diag = Diagnostics();
+        foreach (KeyValuePair<string, object> kv in diag)
+        {
+            if (!d.ContainsKey(kv.Key)) d[kv.Key] = kv.Value;
+        }
+        return d;
     }
 
     // ---- validation ----
@@ -1746,6 +1785,7 @@ while ($true) {
         $cmd = [string]$req.cmd
         $resp = $null
         switch ($cmd) {
+            'activity' { $resp = [DshInput]::Activity() }
             'probe' { $resp = [DshInput]::Probe([long]$req.hwnd, [int]$req.pid) }
             'show' { $resp = [DshInput]::ShowWindowSafe([long]$req.hwnd, [int]$req.pid) }
             'postMouse' { $resp = [DshInput]::PostMouse([long]$req.hwnd, [int]$req.pid, [int]$req.x, [int]$req.y, [string]$req.button, [int]$req.count) }

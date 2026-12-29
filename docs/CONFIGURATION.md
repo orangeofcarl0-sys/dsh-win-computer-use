@@ -47,7 +47,7 @@
 |---|---|---|---|---|
 | `deliveryMode` | string | `auto` | `background`/`auto`/`foreground` | 后台优先；`auto` 命中 `background_unavailable` 自动前台，必要时 L3 绕前台锁并恢复原前台 |
 | `maxClickHoldMs` | number | `5000` | `0`–`5000` | `computer_click.hold_ms` 的插件侧上限；超过直接拒绝，不静默退化为普通点击。驱动是否接受 `hold_ms` 由能力标志 `clickHold` 决定（0.52.13 为 `false`） |
-| `inputGapMs` | number | `0` | `0`–`10000` | `>0` 时，在可能发送前台/系统输入的入口（click/type/key/scroll/drag、activate、hover real、app_launch bring_to_front）前等待最近键鼠输入空闲至少该毫秒数；默认 `0`＝关闭且零 probe 调用。`GetLastInputInfo` 不是安全边界；实测记录见 [EVIDENCE](EVIDENCE.md) §47 |
+| `inputGapMs` | number | `0` | `0`–`10000` | `>0` 时，在可能发送前台/系统输入的入口（click/type/key/scroll/drag、activate、hover real、app_launch bring_to_front）前等待最近键鼠输入空闲至少该毫秒数；默认 `0`＝关闭等待式门禁（默认活动准入仍生效，见 §7/§3 说明）。`GetLastInputInfo` 不是安全边界；实测记录见 [EVIDENCE](EVIDENCE.md) §47 |
 | `actionGuard` | string | `on` | `on`/`off` | 同窗口、同目标、同投递模式等签名在 5s 内重复且期间观察未报告界面变化 → `[repeat_suppressed]`；只作用于 `computer_click`/`computer_right_click` |
 | `batchMode` | string | `off` | `off`/`on` | 可选隐藏 `computer_batch`（默认 off，off 时直接 `[batch_disabled]` 且零步骤执行）；`on` 时仍需显式 `snapshot_id`，逐项走完整守卫/策略/回执，默认 fail-fast，`allow_unverified` 仅放行 `ok:true+unverifiable+actionSent:true` |
 | `verifyAfterAction` | string | `off` | `off`/`auto` | 实验性：click 家族/key 的 unverifiable/suspected_noop 后抓一次无截图状态，把差分写进回执；每次约 +2s，会刷新快照 token/TTL |
@@ -93,7 +93,7 @@
 | `syntheticPointer` | string | `off` | `off`/`auto`/`promote` | B1：`auto` 对无 UIA 的 pointer/触控目标注入带 anchor 的合成触控左单击；`promote` 对普通 message 窗口注入无 anchor 单点触控，由系统提升为鼠标消息；不移动光标/前台；遮挡失败关闭；需要 `allowedApps` 非空 |
 | `anchoredInput` | string | `off` | `off`/`cursor`/`cursor-clip`/`window` | B2/B3：`cursor` 临时移光标 + `BlockInput`；`cursor-clip` 免提权，用 `ClipCursor` 把光标限制在目标 5×5 区域（不阻塞键盘）；`window` 临时移窗口。只左单击；需要 `allowedApps` 非空；会动光标/窗口 |
 
-三键全 `off` 时零 PowerShell spawn，默认行为保持稳定。B1/B2/B3 只对“没有可交互 UIA 元素”的快照生效；有 Button/Edit/MenuItem 等仍走 driver/UIA。组合键/modifier/`foreground=true`/`deliveryMode=foreground`/`from_zoom` 一律跳过本功能。详见 [BACKGROUND-INPUT](BACKGROUND-INPUT.md)。
+三键全 `off` 时 B0/B1–B3 插件后台路由不启用，纯后台路径零 PowerShell spawn；但默认活动准入在首次真实输入/前台/激活路径会懒启动同一 helper 的只读 `activity` 命令（不占 driver 串行队列，空闲 120s 退出；冷启动约 1.5s，之后约 4ms/次）。B1/B2/B3 只对“没有可交互 UIA 元素”的快照生效；有 Button/Edit/MenuItem 等仍走 driver/UIA。组合键/modifier/`foreground=true`/`deliveryMode=foreground`/`from_zoom` 一律跳过本功能。详见 [BACKGROUND-INPUT](BACKGROUND-INPUT.md)。
 
 ### 2.7 自治与策略
 
@@ -175,7 +175,10 @@
 | `anchoredInput: cursor-clip` × `ClipCursor` 被拒 | `background_input_clip_anchor_failed`；未移动光标、未发送。改用 `cursor` 或前台 |
 | `backgroundInput: auto` × 组合键/modifier/foreground | 一律跳过插件通道；组合键继续前台，modifier 继续前台 |
 | `passwordScan: off` × `computer_type` | 结构位扫描关闭，只剩角色/标签/掩码启发式；经典 Win32 `ES_PASSWORD` 可能漏标 |
-| `inputGapMs: >0` × 前台/系统输入入口 | 在 click/type/key/scroll/drag、activate、hover(real)、app_launch bring_to_front 之前等待最近输入空闲；不满足返回 `✗ [USER_ACTIVE]` 且本次未发送；默认 `0` 零开销 |
+| 默认活动准入（无新配置键）× 真实输入/前台入口 | 显式前台/组合键/modifier/私有拖拽/hover(real)/B1–B3/activate/app_launch(bring_to_front) 前读取桌面活动（helper `activity`，本进程自有注入账本扣除）；外部键鼠活跃（<600ms）、安全桌面或活动不可信 → `USER_ACTIVE`/`SECURE_DESKTOP`/`ACTIVITY_*` 且本次未发送；前台恢复采用 CAS，用户切走不抢回。仅需真实输入时才懒启动 helper，纯后台路径零 spawn |
+| 自动 L2/L3 升级（`deliveryMode=auto`）× 用户活动 | 策略通过后再做活动/前台复查：用户活跃 → `USER_ACTIVE`；目标不在前台且外部空闲 <5000ms → `FOREGROUND_CONTENDED`；L1 未验证（可能已发送）被拦截时保留 `possibly_sent`/`userActive`，不冒充 not_sent |
+| 进程内真实输入租约（无新配置键） | 同进程多 Agent/PTC/batch 的前台流程、私有拖拽、真实指针悬停、B1–B3、activate/前置与 PTC paste 整段串行；等待超时 `INPUT_LEASE_BUSY`，stop/resume/apply 取消等待者 `INPUT_LEASE_ABORTED`；后台 L1/读不占租约。只覆盖本进程，不宣称跨进程互斥 |
+| `inputGapMs: >0` × 前台/系统输入入口 | 在 click/type/key/scroll/drag、activate、hover(real)、app_launch bring_to_front 之前等待最近输入空闲；不满足返回 `✗ [USER_ACTIVE]` 且本次未发送。`inputGapMs=0` 时不做等待式轮询（仍有上面的默认活动准入） |
 | `passwordScan: auto` × 持久 sidecar | 同一 PowerShell 进程复用 `Add-Type`；请求超时从入队计时；同窗口 5s 结构指纹短缓存命中时跳过预热/扫描（标题/元素结构/几何/标志、TTL 变化、文本输入盲区或输入动作前后清空即重扫）；失败/超时降级启发式；`apply`/`computer_stop`/卸载停止并清缓存 |
 | `CUA_DRIVER_TRANSPORT` × 旧驱动或初始化失败 | 首次调用失败后自动回退固定 argv `cua-driver call` 并记忆；显式 `stop` 不触发 CLI 回退并 reject pending；`computer_resume` 重新握手/建会话 |
 | `ptcBridge: on` × `surfaceMode: expand` | 两套 `AgentToolRegistry` 可共存：PTC preset 额外有 `computer_cua`；expand 隐藏工具在 PTC 中以 `run_code` SDK 绑定于下一步出现；互不污染可见集 |

@@ -53,8 +53,11 @@ L1 background（UIA Invoke / PostMessage，不抢焦点）
 - `hotkey` **不做 unverified L3**：XAML 目标的 UIA 加速器先验拒绝，重试同样失败，只会增加副作用；回执会说明。但**组合键一律自动前台**（即使 `deliveryMode:background`），因为后台 synthetic 路径不更新 OS 修饰键状态，实测 `Ctrl+V` 只落 `v`。普通按键仍可后台 PostMessage。
 - 没有 `pid` 的 desktop-scope 调用没有窗口可绕锁，不升级。
 - 恢复依赖 `bring_to_front` 返回 `previous_fg_hwnd`；`windowMap` 在 `list_windows` 时记录 `window_id→pid`，恢复时查询/补查。若 `previous_fg_hwnd` 就是目标 `window_id`，跳过无意义的“恢复自己”；拿不到 pid 或恢复失败时回执明确写“原前台未恢复，请检查”，不假装成功。
+- **输入所有权与用户优先（默认生效，无新配置键）**：真实输入/前台/激活/移窗入口先做只读活动准入（helper `activity`：`GetLastInputInfo` + `GetForegroundWindow` + 安全桌面；自有注入账本扣除本进程自身的前台/拖拽/B1–B3 注入）。外部键鼠仍活跃（最近输入 < 600ms）→ `USER_ACTIVE`；安全桌面/非 Default 输入桌面 → `SECURE_DESKTOP`；探针不可用/空闲值不可信 → `ACTIVITY_UNAVAILABLE`/`ACTIVITY_IDLE_UNKNOWN`；均 `not_sent` 零派发。显式前台不要求目标已前台；`deliveryMode=auto` 的自动 L2/L3 还要求目标已在前台，或外部长期无活动（≥5000ms），否则 `FOREGROUND_CONTENDED`（避免抢焦点）。
+- **前台 CAS 与抢占**：`bring_to_front` 前后各复查活动/前台；发送前目标不再前台/用户已开始输入 → `not_sent` 且不恢复旧前台。动作后只有当前前台仍是代理激活的目标（且无用户抢占）时才恢复 `previous_fg_hwnd`；用户已切走则跳过并在回执/`ACTION_META` 标记 `userPreempted/foregroundBefore/foregroundAfter`。0.87 的 `foreground_changed`（及 `foreground_restored=false`）映射为 `[FOREGROUND_PREEMPTED]`：`ok:false`、`actionSent:true`、`dispatchStatus:"possibly_sent"`、`retry:"reobserve"`，不重试、不恢复旧前台。私有拖拽 helper 内置 `skipActivate` + CAS 恢复，Node 侧不再无条件二次 `bring_to_front(previous)`。
+- **进程内真实输入租约**：同进程多个 Agent/PTC/batch 的整段前台流程（准入→bring→动作→CAS 恢复）、私有拖拽、真实指针悬停、B1–B3、activate/前置与 PTC paste 串行持有进程内 real-input lease（可重入）；等待超时 `INPUT_LEASE_BUSY`，stop/resume/apply 取消等待 `INPUT_LEASE_ABORTED`；后台 L1/读不占租约。只协调本进程，不宣称跨进程互斥。
 - `bring_to_front` 的 `ok:true + effect:"refused"` 按拒绝处理；L3 只有 retry 不是 delivery failure/refusal 时才写“重试完成”。
-- 单次动作可用 `foreground: true` 强制 L2/前置；它更慢且会移动指针，不要默认开启。
+- 单次动作可用 `foreground: true` 强制 L2/前置；它更慢且会移动指针，不要默认开启；用户活跃时会被活动准入拒绝（先等待并重新观察）。
 
 ## 3. 输入通道（按目标框架）
 
@@ -84,7 +87,7 @@ L1 background（UIA Invoke / PostMessage，不抢焦点）
 
 **win 组合键 fail-closed**：驱动路径不能可靠发送 `win` 修饰键；旧实现把 `win+r` 解析成单键 `win`，打开 Start/SearchHost。当前明确返回“不支持，用 app_launch/开始菜单”，不再静默降级。
 
-**显式窗口激活**：`computer_activate(window_id, pid?)` 直接把已存在窗口前置（driver `bring_to_front`），**不启动/关闭应用，也不恢复原前台**；不要求快照，但激活后操作内容仍需 `screen_observe`。脏桌面多窗口切换优先用它，而不是点任务栏或反复 Alt+Tab。PTC `show` 则走 `tools/background-input.ps1` 的 `SW_SHOWNOACTIVATE` 非激活恢复，并报告 `foregroundChanged`。
+**显式窗口激活**：`computer_activate(window_id, pid?)` 直接把已存在窗口前置（driver `bring_to_front`），**不启动/关闭应用，也不恢复原前台**；不要求快照，但激活后操作内容仍需 `screen_observe`。脏桌面多窗口切换优先用它，而不是点任务栏或反复 Alt+Tab。真实激活默认受活动准入约束：用户键鼠活跃/安全桌面时返回 `USER_ACTIVE`/`SECURE_DESKTOP` 且不抢焦点；`app_launch(bring_to_front)` 前置与 `hover(real=true)` 同样受约束。PTC `show` 则走 `tools/background-input.ps1` 的 `SW_SHOWNOACTIVATE` 非激活恢复，并报告 `foregroundChanged`。
 
 **菜单/对话框原生兜底**：
 
