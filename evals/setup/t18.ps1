@@ -16,8 +16,6 @@ try {
   if (-not (Test-Path $fixture)) {
     Out-Finish -Ok $false -Checks $checks -EnvError 't18 fixture missing' -Kind 'setup'
   }
-  $expectedHash = Get-S4Sha256 $fixture
-  $expectedSize = (Get-Item $fixture).Length
   $serverState = Join-Path $stateDir 'server.json'
   $resultFile = Join-Path $out 'result.json'
   if (Test-Path $resultFile) { Remove-Item $resultFile -Force }
@@ -30,7 +28,7 @@ try {
   $b = Open-TestBrowserWindow -Url $url -TitleNeedle 'S4-T18-DOWNLOAD' -StateFile $browserState
   $checks += (Add-Check 'browser test window' ([bool]$b.ok) ("hwnd=$($b.hwnd) title=$($b.title) reason=$($b.reason)"))
   [void](Write-TestState (Join-Path $base 'state.json') ([ordered]@{
-    startedAt = $startedAt.ToString('o'); expectedHash = $expectedHash; expectedSize = $expectedSize
+    startedAt = $startedAt.ToString('o')
     port = [int]$srv.port; mode = 'download'
     runId = [string]$srv.runId; downloadName = [string]$srv.downloadName; serverLog = [string]$srv.log; server = $serverState
   }))

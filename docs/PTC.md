@@ -160,7 +160,7 @@ facade 把协议错误包装成 `CuaError`（`code`、`details`，可选 `action
 | `OPERATION_LOCKED` | `computer_stop` 锁存 |
 | `CAPABILITY_UNAVAILABLE` | 缺口方法/目标能力缺失（见 §5 与 `details`）；`sendKeyEvent` 属于此列 |
 | `CAPABILITY_OPTION_UNAVAILABLE` | 选项不支持（见 §5） |
-| `USER_ACTIVE` | 默认活动准入/发送前 `preSendGuard`（外部键鼠活跃 <600ms；精确 `capturedAtUtc` 归属，长/交叠/歧义窗口 fail-closed）或 `inputGapMs>0` 空闲不足；真实输入/前台操作未发送，等待并重新观察 |
+| `USER_ACTIVE` | 默认活动准入/发送前 `preSendGuard`（外部键鼠活跃默认 <1000ms、同窗自动升级/长手势 <1500ms；精确 `capturedAtUtc` 归属，长/交叠/歧义窗口 fail-closed；发送边界双采样不稳定同样拒绝）或 `inputGapMs>0` 空闲不足；真实输入/前台操作未发送，等待并重新观察 |
 | `FOREGROUND_CONTENDED` / `SECURE_DESKTOP` / `ACTIVITY_UNAVAILABLE` | 自动升级目标不在前台一律让出（不按空闲时长抢前台）/安全桌面/活动探针不可用或空闲值不可信（含 `inputGapGate` fail-closed）；未发送 |
 | `FOREGROUND_PREEMPTED` / `USER_PREEMPTED` | 发送后前台/窗口被用户或外部抢占（`details.actionSent:true`/`possibly_sent`）；不自动重试、不恢复旧前台，先重新观察；发送前 guard 目标不再前台则为 `not_sent`/`actionSent:false` |
 | `INPUT_LEASE_BUSY` | 同进程另一真实输入操作持有租约且等待超时；未发送（`INPUT_LEASE_ABORTED` 映射 `OPERATION_LOCKED`） |

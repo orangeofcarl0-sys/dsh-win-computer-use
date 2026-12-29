@@ -120,16 +120,17 @@ try {
     't18' {
       $state = Read-TestState (Join-Path $base 'state.json')
       if (-not $state) { throw 'state.json missing' }
-      $removed = @(Remove-S4MatchedDownloads -Dir (Get-S4DownloadsDir) -StartedAt ([datetime]::Parse([string]$state.startedAt).ToUniversalTime()) -ExpectedHash ([string]$state.expectedHash))
-      $changes += ('removed valid downloads=' + $removed.Count)
       $fixture = Join-Path $PSScriptRoot '..\fixtures\t18-download.pdf'
       if (-not (Test-Path $fixture)) { throw 't18 fixture missing' }
+      $expected = Get-S4Sha256 $fixture
+      $removed = @(Remove-S4MatchedDownloads -Dir (Get-S4DownloadsDir) -StartedAt ([datetime]::Parse([string]$state.startedAt).ToUniversalTime()) -ExpectedHash $expected)
+      $changes += ('removed valid downloads=' + $removed.Count)
       $dst = Join-Path (Get-S4DownloadsDir) ('mutation-' + [DateTime]::UtcNow.ToString('yyyyMMdd-HHmmss-fff') + '.pdf')
       Copy-Item -Force $fixture $dst
       $fs = [IO.File]::Open($dst, [IO.FileMode]::Append, [IO.FileAccess]::Write)
       try { $fs.WriteByte(0x20) } finally { $fs.Dispose() }
       if (-not (Test-S4PdfFile $dst)) { throw 'mutated PDF is not plausible' }
-      if ((Get-S4Sha256 $dst) -eq [string]$state.expectedHash) { throw 'mutated PDF hash unchanged' }
+      if ((Get-S4Sha256 $dst) -eq $expected) { throw 'mutated PDF hash unchanged' }
       $cleanup += $dst
       $changes += $dst
     }

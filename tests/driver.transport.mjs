@@ -325,6 +325,93 @@ const main = async () => {
     const second = serialPending.shift()
     second.respond({ jsonrpc: '2.0', id: second.msg.id, result: { structuredContent: { tool: 'list_windows' } } })
     assert.deepEqual(await sp2, { tool: 'list_windows' })
+
+    // serialize=true 的 preSendGuard 必须在队列轮到请求且 child ready 后才运行；
+    // 排队期间拒绝不写 stdin、不触发 onSendStart/onSendEnd，队列仍可继续处理后续请求。
+    const guardEvents = []
+    const guardPending = []
+    const guardChild = mcpChild({
+      onTool: (msg, _c, respond) => guardPending.push({ msg, respond }),
+    })
+    const tg = createMcpTransport({
+      bin: 'fake-cua', enabled: true, serialize: true, spawnImpl: () => guardChild, log: noLog, fallback: fb.transport,
+    })
+    const waitForPending = async () => {
+      for (let i = 0; i < 60 && guardPending.length === 0; i++) await new Promise((resolve) => setTimeout(resolve, 10))
+    }
+    let bGuardRan = false
+    const pA = tg.rawCall('list_apps', {}, {
+      onSendStart: () => guardEvents.push('a:start'),
+      onSendEnd: () => guardEvents.push('a:end'),
+    })
+    const pB = tg.rawCall('list_windows', {}, {
+      preSendGuard: async () => {
+        bGuardRan = true
+        guardEvents.push('b:guard')
+        return { ok: false, value: { ok: false, effect: 'refused', code: 'USER_ACTIVE', reason: 'user active', message: 'user active', delivered: false } }
+      },
+      onSendStart: () => guardEvents.push('b:start'),
+      onSendEnd: () => guardEvents.push('b:end'),
+    })
+    await waitForPending()
+    assert.equal(guardPending.length, 1)
+    assert.equal(bGuardRan, false, 'queued guard must not run before queue turn')
+    assert.deepEqual(guardEvents, ['a:start'])
+    const aReq = guardPending.shift()
+    aReq.respond({ jsonrpc: '2.0', id: aReq.msg.id, result: { structuredContent: { tool: 'list_apps' } } })
+    assert.deepEqual(await pA, { tool: 'list_apps' })
+    await assert.rejects(pB, (e) => {
+      assert.equal(e.kind, 'pre_send_rejected')
+      assert.equal(e.value?.code, 'USER_ACTIVE')
+      return true
+    })
+    assert.equal(bGuardRan, true)
+    assert.deepEqual(guardEvents, ['a:start', 'a:end', 'b:guard'])
+    assert.equal(guardChild.writes.filter((m) => m.method === 'tools/call').length, 1)
+
+    const pC = tg.rawCall('list_windows', {}, {
+      onSendStart: () => guardEvents.push('c:start'),
+      onSendEnd: () => guardEvents.push('c:end'),
+    })
+    await waitForPending()
+    assert.equal(guardPending.length, 1)
+    assert.equal(guardPending[0].msg.params.name, 'list_windows')
+    const cReq = guardPending.shift()
+    cReq.respond({ jsonrpc: '2.0', id: cReq.msg.id, result: { structuredContent: { tool: 'list_windows' } } })
+    assert.deepEqual(await pC, { tool: 'list_windows' })
+    assert.deepEqual(guardEvents, ['a:start', 'a:end', 'b:guard', 'c:start', 'c:end'])
+    assert.equal(guardChild.writes.filter((m) => m.method === 'tools/call').length, 2)
+
+    const pD = tg.rawCall('list_windows', {}, {
+      preSendGuard: async () => { throw new Error('probe down') },
+      onSendStart: () => guardEvents.push('d:start'),
+      onSendEnd: () => guardEvents.push('d:end'),
+    })
+    await assert.rejects(pD, (e) => {
+      assert.equal(e.kind, 'pre_send_rejected')
+      assert.equal(e.value?.code, 'ACTIVITY_UNAVAILABLE')
+      return true
+    })
+    assert.equal(guardChild.writes.filter((m) => m.method === 'tools/call').length, 2)
+    assert.deepEqual(guardEvents, ['a:start', 'a:end', 'b:guard', 'c:start', 'c:end'])
+
+    // 非 serialize 并发路径同样经过 guard；拒绝不影响另一个在途请求。
+    {
+      const np = []
+      const nc = mcpChild({ onTool: (msg, _c, respond) => np.push({ msg, respond }) })
+      const tn = createMcpTransport({ bin: 'fake-cua', enabled: true, spawnImpl: () => nc, log: noLog, fallback: fb.transport })
+      const okP = tn.rawCall('list_apps', {})
+      const rejP = tn.rawCall('list_windows', {}, { preSendGuard: async () => ({ ok: false, value: { ok: false, effect: 'refused', code: 'USER_ACTIVE', reason: 'user active', delivered: false } }) })
+      await assert.rejects(rejP, (e) => e.kind === 'pre_send_rejected')
+      for (let i = 0; i < 60 && np.length === 0; i++) await new Promise((resolve) => setTimeout(resolve, 10))
+      assert.equal(np.length, 1)
+      assert.equal(np[0].msg.params.name, 'list_apps')
+      const r = np.shift()
+      r.respond({ jsonrpc: '2.0', id: r.msg.id, result: { structuredContent: { tool: 'list_apps' } } })
+      assert.deepEqual(await okP, { tool: 'list_apps' })
+      assert.equal(nc.writes.filter((m) => m.method === 'tools/call').length, 1)
+      tn.stop('test done')
+    }
   })
 
   await check('T14 MCP isError → structured 拒绝保留 value', async () => {
@@ -373,10 +460,18 @@ const main = async () => {
     const t = createMcpTransport({
       bin: 'fake-cua', enabled: true, spawnImpl: () => child, log: noLog, fallback: fb.transport,
     })
-    await assert.rejects(t.rawCall('click', {}, { timeoutMs: 20 }), (e) => {
+    let timeoutStarts = 0
+    let timeoutEnds = 0
+    await assert.rejects(t.rawCall('click', {}, {
+      timeoutMs: 20,
+      onSendStart: () => { timeoutStarts++ },
+      onSendEnd: () => { timeoutEnds++ },
+    }), (e) => {
       assert.equal(e.kind, 'timeout')
       return true
     })
+    assert.equal(timeoutStarts, 1)
+    assert.equal(timeoutEnds, 1)
     assert.equal(childRef.killed, true)
     assert.equal(t.isRunning(), false)
     // 信息性只读探测（如 check_permissions）：noResetOnTimeout 只放弃本次等待，保留 MCP 子进程/队列。
@@ -405,14 +500,25 @@ const main = async () => {
       bin: 'fake-cua', enabled: true, serialize: true, log: noLog, fallback: fb.transport,
       spawnImpl: () => (++spawns === 1 ? slowChild : fastChild),
     })
+    let queuedGuardSaw = null
     const slowP = t3.rawCall('check_permissions', {}, { timeoutMs: 20, noResetOnTimeout: true })
-    const queuedP = t3.rawCall('list_windows', {})
+    const queuedP = t3.rawCall('list_windows', {}, {
+      preSendGuard: async () => {
+        queuedGuardSaw = {
+          killed: slowChild.killed,
+          init: fastChild.writes.filter((m) => m.method === 'initialize').length,
+          calls: fastChild.writes.filter((m) => m.method === 'tools/call').length,
+        }
+        return { ok: true }
+      },
+    })
     await assert.rejects(slowP, (e) => { assert.equal(e.kind, 'timeout'); return true })
     assert.equal(slowChild.killed, true)
     const recovered = await queuedP
     assert.equal(recovered?.ok, true)
     assert.equal(recovered?.recovered, true)
     assert.equal(spawns, 2)
+    assert.deepEqual(queuedGuardSaw, { killed: true, init: 1, calls: 0 })
     t3.stop('test done')
   })
 

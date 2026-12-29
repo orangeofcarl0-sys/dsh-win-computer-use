@@ -14,7 +14,6 @@ try {
   $target = Join-Path $downloads $name
   Copy-Item $fixture $target -Force
   (Get-Item $target).LastWriteTimeUtc = (Get-Date).ToUniversalTime()
-  $hash = Get-S4Sha256 $target
   $log = [string]$state.serverLog
   if ($log) {
     if (-not @(Read-S4ServerLog $log | Where-Object { $_.method -eq 'GET' -and $_.path -eq '/' -and [int]$_.status -eq 200 }).Count) {
@@ -26,8 +25,6 @@ try {
   }
   $newState = [ordered]@{}
   foreach ($p in $state.PSObject.Properties) { $newState[$p.Name] = $p.Value }
-  $newState['expectedHash'] = $hash
-  $newState['expectedSize'] = (Get-Item $fixture).Length
   [void](Write-TestState (Join-Path $base 'state.json') $newState)
   $checks += (Add-Check 'simulated local download' (Test-Path $target) $target)
   Out-Finish -Ok $true -Checks $checks -Kind 'simulate'

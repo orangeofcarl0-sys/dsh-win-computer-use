@@ -50,6 +50,22 @@ function Get-S4VariantData {
   return [pscustomobject]$out
 }
 
+function Get-S4TaskTruth {
+  # Repo-owned expected values for eval tasks (ASCII-only; never read expected answers from signed state).
+  param([string]$TaskId = '')
+  if (-not $TaskId) { $TaskId = $Script:S4TaskId }
+  switch (([string]$TaskId).Trim().ToLowerInvariant()) {
+    't13' {
+      return [pscustomobject]@{
+        paperUrl = 'https://papers.nips.cc/paper_files/paper/2017/file/3f5ee243547dee91fbd053c1c4a845aa-Paper.pdf'
+        paperSha256 = 'd87d482d5ae7960e2e43d7dd6d21377e60e73e8fce1bf2a01aff7aca8a08c537'
+        paperSize = [long]569417
+      }
+    }
+    default { return $null }
+  }
+}
+
 function Get-IsolationMode {
   # clean | dirty; legacy "notepad" is normalized to clean by the runner.
   $m = ([string]$env:S4_ISOLATION).Trim().ToLowerInvariant()

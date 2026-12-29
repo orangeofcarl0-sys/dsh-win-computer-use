@@ -447,17 +447,17 @@ public static class DshInput
         return drift > 2;
     }
 
-    static int InputIdleMs()
+    static int InputIdleMs(out uint nowTick)
     {
         LASTINPUTINFO li = new LASTINPUTINFO();
         li.cbSize = (uint)Marshal.SizeOf(typeof(LASTINPUTINFO));
-        if (!GetLastInputInfo(ref li)) return -1;
+        if (!GetLastInputInfo(ref li)) { nowTick = GetTickCount(); return -1; }
+        nowTick = GetTickCount();
         // GetTickCount/LASTINPUTINFO.dwTime are 32-bit and wrap after 49.7 days.
         // Unsigned subtraction handles a real wrap; a value > int.MaxValue cannot
         // be represented as a finite idle duration, so return -1 (unknown) instead
         // of clamping to a huge "idle" value that would fail-open input gates.
-        uint now = GetTickCount();
-        uint elapsed = unchecked(now - li.dwTime);
+        uint elapsed = unchecked(nowTick - li.dwTime);
         if (elapsed > 0x7FFFFFFFu)
         {
             // Input can arrive between GetLastInputInfo and GetTickCount; a few
@@ -466,6 +466,12 @@ public static class DshInput
             return -1;
         }
         return (int)elapsed;
+    }
+
+    static int InputIdleMs()
+    {
+        uint nowTick;
+        return InputIdleMs(out nowTick);
     }
 
     public static Dictionary<string, object> Activity()
@@ -480,8 +486,11 @@ public static class DshInput
         POINT cursor;
         bool hasCursor = GetCursorPos(out cursor);
         DateTime capturedUtc = DateTime.UtcNow;
-        int idle = InputIdleMs();
+        uint capturedTick = 0;
+        int idle = InputIdleMs(out capturedTick);
         d["capturedAtUtc"] = capturedUtc.ToString("o");
+        d["capturedTickMs"] = (long)capturedTick;
+        d["lastInputTickMs"] = idle >= 0 ? (long)unchecked(capturedTick - (uint)idle) : -1;
         d["foregroundHwnd"] = (long)fg.ToInt64();
         d["foregroundPid"] = (int)fgPid;
         d["inputDesktop"] = inputName;

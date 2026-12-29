@@ -2704,3 +2704,34 @@ L1 汇总：**本插件 17/17 PASS；官方 15/17 PASS**。官方两处失败分
   - `npm run check` → 通过（语法 **127/127**、`docs:check` 16、tasks **907**、gate manifest 16 条）。
   - 真机沿用 §117 记录（本批未改代码/默认值，不重复运行真机）：`release-live` 85/85（runtime 18/18、features 17 项、safety 14/14、notepad 36/36）；`probe-background-input` 6 PASS / 8 BLOCKED / 0 FAIL（BLOCKED 因外部光标活动）。
 - 未改/后续：默认阈值 600ms、是否提高阈值/双采样待产品拍板；private-drag 真机探针与 `probe-external-input` 静默桌面复跑；MCP serialize 队列 guard 的假 transport 单测；旧 task eval 保留项（见 §117）。
+
+## 119. 2026-12-29 输入所有权根治第二批：阈值分级/双采样、private-drag 竞态修复、MCP 队列 guard 测试、release app_launch 见证与 eval truth
+
+- 背景：执行 §117 之后的保留边界规划（P0 安全竞态/测试/真值 + P1 阈值双采样与 eval truth）。工具面 25、顶层配置键 39、默认驱动 0.87.0 不变；离线套件计数仍 42 套 / 1537 项（driver.transport 断言并入现有 check；独立 selftest 增至 13 项，不计入 npm test）。
+- **阈值分级与双采样（lib/activity.js / lib/inputGap.js / lib/cua.js / lib/actions.js）**：
+  - 显式/默认 `DEFAULT_USER_ACTIVE_MS=1000`；同窗自动 L2/L3 `AUTO_SAME_FOREGROUND_ACTIVE_MS=1500`；private-drag 长手势 `LONG_GESTURE_ACTIVE_MS=1500`；`ACTIVITY_SETTLE_MS=120`、`ACTIVITY_SETTLE_TOLERANCE_MS=80`。`decideForegroundGate` 对同窗自动升级按 1500ms 重算活跃（`ownInput` 仍豁免），显式按传入阈值。
+  - `foregroundActivityAdmission({settleMs})`：首次探针通过后等待 `settleMs` 再探；二次 idle 必须相对首次增长 ≥ `settleMs - 80ms` 且前景 HWND 不变，否则 `USER_ACTIVE`（“稳定窗口内检测到新的输入/前台发生变化”）。应用于 transport `preSendGuard`（含 bring_to_front 与真实动作）与 private-drag midGate；早入口只做快速单次准入。
+  - `lib/inputGap.js` 私有拖拽 helper `minIdleMs` 同步为 1500；`AUTO_ESCALATION_IDLE_MS` 保留导出但不再参与自动升级放行；清理 inputGap 过期注释。
+- **private-drag 竞态与真机探针**：
+  - `tools/private-drag.ps1`：`SendOne` 成功发送后更新 `LastOwnSendTick`；try 的 finally 入口（清理自身按键/mouse up 之前）与清理后各检测 `ExternalInputAfterOwn(LastOwnSendTick, 15)`，覆盖 up 后原有 `Thread.Sleep(70)` 期间到达的外部输入；`userActiveAfterOwn` 为真时跳过恢复旧前台并标 `foregroundPreempted`，响应新增 `userActiveAfterOwn`。
+  - gate 改用单调 tick：`tools/background-input.ps1` `Activity()` 增 `capturedTickMs/lastInputTickMs`（`InputIdleMs(out tick)` 同一 tick）；`classifyActivity` 透传；`actions.js` 将 `gateLastInputTick` 传给 helper，helper 与 `LastInputTickMs()` 做 32 位回绕安全差值（容差 10ms），未知 idle fail-closed；保留 `gateLastInputAt` 墙钟回退（容差收紧 25→15ms）。
+  - 修复隐藏缺陷：`skipActivate` 分支原来检查 `previous != target`，但 `previous` 已是调用方传入的“激活前原前台”，导致真实插件带 previousFg 时 helper 误报 `foreground_unavailable`；改为检查 `GetForegroundWindow() != target`。
+  - `evals/probe-private-drag.mjs` 增加四场景（自建 WinForms 目标 + blocker 双窗体，进程 PMv2 DPI aware；F24 注入器仅用于测试）：S1 正常 Ctrl+Shift 拖拽几何/释放；S2 合成无害输入后插件 `USER_ACTIVE` 零 marker/零卡键；S3 陈旧 `gateLastInputTick` 直接调 helper 得 `user_active`、`sent=0`、零 marker；S4 拖拽期间/之后 F24 持续输入，helper `foregroundPreempted=true`、`foregroundRestored=false`、`userActiveAfterOwn=true`、目标保持前台且无卡键。静默桌面 **4/4 PASS**（宿主输入活跃的中间运行如实记 ENV，不冒充 PASS）。
+- **MCP serialize 队列 guard 假 transport 测试（tests/driver.transport.mjs）**：
+  - T13 扩展：serialize=true 时 A 占队列，B 入队带 `preSendGuard`；断言 B 的 guard 仅在 A 响应后运行（排队期间未执行），拒绝返回 `pre_send_rejected/USER_ACTIVE`、不写 B 的 `tools/call` stdin、不触发 B 的 `onSendStart/onSendEnd`，A 正常完成、队列尾部可继续 C；guard 抛错映射 `ACTIVITY_UNAVAILABLE` 且零输入写入/零 hooks；非 serialize 并发路径另一个请求不受拒绝影响。
+  - T16c 扩展：child 超时 reset 重启后，排队请求的 guard 运行时 `slowChild.killed=true`、新 child 已 initialize、尚未写 `tools/call`；T16 超时请求 `onSendStart/onSendEnd` 各恰好一次。
+- **Release Notepad `app_launch` 独立见证（evals/lib/release-phases/notepad.mjs）**：
+  - 调用前后用 UIAutomation 独立枚举 Notepad 顶层窗口与进程 PID；要求出现新窗口/新进程、回执 pid 属于本次新出现的 Notepad 进程（现代 Notepad 回执 pid 可为启动器进程，不强制等于窗口 PID）或 window_id 命中新 HWND；原 scratch 窗口仍存活且文件内容不变。失败不再信任插件 `ok:true`。
+  - `--phases notepad --rounds 1` 14/14 步通过；全量 `release-live` **85/85 PASS**（runtime 18/18、features 17 项、safety 14/14、notepad 36/36；报告 `%TEMP%/dsh-release-live-after-p0.json`；含阈值/双采样新默认）。
+- **Eval truth 迁移（t12/t13/t18）**：
+  - `evals/lib/common.ps1` 新增 `Get-S4TaskTruth`：t13 固定论文 URL、SHA-256 `d87d482d...c537`、大小 569417（已联网下载核对）；t13 setup 改为校验仓库真值，不匹配记 setup ENV（上游漂移），state 去掉 expectedHash/expectedSize；t13 oracle 增加 size 校验并使用仓库真值；cleanup 使用仓库真值。
+  - t12 oracle 移除对 state `seedHash` 的依赖（OOXML 终态结构/颜色/位置/文本检查为准）；task md 说明同步。
+  - t18 setup 去掉 state expectedHash/expectedSize；oracle 期望 hash 直接从仓库 fixture 计算并绑定 `runId → downloadName` 精确关系；cleanup/mutate 使用仓库 fixture hash；simulate 不再写 state expectedHash/expectedSize；task md 同步。其他任务（`rec03`/`combo02`/`b01`/`p01-03` 等）的仓库真值此前批次已完成，`rec03` 的 state.expectedHash 仍为仓库 fixture 冗余副本，留待后续统一清理。
+- **文档**：同步 600ms→1000/1500ms、双采样、private-drag tick/skipActivate/4 场景、MCP guard 测试、release 见证、eval truth 到 WINDOWS/ERRORS/PTC/TOOLS/TROUBLESHOOTING/CONFIGURATION/SECURITY/BACKGROUND-INPUT/RUNTIME-PIPELINE/ARCHITECTURE/AUTONOMY/TESTING/VERIFICATION §1.30。
+- **验证（2026-12-29 本批）**：
+  - `node tests/run-suites.mjs --concurrency 4` → **42/42 通过**（1537 项）；`npm run check` → 通过（语法 127/127、docs 16、tasks 907、gate manifest 16）；`tests/input-ownership.selftest.mjs` → **13 项 PASS**；`evals/lib/eval-truth-selftest.mjs` → PASS。
+  - `node evals/probe-external-input.mjs --rounds 1` → **22 PASS / 2 ENV / 0 FAIL**（前台锁/observe 耗时接近 gap 记 ENV，不冒充 PASS）。
+  - `node evals/probe-private-drag.mjs` → **4/4 PASS**（静默桌面；宿主输入活跃时 S1/S4 记 ENV）。
+  - `node evals/release-live.mjs` → **85/85 PASS**（runtime 18/18、features 17 项、safety 14/14、notepad 36/36）；`CUA_DRIVER_TRANSPORT=cli node verify-runtime.mjs` → **18/18 PASS**。
+  - `tools/private-drag.ps1`/`tools/background-input.ps1` 与常见 eval PS 脚本 Parser 通过；`scripts` 相关 PowerShell 编译验证通过。
+- **仍待后续/边界**：`probe-external-input` 的自动 L2/L3 不抢非前台真机场景、private-drag 不抢回的中途切窗变体未新增（由离线 F27/F28/F22/F23b 与 S4 覆盖）；真实网络 t13 setup、全量 41 oracle `--strict-env`、perf 72 `--strict-env`、CLI `verify-runtime` 18/18 未在本批重跑（发布门禁前需跑）；PUBLISH.md 基线数字仍待发布前同步；threshold 新默认需用户实机反馈微调。

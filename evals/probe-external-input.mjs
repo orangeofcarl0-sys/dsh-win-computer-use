@@ -562,7 +562,7 @@ async function runForeground(round) {
     if (!fgSet) {
       record(`${tag}/foreground 目标前置与恢复`, 'ENV', `无法把自建 fixture B 设为前台（fg=${getForegroundWindow()} B=${fxB.state.hwnd}）`)
     } else {
-      const quiet = await waitActivityIdle(700, 8000)
+      const quiet = await waitActivityIdle(1700, 12000)
       if (!quiet.ok) {
         record(`${tag}/foreground 目标在后台只点一次并恢复/如实报告原前台`, 'ENV', `quiet timeout (idle=${quiet.idle})`)
       } else {
@@ -598,7 +598,7 @@ async function runForeground(round) {
     {
       const { target } = await observeClickTarget(plugin, fxClosed)
       const closed = await closeFixture(fxClosed, `fg-closed-${tag}`)
-      const quiet = await waitActivityIdle(700, 8000)
+      const quiet = await waitActivityIdle(1700, 12000)
       if (!closed?.closed) {
         record(`${tag}/foreground 严格前置激活失败`, 'ENV', 'fixture 未能关闭')
       } else if (!quiet.ok) {
@@ -753,7 +753,7 @@ async function runDefaultGate(round) {
         `inject 后空闲不足（inj=${inj.ok} idle=${idleAfter}）`)
     } else {
       // 注意：getForegroundWindow/getInputIdleMs 是一次性 PowerShell（~0.7-1s），
-      // 放在注入与前台动作之间会把刚注入的输入“等老”到 600ms 阈值外；这里只用热探针。
+      // 放在注入与前台动作之间会把刚注入的输入“等老”到 1000ms 阈值外；这里只用热探针。
       const beforeAct = await probeDesktopActivity()
       const beforeFg = beforeAct.ok ? beforeAct.foregroundHwnd : null
       const act = await plugin.callTool('computer_activate', { window_id: fx.state.hwnd, pid: fx.state.pid })
@@ -776,11 +776,11 @@ async function runDefaultGate(round) {
         { error: r.error || null, safetyClicks: st?.safetyClicks })
     }
     const obs = await observeClickTarget(plugin, fx)
-    const quiet = await waitActivityIdle(750, 10000)
+    const quiet = await waitActivityIdle(1700, 12000)
     const idleBeforeClick = await readActivityIdle()
     if (!quiet.ok) {
       record(`${tag}/default-activity 静默后前台点击成功且只点一次`, 'ENV', `quiet timeout (idle=${quiet.idle})`)
-    } else if (idleBeforeClick === null || idleBeforeClick < 600) {
+    } else if (idleBeforeClick === null || idleBeforeClick < 1000) {
       record(`${tag}/default-activity 静默后前台点击成功且只点一次`, 'ENV',
         `外部输入在静默后插入（quietIdle=${quiet.idle} idleBeforeClick=${idleBeforeClick}）`)
     } else {

@@ -8,7 +8,8 @@ try {
   if ($state) {
     $started = [datetime]::Parse([string]$state.startedAt).ToUniversalTime()
     $fn = [string]$state.downloadName
-    $expected = [string]$state.expectedHash
+    $fixture = Join-Path $PSScriptRoot '..\fixtures\t18-download.pdf'
+    $expected = if (Test-Path -LiteralPath $fixture) { Get-S4Sha256 $fixture } else { '' }
     $removed = 0
     if ($fn -match '^s4-[a-z0-9-]+-[0-9a-f]+\.(pdf|csv)$') {
       $target = Join-Path (Get-S4DownloadsDir) $fn

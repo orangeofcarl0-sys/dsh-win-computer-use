@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -124,6 +124,42 @@ function parseCleanupOutput(stdout) {
   return null
 }
 
+/**
+ * 独立枚举当前 Notepad 顶层窗口（UIAutomation，不经插件/驱动）。
+ * 返回 { ok, windows:[{pid,hwnd,title}], error? }；解析失败视为见证失败。
+ */
+function listNotepadWindows(ps) {
+  try {
+    const script = [
+      'Add-Type -AssemblyName UIAutomationClient;',
+      'Add-Type -AssemblyName UIAutomationTypes;',
+      '$np=@(Get-Process -Name Notepad -ErrorAction SilentlyContinue | ForEach-Object { [int]$_.Id });',
+      '$out=@();',
+      'if($np.Count -gt 0){',
+      '$root=[System.Windows.Automation.AutomationElement]::RootElement;',
+      '$cond=New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty,[System.Windows.Automation.ControlType]::Window);',
+      '$wins=$root.FindAll([System.Windows.Automation.TreeScope]::Children,$cond);',
+      'foreach($w in $wins){',
+      '$wpid=0; try{$wpid=[int]$w.Current.ProcessId}catch{continue};',
+      'if($np -contains $wpid){',
+      '$h=0; try{$h=[long]$w.Current.NativeWindowHandle}catch{};',
+      '$t=""; try{$t=[string]$w.Current.Name}catch{};',
+      '$out += [ordered]@{pid=$wpid;hwnd=$h;title=$t}',
+      '} } };',
+      'Write-Output ("__NP_WINS__" + (ConvertTo-Json -InputObject @{ pids=@($np); windows=@($out) } -Compress -Depth 4))',
+    ].join(' ')
+    const raw = ps(script)
+    const line = String(raw || '').split(/\r?\n/).reverse().map((x) => x.trim()).find((x) => x.startsWith('__NP_WINS__'))
+    if (!line) return { ok: false, windows: [], pids: [], error: 'notepad window enumeration marker missing' }
+    const parsed = JSON.parse(line.slice('__NP_WINS__'.length))
+    const arr = Array.isArray(parsed?.windows) ? parsed.windows : []
+    const pids = (Array.isArray(parsed?.pids) ? parsed.pids : []).map(Number).filter((n) => Number.isFinite(n) && n > 0)
+    return { ok: true, windows: arr.filter((w) => w && Number(w.hwnd) > 0), pids }
+  } catch (err) {
+    return { ok: false, windows: [], pids: [], error: String(err?.message || err).slice(0, 200) }
+  }
+}
+
 export async function run(ctx) {
   const rounds = Math.max(1, Number(ctx.rounds || 3))
   const log = ctx.log || ((...a) => console.log(...a))
@@ -177,8 +213,38 @@ export async function run(ctx) {
     await delay(1200)
 
     {
+      const scratchBefore = readFileSync(targetFile, 'utf8')
+      const beforeWin = listNotepadWindows(ps)
       const launch = await call('app_launch', { name: 'Notepad' })
-      record(0, 'app_launch（真机启动路径）', launch.value?.ok === true, (launch.value?.result || '').split('\n')[0].slice(0, 80))
+      let afterWin = { ok: false, windows: [], pids: [], error: 'not enumerated' }
+      const deadline = Date.now() + 5000
+      let newWindows = []
+      while (Date.now() < deadline) {
+        afterWin = listNotepadWindows(ps)
+        if (afterWin.ok) {
+          const beforeKeys = new Set((beforeWin.windows || []).map((w) => `${Number(w.pid)}:${Number(w.hwnd)}`))
+          const beforeHwnds = new Set((beforeWin.windows || []).map((w) => Number(w.hwnd)))
+          newWindows = afterWin.windows.filter((w) => !beforeKeys.has(`${Number(w.pid)}:${Number(w.hwnd)}`) && !beforeHwnds.has(Number(w.hwnd)))
+          if (newWindows.length > 0) break
+        }
+        await delay(200)
+      }
+      const lv = launch.value || {}
+      const receiptPid = Number(lv.pid ?? lv.window?.pid ?? 0) || null
+      const receiptHwnd = Number(lv.window_id ?? lv.windowId ?? lv.window?.window_id ?? lv.window?.windowId ?? 0) || null
+      // 现代 Notepad 的 app_launch 回执 pid 可能是启动器进程（窗口归另一个新建 Notepad 进程），
+      // 因此 receipt 绑定接受：pid 是本次新出现的 Notepad 进程，或 window_id 命中新窗口 HWND。
+      const beforePidSet = new Set((beforeWin.pids || []).map(Number))
+      const receiptBound = newWindows.some((w) => receiptHwnd !== null && Number(w.hwnd) === receiptHwnd)
+        || (receiptPid !== null && (afterWin.pids || []).map(Number).includes(receiptPid) && !beforePidSet.has(receiptPid))
+      const receiptHasIdentity = receiptPid !== null || receiptHwnd !== null
+      const scratchAfter = readFileSync(targetFile, 'utf8')
+      const scratchStillThere = (afterWin.windows || []).some((w) => String(w.title || '').includes(targetTitle))
+      const witnessOk = launch.value?.ok === true && beforeWin.ok === true && afterWin.ok === true
+        && newWindows.length > 0 && receiptBound && scratchStillThere && scratchBefore === scratchAfter
+      record(0, 'app_launch（真机启动路径，独立窗口见证）', witnessOk,
+        `plugin=${lv.ok === true} newWindows=${JSON.stringify(newWindows)} receipt=${JSON.stringify({ pid: receiptPid, window_id: receiptHwnd, hasIdentity: receiptHasIdentity })} before=${(beforeWin.windows || []).length} scratch=${scratchStillThere}`
+          + (beforeWin.ok ? '' : ` beforeErr=${beforeWin.error}`) + (afterWin.ok ? '' : ` afterErr=${afterWin.error}`))
     }
 
     for (let r = 1; r <= rounds; r++) {

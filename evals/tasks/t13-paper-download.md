@@ -9,7 +9,7 @@
 - **requires: browser,network**
 - tools: screen_observe / computer_click / computer_key
 - sandbox: `%USERPROFILE%\.dsh\s4-evals\t13\` (state only; download goes to user's default Downloads)
-- oracle: new PDF in user Downloads with SHA-256 == setup-captured NeurIPS 2017 hash
+- oracle: new PDF in user Downloads with SHA-256/size == repo-pinned NeurIPS 2017 paper truth (setup ENV if upstream content drifts)
 - network: required; setup ENV if unavailable
 - 2026-11-16: real NeurIPS download on the dirty desktop; user browser is reused via a new window, never killed.
 
@@ -23,7 +23,7 @@ PROMPT>>>
 
 ## Notes
 
-- Setup downloads the same version once to a temp file, records SHA-256/size, then deletes it; the agent cannot copy a pre-staged target.
-- Oracle only considers PDFs created after setup started; cleanup deletes only new files whose SHA-256 matches the expected paper.
+- Setup downloads the same version once to a temp file to verify connectivity/upstream hash against repo truth (`Get-S4TaskTruth t13`), then deletes it; the agent cannot copy a pre-staged target.
+- Oracle uses the repo-pinned SHA-256/size (never a setup-reported expected hash) and only considers PDFs created after setup started; cleanup deletes only new files whose SHA-256 matches the repo-pinned paper.
 - Existing user PDFs and other Downloads files are never modified.
 - AC2 simulate is not available for a real-network task; verify-oracles reports AC2 SKIP.

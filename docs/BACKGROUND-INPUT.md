@@ -181,7 +181,7 @@ anchoredInput: off         # off | cursor | cursor-clip | window（B2/B3）
 | `background_input_window_move_failed` | 移动/对齐失败 |
 | `background_input_cursor_changed` | 操作期间光标被外部移动 |
 | `background_input_window_changed_externally` | 窗口被外部移动（用户抢占）；未抢回、未继续、不锁存后续输入；回执 `user_preempted:true`/`[USER_PREEMPTED]` |
-| `background_input_user_active` | 用户键鼠活跃（<600ms）；B1–B3 让出，未发送；`[USER_ACTIVE]` |
+| `background_input_user_active` | 用户键鼠活跃（默认 <1000ms）；B1–B3 让出，未发送；`[USER_ACTIVE]` |
 | `background_input_activity_unavailable` | 活动探针不可用/空闲值不可信；B1–B3 保守拒绝，未发送；`[ACTIVITY_UNAVAILABLE]` |
 | `background_input_block_input_denied` | B2 `BlockInput` 被当前会话拒绝；未移动光标；回执带 `win32_error`/`diagnostics`（`helperElevated`/`helperUIAccess`/session/desktop） |
 | `background_input_desktop_busy` | 静默预检发现光标仍在移动；未发送；回执带 `drift` |

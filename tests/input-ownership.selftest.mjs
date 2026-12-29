@@ -7,6 +7,7 @@ import {
 } from '../lib/activity.js'
 import { restoreForeground } from '../lib/foreground.js'
 import { waitForInputGap } from '../lib/backgroundInput.js'
+import { foregroundActivityAdmission } from '../lib/inputGap.js'
 import { createTransport } from '../lib/driver/transport.js'
 
 let failed = 0
@@ -24,7 +25,7 @@ const ownAct = classifyActivity(rawOwn, { now })
 check('capturedAt own window -> ownInput and not userActive', ownAct.ownInput === true && ownAct.userActive === false && ownAct.clock === 'captured', JSON.stringify(ownAct))
 
 const extAct = classifyActivity({ ...rawOwn, inputIdleMs: 40 }, { now })
-check('external input after own window (idle<600) -> userActive', extAct.ownInput === false && extAct.userActive === true, JSON.stringify(extAct))
+check('external input after own window (idle<1000) -> userActive', extAct.ownInput === false && extAct.userActive === true, JSON.stringify(extAct))
 
 const coldRaw = { ok: true, foregroundHwnd: 7, inputIdleMs: 100, inputIdleValid: true, inputDesktop: 'Default', secureDesktop: false }
 const coldAct = classifyActivity(coldRaw, { now, probeStartedAt: now - 1400 })
@@ -75,6 +76,36 @@ check('auto escalation allowed when target already foreground and no external ac
   check('restoreForeground skips when userActive even if foreground still target',
     r.ok === false && r.preempted === true && r.userPreempted === true && r.reason === 'user_active' && calls.length === 0,
     JSON.stringify({ r, calls }))
+}
+
+{
+  const pause = classifyActivity({ ...rawOwn, inputIdleMs: 1200, capturedAtUtc: new Date(now).toISOString() }, { now })
+  check('auto same-target uses stricter 1500ms threshold while explicit uses 1000ms',
+    decideForegroundGate(pause, { mode: 'explicit' }).ok === true
+      && decideForegroundGate(pause, { mode: 'auto-escalation', targetHwnd: 7 }).code === 'USER_ACTIVE',
+    JSON.stringify({ pause, auto: decideForegroundGate(pause, { mode: 'auto-escalation', targetHwnd: 7 }) }))
+}
+{
+  const actFor = (idle, fg = 7) => ({
+    ok: true, secureDesktop: false, inputDesktop: 'Default', foregroundHwnd: fg,
+    inputIdleMs: idle, externalIdleMs: idle, ownInput: false, userActive: false, userActiveMs: 1000,
+    lastInputAt: now - idle, clock: 'captured',
+  })
+  let n = 0
+  const seq = async () => (n++ === 0 ? actFor(5000) : actFor(5010))
+  const unstable = await foregroundActivityAdmission({ probe: seq, label: '测试', settleMs: 120 })
+  check('dual-sample settle rejects idle that did not grow across settle window',
+    unstable.ok === false && unstable.code === 'USER_ACTIVE' && /稳定窗口内检测到新的输入/.test(unstable.result),
+    JSON.stringify({ code: unstable.code, result: unstable.result }))
+  n = 0
+  const seqOk = async () => (n++ === 0 ? actFor(5000) : actFor(5120))
+  const stable = await foregroundActivityAdmission({ probe: seqOk, label: '测试', settleMs: 120 })
+  check('dual-sample settle accepts monotonic quiet growth with same foreground',
+    stable.ok === true && stable.activity?.inputIdleMs === 5120, JSON.stringify({ ok: stable.ok }))
+  n = 0
+  const seqFg = async () => (n++ === 0 ? actFor(5000, 7) : actFor(5120, 9))
+  const fgChanged = await foregroundActivityAdmission({ probe: seqFg, label: '测试', settleMs: 120 })
+  check('dual-sample settle rejects foreground change', fgChanged.ok === false && /前台发生变化/.test(fgChanged.result), fgChanged.result)
 }
 
 console.log(failed ? `input-ownership-selftest: FAIL (${failed})` : 'input-ownership-selftest: PASS')

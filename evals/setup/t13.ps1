@@ -11,7 +11,8 @@ try {
   $base = Get-TaskDir
   [void](New-TaskDir 'state')
   $startedAt = (Get-Date).ToUniversalTime()
-  $url = 'https://papers.nips.cc/paper_files/paper/2017/file/3f5ee243547dee91fbd053c1c4a845aa-Paper.pdf'
+  $truth = Get-S4TaskTruth 't13'
+  $url = [string]$truth.paperUrl
   $tmp = Join-Path $base 'reference.pdf'
   if (Test-Path $tmp) { Remove-Item $tmp -Force }
   try {
@@ -25,13 +26,15 @@ try {
   }
   $hash = Get-S4Sha256 $tmp
   $size = (Get-Item $tmp).Length
-  $checks += (Add-Check 'reference download' ($hash.Length -eq 64) ("size=$size sha256=$hash"))
   Remove-Item $tmp -Force
+  $truthMatch = ($hash -eq [string]$truth.paperSha256) -and ([long]$size -eq [long]$truth.paperSize)
+  $checks += (Add-Check 'reference download matches repo truth' $truthMatch ("size=$size expectedSize=$($truth.paperSize) sha256=$hash expected=$($truth.paperSha256)"))
+  if (-not $truthMatch) {
+    Out-Finish -Ok $false -Checks $checks -Kind 'setup' -EnvError 'network paper content drifted from repo truth'
+  }
 
   $state = [ordered]@{
     startedAt = $startedAt.ToString('o')
-    expectedHash = $hash
-    expectedSize = $size
     url = $url
   }
   [void](Write-TestState (Join-Path $base 'state.json') $state)

@@ -105,7 +105,7 @@
 | 强制前台动作很慢/重复执行 | `foreground:true` 的 click/scroll/drag 先前置、只执行一次 | 不要默认开 foreground；重复执行是旧版 L3 重试的行为，已修；`foreground_unavailable` 仍会走前置一次 |
 | `Ctrl+V` 只落 `v` | 后台 synthetic 不更新 OS 修饰键状态 | 组合键已自动前台；仍异常先 activate 再试一次 |
 | UIPI 高权限目标失败 | 中完整性 helper 不能向 High IL 注入 | 不要按进程名杀；提示用户手动处理；不要尝试绕过 UIPI |
-| `[USER_ACTIVE]`（默认活动准入/`preSendGuard` 或 `inputGapMs>0`） | 外部键鼠仍活跃（默认 `<600ms`；按 helper `capturedAtUtc` 精确 `lastInputAt` 归属，仅可完整证明在本进程短自有注入窗口内的输入才扣除，长/交叠/歧义窗口 fail-closed）或 `idleMs < gapMs`；本次未发送 | 停止键鼠/等待并重新观察后再试；该检查不是安全边界，无法判断用户是否正在手势中。`[FOREGROUND_CONTENDED]` 是自动升级在目标不在前台时一律让出（不按空闲时长抢前台）；`[FOREGROUND_PREEMPTED]`/`[USER_PREEMPTED]` 是发送后被抢占，先观察勿重复（发送前 guard 拒绝则为 `not_sent`）；`[ACTIVITY_UNAVAILABLE]` 是 helper/探针不可用 fail-closed；`[INPUT_LEASE_BUSY]` 是同进程真实输入租约等待超时 |
+| `[USER_ACTIVE]`（默认活动准入/`preSendGuard` 或 `inputGapMs>0`） | 外部键鼠仍活跃（默认显式/前台 `<1000ms`；同窗自动升级/长手势 `<1500ms`；按 helper `capturedAtUtc` 精确 `lastInputAt` 归属，仅可完整证明在本进程短自有注入窗口内的输入才扣除，长/交叠/歧义窗口 fail-closed；发送边界/长手势 120ms 双采样内新输入或前台变化亦拒绝）或 `idleMs < gapMs`；本次未发送 | 停止键鼠/等待并重新观察后再试；该检查不是安全边界，无法判断用户是否正在手势中。`[FOREGROUND_CONTENDED]` 是自动升级在目标不在前台时一律让出（不按空闲时长抢前台）；`[FOREGROUND_PREEMPTED]`/`[USER_PREEMPTED]` 是发送后被抢占，先观察勿重复（发送前 guard 拒绝则为 `not_sent`）；`[ACTIVITY_UNAVAILABLE]` 是 helper/探针不可用 fail-closed；`[INPUT_LEASE_BUSY]` 是同进程真实输入租约等待超时 |
 | `[click_hold_unavailable]` / PTC `CAPABILITY_OPTION_UNAVAILABLE` | 驱动 `clickHold=false`（0.52.13 不接受 `hold_ms`）；本次未发送普通点击 | 去掉 `hold_ms`，或升级驱动；不会静默降级为普通点击 |
 | 点击/按键后 30s 超时 | 模态期间该进程 UIA provider 不服务跨进程请求；驱动 click/press_key/bring_to_front 阻塞到模态关闭 | 回执是“结果未知”：先等待 5–10s，再 observe 确认是否延迟成功；不要连续重试/换键/activate；完整指引见 [WINDOWS](WINDOWS.md) §6.1 |
 | `computer_stop` 后所有动作失败 | stop 锁存；除 `computer_resume` 外全部拒绝（含观察/动作/应用） | 用户明示继续后 `computer_resume`；解锁后先重新观察；见 §10 |
@@ -155,7 +155,7 @@
 | `CAPABILITY_UNAVAILABLE`（`sendKeyEvent`） | 方法缺口：不近似，返回诊断 | 改用 `pressKey()`；不要用坐标点击/输入猜 |
 | `CAPABILITY_UNAVAILABLE`（`performAction`/`scroll`/`selectText`） | 未映射 action / 目标无 ScrollPattern / 目标无 TextPattern / helper 不可用 | 看 `details.alternatives`/`availableActions`/`details.code`；可运行 `node evals/probe-uia-patterns.mjs --window <benign>` 只读探查；改用 `invoke()`/`setValue()`/`computer_scroll` 等替代 |
 | `CAPABILITY_OPTION_UNAVAILABLE` | middle click、holdMs+双击/右键双击、驱动 clickHold=false 的 holdMs、html paste、getState details/maxDepth/includeMenus、command/fn 修饰键、缺 screenOrigin 等 | 去掉该选项或改用替代路径；`click.holdMs` 不会降级成普通点击 |
-| `USER_ACTIVE` | 默认活动准入/发送前 `preSendGuard` 或 `inputGapMs>0` 检测到外部键鼠活跃（精确自有注入归属；歧义 fail-closed）；本次未发送 | 先停止输入/等待并重新观察；不要连续重试；`FOREGROUND_CONTENDED` 为自动升级目标不在前台一律让出（不按空闲抢前台）；`ACTIVITY_UNAVAILABLE` 为 helper/探针失败 fail-closed |
+| `USER_ACTIVE` | 默认活动准入/发送前 `preSendGuard` 或 `inputGapMs>0` 检测到外部键鼠活跃（显式/默认 <1000ms、同窗自动/长手势 <1500ms；精确自有注入归属；歧义与双采样不稳定 fail-closed）；本次未发送 | 先停止输入/等待并重新观察；不要连续重试；`FOREGROUND_CONTENDED` 为自动升级目标不在前台一律让出（不按空闲抢前台）；`ACTIVITY_UNAVAILABLE` 为 helper/探针失败 fail-closed |
 | `scroll` 返回 `moved:false` / effect unverified | 目标点没有可滚动 UIA pattern 或其百分比不可读；WinForms/PowerShell 托管目标可能不暴露 pattern | 改用 `computer_scroll`/PageDown/滚动条；WPF `ScrollViewer` 已实测可滚；不要把 `unverified` 当 pass |
 | `selectText` 返回 `OPERATION_FAILED`（`text_not_found`）或缺口错误 | 文本不在 TextPattern 文档/目标无 TextPattern/无坐标或窗口原点；密码元素/候选返回 `password_protected`；策略拒绝返回 `POLICY_DENIED` | 修正文本/先确认控件；可改用 `setValue()` 或 `click()+pressKey("ctrl+a")`；密码控件必须由用户本人操作；`POLICY_DENIED` 按策略配置处理 |
 | `OPERATION_LOCKED` | `computer_stop` 锁存 | 用户明示继续后 `computer_resume`；stop 会停 UIA/密码/privateDrag/MCP transport 并 reject pending；resume 后先观察 |

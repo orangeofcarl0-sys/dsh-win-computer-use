@@ -397,10 +397,16 @@ function makeCall({ retry = 'ok' } = {}) {
       { now },
     )
     const badIdle = classifyActivity({ ok: true, inputIdleMs: -1, inputIdleValid: false }, { now })
-    check('F22: 自有注入账本扣除自己的输入，不误判 USER_ACTIVE',
+    const pause1200 = classifyActivity(
+      { ok: true, foregroundHwnd: 7, inputIdleMs: 1200, inputIdleValid: true, inputDesktop: 'Default', secureDesktop: false },
+      { now },
+    )
+    check('F22: 自有注入账本扣除自己的输入；同窗自动升级按 1500ms 更保守阈值让出',
       ownAct.ok === true && ownAct.ownInput === true && ownAct.userActive === false
-        && decideForegroundGate(ownAct, { mode: 'explicit' }).ok === true,
-      JSON.stringify({ ownAct, dec: decideForegroundGate(ownAct, { mode: 'explicit' }) }))
+        && decideForegroundGate(ownAct, { mode: 'explicit' }).ok === true
+        && pause1200.userActive === false && decideForegroundGate(pause1200, { mode: 'explicit' }).ok === true
+        && decideForegroundGate(pause1200, { mode: 'auto-escalation', targetHwnd: 7 }).code === 'USER_ACTIVE',
+      JSON.stringify({ ownAct, pause1200, auto: decideForegroundGate(pause1200, { mode: 'auto-escalation', targetHwnd: 7 }) }))
     check('F23: 别人/用户的较新输入仍判定 USER_ACTIVE；非法 idle 保守拒绝',
       extAct.userActive === true && decideForegroundGate(extAct, { mode: 'explicit' }).code === 'USER_ACTIVE'
         && badIdle.ok === false && decideForegroundGate(badIdle, { mode: 'explicit' }).code === 'ACTIVITY_IDLE_UNKNOWN',

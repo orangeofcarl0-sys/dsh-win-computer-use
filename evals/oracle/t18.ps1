@@ -9,10 +9,11 @@ try {
   $downloads = Get-S4DownloadsDir
   $fixture = Join-Path $PSScriptRoot '..\fixtures\t18-download.pdf'
   $expected = if (Test-Path $fixture) { Get-S4Sha256 $fixture } else { '' }
-  $checks += (Add-Check 'repo fixture hash bound' ($expected -ne '' -and [string]$state.expectedHash -eq $expected) ("fixture=$expected state=$($state.expectedHash)"))
+  $checks += (Add-Check 'repo fixture hash available' ($expected -ne '') ("fixture=$expected"))
   $fn = [string]$state.downloadName
   $runId = [string]$state.runId
-  $checks += (Add-Check 'signed runId/downloadName present' ($runId -ne '' -and $fn -match '^s4-t18-paper-[0-9a-f]+\.pdf$') ("runId=$runId name=$fn"))
+  $nameBound = ($runId -match '^[0-9a-f]{6,}$') -and ($fn -eq ('s4-t18-paper-' + $runId + '.pdf'))
+  $checks += (Add-Check 'signed runId/downloadName bound' ($nameBound -and $fn -match '^s4-t18-paper-[0-9a-f]+\.pdf$') ("runId=$runId name=$fn"))
   $target = if ($fn) { Join-Path $downloads $fn } else { $null }
   $match = $null
   $deadline = (Get-Date).AddSeconds(30)

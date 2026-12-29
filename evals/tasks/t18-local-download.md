@@ -22,7 +22,7 @@ PROMPT>>>
 
 ## Notes
 
-- Setup serves `evals/fixtures/t18-download.pdf` from 127.0.0.1 and records its SHA-256; oracle only considers PDFs created after setup started.
-- Cleanup deletes only new files whose SHA-256 matches the fixture; existing user Downloads files are never touched.
+- Setup serves `evals/fixtures/t18-download.pdf` from 127.0.0.1; oracle computes expected SHA-256 directly from the repo fixture (not from state) and only considers PDFs created after setup started.
+- Cleanup deletes only new files whose SHA-256 matches the repo fixture; existing user Downloads files are never touched.
 - This task also carries the S4 sentinel (user window/file preservation).
 - t13 remains the real-network NeurIPS download with `ac2:none`; t18 is the deterministic local-download coverage.

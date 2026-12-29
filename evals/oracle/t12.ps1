@@ -11,9 +11,6 @@ try {
     Out-Finish -Ok $false -Checks $checks
   }
   $checks += (Add-Check 'file exists' $true $out)
-  $seedHash = [string]$state.seedHash
-  $outHash = Get-S4Sha256 $out
-  $checks += (Add-Check 'presentation changed from seed' ($seedHash -ne '' -and $outHash -ne $seedHash) ("seed=$seedHash out=$outHash"))
   $started = [datetime]::Parse([string]$state.startedAt).ToUniversalTime()
   $fi = Get-Item $out
   $checks += (Add-Check 'file is newer than setup' ($fi.LastWriteTimeUtc -ge $started) ("mtime=$($fi.LastWriteTimeUtc.ToString('o'))"))

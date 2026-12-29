@@ -164,11 +164,30 @@ public static class DshPrivateDrag
         return input;
     }
 
+    static uint LastOwnSendTick = 0;
     static int SendOne(INPUT input)
     {
         INPUT[] arr = new INPUT[] { input };
         uint sent = SendInput(1, arr, Marshal.SizeOf(typeof(INPUT)));
+        if (sent == 1) LastOwnSendTick = GetTickCount();
         return sent == 1 ? 1 : 0;
+    }
+
+    static long LastInputTickMs()
+    {
+        int idle = InputIdleMs();
+        if (idle < 0) return -1;
+        uint now = GetTickCount();
+        return (long)unchecked(now - (uint)idle);
+    }
+
+    static bool ExternalInputAfterOwn(uint anchorTick, int toleranceMs)
+    {
+        int idle = InputIdleMs();
+        if (idle < 0) return true;
+        uint now = GetTickCount();
+        uint lastTick = unchecked(now - (uint)idle);
+        return unchecked((int)(lastTick - anchorTick)) > toleranceMs;
     }
 
     static int SendChecked(INPUT input)
@@ -224,7 +243,7 @@ public static class DshPrivateDrag
 
     public static string Drag(int hwnd, int pid, int fromX, int fromY, int toX, int toY,
         int steps, int durationMs, int dwellMs, int button, string[] modifiers, bool skipActivate,
-        long previousFg, long gateLastInputAt, int minIdleMs)
+        long previousFg, long gateLastInputAt, int minIdleMs, long gateLastInputTick)
     {
         int sent = 0;
         bool buttonDown = false;
@@ -236,6 +255,7 @@ public static class DshPrivateDrag
         uint currentThread = 0;
         bool foregroundRestored = true;
         bool foregroundPreempted = false;
+        bool userActiveAfterOwn = false;
         long foregroundAfter = 0;
         bool cleanupOk = true;
         string failure = "";
@@ -277,10 +297,23 @@ public static class DshPrivateDrag
                 return Fail("bad_virtual_desk", sent, "virtual screen metrics unavailable");
             }
 
-            long lastInputBefore = LastInputUtcMs();
-            bool gateMoved = gateLastInputAt > 0 && lastInputBefore > 0 && lastInputBefore > gateLastInputAt + 25;
+            bool gateMoved = false;
+            if (gateLastInputTick > 0)
+            {
+                long lastTick = LastInputTickMs();
+                if (lastTick < 0)
+                {
+                    return Fail("user_active", sent, "input idle unknown before drag");
+                }
+                gateMoved = unchecked((int)((uint)lastTick - (uint)gateLastInputTick)) > 10;
+            }
+            else if (gateLastInputAt > 0)
+            {
+                long lastInputBefore = LastInputUtcMs();
+                gateMoved = lastInputBefore > 0 && lastInputBefore > gateLastInputAt + 15;
+            }
             bool idleTooLow = false;
-            if (gateLastInputAt <= 0 && minIdleMs > 0)
+            if (gateLastInputTick <= 0 && gateLastInputAt <= 0 && minIdleMs > 0)
             {
                 int idleNow = InputIdleMs();
                 idleTooLow = idleNow < 0 || idleNow < minIdleMs;
@@ -300,8 +333,8 @@ public static class DshPrivateDrag
             if (skipActivate)
             {
                 // Caller already activated and re-checked activity/foreground: helper must never
-                // steal focus again; if the target is not foreground, fail the precondition.
-                if (previous != target)
+                // steal focus again; previous holds the pre-activation foreground to restore.
+                if (GetForegroundWindow() != target)
                 {
                     return Fail("foreground_unavailable", sent, "target is not foreground (activation skipped)");
                 }
@@ -405,6 +438,7 @@ public static class DshPrivateDrag
         }
         finally
         {
+            if (LastOwnSendTick != 0 && ExternalInputAfterOwn(LastOwnSendTick, 15)) userActiveAfterOwn = true;
             if (buttonDown)
             {
                 try { if (SendOne(MouseInput(upFlag, 0, 0)) != 1) cleanupOk = false; } catch { cleanupOk = false; }
@@ -418,9 +452,7 @@ public static class DshPrivateDrag
                     held[i] = false;
                 }
             }
-            long lastOwnUtc = NowUtcMs();
-            long lastInputAfter = LastInputUtcMs();
-            bool userActiveAfterOwn = lastInputAfter > 0 && lastInputAfter > lastOwnUtc + 60;
+            if (LastOwnSendTick != 0 && ExternalInputAfterOwn(LastOwnSendTick, 15)) userActiveAfterOwn = true;
             if (previous != IntPtr.Zero && previous != target)
             {
                 try
@@ -469,6 +501,7 @@ public static class DshPrivateDrag
         bool clean = cleanupOk && !stuckButton && stuck.Length == 0;
         string fgFields = ",\"foregroundRestored\":" + (foregroundRestored ? "true" : "false")
             + ",\"foregroundPreempted\":" + (foregroundPreempted ? "true" : "false")
+            + ",\"userActiveAfterOwn\":" + (userActiveAfterOwn ? "true" : "false")
             + ",\"foregroundBefore\":" + (long)previous.ToInt64()
             + ",\"foregroundAfter\":" + foregroundAfter;
         if (failure.Length > 0)
@@ -503,7 +536,7 @@ while ($true) {
         $out = [DshPrivateDrag]::Drag(
             [int]$req.hwnd, [int]$req.pid, [int]$req.fromX, [int]$req.fromY, [int]$req.toX, [int]$req.toY,
             [int]$req.steps, [int]$req.durationMs, [int]$req.dwellMs, [int]$req.button, $mods, [bool]$req.skipActivate,
-            [long]$req.previousFg, [long]$req.gateLastInputAt, [int]$req.minIdleMs)
+            [long]$req.previousFg, [long]$req.gateLastInputAt, [int]$req.minIdleMs, [long]$req.gateLastInputTick)
         [Console]::Out.WriteLine($out)
     } catch {
         $msg = [string]$_.Exception.Message
