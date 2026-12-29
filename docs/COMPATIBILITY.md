@@ -1,8 +1,8 @@
 # COMPATIBILITY — 兼容性矩阵
 
-> 目的：一张表看清 Node、dsh、驱动、OS、模型的“已实测/支持/预期/未验证”状态，以及驱动兼容层与传输形态的边界。
+> 目的：一张表看清 Node、dsh、驱动、OS、模型的“已实测/理论支持/支持/预期/未验证”状态，以及驱动兼容层与传输形态的边界。
 > 读者：部署者、集成者、升级审查者、维护者。
-> 状态：当前实现｜最后核对 2026-12-27（npm `latest` 正式版 `0.9.0`；dev 预发布 **`0.10.0-dev.0`** 对应 dsh **`0.4.0-alpha.1`**；2026-12-27 本机 dsh 升级 **`0.4.0-rc.1`**（官方 CU `0.4.0-rc.1`），完成官方 CU 差异审计、作用链路核对与基础测试（EVIDENCE §81），正式版仅在 dsh rc 版本发布；2026-12-24 alpha.1 迁移/基础验证/官方 CU 对比见 EVIDENCE §77–§79；0.9.0 的 rc.3 兼容/C28/C23 与 rc.5 历史核对见 EVIDENCE §63–§76）。
+> 状态：当前实现｜最后核对 2026-12-29（cua-driver 默认基线已切到 0.87.0，见 EVIDENCE §105；npm `latest` 正式版 `0.9.0`；dev 预发布 **`0.10.0-dev.0`** 对应 dsh **`0.4.0-alpha.1`**；2026-12-27 本机 dsh 升级 **`0.4.0-rc.1`**（官方 CU `0.4.0-rc.1`），完成官方 CU 差异审计、作用链路核对与基础测试（EVIDENCE §81），正式版仅在 dsh rc 版本发布；2026-12-24 alpha.1 迁移/基础验证/官方 CU 对比见 EVIDENCE §77–§79；0.9.0 的 rc.3 兼容/C28/C23 与 rc.5 历史核对见 EVIDENCE §63–§76）。
 > 相关文档：[DRIVER-SDK](DRIVER-SDK.md) · [INSTALL](INSTALL.md) · [WINDOWS](WINDOWS.md) · [PTC](PTC.md) · [DYNAMIC-SURFACE](DYNAMIC-SURFACE.md) · [VERIFICATION](../VERIFICATION.md) · [EVIDENCE](EVIDENCE.md)。
 
 ## 1. 支持级别
@@ -10,6 +10,7 @@
 | 级别 | 含义 |
 |---|---|
 | **已实测** | 在本仓库真机/真实驱动上跑过，有日期化证据 |
+| **理论支持** | 未逐版真机实测的中间/补丁版本，按能力阈值与已实测代表版本行为推断支持；不承诺逐版真机验证，发现偏差再补代表版本与阈值 |
 | **支持** | 代码路径存在且离线测试覆盖，但没有当前版本的真机证据 |
 | **预期** | 按发布说明/代码形态推断，未验证；不要据此承诺 |
 | **未验证** | 没有证据，也没有代码路径保证 |
@@ -29,10 +30,13 @@
 | `@deepseek-ai/dsh-tools` | `0.4.0-alpha.1` | 已实测（历史基线） | peer 范围同左；当时 devDependencies 固定 `0.4.0-alpha.1`；alpha 兼容验证（EVIDENCE §77） |
 | `@deepseek-ai/dsh-tools` | `0.3.0-rc.5` | 已实测（历史基线） | peer 旧范围 `>=0.2.2-rc.1 <0.4.0-0`；devDependencies 当时固定 `0.3.0-rc.5`；rc.3 → rc.5 包内容仅 `package.json` 版本变化（EVIDENCE §76） |
 | `@deepseek-ai/schemastery` | `3.21.0` | 已实测（当前基线） | peer `>=3.19.0 <4`；devDependencies 固定 `3.21.0`；随 dsh 0.4.0-rc.1 引入（3.20.2-alpha.3 为 alpha.1 历史基线） |
-| cua-driver | `0.23.2` | 已实测（基线） | 旧请求/响应形态；无 `mcp` 子命令 → transport 回退每次固定 argv `call`；像素缩放不能整窗；modifier drag 不读取（走私有） |
-| cua-driver | `0.52.13` | 已实测（canary） | 默认 markdown、session 归属、capture-only、原生 modifier drag、公开 `mcp --socket` 持久 stdio（Windows 默认 transport）、`hold_ms` schema 拒绝 |
-| cua-driver | `0.53.x` | 预期 | 按发布说明预留 `screenshot_frame`/flat window；未真机验证 |
-| cua-driver | `0.87.0` | 适配层三轮隔离 canary（未默认支持/未覆盖安装） | 工具面变化：移除 `zoom/verify_state/move_cursor/hotkey`；适配层完成 MCP 串行化、CLI `--socket`、`hotkey→press_key`、`move_cursor→hover`、`zoom` 本地 PNG 裁剪 + `from_zoom` 1:1 映射、`verify_state` 本地只读谓词等价（独立 session 不替换快照 token）、`foreground_changed/background_occluded` 归一化、`bring_to_front` 十六进制 HWND 归一化、`type_text` 前台预激活；隔离 canary 1 轮 24/24、`verify-runtime` 18/18、3 轮 72 项全矩阵先 69/72 → §98 在 PTC `paste` 加 `clipboard_write` 后 400ms 有界沉降再 Ctrl+V 后 **72/72 PASS**（default 21/21、default-ptc 15/15、ablation 36/36），局部复核 verify 语义/wait_for/截图/token 保持与 `default` 1 轮 12/12 通过（[EVIDENCE](EVIDENCE.md) §90/§93–§98；§97 根因：`ptc_paste` 失败为 Windows 剪贴板争用/WPF `CLIPBRD_E_CANT_OPEN`，非 0.87 press_key 丢键，0.52 对照亦复现；已缓解，长外部剪贴板锁 >400ms 仍可能失败）；未跑完整 oracle 41/L1/L2/真实应用/真实模型 |
+| cua-driver | `0.23.2` | 已实测（历史基线） | 旧请求/响应形态；无 `mcp` 子命令 → transport 回退每次固定 argv `call`；像素缩放不能整窗；modifier drag 不读取（走私有） |
+| cua-driver | `0.52.13` | 已实测（兼容基线，非默认） | 默认 markdown、session 归属、capture-only、原生 modifier drag、公开 `mcp --socket` 持久 stdio（Windows 默认 transport）、`hold_ms` schema 拒绝；2026-12-29 起默认切到 0.87.0，0.52.13 保留为兼容/回退基线 |
+| cua-driver | `0.53.1` / `0.70.0` / `0.77.0` | 已实测（代表版本） | 旧工具面（hotkey/move_cursor/zoom/verify_state/set_agent_cursor_theme 可用）；0.79 前 MCP 允许并发 id 配对：三版本 `default` 1 轮 12/12 PASS、hover/verify/hotkey 烟测通过（EVIDENCE §102） |
+| cua-driver | `0.79.0`–`0.85.x` | 已实测（0.85.0 代表；0.79 起需串行） | 旧工具面 + 0.79 起 MCP `tools/call` busy 门禁（0.77/0.78 无，0.79 源码新增；插件 `serializeMcp` 从 0.79.0 启用）；0.85.0 `default` 12/12、`verify-runtime` 18/18、`background_text` 3/3（0.85+ 需 `type_text` 前台预激活） |
+| cua-driver | `0.86.0` | 已实测（过渡工具面） | 0.86 breaking：移除 `hotkey/move_cursor/zoom/set_agent_cursor_theme` 等旧工具，保留 `verify_state`，无 `hover`，`get_window_state` 无 `screenshot_format`；插件：MCP 串行、`press_key+modifiers` 映射、本地裁剪 `zoom`（不带 `screenshot_format`）、`type_text` 预激活、`hover` 明确 `[hover_unavailable]`；`default` 12/12、`verify-runtime` 18/18、from_zoom/background_text 3/3 通过（EVIDENCE §102） |
+| cua-driver | `0.87.0` | 已实测（默认驱动基线，2026-12-29 起） | 工具面：移除 `zoom/verify_state/move_cursor/hotkey`、新增 `hover` 与 `screenshot_format`；适配层完成 MCP 串行化、CLI `--socket`、`hotkey→press_key`、`move_cursor→hover`、`zoom` 本地流式 PNG 裁剪 + `from_zoom` 1:1 映射、`verify_state` 本地只读谓词等价（含 `untrusted_source`/可选 `null` 字段语义；独立 session 不替换快照 token、stop/dispose 收尾）、`foreground_changed/background_occluded` 归一化、`bring_to_front` 十六进制 HWND 归一化、`type_text` 前台预激活、`paste` 400ms 沉降；3 轮 72 项全矩阵 **72/72 PASS**、`verify-runtime` 18/18、`probe-safety-runtime` 13/13、from_zoom/verify 会话真机通过（[EVIDENCE](EVIDENCE.md) §97/§98/§101/§102/§104）；**2026-12-29 升默认门禁**：`release-live` 81/81、CLI `verify-runtime` 18/18、oracle 40/41 + t13 SKIP、L1 插件 17/17（51/51）、L2 真实模型对比（见 EVIDENCE §105）；默认安装已切换（`packages/current`→0.87.0） |
+| cua-driver | 未逐个实测的中间/补丁版本 | 理论支持（未逐版实测） | 兼容区间内未逐一真机测试的版本（含 0.53–0.85 区间内未列出的补丁版）按 §4.3 能力阈值与代表版本行为推断支持，不等同于已实测；不再逐补丁版安排真机测试（EVIDENCE §103） |
 | Windows 10/11 x64 | 11 深度实测 | 已实测 | 前台锁、UIPI、XAML/WinUI、结构密码扫描、DPI；Windows 10 路径同源但未单独回归 |
 | macOS | — | 未验证 | 仅 0.1–0.2 有基础路径记录；近期未回归；需 Accessibility/Screen Recording |
 | Linux | — | 未验证 | 桌面/accessibility 栈差异大；不在承诺范围 |
@@ -110,16 +114,18 @@
 |---|---|---|---|---|
 | `treeFormat` | ✅ | ✅（默认 markdown，必须显式） | ✅ | `mapRequest` |
 | `flatWindow` | ❌ | ✅ | ✅ | 元数据标志，运行时未消费 |
-| `screenshotFrame` | ❌ | ❌ | 预期 | 元数据标志，运行时未消费 |
+| `screenshotFrame` | ❌ | ❌ | ✅（0.53 起；0.87 不设） | 元数据标志，运行时未消费 |
 | `dragModifier` | ❌ | ✅ | ✅ | drag 引擎选择 |
 | `pointerCapture` | ❌ | ✅ | ✅ | 像素动作预检 |
 | `captureOnly` | ❌ | ✅ | ✅ | capture 读形态 |
-| `moveCursorScreen` | ❌ | ✅ | ✅ | hover/滑行坐标 |
+| `moveCursorScreen` | ❌ | ✅ | ✅ | hover/滑行坐标（0.86+ false） |
 | `frameSpace` | `screen` | `screen` | 首次响应校准 | `normalizeElement` |
 | `clickHold` | ❌（已知版本为 false） | ❌（schema 不接受 `hold_ms`） | 预期（未知版本学习） | `hold_ms` 选项诊断 |
 | `zoomMime` | ✅ | ✅ | ✅ | 元数据，运行时未消费 |
 
 > `flatWindow`/`screenshotFrame`/`zoomMime` 当前只写入能力信息，不被运行时分支读取；不要把它们当行为开关。`hold_ms` 已知版本返回 `[click_hold_unavailable]`（工具错误码 `CLICK_HOLD_UNAVAILABLE`；PTC 侧映射为 `CAPABILITY_OPTION_UNAVAILABLE`），不会退化为普通点击。
+
+行为能力标志（按版本推断 + 自适应）：`serializeMcp`（0.79+ 串行 MCP `tools/call`）、`typeTextPreflight`（0.85+ 前台 `type_text` 先 `bring_to_front`，规避激活丢首字符）、`hotkeyTool`/`moveCursorTool`/`zoomTool`/`cursorThemeTool`（<0.86 为 true；0.86+ 移除对应旧工具）、`hoverTool`/`screenshotFormatArg`/`v087`（0.87+）、`verifyStateTool`（<0.87 true，0.87+ 改本地只读等价）。详细映射见 [DRIVER-SDK](DRIVER-SDK.md) §3。
 
 ### 4.3 版本阈值与 profile
 
@@ -127,7 +133,11 @@
 |---|---|
 | `>=0.39.0` | 原生 drag modifier |
 | `>=0.52.0` | pointer capture、capture-only、`move_cursor` 屏幕坐标；MCP transport 可用（按 `mcp` 子命令实测回退） |
-| `>=0.53.0` | flat window、screenshot frames、profile `latest`（0.87+ 不设 screenshotFrame；设 `v087` 工具面/串行化标志） |
+| `>=0.53.0` | flat window、screenshot frames、profile `latest`（0.87+ 不设 screenshotFrame） |
+| `>=0.79.0` | `serializeMcp=true`（live transport 拒绝并发 `tools/call`：`A call is in progress`） |
+| `>=0.85.0` | `typeTextPreflight=true`（前台 `type_text` 激活丢首字符，先 `bring_to_front`） |
+| `>=0.86.0` | 工具面整合：`hotkeyTool/moveCursorTool/zoomTool/cursorThemeTool=false`、`moveCursorScreen=false`；`verify_state` 仍在；无 `hover`、无 `screenshot_format` |
+| `>=0.87.0` | `v087=true`：`hoverTool/screenshotFormatArg=true`、`verifyStateTool=false`、`flatWindow=true`、`screenshotFrame=false`、profile `modern` |
 | `<0.39.0` | profile `legacy` |
 
 `driverProfile` 显式覆盖版本推断：`legacy` 清空现代标志；`latest` 启用全部；`auto` 按 `--version`/环境推断并学习。显式档位优先于 `CUA_DRIVER_PROFILE`；`CUA_DRIVER_VERSION` 优先于 `--version`。
@@ -196,7 +206,9 @@ node tests/live-action.e2e.mjs 3
 
 ## 8. 已知不兼容/风险
 
-- cua-driver 0.53 未真机验证；`screenshot_frame` 只按发布说明预留。
+- cua-driver 已实测代表版本：0.23.2（历史基线）、0.52.13（兼容基线）、0.53.1、0.70.0、0.77.0、0.85.0、0.86.0、0.87.0（默认驱动，2026-12-29 起；EVIDENCE §102/§105）；兼容区间内未逐一真机实测的版本（含 0.53–0.85 区间内未列出的补丁版）按能力阈值与代表版本行为**理论支持**（theoretical support），不宣称逐版实测、不承诺逐版真机验证；不再逐补丁版安排真机测试（EVIDENCE §103）。
+- 0.86.0 已移除 `move_cursor` 且 0.87 才提供 `hover`：该版本 `computer_hover` 返回明确 `[hover_unavailable]`，`glideCursor` 跳过装饰移动；需要 hover 请用 0.87+ 或 <0.86 驱动。
+- 0.87.0 自 2026-12-29 起为默认驱动（升默认门禁与安装切换见 EVIDENCE §105）；0.52.13 保留为兼容基线，回退/升级步骤见 §7；默认切换不自动 tag/npm publish/部署。
 - 0.52 的截图与 `window_bounds` 仍可能差 1–2px；精确像素任务用 `screen_zoom + from_zoom`。
 - 0.23.2 混合 DPI 像素点击有实测偏差（A7）；element 路径可靠；CLI 回退路径每次调用 spawn 一个进程，延迟高于 MCP 持久路径。
 - dsh 0.2.2 没有 `toolFilter`；委派工具集无法按调用限制。

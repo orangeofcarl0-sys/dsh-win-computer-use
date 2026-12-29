@@ -157,7 +157,7 @@ screen_observe ──► 快照（默认 TTL 60s）──► 动作（element �
 | Linux | — | ◻ 未验证 |
 | Node.js | `>=22.18.0` | ✅ |
 | dsh | `>=0.2.2-rc.1 <0.4.0-0 \|\| >=0.4.0-alpha.1 <0.5.0-0` | ✅ 基线 `0.4.0-rc.1`（官方 CU 0.4.0-rc.1 基础验证；alpha.1 历史基线；0.2.2/0.3 路径保留；EVIDENCE §81） |
-| cua-driver | `0.23.2` 基线 / `0.52.13` canary | ✅ 两者均实测；`0.53` 预期未验证 |
+| cua-driver | `0.87.0` 默认 / `0.52.13` 兼容基线 / `0.23.2` 历史基线 | ✅ `0.87.0` 为默认驱动（2026-12-29 起，完整门禁见 EVIDENCE §105）；中间代表版本 `0.53.1`/`0.70.0`/`0.77.0`/`0.85.0`/`0.86.0` 实测；兼容区间内其余未逐版实测版本按能力阈值理论支持（EVIDENCE §102/§103） |
 | 模型 | 工具调用；native/zoom 需 image | ✅ |
 
 macOS 与 Linux 均按未验证处理：macOS 只有 0.1–0.2 时期的基础路径记录，近期未回归；Linux 不在承诺范围。完整矩阵、驱动能力标志与升级/回退步骤见 [COMPATIBILITY](docs/COMPATIBILITY.md) 与 [DRIVER-SDK](docs/DRIVER-SDK.md)。
@@ -178,7 +178,7 @@ Windows-first Computer Use plugin for the DeepSeek Harness: 25 tools (24 desktop
 - **Snapshots are per-Agent singletons** (`RuntimeState` + `AsyncLocalStorage`): a full observe inside one Agent replaces that Agent's `snapshot_id`; other Agents/sub-agents are isolated; `query` is read-only and clears the old action snapshot.
 - **Honest boundaries**: Windows is the deep-tested target; macOS and Linux are unverified (macOS has only 0.1–0.2-era basic-path records). Delegation tool restriction is not available on dsh 0.2.2 (`startActivation` has no `toolFilter`), so the sub-agent may have parent-level capabilities; the receipt says so.
 
-**Install**: install cua-driver (0.23.2 baseline; 0.52.13 canary tested; 0.53 expected), then `npm install dsh-win-computer-use` (or `dsh plugin add dsh-win-computer-use`); see [docs/INSTALL.md](docs/INSTALL.md). Defaults: `ttlMs: 60000`, `deliveryMode: auto`, `surfaceMode: dispatcher`; full reference in [docs/CONFIGURATION.md](docs/CONFIGURATION.md).
+**Install**: install cua-driver (0.87.0 default since 2026-12-29; 0.52.13 compatible baseline; 0.23.2 historical baseline; other compatible-range versions are theoretically supported unless individually tested), then `npm install dsh-win-computer-use` (or `dsh plugin add dsh-win-computer-use`); see [docs/INSTALL.md](docs/INSTALL.md). Defaults: `ttlMs: 60000`, `deliveryMode: auto`, `surfaceMode: dispatcher`; full reference in [docs/CONFIGURATION.md](docs/CONFIGURATION.md).
 
 Derived from [988hj7tczd-oss/dsh-computer-use](https://github.com/988hj7tczd-oss/dsh-computer-use) (MIT); see [Acknowledgements](#出处与致谢).
 

@@ -311,4 +311,4 @@ index.js（组合根：配置、宿主注册、PTC 桥接、生命周期 hook）
 
 - **Phase 3 调用链**：`serializeMcp` 为 0.87 协议必需，保持不变；`lazy start_session` 因默认 `cursorTheme:'cua.default'` 与 apply 即下发主题/首动作零延迟契约耦合，且未测出明确收益，暂不实施；observe 的 `driverAccess` 30s 进程级缓存/调用顺序保持不动（见 EVIDENCE §101 测量结论）。
 - **Phase 5 sidecar 合并与轨迹异步**：默认仅 `passwordScan` 一个常驻 sidecar，其余 helper 默认 off/按需；合并会耦合生命周期/超时/失败隔离，收益不足。轨迹默认关闭时零开销，开启时同步追加保持顺序/崩溃可见性。两者暂不实施；重新评估门槛：同时常驻 ≥2 个 sidecar 或轨迹单次 append 阻塞可测。
-- **0.87 晋级边界**：0.87 仍非默认驱动；完整 3 轮矩阵/verify-runtime/safety 通过结果记录在 EVIDENCE §101，后续如需将 0.87 升默认仍须按发布门禁单独决策，不自动 tag/publish/部署。
+- **0.87 晋级结果（2026-12-29）**：0.87.0 已完成升默认门禁并成为默认驱动（隔离门禁 `release-live` 81/81、CLI `verify-runtime` 18/18、oracle 40/41 + t13 SKIP、L1 插件 17/17（51/51）、L2 真实模型 form/scroll/visual ×3 见 EVIDENCE §105；本地 verify 增加 `untrusted_source`/可选 `null` 字段语义，EVIDENCE §104）；`packages/current` 已切到 0.87.0，0.52.13 保留为兼容/回退基线；不自动 tag/publish/部署。

@@ -2374,3 +2374,78 @@ L1 汇总：**本插件 17/17 PASS；官方 15/17 PASS**。官方两处失败分
   - 决策：`serializeMcp` 为 0.87 daemon 协议必需保持不变；`check_permissions` 为信息性权限面（非门禁），但受 30s TTL/串行队列影响首轮约 +1s，调整调用顺序不减少总等待、延长 TTL 会延长高完整性变化后的权限面陈旧期，均需产品语义决策，本轮不盲改；`lazy start_session` 因默认 `cursorTheme:'cua.default'` 与 apply 即下发主题/config.plumbing B9/首动作零延迟契约耦合，且空闲成本约 27MB/30 线程，收益未超过契约变更风险，继续延后并记录。
 - **边界 5/6 文档与基线卫生**：`docs/STRUCTURE-REVIEW.md` 新增 §13（边界清理与延后决策）；`tests/docs.facts.json` `lastVerified` 2026-12-28→`2026-12-29`；`docs/TESTING.md` 同步 H5/C5/G4/RS11/D 检查覆盖；TOOLS/PTC/ERRORS/CONFIGURATION/SECURITY/ARCHITECTURE/RUNTIME-PIPELINE 已同步。
 - 检查：离线 `npm test` exit 0（**42 套 / 1512 项 / 0 失败**）；`npm run check` exit 0（语法 **125/125**、docs:check 16、tasks 907）；`npm pack --dry-run --json` **131 文件**；`git diff --check` 通过。临时探针/测试报告复核后按精确文件名删除；未改用户 `~/.dsh`/web profile，未 tag/npm publish/部署。
+
+
+## 102. 2026-12-29 中间代表版本驱动兼容（默认驱动仍 0.52.13）
+
+- 范围：按“中间代表性版本也兼容、暂不变默认驱动”决策，补齐 0.53–0.87 代表版本能力边界并真机 canary；默认驱动保持 0.52.13（安装 daemon PID 43988 未覆盖），工具面 25/配置键 39/schema/默认值不变；本轮未 commit/push。
+- **能力边界结论（源码 + 真机）**：
+  - `0.53.1` / `0.70.0` / `0.77.0`：旧工具面（`hotkey/move_cursor/zoom/verify_state/set_agent_cursor_theme` 可用），MCP 并发 `tools/call` 按 id 配对可用（0.77.0 实测不串行 12/12）。0.78 源码无 `A call is in progress`，0.79.0 `live/transport.rs` 新增该 busy 门禁 → `serializeMcp` 阈值 **0.79.0**（不是 0.87/0.86；0.85.0 未串行实测 `ax_full` 与 5 个 PTC 用例失败，串行后 12/12）。
+  - `0.79.0–0.85.x`：旧工具面 + MCP 必须串行；0.85.0 前台 `type_text` 在目标原本非前台时激活丢首字符（WPF 实测 `BG-OK` → `-OKaSEED`，修复前 2/3），`typeTextPreflight` 阈值 **0.85.0**（`cuaDeliver` 先 `bring_to_front` 再输入），修复后 3/3。
+  - `0.86.0`：breaking 整合工具面（0.86 源码 `removed_tool_docs_test.rs` / `os_backend/schema.rs`）：移除 `hotkey/move_cursor/zoom/set_agent_cursor_theme`、`right_click/double_click` 等旧工具；`press_key` 已带 `modifiers`；无 `hover`（0.87 才加）；`verify_state` 仍在；`get_window_state` 尚无 `screenshot_format`（传入判 unknown argument）。插件按 0.86 边界处理：MCP 串行（0.79+）、`hotkey→press_key+modifiers`、本地裁剪 zoom 不传 `screenshot_format`、`type_text` 预激活（0.85+）、`verify_state` 走驱动、跳过 `set_agent_cursor_theme`、`computer_hover` 返回明确 `[hover_unavailable]` 且 `glideCursor` 跳过装饰移动。
+  - `0.87.0`：新增 `hover`、移除 `verify_state`、新增 `screenshot_format`；`v087` 组（`hoverTool/screenshotFormatArg=true`、`verifyStateTool=false`、回执归一化/预激活）保持，默认仍不变。
+- **代码改动**：
+  - `lib/driver/capabilities.js`：新增 `hoverTool`（0.87+）、`cursorThemeTool`（<0.86 true）、`typeTextPreflight`（0.85+）、`screenshotFormatArg`（0.87+）；`serializeMcp` 阈值改为 0.79+；`hotkeyTool/moveCursorTool/zoomTool/cursorThemeTool` 在 0.86+ 置 false；`mapToolRequest` 改按 `hotkeyTool===false` 映射 `hotkey→press_key(modifiers)`、按 `hoverTool===true` 映射 `move_cursor→hover`（0.86 的 `move_cursor` 不映射到不存在的 hover）。
+  - `lib/index.js`：apply 的主题下发在能力探测后跳过 `cursorThemeTool===false`（0.86+ 不再每次 apply 发一次必败的 `set_agent_cursor_theme`）；`config.plumbing` B9 仍通过。
+  - `lib/human.js`：`glideCursor` 在无 `move_cursor` 且无 `hover`（0.86）时直接跳过装饰移动。
+  - `lib/ops.js`：`hover` 在 0.86 返回 `[hover_unavailable]`（提示改用 click 或升级 0.87+）；`ensureCaptureContext` 仅 `hoverTool` 时调用；另修复既有 payload 缺陷：有精确 `pid/window_id` 时只传 `target`（不再与 `scope` 混用；0.52/0.70/0.85 驱动此前会拒绝 `target cannot be combined with legacy scope, pid, or window_id fields`），该修复同时惠及默认 0.52.13。
+  - `lib/cua.js`：`foregroundInputPreflight` 改读 `caps.typeTextPreflight`（0.85+）。
+  - `lib/observe.js`：本地裁剪 `screen_zoom` 仅 `screenshotFormatArg===true` 时传 `screenshot_format:"png"`（0.86 不传）。
+  - 测试：`tests/driver.capabilities.mjs` C5 并入 0.53.1/0.70/0.77/0.79/0.85/0.86/0.87 能力断言与 hotkey/move_cursor 映射；`tests/tools.smoke.mjs` F1 改为断言精确窗口只传 target 不混用 scope；`tests/delivery-chain.smoke.mjs` caps87 加 `typeTextPreflight`（计数保持 42 套 / 1512 项）。
+- **真机隔离 canary（各版本独立 zip + SHA-256 校验 + 独立 daemon/pipe；临时目录 `%TEMP%/cua-driver-compat-20261229`，结束后全部停止/删除）**：
+  - `0.53.1`（sha256 `77d218ca...32b9db`，daemon PID 74948，pipe `\\.\pipe\cua-driver-0531-compat`）：`probe-plugin-perf --profiles default --rounds 1` **12/12 PASS**（cleanupFailures=0）；verify/hover/hotkey 烟测通过。
+  - `0.70.0`（sha256 `e3fdf2ad...e737e9`，PID 34556，pipe `cua-driver-0700-compat`）：`default` 1 轮 **12/12 PASS**；verify/hover/hotkey 烟测通过。
+  - `0.77.0`（sha256 `f5ccabec...3ff68f1`，PID 81564，pipe `cua-driver-0770-compat`）：不串行 `default` 1 轮 **12/12 PASS**；verify/hover/hotkey 烟测通过（确认 0.79 才是串行边界）。
+  - `0.85.0`（sha256 `1e351a02...d39a13bc`，PID 6576，pipe `cua-driver-0850-compat`）：串行 + 预激活后 `default` 1 轮 **12/12 PASS**、`background_text` **3/3 PASS**、`verify-runtime` **18/18 PASS**（驱动原生 zoom 路径）、verify/hover/hotkey 烟测通过。
+  - `0.86.0`（sha256 `26f2ff7e...371a87f1`，PID 42500，pipe `cua-driver-086-compat`）：修复后 `default` 1 轮 **12/12 PASS**、`background_text` **3/3 PASS**、`verify-runtime` **18/18 PASS**（本地流式裁剪 `screen_zoom`）、`probe-from-zoom` marker clicked、verify 走驱动 **satisfied**、`computer_key ctrl+a` 成功、click 命中 `clicks=1`、`computer_hover` 返回 `[hover_unavailable]`。
+  - `0.87.0`（sha256 `bb884812...29194d`，PID 69336，pipe `cua-driver-087-compat`）：改动后回归 `default` 1 轮 **12/12 PASS**（cleanupFailures=0）；verify satisfied、hover/ctrl+a 烟测通过（此前 §101 完整 3 轮 72/72 仍为全量记录）。
+  - 清理：逐版本 `stop --expected-pid` 停止 daemon，删除临时目录；确认仅安装的 0.52.13（PID 43988）仍在运行，无残留 fixture/sidecar；临时报告按精确文件名清理。
+- 边界：0.53–0.85 的每个补丁版未逐一真机覆盖（按能力阈值与 0.53.1/0.70/0.77/0.85/0.86/0.87 代表版本覆盖）；0.86 无 hover 为上游移除后尚未新增（显式不可用，不静默失败）；默认驱动仍 0.52.13，未切换 0.87；未跑各中间版本的全量 oracle/L1/L2。
+- 检查：离线 `npm test` exit 0（**42 套 / 1512 项 / 0 失败**）；`npm run check` exit 0（语法 **125/125**、docs:check 16、tasks 907）；`npm pack --dry-run --json` **131 文件**；`git diff --check` 通过。
+
+
+## 103. 2026-12-29 未逐版实测版本“理论支持”声明与代表版本综合评估
+
+- 决策：不再逐补丁版下载/启动驱动做真机 canary；兼容区间内未逐一真机测试的中间/补丁版本，按 `lib/driver/capabilities.js` 版本阈值与已实测代表版本行为声明**理论支持（theoretical support）**，不宣称逐版实测、不承诺逐版真机验证；出现版本偏差时按新边界补代表版本与阈值。已实测代表版本清单保持 0.23.2、0.52.13（默认基线）、0.53.1、0.70.0、0.77.0、0.85.0、0.86.0、0.87.0（§102）。
+- 文档同步：`docs/COMPATIBILITY.md` 支持级别新增“理论支持”、总矩阵新增“未逐个实测的中间/补丁版本”行、§8 风险条目改为理论支持声明；`docs/DRIVER-SDK.md` 状态行同步；默认驱动仍 0.52.13，工具面 25 / 配置键 39 / schema / 默认值不变；本轮未改代码、未 commit/push。
+- 代表版本综合评估（基于 §97–§102 真机记录，非逐项同基准计时 benchmark）：
+  - **0.87.0 综合最好**：插件可用能力最完整（`hover`、`screenshot_format`、`flatWindow`/`modern` profile、新版坐标/回执归一化、本地 `verify_state` 只读等价），验证覆盖最深（3 轮 72/72、`verify-runtime` 18/18、`safety` 13/13），`ptc_paste` 剪贴板争用已用 400ms 有界沉降缓解（非 0.87 独有）；代价是本地 verify 在异常/超限时保守 unknown、MCP 需串行；未跑完整 oracle 41/L1/L2/真实应用/真实模型，且仍非默认。
+  - **0.85.0 是旧完整工具面一代最佳**：保留原生 `hotkey/move_cursor/zoom/verify_state/set_agent_cursor_theme`，插件已适配 0.79+ 串行与 0.85+ `type_text` 预激活；`default` 12/12、`verify-runtime` 18/18、`background_text` 3/3，无 0.86 的 hover 缺口；适合需要原生 verify/zoom 且不引入 0.87 本地等价与新工具面的场景。
+  - **0.86.0 不建议作为目标版本**：过渡工具面已移除 `move_cursor`/`hotkey`/`zoom`/主题工具且尚无 `hover`，`computer_hover` 只能明确 `[hover_unavailable]`；仅保留兼容。
+  - **0.53.1/0.70.0/0.77.0 仅兼容价值**：旧工具面、无 0.79+ 串行门禁（0.77 实测不串行 12/12）但年代较早、本轮只有 default 12/12 + 三项烟测，未复跑 verify-runtime/safety/全矩阵；除非已有环境锁定，否则无优先理由选用。
+  - **0.52.13（默认）**：保持默认基线与最完整历史证据，但工具面较旧，不再新增功能；hover payload 修复同时惠及该版本（§102）。
+- 检查：`node tests/docs.check.mjs` 通过（16 项）；`git diff --check` 通过。
+
+
+## 104. 2026-12-29 0.87 升默认门禁暴露的本地 verify_state 语义缺口：可选 null 字段与 untrusted_source
+
+- 背景：在 0.87.0 隔离 daemon 上运行升默认门禁 `evals/release-live.mjs` 首轮 **78/81**（runtime 18/18、features 17/17、safety 13/13、notepad 30/33），3 处失败均为 `notepad` 的 `verify(自输入文本=不可信证据)`：本地 verify 返回 `unknown(invalid_predicate)`，期望 `/untrusted/`；同时该检查暴露本地 verify 对 0.52 `verify_state` 的两项语义缺口。
+- 0.52.13 语义校准（安装驱动 PID 43988 + 当前 Notepad `LIVE-E2E-232195.txt` 窗口只读 raw `verify_state`；不改产品外状态、不打断桌面）：
+  - `element {selector:{role:"Button",label_contains:"关闭标签页"}, exists:true, enabled:true, selected:null, value_equals:null}` → **satisfied**（可选字段 `null` 按缺省处理；`Text`/`TabItem` 同样 satisfied）。
+  - `selector {role:"Document"}` → `unknown(untrusted_source)`，observed `{"matches":1}`；本地化 `role:"文档"` 与不存在的 `role:"Edit"` 在含不可信区域的窗口 → `unknown(untrusted_source)`，observed `{"contains_untrusted_region":true,"elements_complete":false,"matches":0}`；可信 `Button`/`Text` 匹配仍 satisfied。
+  - 结论：驱动 `verify_state` 只把 trusted element 作为证据，文档正文（Document/TextArea）属于不可信区域，不能作为自输入文本的验证证据；`null` 可选字段等价于未提供。
+- 修复（`lib/verifyLocal.js`）：
+  - `presentKeys` 过滤 `undefined`/`null`（顶层/window/bounds/element/selector 一致，字段读取用 `!= null` 归一为 `undefined`，`bounds.tolerance_px:null` 按默认 0）；对齐驱动 Option 反序列化。
+  - `isUntrustedElement` 识别 canonical `document` 与 `isDocumentRole`（Document/AXTextArea/TextArea）；`evaluateLocalElement` 先分 matches/trustedMatches：命中不可信元素 → `unknown(untrusted_source)` + `{"matches":N}`；窗口存在不可信元素但无可信匹配（缺失无法证明）→ `unknown(untrusted_source)` + `{"contains_untrusted_region":true,"elements_complete":false,"matches":0}`；既无命中也无不可信区域才 `unknown(observation_unavailable)`；可信匹配仍按 enabled/value_equals/selected 三态求值（unsupported 语义不变）。
+- 离线守门：`tests/tools.smoke.mjs` stub 增加 `CUA_OPS_MODE=local-untrusted` Document 元素；B1/B4 并入断言（null 可选字段 satisfied；`文档` selector / `Document` / 不可信窗口无匹配 → `untrusted_source`；可信 Button 仍 satisfied；计数保持 42 套 / 1512 项）。`node tests/tools.smoke.mjs` 通过；`npm test` exit 0（2026-12-29 在本轮工作树复跑）。文档同步 `docs/TOOLS.md`、`docs/DRIVER-SDK.md`、`docs/RUNTIME-PIPELINE.md`、`docs/TESTING.md`。
+- 0.87 复核：`evals/release-live.mjs` 重跑 **81/81**（runtime 18/18、features 17/17、safety 13/13、notepad 33/33；报告 `%TEMP%/canary087-default-release-live-r2.json`）；3 次 `verify(自输入文本=不可信证据)` 均返回 `status=unknown reason=untrusted_source`。Notepad 残留测试标签按精确 PID 的 `CloseMainWindow()` 关闭（未按进程名杀），隔离 daemon PID 36520 保持运行供后续门禁（§105）。
+
+
+## 105. 2026-12-29 cua-driver 0.87.0 升默认：隔离门禁、本机安装切换与最终校验
+
+- 范围/决策：按用户“0.87.0 可考虑作为默认”与“先跑门禁再切默认”的选择，先在**不触碰本机 0.52.13 安装/daemon（PID 43988）**的前提下，用隔离 0.87.0 daemon 完成剩余门禁；全部通过后再同步文档默认基线并把本机 `packages/current` 切到 0.87.0。工具面 25 / 配置键 39 / schema / 默认值不变；未改用户 `~/.dsh`/web profile；本轮未 commit/push/tag/npm publish/部署。
+- 隔离 0.87.0 环境：下载官方 `cua-driver-rs-0.87.0-windows-x86_64.zip` 到 `%TEMP%/cua-driver-087-default-20261229`，SHA-256 `bb8848127a1712ce7dba7a259a274a4aa01d6d0bcec3b62d6ab1cd298b29194d` 与 checksums 一致；解压后启动独立 daemon PID 36520，socket `\\.\pipe\cua-driver-087-default-test`（`--pid-file` 同临时目录）；插件进程注入 `CUA_DRIVER_BIN`/`CUA_DRIVER_SOCKET`。期间本机 0.52.13（PID 43988）保持运行。
+- **隔离 0.87.0 门禁结果（当前工作树）**：
+  - `evals/release-live.mjs`：**81/81 PASS**（runtime 18/18、features 17/17、safety 13/13、notepad 33/33；报告 `%TEMP%/canary087-default-release-live-r2.json`）；首轮 78/81 的本地 verify 语义缺口与修复见 §104；Notepad 残留测试标签按精确 PID 的 `CloseMainWindow()` 关闭（未按进程名杀）。
+  - CLI `CUA_DRIVER_TRANSPORT=cli node verify-runtime.mjs`（注入隔离 0.87）：**18/18 PASS**（只读 T3 Code 窗口；显式 `--socket`）。
+  - 全量 oracle `node evals/verify-oracles.mjs`：**40/41 PASS + t13 SKIP**（S1 10/10、S2 5/5、S3 25/26 + 1 SKIP、S4 16/17 + 1 SKIP；0 FAIL/ENV/dirty；日志 `evals/verify-runs/2026-12-29T03-39-50`）。首次全量 38/41 + 3 ENV：p01（Chrome 冷启动新窗未在 20s 内出现）、t11（Paint 首次形状菜单未就绪）、t13（网络 TLS 暂时中断）；随后单跑 p01/t11 均 PASS、t13 SKIP，再全量重跑得到上述干净结果。oracle 的 setup/simulate/oracle 为 PowerShell/任务脚本 + 真实应用（不经插件/驱动），这些波动为环境因素、非 0.87 差异；全量约 16 分钟。
+  - 官方对比 L1 `node evals/probe-cu-compare.mjs --cases all --arms official,plugin --rounds 3`（插件臂注入隔离 0.87.0；官方臂沿用当时官方 CUA 运行时）：插件 **17/17 用例（51/51 轮）PASS**（capabilities/discovery/ax_full/ax_diff/screenshot/element_actions/background_text/background_click/system_input/input_gap/coordinate_click/scroll/drag/select_text/paste/show_activate/error_semantics）；官方臂 **10/17 用例（30/51 轮）PASS**，失败为 `background_click` WPF 已知限制与 T3 Code 前台锁/`FOREGROUND_DENIED`（system_input/input_gap/coordinate_click/scroll/drag/paste）；fixtures `closed=108 forced=0`、clipboard 恢复全部成功；报告 `%TEMP%/canary087-default-l1.json`。
+  - 真实模型 L2 `node evals/probe-cu-compare-model.mjs --tasks form,scroll,visual --arms official,plugin --rounds 3 --timeout-min 6`（dsh 0.4.0-rc.1；路由 `opencode-go/deepseek-v4.1-flash`；key 仅运行时从本地 ZCode `provider_config.json` 读入子进程 env，未打印/未落盘；插件臂注入隔离 0.87.0）：**双臂各 9/9 PASS**（插件中位 wall form 28.8s / scroll 57.6s / visual 56.2s；官方 103.3s / 135.8s / 99.9s；无 ENV/FAIL；fixtures 全关；报告 `%TEMP%/canary087-default-l2.json`）。未跑综合任务 workflow/formflow/dualwin 与真实应用完整套件。
+  - 离线：`npm test` exit 0（42 套 / 1512 项 / 0 失败）；`npm run check` exit 0（语法 125/125、docs:check 16、tasks 907）；`git diff --check` 通过；`npm pack --dry-run --json` 131 文件。
+- **本机默认安装切换**：
+  - 复制 0.87.0 zip 解压内容到 `~/.cua-driver/packages/releases/0.87.0-x86_64-pc-windows-msvc`（7 个文件：`cua-driver.exe` sha256 `4b90fd6b...4f9d57`、`cua-driver-uia.exe`、`cua_driver_sdk.dll`、`cua_driver_node_runtime.node`、`cua_driver_abi.h`、LICENSE、THIRD_PARTY_NOTICES.md）；保留 `releases/0.52.13-x86_64-pc-windows-msvc` 与 `releases/0.23.2-x86_64-pc-windows-msvc` 不可变。
+  - 停止旧 daemon：0.52.13 `stop --expected-pid 43988`（确认进程退出、`status` 为 not running）；`packages/current` junction 由 `releases/0.52.13-x86_64-pc-windows-msvc` 重指到 `releases/0.87.0-x86_64-pc-windows-msvc`（`cmd /c mklink /J`；`%LOCALAPPDATA%/Programs/Cua/cua-driver/bin` junction 仍指向 `packages/current`，PATH/autostart 自动生效）。
+  - 启动与状态：`cua-driver autostart kick` 启动默认 daemon **PID 79056**，socket `\\.\pipe\cua-driver`；`cua-driver --version` **0.87.0**；`cua-driver status` running / permission mode standard；`cua-driver doctor` exit 0（binary/install dir/交互会话/UI Automation/EnumWindows 等 ok；existing-profile grant 未授予、remote debugging off 属信息项；doctor 提示上游 0.88.0 可用，未升级，保持 0.87.0 默认）。
+  - 安装后默认路径验证（无 `CUA_DRIVER_BIN`/`CUA_DRIVER_SOCKET` 注入）：`node verify-runtime.mjs`（MCP）**18/18 PASS**；`CUA_DRIVER_TRANSPORT=cli node verify-runtime.mjs` **18/18 PASS**；`probe-plugin-perf --profiles default,ablation --rounds 3` **72/72 PASS**（default 21/21、default-ptc 15/15、ablation 36/36；`cleanupFailures=0`、`clipboardRestoreFailures=0`；报告 `%TEMP%/canary087-default-installed-perf.json`；plugin 中位：default `ax_full` 868ms、`background_text` 2019.7ms、`coordinate_click` 1293.9ms；`ptc_paste` default-ptc 2987.7ms / ablation 2735.5ms）。
+  - 回退（未执行，仅记录）：`stop --expected-pid 79056` → `packages/current` junction 指回 `releases/0.52.13-x86_64-pc-windows-msvc` → `autostart kick`；0.52.13 保持为受支持兼容/回退基线。
+- 文档同步：README/INSTALL/COMPATIBILITY/DRIVER-SDK/MAINTAINING/WINDOWS/STRUCTURE-REVIEW/VERIFICATION/TESTING/TOOLS/RUNTIME-PIPELINE 默认基线更新为 0.87.0（0.52.13 兼容基线）；兼容区间未逐版实测版本保留理论支持声明（§103）。临时隔离 daemon 已停止，临时下载/解压目录 `%TEMP%/cua-driver-087-default-20261229` 与临时报告已清理；未改用户 `~/.dsh`/web profile。

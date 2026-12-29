@@ -273,9 +273,10 @@ verifyOnce(ctx, { pid?, window_id, expect, include_screenshot? }, cfg, runtime)
               -> 有元素谓词或 include_screenshot 时，用独立 session `${CUA_SESSION}-verify` 调 get_window_state
                  （stop/dispose 后首次使用先按需 start_session 重建验证会话；end_session 不触碰主会话）
                  （tree_format:"elements" 或 capture-only PNG；不替换主动作 session 的 element token）
-              -> parseLocalPredicate 严格校验（空 selector/未知字段/越界 tolerance 等 → invalid_predicate）
+              -> parseLocalPredicate 严格校验（空 selector/未知字段/越界 tolerance 等 → invalid_predicate；可选字段 null 视同缺省）
               -> evaluateLocalWindow / evaluateLocalElement：
-                  无匹配 exists:true → unknown(observation_unavailable)
+                  不可信区域（Document/TextArea）不参与匹配：命中不可信元素，或窗口含不可信区域且无可信匹配 → unknown(untrusted_source)
+                  可信元素无匹配 exists:true → unknown(observation_unavailable)
                   缺字段/不支持值（有效字段不足）→ unknown(unsupported_predicate)
                   enabled/value_equals 不符 → unsatisfied；窗口不存在 → unsatisfied
                   异常/观测失败 → unknown(observation_unavailable)

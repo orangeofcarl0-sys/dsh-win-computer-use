@@ -12,13 +12,13 @@
 | 操作系统 | Windows 10/11 x64 | Windows 是深度实测目标；macOS 与 Linux 未验证 |
 | Node.js | `>=22.18.0` | `package.json` 的 `engines` 与 `dsh.compatibility.node` |
 | dsh | `>=0.2.2-rc.1 <0.4.0-0 \|\| >=0.4.0-alpha.1 <0.5.0-0` | 当前实测基线 `0.4.0-rc.1`（0.2.2/0.3/0.4 alpha 路径保留）；宿主自带 `@deepseek-ai/dsh-tools 0.4.0-rc.1` 与 `schemastery 3.21.0`；EVIDENCE §81 |
-| cua-driver | `0.23.2` 基线 / `0.52.13` canary | 驱动 CLI 与 daemon 必须同版本；兼容层见 [DRIVER-SDK](DRIVER-SDK.md) |
+| cua-driver | `0.87.0` 默认（实测）/ `0.52.13` 兼容基线 / `0.23.2` 历史基线 | 驱动 CLI 与 daemon 必须同版本；兼容区间内未逐版实测的中间/补丁版本按能力阈值理论支持（见 [COMPATIBILITY](COMPATIBILITY.md) §1/§8）；兼容层见 [DRIVER-SDK](DRIVER-SDK.md) |
 | 图形会话 | 有可见窗口 | 无窗口时 `screen_observe` 会返回候选为空；headless 环境不适合桌面动作 |
 | 模型 | 支持工具调用 | `native`/`screen_zoom` 还要求当前模型声明 image 输入 |
 
 ## 2. 安装 cua-driver
 
-按 [trycua/cua](https://github.com/trycua/cua) 的官方说明安装。插件按以下顺序定位可执行文件：
+按 [trycua/cua](https://github.com/trycua/cua) 的官方说明安装。当前默认驱动基线为 **`0.87.0`**（2026-12-29 起；`0.52.13` 保留为兼容基线，`0.23.2` 为历史基线）。插件按以下顺序定位可执行文件：
 
 1. 环境变量 `CUA_DRIVER_BIN`（显式路径，优先级最高）；
 2. `PATH` 中的 `cua-driver` / `cua-driver.exe`；

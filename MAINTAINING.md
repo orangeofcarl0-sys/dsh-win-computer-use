@@ -29,7 +29,7 @@
 | 项 | 值 |
 |---|---|
 | 工作副本 | `<repo>`（Git 仓库，分支 `main`） |
-| cua-driver | `C:\Users\<user>\.cua-driver\packages\current\cua-driver.exe`（canary **0.52.13**；基线 0.23.2 在 `packages/releases/`；daemon 由 `autostart kick` 的 `serve` 持有；Windows 0.52+ 默认走 `mcp --socket` 持久 transport，旧驱动/初始化失败回退 CLI） |
+| cua-driver | `C:\Users\<user>\.cua-driver\packages\current\cua-driver.exe`（默认 **0.87.0**，2026-12-29 起；兼容基线 0.52.13 与历史基线 0.23.2 在 `packages/releases/`；daemon 由 `autostart kick` 的 `serve` 持有；Windows 0.52+ 默认走 `mcp --socket` 持久 transport，旧驱动/初始化失败回退 CLI） |
 | dsh | 全局 `0.4.0-alpha.1`（自带 `@deepseek-ai/dsh-tools 0.4.0-alpha.1` / `schemastery 3.20.2-alpha.3`）；兼容范围 `>=0.2.2-rc.1 <0.4.0-0 \|\| >=0.4.0-alpha.1 <0.5.0-0` |
 | 重启 harness | 本机脚本（不入库）；把当前 boot 的 tokened URL 落盘 |
 | URL/token | `~/.dsh/web-latest.log` 最后一条 |
@@ -45,7 +45,7 @@
 
 ```powershell
 # 安装指定版本（官方 installer；版本 pin 走环境变量）
-$env:CUA_DRIVER_RS_VERSION = "0.52.13"
+$env:CUA_DRIVER_RS_VERSION = "0.87.0"
 powershell -NoProfile -ExecutionPolicy Bypass -File <install.ps1>
 
 # installer 若在临时目录清理阶段中止：版本目录已装好，手动完成切换
@@ -53,13 +53,13 @@ cua-driver stop
 # current 是 junction：先删链接，再指向新版本（不要删 releases 目录）
 cmd /c rmdir "$env:USERPROFILE\.cua-driver\packages\current"
 cmd /c mklink /J "$env:USERPROFILE\.cua-driver\packages\current" `
-  "$env:USERPROFILE\.cua-driver\packages\releases\0.52.13-x86_64-pc-windows-msvc"
+  "$env:USERPROFILE\.cua-driver\packages\releases\0.87.0-x86_64-pc-windows-msvc"
 cua-driver autostart kick
 ```
 
 - **CLI 与 daemon 必须一起升级**；contract 不匹配会明确报 `contract version X does not match SDK Y`，插件给同步升级指引。
 - 升级后顺序：`cua-driver --version` → `cua-driver status` → `cua-driver doctor` → `node verify-runtime.mjs`（MCP）→ `CUA_DRIVER_TRANSPORT=cli node verify-runtime.mjs` → `node evals/probe-driver-shape.mjs` → `probe-modifier` / `probe-combo-foreground` / `probe-private-drag` / `probe-from-zoom` / `probe-native-freshness` → t11/t14/t15/t17。
-- 回退：重新 pin 0.23.2 安装，或把 `current` junction 指回 `releases/0.23.2-x86_64-pc-windows-msvc`，再 `stop` + `autostart kick`。
+- 回退：把 `current` junction 指回 `releases/0.52.13-x86_64-pc-windows-msvc`（兼容基线；更早可指回 `releases/0.23.2-x86_64-pc-windows-msvc`），再 `stop --expected-pid <精确 PID>` + `autostart kick`。
 - 插件侧回退：配置 `driverProfile: legacy`（不发 `tree_format`、私有 modifier drag）；原生 drag 异常时 `dragEngine: private`；`CUA_DRIVER_TRANSPORT=cli` 强制旧 CLI 路径。
 - 每个版本目录不可变；不要覆盖 `releases/<version>/`，也不要把测量产物提交。
 
