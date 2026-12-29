@@ -10,7 +10,8 @@
  *   node evals/probe-cu-compare-model.mjs --tasks form,scroll,visual,workflow,formflow,dualwin --arms official,plugin --rounds 3 --timeout-min 6
  *   node evals/probe-cu-compare-model.mjs --tasks form --arms official,plugin --rounds 1
  * 报告：evals/headless-runs/cu-compare/<stamp>-l2.json（gitignore）；stdout 摘要。
- * 退出：0 探针完成（含任务 FAIL/ENV 记录），1 致命基础设施错误。
+ * 退出：默认 0 探针完成（含任务 FAIL/ENV/MODEL_TIMEOUT 记录），1 致命基础设施错误；
+ *       --strict：存在 FAIL → 1，仅存在 ENV 或 MODEL_TIMEOUT → 2。
  */
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -31,6 +32,7 @@ const val = (name, dflt = '') => {
 const TASKS_ARG = val('tasks', 'form,scroll,visual')
 const ARMS = String(val('arms', 'official,plugin')).split(',').map((s) => s.trim()).filter(Boolean)
 const ROUNDS = Math.max(1, Number(val('rounds', '3')) || 3)
+const STRICT = argv.includes('--strict')
 const ROUND_START = Math.max(1, Number(val('round-start', '1')) || 1)
 const TIMEOUT_MIN = Math.max(1, Number(val('timeout-min', '6')) || 6)
 const PROVIDER_RULE = val('provider-rule', 'opencode go 6649')
@@ -408,9 +410,13 @@ function analyzeEvents(events, stderr, task, state, metricsPath) {
       }
     } catch {}
   }
-  const rawErrorText = JSON.stringify({ errorEvent, toolErrors: toolResults.filter((r) => r.status !== 'completed').map((r) => r.error).slice(0, 3), finalText })
-  const daemonDown = /守护进程未运行|daemon(?:\s+is)?\s+not\s+running|启动守护进程.*(?:拒绝|denied)|cua-driver 无法启动/i.test(rawErrorText + '\n' + stderr + '\n' + finalText)
-  const modelEnv = !finalText && /QUOTA|402|401|MISSING_CREDENTIAL|RATE_LIMIT|INVALID_CREDENTIAL|ENOTFOUND|ECONNREFUSED|fetch failed|api key/i.test(rawErrorText + '\n' + stderr)
+  const toolErrors = toolResults.filter((r) => r.status !== 'completed').map((r) => r.error).slice(0, 3)
+  const toolErrorCount = toolResults.filter((r) => r.status !== 'completed').length
+  const probeErrorText = `${errorEvent ? JSON.stringify(errorEvent) : ''}\n${stderr}`
+  const daemonDown = /守护进程未运行|daemon(?:\s+is)?\s+not\s+running|启动守护进程.*(?:拒绝|denied)|cua-driver 无法启动/i.test(probeErrorText)
+  // 仅当没有 finalText 且没有任何 tool 结果时才按模型/凭据环境错误归类，避免工具错误文本
+  // 中的 QUOTA/401 等字样把真实 FAIL 漂白成 ENV。
+  const modelEnv = !finalText && toolResults.length === 0 && /QUOTA|402|401|MISSING_CREDENTIAL|RATE_LIMIT|INVALID_CREDENTIAL|ENOTFOUND|ECONNREFUSED|fetch failed|api key/i.test(probeErrorText)
   const envError = daemonDown || modelEnv
   return {
     sessionId,
@@ -418,7 +424,7 @@ function analyzeEvents(events, stderr, task, state, metricsPath) {
     toolCalls,
     toolCallNames: toolCalls.map((c) => c.tool),
     toolResults,
-    toolErrorCount: toolResults.filter((r) => r.status !== 'completed').length,
+    toolErrorCount,
     perStep,
     usage,
     promptInputTokens: promptInput,
@@ -484,6 +490,8 @@ async function main() {
     pluginConfig: ARMS.includes('plugin') ? { surfaceMode: 'dispatcher', ttlMs: 60000, maxElements: 300, passwordScan: 'off', deliveryMode: 'auto', inputGapMs: 0, visionProvider: 'opencode-go', visionModel: 'deepseek-v4.1-flash' } : null,
     officialConfig: ARMS.includes('official') ? { profile: 'dsh-base + dsh-headless + computer-use + cua-windows rows', agentPreset: 'ptc', blockSystemInput: false, requireSystemInputApproval: false, consent: 'temp probe-cua-consent auto-approve', helperCopied: Boolean(helperExe) } : null,
     runs: [],
+    env: [],
+    timeouts: [],
   }
   const hosts = new Map()
   let fatal = null
@@ -553,13 +561,15 @@ async function main() {
           const stateForOracle = fxs.length === 1 ? fixtureStates[0] : fixtureStates
           const analyzed = analyzeEvents(res.events || [], res.stderr || '', task, stateForOracle, arm === 'official' ? metricsPath : null)
           if (res.code === 'TIMEOUT') {
-            analyzed.verdict = 'ENV'
+            analyzed.verdict = 'MODEL_TIMEOUT'
             analyzed.timeout = true
-            analyzed.envError = true
-            analyzed.envKind = analyzed.envKind || 'timeout'
+            analyzed.envError = false
+            analyzed.envKind = 'model_timeout'
+            analyzed.modelTimeout = true
           } else if (res.code !== 0 && analyzed.verdict === 'PASS') {
             analyzed.verdict = 'FAIL'
           }
+          analyzed.passWithToolErrors = analyzed.verdict === 'PASS' && analyzed.toolErrorCount > 0
           const rec = {
             task: task.id,
             arm,
@@ -582,7 +592,10 @@ async function main() {
             console.log(`  detail: ${JSON.stringify({ err: rec.errorEvent, oracle: rec.oracle, final: rec.finalText, calls: rec.toolCallNames.slice(0, 12), stderr: rec.stderrTail.slice(-250), envKind: rec.envKind || null })}`)
           }
           if (rec.envError) {
-            report.env = { task: task.id, arm, round, kind: rec.envKind || 'model', timeout: Boolean(rec.timeout), reason: String(rec.errorEvent?.message || rec.finalText || rec.stderrTail || 'ENV').slice(0, 400) }
+            report.env.push({ task: task.id, arm, round, kind: rec.envKind || 'model', reason: String(rec.errorEvent?.message || rec.finalText || rec.stderrTail || 'ENV').slice(0, 400) })
+          }
+          if (rec.verdict === 'MODEL_TIMEOUT') {
+            report.timeouts.push({ task: task.id, arm, round, wallS: rec.wallS, steps: rec.steps, reason: String(rec.errorEvent?.message || rec.stderrTail || 'timeout').slice(0, 400) })
           }
         }
       }
@@ -607,7 +620,9 @@ async function main() {
           pass: count('PASS'),
           fail: count('FAIL'),
           env: count('ENV'),
-          timeout: rs.filter((r) => r.timeout).length,
+          timeout: count('MODEL_TIMEOUT'),
+          modelTimeout: count('MODEL_TIMEOUT'),
+          passWithToolErrors: rs.filter((r) => r.passWithToolErrors).length,
           envKinds: rs.filter((r) => r.envError).map((r) => r.envKind || 'model'),
           wallSMedian: rs.length ? +(rs.map((r) => r.wallS).sort((a, b) => a - b)[Math.floor(rs.length / 2)]).toFixed(1) : null,
           stepsMedian: rs.length ? rs.map((r) => r.steps).sort((a, b) => a - b)[Math.floor(rs.length / 2)] : null,
@@ -631,12 +646,14 @@ async function main() {
     for (const t of TASKS_LIST) {
       const parts = ARMS.map((arm) => {
         const s = summary[t.id][arm]
-        return `${arm}=${s.pass}/${s.n} pass, med=${s.wallSMedian}s, calls=${s.toolCallsMedian}`
+        return `${arm}=${s.pass}/${s.n} pass, fail=${s.fail}, env=${s.env}, timeout=${s.timeout}, passWithToolErrors=${s.passWithToolErrors}, med=${s.wallSMedian}s, calls=${s.toolCallsMedian}`
       })
       console.log(`${t.id.padEnd(8)} ${parts.join('  ')}`)
     }
   }
-  if (fatal) process.exit(1)
+  const strictFail = report.runs.some((r) => r.verdict === 'FAIL')
+  const strictEnv = report.runs.some((r) => r.verdict === 'ENV' || r.verdict === 'MODEL_TIMEOUT')
+  process.exitCode = fatal ? 1 : (STRICT ? (strictFail ? 1 : (strictEnv ? 2 : 0)) : 0)
 }
 
 main().catch((err) => {

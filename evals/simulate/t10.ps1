@@ -6,5 +6,5 @@ try {
   [IO.File]::WriteAllText((Join-Path $dir 'b.txt'), 'AAA-content-original-a', [Text.Encoding]::ASCII)
   Out-Finish -Ok $true -Checks @() -Kind 'simulate'
 } catch {
-  Out-Finish -Ok $false -Checks @() -EnvError $_.Exception.Message -Kind 'simulate'
+  Out-Finish -Ok $false -Checks @() -Kind 'simulate'
 }

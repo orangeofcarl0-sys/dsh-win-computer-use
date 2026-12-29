@@ -19,7 +19,8 @@
  * 每个 run 的 details.toolCalls 记录工具名、耗时、结果字符、元素数、图片字节/跳过等观察负载指标；
  * --instrument 时 driver 汇总额外记录按工具耗时与 get_window_state 元素/截图计数。
  * 报告默认写 %TEMP%/cu-plugin-perf-<stamp>.json；fixture 只按精确 HWND 关闭，不按进程名杀。
- * 退出：0 全部 PASS 且清理完成；1 有 FAIL/清理失败/致命错误。
+ * 退出：0 全部 PASS 且清理完成；1 有 FAIL/清理失败/致命错误（默认 ENV 也非零）；
+ *       --strict-env：FAIL→1、仅 ENV→2。
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -46,6 +47,7 @@ const ROUNDS = Math.max(1, Number(val('rounds', '3')) || 3)
 const PROFILES = String(val('profiles', 'default,ablation')).split(',').map((s) => s.trim()).filter(Boolean)
 const CASES_ARG = val('cases', 'all')
 const INSTRUMENT = argv.includes('--instrument')
+const STRICT_ENV = argv.includes('--strict-env')
 const STAMP = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)
 const DEFAULT_OUT = join(tmpdir(), `cu-plugin-perf-${STAMP}.json`)
 const OUT_PATH = resolve(val('out', DEFAULT_OUT))
@@ -85,6 +87,19 @@ const result = (ok, ms, oracle, details, error = '') => ({
   details,
   ...(error && !ok ? { error: String(error).slice(0, 800) } : {}),
 })
+
+/** 已知环境抖动（仅显式白名单）：标记 ENV 但保留 rawVerdict/错误；--strict-env 下仍非零。 */
+function classifyEnvKind(error) {
+  const text = String(error || '')
+  if (!text) return null
+  if (/text_delivery_stalled/i.test(text)) return 'text_delivery_stalled'
+  if (/fixture did not start|fixture.*start(?:up)?\s*(?:timeout|failed)|fixture startup/i.test(text)) return 'fixture_startup'
+  if (/list_apps.*timeout|list_windows.*timeout|timeout after 30000ms/i.test(text)) return 'driver_timeout'
+  if (/daemon(?:\s+is)?\s+not\s+running|守护进程未运行/i.test(text)) return 'driver_daemon'
+  if (/FOREGROUND_DENIED|Windows refused foreground access/i.test(text)) return 'foreground_lock'
+  if (/cua-driver mcp not ready/i.test(text)) return 'driver_not_ready'
+  return null
+}
 
 /** 从工具返回值提取观察负载指标（兼容 screen_observe / computer_do / PTC 返回形态）。 */
 function valueStats(value) {
@@ -631,6 +646,14 @@ async function main() {
             }
             const calls = toolCalls.splice(0, toolCalls.length)
             if (calls.length) rec.details = { ...(rec.details || {}), toolCalls: calls }
+            if (rec.verdict !== 'PASS') {
+              const envKind = classifyEnvKind(rec.error)
+              if (envKind) {
+                rec.rawVerdict = rec.verdict
+                rec.verdict = 'ENV'
+                rec.envKind = envKind
+              }
+            }
             let driver = null
             if (INSTRUMENT) {
               const consumed = consumeDriverEvents(trajFile, before)
@@ -666,9 +689,10 @@ async function main() {
     for (const [caseId, bucket] of Object.entries(p.cases)) {
       const times = summarizeTimes(bucket.ms)
       const pass = bucket.verdicts.filter((v) => v === 'PASS').length
-      const fail = bucket.verdicts.length - pass
+      const env = bucket.verdicts.filter((v) => v === 'ENV').length
+      const fail = bucket.verdicts.length - pass - env
       const driverCounts = bucket.drivers.filter(Boolean).map((d) => d.count)
-      p.caseSummaries = { ...(p.caseSummaries || {}), [caseId]: { n: bucket.verdicts.length, pass, fail, ...times, driverCountMedian: driverCounts.length ? Math.round(timesMedian(driverCounts)) : null } }
+      p.caseSummaries = { ...(p.caseSummaries || {}), [caseId]: { n: bucket.verdicts.length, pass, fail, env, ...times, driverCountMedian: driverCounts.length ? Math.round(timesMedian(driverCounts)) : null } }
     }
   }
   const summary = {}
@@ -682,19 +706,22 @@ async function main() {
   } catch (err) {
     console.error(`failed to write report: ${err?.message || err}`)
   }
-  console.log('\n── 汇总（中位 ms；n=轮数）──')
+  console.log('\n── 汇总（中位/ p95 ms；n=轮数）──')
   for (const [key, cases] of Object.entries(overall.summary)) {
     console.log(`[${key}]`)
     for (const [caseId, s] of Object.entries(cases)) {
-      console.log(`  ${caseId}: ${s.pass}/${s.n} PASS median=${s.medianMs}ms range=${s.minMs}-${s.maxMs}${s.driverCountMedian !== null ? ` driversMed=${s.driverCountMedian}` : ''}`)
+      console.log(`  ${caseId}: ${s.pass}/${s.n} PASS${s.env ? ` env=${s.env}` : ''} median=${s.medianMs}ms p95=${s.p95Ms ?? 'n/a'}ms range=${s.minMs}-${s.maxMs}${s.driverCountMedian !== null ? ` driversMed=${s.driverCountMedian}` : ''}`)
     }
   }
   console.log(`\nreport: ${OUT_PATH}`)
-  const failures = overall.runs.filter((r) => r.verdict !== 'PASS').length
+  const envs = overall.runs.filter((r) => r.verdict === 'ENV').length
+  const failures = overall.runs.filter((r) => !['PASS', 'ENV'].includes(r.verdict)).length
   const cleanupBad = ctx.cleanup.cleanupFailures
   const clipBad = ctx.cleanup.clipboardRestores.filter((c) => c.restored === false && !/non-text/.test(String(c.reason || ''))).length
-  console.log(`runs=${overall.runs.length} failures=${failures} cleanupFailures=${cleanupBad} clipboardRestoreFailures=${clipBad}${fatal ? ' fatal=true' : ''}`)
-  process.exitCode = failures || cleanupBad || fatal ? 1 : 0
+  console.log(`runs=${overall.runs.length} failures=${failures} envs=${envs} cleanupFailures=${cleanupBad} clipboardRestoreFailures=${clipBad}${fatal ? ' fatal=true' : ''}`)
+  const nonPass = failures || envs
+  process.exitCode = fatal || cleanupBad || clipBad ? 1
+    : (STRICT_ENV ? (failures ? 1 : (envs ? 2 : 0)) : (nonPass ? 1 : 0))
 }
 
 function timesMedian(values) {

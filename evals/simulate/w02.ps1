@@ -16,5 +16,5 @@ try {
   $checks += (Add-Check 'source seed still unchanged' ((Get-S4Sha256Shared ([string]$state.seed)) -eq [string]$state.seedHash) '')
   Out-Finish -Ok (Test-Path $out) -Checks $checks -Kind 'simulate'
 } catch {
-  Out-Finish -Ok $false -Checks $checks -EnvError $_.Exception.Message -Kind 'simulate'
+  Out-Finish -Ok $false -Checks $checks -Kind 'simulate'
 }

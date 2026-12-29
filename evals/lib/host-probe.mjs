@@ -9,7 +9,7 @@
  *
  * 不读取真实凭据、不触碰 ~/.dsh、不访问外部网络；清理按精确子进程 PID。
  */
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { createServer } from 'node:http'
 import {
   existsSync, mkdirSync, mkdtempSync, readFileSync, rmdirSync, rmSync, symlinkSync, writeFileSync,
@@ -374,7 +374,14 @@ export function runHeadless({
     const timer = setTimeout(() => {
       if (settled) return
       settled = true
-      try { child.kill() } catch {}
+      // 与 evals/lib/run.mjs 一致：超时回收整棵子进程树（含 dsh 派生的 MCP/sidecar），
+      // 避免只 child.kill() 留下孤儿进程。
+      try {
+        const k = spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true, timeout: 5000 })
+        if (k.error || k.status !== 0) { try { child.kill() } catch {} }
+      } catch {
+        try { child.kill() } catch {}
+      }
       const err = new Error(`headless timeout after ${timeoutMs}ms`)
       err.timeout = true
       err.code = 'TIMEOUT'

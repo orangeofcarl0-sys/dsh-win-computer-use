@@ -12,5 +12,5 @@ try {
   $checks += (Add-Check 'no stale paint.png' (-not (Test-Path $f)) $f)
   Out-Finish -Ok ([bool]$s.ok -and (-not (Test-Path $f))) -Checks $checks -Kind 'setup'
 } catch {
-  Out-Finish -Ok $false -Checks $checks -EnvError $_.Exception.Message -Kind 'setup'
+  Out-Finish -Ok $false -Checks $checks -Kind 'setup'
 }

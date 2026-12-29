@@ -26,6 +26,7 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
 
       - name: Install dependencies
         run: npm ci
@@ -34,16 +35,12 @@ jobs:
         run: npm run check
 
       - name: Offline tests
-        run: npm test
+        run: npm run test:parallel
 
       - name: Runtime smoke (read-only)
         shell: powershell
         run: |
           node verify-runtime.mjs
-          if ($LASTEXITCODE -eq 2) {
-            Write-Host "::notice::verify-runtime ENV: no AX-capable visible window"
-            exit 0
-          }
           exit $LASTEXITCODE
 
       - name: Desktop probes

@@ -14,5 +14,5 @@ try {
   $checks += (Add-Check 'content == clipboard payload' $match ('read=' + $norm.Trim()))
   Out-Finish -Ok $match -Checks $checks
 } catch {
-  Out-Finish -Ok $false -Checks $checks -EnvError $_.Exception.Message
+  Out-Finish -Ok $false -Checks $checks
 }

@@ -5,6 +5,123 @@ import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 
 export const name = 'notepad'
+const PS = process.env.DSH_POWERSHELL || process.env.S4_POWERSHELL || 'powershell.exe'
+
+function psQuote(s) {
+  return `'${String(s).replace(/'/g, "''")}'`
+}
+
+/**
+ * 生成只关闭“本次测试新启动的 Notepad PID”顶层窗口的 PowerShell 脚本。
+ * 不按进程名 Stop-Process；记录剩余窗口/进程与复用进程的测试标签；仅对测试窗口
+ * 触发的保存确认点击“不保存/Don't save”。
+ */
+function cleanupScript(beforePids, targetTitle) {
+  const before = beforePids.map((id) => Number(id)).filter((id) => Number.isFinite(id) && id > 0)
+  const beforeLiteral = before.length ? `@(${before.join(',')})` : '@()'
+  return `
+$ErrorActionPreference = 'Continue'
+Add-Type -AssemblyName UIAutomationClient
+Add-Type -AssemblyName UIAutomationTypes
+$AE = [System.Windows.Automation.AutomationElement]
+$TS = [System.Windows.Automation.TreeScope]
+$CT = [System.Windows.Automation.ControlType]
+$before = ${beforeLiteral}
+$needle = ${psQuote(targetTitle)}
+$root = $AE::RootElement
+$winCond = New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, $CT::Window)
+$btnCond = New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, $CT::Button)
+function Get-NewNotepadPids {
+  $ids = @()
+  foreach ($p in @(Get-Process -Name Notepad -ErrorAction SilentlyContinue)) {
+    if ($before -notcontains [int]$p.Id) { $ids += [int]$p.Id }
+  }
+  return @($ids | Sort-Object -Unique)
+}
+$targetPids = @(Get-NewNotepadPids)
+$closed = 0
+$dismissed = 0
+$reusedTarget = @()
+$passes = 0
+for ($passes = 0; $passes -lt 4; $passes++) {
+  $targetPids = @(Get-NewNotepadPids)
+  $wins = @($root.FindAll($TS::Children, $winCond))
+  $acted = $false
+  foreach ($w in $wins) {
+    $wpid = 0
+    try { $wpid = [int]$w.Current.ProcessId } catch { continue }
+    $title = ''
+    try { $title = [string]$w.Current.Name } catch {}
+    if ($title -and $title.IndexOf($needle, [System.StringComparison]::OrdinalIgnoreCase) -ge 0 -and ($targetPids -notcontains $wpid)) {
+      $reusedTarget += ("pid={0} title={1}" -f $wpid, $title)
+      continue
+    }
+    if ($targetPids -notcontains $wpid) { continue }
+    # 保存确认对话框（若出现）：只点击本次测试新进程窗口内的“不保存/Don't save”。
+    try {
+      $btns = $w.FindAll($TS::Descendants, $btnCond)
+      foreach ($b in $btns) {
+        $name = ''
+        try { $name = [string]$b.Current.Name } catch {}
+        if ($name -match "不保存|Don.t save|Don’t save") {
+          try {
+            $ip = $b.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern)
+            $ip.Invoke()
+            $dismissed++
+            $acted = $true
+          } catch {}
+        }
+      }
+    } catch {}
+    try {
+      $wp = $w.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern)
+      $wp.Close()
+      $closed++
+      $acted = $true
+    } catch {}
+  }
+  Start-Sleep -Milliseconds 500
+  $remainingNow = @($root.FindAll($TS::Children, $winCond) | Where-Object {
+    try { $targetPids -contains [int]$_.Current.ProcessId } catch { $false }
+  })
+  if ($remainingNow.Count -eq 0 -and @(Get-NewNotepadPids).Count -eq 0) { break }
+  if (-not $acted) { Start-Sleep -Milliseconds 300 }
+}
+$remainingWindows = @()
+foreach ($w in @($root.FindAll($TS::Children, $winCond))) {
+  $wpid = 0
+  try { $wpid = [int]$w.Current.ProcessId } catch { continue }
+  $title = ''
+  try { $title = [string]$w.Current.Name } catch {}
+  $isTarget = $title -and $title.IndexOf($needle, [System.StringComparison]::OrdinalIgnoreCase) -ge 0
+  if (($targetPids -contains $wpid) -or $isTarget) {
+    $remainingWindows += ("pid={0} title={1}" -f $wpid, $title)
+  }
+}
+Start-Sleep -Milliseconds 300
+$remainingPids = @(Get-NewNotepadPids)
+$out = [ordered]@{
+  ok = (@($remainingWindows).Count -eq 0 -and @($remainingPids).Count -eq 0 -and @($reusedTarget).Count -eq 0)
+  newPids = @($targetPids)
+  closed = $closed
+  dismissed = $dismissed
+  reusedTarget = @($reusedTarget | Select-Object -Unique)
+  remainingWindows = @($remainingWindows | Select-Object -Unique)
+  remainingPids = @($remainingPids)
+}
+Write-Output ("__NOTEPAD_CLEANUP__" + ($out | ConvertTo-Json -Compress -Depth 6))
+`
+}
+
+function parseCleanupOutput(stdout) {
+  const lines = String(stdout || '').split(/\r?\n/)
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const line = lines[i].trim()
+    if (!line.startsWith('__NOTEPAD_CLEANUP__')) continue
+    try { return JSON.parse(line.slice('__NOTEPAD_CLEANUP__'.length)) } catch { return null }
+  }
+  return null
+}
 
 export async function run(ctx) {
   const rounds = Math.max(1, Number(ctx.rounds || 3))
@@ -24,8 +141,26 @@ export async function run(ctx) {
 
   log(`live E2E：${rounds} 轮 × (observe → type → verify → clipboard)`)
   const attachmentRoot = mkdtempSync(join(tmpdir(), 'cu-live-att-'))
-  const ps = (script) => execFileSync('powershell', ['-NoProfile', '-Command', script], { encoding: 'utf8' }).trim()
+  const ps = (script) => execFileSync(PS, ['-NoProfile', '-Command', script], { encoding: 'utf8' }).trim()
   let targetTitle = ''
+  let beforePids = []
+  let cleanup = null
+  let cleanupRecorded = false
+  const cleanupNotepad = () => {
+    if (!targetTitle) return { ok: true, detail: 'no target launched' }
+    try {
+      const raw = execFileSync(PS, ['-NoProfile', '-Command', cleanupScript(beforePids, targetTitle)], { encoding: 'utf8', timeout: 30000 })
+      const parsed = parseCleanupOutput(raw)
+      if (!parsed) return { ok: false, detail: 'cleanup helper returned no structured result' }
+      const bits = [`newPids=${(parsed.newPids || []).join(',') || 'none'}`, `closed=${parsed.closed}`, `dismissed=${parsed.dismissed}`]
+      if ((parsed.reusedTarget || []).length) bits.push(`reused=${parsed.reusedTarget.join(' | ')}`)
+      if ((parsed.remainingWindows || []).length) bits.push(`remainingWindows=${parsed.remainingWindows.join(' | ')}`)
+      if ((parsed.remainingPids || []).length) bits.push(`remainingPids=${(parsed.remainingPids || []).join(',')}`)
+      return { ok: Boolean(parsed.ok), detail: bits.join(' '), parsed }
+    } catch (err) {
+      return { ok: false, detail: `cleanup helper failed: ${String(err?.message || err).slice(0, 160)}` }
+    }
+  }
   try {
     const stamp = Date.now().toString().slice(-6)
     const targetFile = join(attachmentRoot, `LIVE-E2E-${stamp}.txt`)
@@ -33,10 +168,11 @@ export async function run(ctx) {
     targetTitle = `LIVE-E2E-${stamp}.txt`
 
     const notepadPidsBefore = ps("(Get-Process -Name Notepad -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Id) -join ','")
+    beforePids = notepadPidsBefore.split(',').map((s) => Number(s.trim())).filter((n) => Number.isFinite(n) && n > 0)
     const launchedPid = Number(ps(`(Start-Process notepad.exe -ArgumentList '${targetFile}' -PassThru).Id`))
-    const reusedProcess = notepadPidsBefore.split(',').filter(Boolean).includes(String(launchedPid))
+    const reusedProcess = beforePids.includes(launchedPid)
     record(0, '准备目标窗口（唯一标题 + 非提权记事本）', Number.isFinite(launchedPid) && launchedPid > 0,
-      `pid=${launchedPid} title=${targetTitle}${reusedProcess ? '（复用了既有记事本进程 → 结束后不杀，如实报告残留）' : '（独立进程 → 结束后按 pid 关闭）'}`)
+      `pid=${launchedPid} title=${targetTitle}${reusedProcess ? '（复用了既有记事本进程 → 结束后不杀，如实报告残留）' : '（独立进程 → 结束后按精确 PID 关闭）'}`)
     await delay(1200)
 
     {
@@ -54,7 +190,7 @@ export async function run(ctx) {
         if (!obsOk) continue
         win = obs.value.window
         const elements = obs.value.elements || []
-        const editable = elements.find((e) => /文档|Edit|text/i.test(String(e.role)) || /文档|Edit/i.test(String(e.label)))
+        const editable = elements.find((e) => /文档|Document|Edit|text/i.test(String(e.role)) || /文档|Document|Edit/i.test(String(e.label)))
           || elements[0]
         if (!editable) { record(r, 'find editable element', false, `no elements（窗口 ${JSON.stringify(win)}）`); continue }
         record(r, 'find editable element', true, `index=${editable.index} role=${editable.role}`)
@@ -120,13 +256,22 @@ export async function run(ctx) {
         record(r, 'window kept for later rounds', true, `title=${targetTitle}`)
       }
     }
-
-    record(0, 'cleanup（不杀进程：残留标签由人工关闭）', true,
-      `残留标签=${targetTitle}（人工：选中它 Ctrl+W → 不保存）`)
+  } catch (err) {
+    record(0, 'phase exception', false, String(err?.message || err).slice(0, 140))
   } finally {
+    cleanup = cleanupNotepad()
+    record(0, cleanup.ok ? 'cleanup（关闭本次测试启动的 Notepad）' : 'cleanup（清理未完成，如实报告残留）', cleanup.ok, cleanup.detail)
     try { rmSync(attachmentRoot, { recursive: true, force: true }) } catch {}
   }
-  return { phase: name, ok: failures === 0, results, failures, residualTitle: targetTitle, rounds }
+  return {
+    phase: name,
+    ok: failures === 0,
+    results,
+    failures,
+    residualTitle: cleanup && !cleanup.ok ? targetTitle : '',
+    rounds,
+    cleanup,
+  }
 }
 
 export function printNotepadSummary(result) {
@@ -142,5 +287,5 @@ export function printNotepadSummary(result) {
   const total = (result.results || []).length
   const pass = (result.results || []).filter((r) => r.ok).length
   console.log(`\n结果：${pass}/${total} 步通过，${result.failures || 0} 失败`)
-  console.log('注意：本脚本不杀进程也不关窗口——请人工关闭上面报告的残留标签（Ctrl+W → 不保存）。')
+  console.log('注意：cleanup 只关闭本次测试新启动的精确 Notepad PID；若复用用户既有进程或关闭失败，会如实报告残留标签。')
 }

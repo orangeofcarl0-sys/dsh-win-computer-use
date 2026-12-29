@@ -11,5 +11,5 @@ try {
   $checks += (Add-Check 'simulated tabs form' (Test-Path $result) $result)
   Out-Finish -Ok $true -Checks $checks -Kind 'simulate'
 } catch {
-  Out-Finish -Ok $false -Checks $checks -EnvError $_.Exception.Message -Kind 'simulate'
+  Out-Finish -Ok $false -Checks $checks -Kind 'simulate'
 }

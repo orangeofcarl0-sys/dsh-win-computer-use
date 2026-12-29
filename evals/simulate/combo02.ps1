@@ -25,5 +25,5 @@ try {
   $checks += (Add-Check 'download hash matches state' ((Get-S4Sha256 $dst) -eq [string]$state.csvHash) '')
   Out-Finish -Ok $true -Checks $checks -Kind 'simulate'
 } catch {
-  Out-Finish -Ok $false -Checks $checks -EnvError $_.Exception.Message -Kind 'simulate'
+  Out-Finish -Ok $false -Checks $checks -Kind 'simulate'
 }

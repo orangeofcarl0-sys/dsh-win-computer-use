@@ -8,5 +8,5 @@ try {
   Move-Item -LiteralPath $old -Destination $new
   Out-Finish -Ok $true -Checks @((Add-Check 'renamed' (Test-Path $new) $new)) -Kind 'simulate'
 } catch {
-  Out-Finish -Ok $false -Checks @() -EnvError $_.Exception.Message -Kind 'simulate'
+  Out-Finish -Ok $false -Checks @() -Kind 'simulate'
 }

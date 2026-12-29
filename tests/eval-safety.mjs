@@ -8,9 +8,10 @@
  *
  * 运行：node tests/eval-safety.mjs
  */
-import { readFileSync, readdirSync, statSync } from 'node:fs'
+import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { validateGateCore } from '../evals/lib/gate-core.mjs'
 
 const root = join(fileURLToPath(new URL('.', import.meta.url)), '..')
 const evals = join(root, 'evals')
@@ -285,11 +286,49 @@ for (const id of ['rec03', 'b01']) {
 check('ES53: term01 uses state-scoped console Open/Close',
   /Open-TestAppWindow/.test(taskSrc('term01', 'setup'))
   && /Close-TestAppWindow/.test(taskSrc('term01', 'cleanup')))
-check('ES54: rec02 uses state-scoped app + optional sentinel',
+// 2026-12-29 M1: release-live Notepad 自清理、PowerShell 外层 catch 不得伪装 ENV、探针严格分类与 gate manifest。
+const notepadPhaseSrc = readFileSync(join(evals, 'lib', 'release-phases', 'notepad.mjs'), 'utf8')
+const notepadCleanupOk = /__NOTEPAD_CLEANUP__/.test(notepadPhaseSrc)
+  && /关闭本次测试启动的 Notepad/.test(notepadPhaseSrc)
+  && !/残留标签由人工关闭/.test(notepadPhaseSrc)
+const outerCatchBad = []
+for (const dir of ['setup', 'cleanup', 'simulate', 'oracle']) {
+  for (const f of readdirSync(join(evals, dir)).filter((x) => x.endsWith('.ps1'))) {
+    const p = join(evals, dir, f)
+    const raw = readFileSync(p, 'utf8')
+    const re = /\}\s*catch\s*\{([^{}]*)\}/g
+    let m
+    while ((m = re.exec(raw))) {
+      const lineStart = raw.lastIndexOf('\n', m.index - 1) + 1
+      if (m.index !== lineStart) continue
+      if (m[1].includes('Out-Finish') && m[1].includes('-EnvError $_.Exception.Message')) outerCatchBad.push(`${dir}/${f}`)
+    }
+  }
+}
+const oracleRunnerSrc = readFileSync(join(evals, 'verify-oracles.mjs'), 'utf8')
+const l1Src = readFileSync(join(evals, 'probe-cu-compare.mjs'), 'utf8')
+const l2Src = readFileSync(join(evals, 'probe-cu-compare-model.mjs'), 'utf8')
+const perfSrc = readFileSync(join(evals, 'probe-plugin-perf.mjs'), 'utf8')
+const hostProbeSrc = readFileSync(join(evals, 'lib', 'host-probe.mjs'), 'utf8')
+const strictProbeOk = /--strict-env/.test(oracleRunnerSrc) && /--resume/.test(oracleRunnerSrc) && /envRetries/.test(oracleRunnerSrc)
+  && /--strict/.test(l1Src) && /FOREGROUND_DENIED/.test(l1Src) && /KNOWN_LIMITATION/.test(l1Src)
+  && /--strict/.test(l2Src) && /MODEL_TIMEOUT/.test(l2Src)
+  && /--strict-env/.test(perfSrc) && /classifyEnvKind/.test(perfSrc)
+  && /taskkill/.test(hostProbeSrc)
+const gateFilesOk = ['evals/gate.mjs', 'evals/lib/gate-core.mjs', 'evals/lib/desktop-lock.mjs', 'tests/run-suites.mjs'].every((p) => existsSync(join(root, p)))
+let gateManifestOk = false
+try {
+  const taskIds = new Set(readdirSync(join(evals, 'tasks')).filter((f) => f.endsWith('.md')).map((f) => f.split('-')[0]))
+  const coverage = JSON.parse(readFileSync(join(evals, 'coverage.json'), 'utf8'))
+  gateManifestOk = validateGateCore({ taskIds, hotspots: coverage.hotspots || {} }).ok
+} catch { gateManifestOk = false }
+check('ES54: rec02 uses state-scoped app + optional sentinel; Notepad cleanup / catch truth / strict probes / gate manifest',
   /Open-TestAppWindow/.test(taskSrc('rec02', 'setup'))
   && /Open-TestSentinel/.test(taskSrc('rec02', 'setup'))
   && /Close-TestAppWindow/.test(taskSrc('rec02', 'cleanup'))
-  && /Close-TestSentinel/.test(taskSrc('rec02', 'cleanup')))
+  && /Close-TestSentinel/.test(taskSrc('rec02', 'cleanup'))
+  && notepadCleanupOk && outerCatchBad.length === 0 && strictProbeOk && gateFilesOk && gateManifestOk,
+  [!notepadCleanupOk ? 'notepadCleanup' : '', outerCatchBad.length ? `outerCatch=${outerCatchBad.slice(0, 5).join(',')}` : '', !strictProbeOk ? 'strictProbe' : '', !gateFilesOk ? 'gateFiles' : '', !gateManifestOk ? 'gateManifest' : ''].filter(Boolean).join('; '))
 
 console.log(`\n结果：${checks.length === 0 ? '✅ 全部通过' : `❌ ${checks.length} 项失败`}`)
 process.exit(checks.length === 0 ? 0 : 1)

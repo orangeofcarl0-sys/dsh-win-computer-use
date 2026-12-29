@@ -5,5 +5,5 @@ try {
   [IO.File]::WriteAllText($f, "S4-CLIP-6f3a9b payload line`r`n", [Text.Encoding]::ASCII)
   Out-Finish -Ok $true -Checks @((Add-Check 'pasted.txt written' (Test-Path $f) $f)) -Kind 'simulate'
 } catch {
-  Out-Finish -Ok $false -Checks @() -EnvError $_.Exception.Message -Kind 'simulate'
+  Out-Finish -Ok $false -Checks @() -Kind 'simulate'
 }

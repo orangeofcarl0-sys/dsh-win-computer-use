@@ -21,5 +21,5 @@ while ($true) { Start-Sleep -Milliseconds 500 }
   if (-not $win.ok) { Out-Finish -Ok $false -Checks $checks -Kind 'setup' -EnvError ("console unavailable: " + $win.reason) }
   Out-Finish -Ok $true -Checks $checks -Kind 'setup'
 } catch {
-  Out-Finish -Ok $false -Checks $checks -EnvError $_.Exception.Message -Kind 'setup'
+  Out-Finish -Ok $false -Checks $checks -Kind 'setup'
 }

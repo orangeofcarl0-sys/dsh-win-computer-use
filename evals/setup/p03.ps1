@@ -23,5 +23,5 @@ try {
   if (-not $b.ok) { Out-Finish -Ok $false -Checks $checks -Kind 'setup' -EnvError ("browser unavailable: " + $b.reason) }
   Out-Finish -Ok $true -Checks $checks -Kind 'setup'
 } catch {
-  Out-Finish -Ok $false -Checks $checks -EnvError $_.Exception.Message -Kind 'setup'
+  Out-Finish -Ok $false -Checks $checks -Kind 'setup'
 }

@@ -7,6 +7,10 @@
 
 > **命名说明（2026-11-19）**：本文的 S1-S4 是**测试阶段**：S1 基础功能、S2 像素定位、S3 覆盖面任务集、S4 Dirty 能力任务集。旧文档里的 `S4` 指 0.5.4 的整套评测系统，已全局改称 `eval`；旧 `S2` 是像素定位修订，`S3a`/`S3b` 是视觉断言/观察者工作流，均改为描述性名称。`S4_*` 环境变量、`~/.dsh/s4-evals/` 与 `S4 Bar` 等 fixture 字符串是冻结兼容名，不代表新阶段。
 
+> **2026-12-29 M2 提速补丁**：`common.ps1` 按 task id 惰性加载 image/office/sentinel/security-fixture helpers；`verify-oracles` 默认将单任务 oracle 内步骤合并到 `evals/lib/verify-batch-host.ps1` 单 PowerShell 宿主（`--no-batch` 逐进程回退）；`oracle-pass-2` 默认仅对产物敏感任务与 `sec01–04`（14 条）运行（`--full-pass2` 强制全量；其余 `repeat=skip`、`pass2Skipped`）；`taskFingerprint` 包含 batch host/common/scripts/variants。
+>
+> **2026-12-29 分层门禁（M1 已实现）**：`node evals/gate.mjs --tier pr|merge|nightly|release`（亦见 `package.json` scripts `gate:*`）。`pr` = check（含 gate manifest 校验）+ 离线并行套件 `tests/run-suites.mjs` + pack 文件数；`merge` = 上述 + `release-live` 81 + CLI `verify-runtime` 18 + **gate-core 16 条 oracle**（`gate-core.mjs`，含 `sec01–04`；`--strict-env`）+ perf `default` 1 轮 + 3 个时序敏感用例 3 轮，**不跑全量 41/L1 官方臂/L2/t13**；`nightly --day A|B|C` 按日轮转（全量 oracle、L1/L2 插件臂、dirty isolation、host 探针、oracle-mutation）；`release` 执行完整 §PUBLISH 门禁（全量 41 + perf 72），正式发布仍需明确授权。真机 tier 需专用交互式 Windows 桌面、无 Notepad、driver daemon 运行；自动加 `desktop-lock`（`evals/lib/desktop-lock.mjs`）串行。`verify-oracles` 新增 `--strict-env`（ENV 非零退出 2）、ENV 单任务自动重试 1 次（记录 `attempts/envRetries`，重试通过仍保留 `firstFailure`/`envRetry` 标记）与 `--resume <summary.json>`（校验任务脚本/helper/变体 hash）；`probe-cu-compare(.model)` 新增 `--strict`、`FOREGROUND_DENIED→ENV(foreground_lock)`、官方 WPF `background_click→KNOWN_LIMITATION`、`MODEL_TIMEOUT` 独立类别；`probe-plugin-perf` 新增 `--strict-env` 与 `classifyEnvKind`、输出 p95/每用例 `env`；`release-live` notepad 阶段只按本次新启动精确 PID/HWND 清理自己的窗口并核对 0 残留（复用用户进程则 `residual/ok=false/dirty`）。
+
 ## 1. 阶段与任务
 
 | 阶段 | 定义 | 非任务层 | 任务成员 |

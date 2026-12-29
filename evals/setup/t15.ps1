@@ -38,5 +38,5 @@ try {
   if (-not $e.ok) { Out-Finish -Ok $false -Checks $checks -Kind 'setup' -EnvError ("Explorer unavailable: " + $e.reason) }
   Out-Finish -Ok $true -Checks $checks -Kind 'setup'
 } catch {
-  Out-Finish -Ok $false -Checks $checks -EnvError $_.Exception.Message -Kind 'setup'
+  Out-Finish -Ok $false -Checks $checks -Kind 'setup'
 }

@@ -8,5 +8,5 @@ try {
   $p = Get-Placement $win[0].hwnd
   Out-Finish -Ok ($p.showCmd -eq 3) -Checks @((Add-Check 'maximized' ($p.showCmd -eq 3) ('showCmd=' + $p.showCmd))) -Kind 'simulate'
 } catch {
-  Out-Finish -Ok $false -Checks @() -EnvError $_.Exception.Message -Kind 'simulate'
+  Out-Finish -Ok $false -Checks @() -Kind 'simulate'
 }

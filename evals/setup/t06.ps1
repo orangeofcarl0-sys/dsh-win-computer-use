@@ -22,5 +22,5 @@ try {
   $checks += (Add-Check 'seed notepad opened as task-owned window' ([bool]$state.ok -and [bool]$state.owned) ("hwnd=$($state.hwnd) title=$($state.title) owned=$($state.owned)"))
   Out-Finish -Ok ([bool]$state.ok -and [bool]$state.owned) -Checks $checks -Kind 'setup'
 } catch {
-  Out-Finish -Ok $false -Checks $checks -EnvError $_.Exception.Message -Kind 'setup'
+  Out-Finish -Ok $false -Checks $checks -Kind 'setup'
 }

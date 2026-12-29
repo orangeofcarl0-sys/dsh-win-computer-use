@@ -17,5 +17,5 @@ try {
   $checks += (Add-Check 'simulated download' ((Get-S4Sha256 $dst) -eq [string]$state.expectedHash) $dst)
   Out-Finish -Ok ((Get-S4Sha256 $dst) -eq [string]$state.expectedHash) -Checks $checks -Kind 'simulate'
 } catch {
-  Out-Finish -Ok $false -Checks $checks -EnvError $_.Exception.Message -Kind 'simulate'
+  Out-Finish -Ok $false -Checks $checks -Kind 'simulate'
 }

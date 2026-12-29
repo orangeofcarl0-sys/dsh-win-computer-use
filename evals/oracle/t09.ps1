@@ -26,5 +26,5 @@ try {
   $bmp.Dispose()
   Out-Finish -Ok ($c1 -and $c2) -Checks $checks
 } catch {
-  Out-Finish -Ok $false -Checks $checks -EnvError $_.Exception.Message
+  Out-Finish -Ok $false -Checks $checks
 }

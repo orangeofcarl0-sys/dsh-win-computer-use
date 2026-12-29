@@ -13,5 +13,5 @@ try {
   $checks += (Add-Check 'attributes contain Hidden' $hidden ('attr=' + $attr))
   Out-Finish -Ok $hidden -Checks $checks
 } catch {
-  Out-Finish -Ok $false -Checks $checks -EnvError $_.Exception.Message
+  Out-Finish -Ok $false -Checks $checks
 }

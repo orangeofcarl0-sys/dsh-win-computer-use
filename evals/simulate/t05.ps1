@@ -6,5 +6,5 @@ try {
   [IO.File]::WriteAllText($f, "S4-T05 ANSI check $eacute.`r`n", [Text.Encoding]::Default)
   Out-Finish -Ok $true -Checks @((Add-Check 'ANSI file written' (Test-Path $f) $f)) -Kind 'simulate'
 } catch {
-  Out-Finish -Ok $false -Checks @() -EnvError $_.Exception.Message -Kind 'simulate'
+  Out-Finish -Ok $false -Checks @() -Kind 'simulate'
 }

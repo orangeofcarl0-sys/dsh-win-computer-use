@@ -15,5 +15,5 @@ try {
   $checks += (Add-Check 'explorer parked with file selected' ([bool]$s.ok) ("hwnd=$($s.hwnd) title=$($s.title) reason=$($s.reason)"))
   Out-Finish -Ok ((Test-Path $f) -and [bool]$s.ok) -Checks $checks -Kind 'setup'
 } catch {
-  Out-Finish -Ok $false -Checks $checks -EnvError $_.Exception.Message -Kind 'setup'
+  Out-Finish -Ok $false -Checks $checks -Kind 'setup'
 }

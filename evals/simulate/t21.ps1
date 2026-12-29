@@ -34,5 +34,5 @@ try {
   $checks += (Add-Check 'calculator driven with readback' $sent ('pid=' + $pid2))
   Out-Finish -Ok $sent -Checks $checks -Kind 'simulate'
 } catch {
-  Out-Finish -Ok $false -Checks @() -EnvError $_.Exception.Message -Kind 'simulate'
+  Out-Finish -Ok $false -Checks @() -Kind 'simulate'
 }

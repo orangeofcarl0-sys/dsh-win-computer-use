@@ -8,5 +8,5 @@ try {
   Remove-TaskDir
   Out-Finish -Ok $true -Checks $checks -Kind 'cleanup' -Dirty ([bool]$r.dirty)
 } catch {
-  Out-Finish -Ok $false -Checks $checks -EnvError $_.Exception.Message -Kind 'cleanup'
+  Out-Finish -Ok $false -Checks $checks -Kind 'cleanup'
 }

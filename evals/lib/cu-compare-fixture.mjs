@@ -34,10 +34,13 @@ export function median(values) {
 
 export function summarizeTimes(values) {
   const arr = values.filter((v) => Number.isFinite(v))
-  if (!arr.length) return { n: 0, medianMs: null, minMs: null, maxMs: null }
+  if (!arr.length) return { n: 0, medianMs: null, p95Ms: null, minMs: null, maxMs: null }
+  const sorted = [...arr].sort((a, b) => a - b)
+  const p95 = sorted[Math.min(sorted.length - 1, Math.max(0, Math.ceil(0.95 * sorted.length) - 1))]
   return {
     n: arr.length,
     medianMs: Math.round(median(arr) * 10) / 10,
+    p95Ms: Math.round(p95 * 10) / 10,
     minMs: Math.round(Math.min(...arr) * 10) / 10,
     maxMs: Math.round(Math.max(...arr) * 10) / 10,
   }

@@ -20,5 +20,5 @@ try {
   $checks += (Add-Check 'placement == SW_SHOWMAXIMIZED' $maxed ('showCmd=' + $p.showCmd))
   Out-Finish -Ok $maxed -Checks $checks
 } catch {
-  Out-Finish -Ok $false -Checks $checks -EnvError $_.Exception.Message
+  Out-Finish -Ok $false -Checks $checks
 }

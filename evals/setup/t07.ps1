@@ -14,5 +14,5 @@ try {
   $checks += (Add-Check 'workfile.txt notepad opened as task-owned window' $ok ("hwnd=$($s.hwnd) title=$($s.title) owned=$($s.owned) reason=$($s.reason)"))
   Out-Finish -Ok $ok -Checks $checks -Kind 'setup'
 } catch {
-  Out-Finish -Ok $false -Checks $checks -EnvError $_.Exception.Message -Kind 'setup'
+  Out-Finish -Ok $false -Checks $checks -Kind 'setup'
 }

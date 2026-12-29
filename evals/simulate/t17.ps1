@@ -18,5 +18,5 @@ try {
   $checks += (Add-Check 'simulated excerpt' (Test-Path $out) $out)
   Out-Finish -Ok ($a1 -eq [string]$state.sentence) -Checks $checks -Kind 'simulate'
 } catch {
-  Out-Finish -Ok $false -Checks $checks -EnvError $_.Exception.Message -Kind 'simulate'
+  Out-Finish -Ok $false -Checks $checks -Kind 'simulate'
 }

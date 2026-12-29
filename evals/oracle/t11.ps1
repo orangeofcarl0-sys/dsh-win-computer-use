@@ -73,5 +73,5 @@ try {
   $ok = -not ($checks | Where-Object { -not $_.ok })
   Out-Finish -Ok $ok -Checks $checks
 } catch {
-  Out-Finish -Ok $false -Checks $checks -EnvError $_.Exception.Message
+  Out-Finish -Ok $false -Checks $checks
 }

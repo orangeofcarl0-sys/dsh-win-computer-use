@@ -15,5 +15,5 @@ try {
   $checks += (Add-Check 'content exact match' $match ('len=' + $norm.Length + ' head=' + $norm.Substring(0, [Math]::Min(60, $norm.Length))))
   Out-Finish -Ok $match -Checks $checks
 } catch {
-  Out-Finish -Ok $false -Checks $checks -EnvError $_.Exception.Message
+  Out-Finish -Ok $false -Checks $checks
 }

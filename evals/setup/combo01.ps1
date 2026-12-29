@@ -59,5 +59,5 @@ try {
   if (-not $ok) { $envErr = "Excel/PowerPoint/browser unavailable: $($excel.reason) $($ppt.reason) $($viewer.reason)" }
   Out-Finish -Ok $ok -Checks $checks -Kind 'setup' -EnvError $envErr
 } catch {
-  Out-Finish -Ok $false -Checks $checks -EnvError $_.Exception.Message -Kind 'setup'
+  Out-Finish -Ok $false -Checks $checks -Kind 'setup'
 }

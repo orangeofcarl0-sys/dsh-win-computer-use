@@ -17,6 +17,7 @@
  */
 import { spawn } from 'node:child_process'
 import { readdirSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -54,6 +55,16 @@ if (!Number.isInteger(variantsRequested) || variantsRequested < 1 || variantsReq
   console.error(`invalid --variants: ${variantsArg} (expected integer 1..9)`)
   process.exit(2)
 }
+const strictEnv = args.includes('--strict-env')
+const fullPass2 = args.includes('--full-pass2')
+const noEnvRetry = args.includes('--no-env-retry')
+const noBatch = args.includes('--no-batch')
+const BATCH_HOST = join(root, 'lib', 'verify-batch-host.ps1')
+const PASS2_SENSITIVE = new Set(['t11', 't12', 't14', 't17', 't18', 'combo01', 'combo02', 'w01', 'w02', 'a11y01', 'sec01', 'sec02', 'sec03', 'sec04'])
+const resumeArg = (() => {
+  const i = args.indexOf('--resume')
+  return i >= 0 && args[i + 1] && !args[i + 1].startsWith('--') ? args[i + 1] : ''
+})()
 
 function normalizeIsolation(value) {
   const v = String(value || 'notepad').toLowerCase()
@@ -146,19 +157,139 @@ function runPs(script, id, timeoutMs = 120000, variant = 1) {
   return runPsArgs(script, [id], timeoutMs, { S4_ISOLATION: mode, S4_VARIANT: String(variant) })
 }
 
+/** 解析 verify-batch-host.ps1 的 stdout：__STEP_BEGIN__/__STEP_END__ 标记 + 每步 child JSON。 */
+function parseBatchOutput(out, errText, timedOut) {
+  const map = new Map()
+  let current = null
+  let buf = []
+  for (const raw of String(out || '').split(/\r?\n/)) {
+    const line = raw.replace(/\r$/, '')
+    if (line.startsWith('__STEP_BEGIN__')) { current = line.slice('__STEP_BEGIN__'.length); buf = []; continue }
+    if (line.startsWith('__STEP_END__')) {
+      const rest = line.slice('__STEP_END__'.length)
+      const parts = rest.split('|')
+      const dur = Number(parts.pop())
+      const codeRaw = parts.pop()
+      const name = parts.join('|')
+      const codeNum = Number(codeRaw)
+      map.set(name, { name, code: Number.isFinite(codeNum) ? codeNum : codeRaw, dur: Number.isFinite(dur) ? dur : 0, out: buf.join('\n'), err: '' })
+      current = null
+      buf = []
+      continue
+    }
+    if (line.startsWith('__BATCH_ENV_STOP__') || line.startsWith('__BATCH_DONE__')) continue
+    if (current) buf.push(raw)
+  }
+  if (current) map.set(current, { name: current, code: timedOut ? 'TIMEOUT' : 'ERROR', dur: 0, out: buf.join('\n'), err: '' })
+  return map
+}
+
+/**
+ * 在单个 PowerShell 宿主内顺序执行若干 oracle 步骤（共享一次进程启动），
+ * 为 41 任务 × 284 步降低冷启动地板；显式 exit 2 仍由宿主记录并停止后续步骤。
+ * 失败/超时/脚本缺失语义与原逐进程调用保持一致（外层 taskkill /T /F）。
+ */
+function runPsBatch(stepDefs, id, timeoutMs = 480000, variant = 1) {
+  return new Promise((resolve) => {
+    const manifestPath = join(LOG_DIR, `${id}-v${variant}-batch-${Date.now()}-${Math.random().toString(36).slice(2, 6)}.json`)
+    try {
+      writeFileSync(manifestPath, JSON.stringify({
+        steps: stepDefs.map((d) => ({ name: d.name, kind: d.kind, stopOnEnv: d.stopOnEnv !== false })),
+      }), 'utf8')
+    } catch (e) {
+      resolve({ timedOut: false, spawnErr: String(e?.message || e), steps: stepDefs.map((d, i) => ({ name: d.name, code: i === 0 ? 'SPAWN_ERR' : 'NOT_RUN', dur: 0, out: '', err: String(e?.message || e) })) })
+      return
+    }
+    const started = Date.now()
+    const mode = effectiveIsolation(taskMeta.get(id)?.isolation)
+    const p = spawn(POWERSHELL, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', BATCH_HOST, id, manifestPath], {
+      cwd: root,
+      env: { ...ENV, S4_ISOLATION: mode, S4_VARIANT: String(variant) },
+      windowsHide: true,
+    })
+    let out = ''
+    let err = ''
+    let done = false
+    let timedOut = false
+    const finish = (spawnErr = '') => {
+      if (done) return
+      done = true
+      clearTimeout(t)
+      const map = parseBatchOutput(out, err, timedOut)
+      const steps = stepDefs.map((d, i) => {
+        const hit = map.get(d.name)
+        if (hit) return { ...hit, err: hit.err || err || '' }
+        if (timedOut && i === 0 && map.size === 0) return { name: d.name, code: 'TIMEOUT', dur: 0, out: '', err }
+        if (spawnErr || (!timedOut && map.size === 0)) return { name: d.name, code: i === 0 ? (spawnErr ? 'SPAWN_ERR' : 'ERROR') : 'NOT_RUN', dur: 0, out: '', err: spawnErr || err }
+        return { name: d.name, code: 'NOT_RUN', dur: 0, out: '', err: '' }
+      })
+      resolve({ timedOut, spawnErr, dur: Date.now() - started, steps, out, err })
+    }
+    const t = setTimeout(async () => {
+      timedOut = true
+      try { p.kill('SIGKILL') } catch {}
+      await killTree(p.pid)
+      finish()
+    }, timeoutMs)
+    p.stdout.on('data', (d) => { out += d })
+    p.stderr.on('data', (d) => { err += d })
+    p.on('close', () => finish())
+    p.on('error', (e) => finish(String(e?.message || e)))
+  })
+}
+
 function parseJson(out) {
   const lines = out.split(/\r?\n/).filter((l) => l.trim().startsWith('{'))
   if (lines.length === 0) return null
   try { return JSON.parse(lines[lines.length - 1]) } catch { return null }
 }
 
-function writeStep(id, name, r, variant = 1) {
-  const base = join(LOG_DIR, `${id}-v${variant}-${name}`)
+function writeStep(id, name, r, variant = 1, attempt = 1) {
+  const suffix = attempt > 1 ? `-a${attempt}` : ''
+  const base = join(LOG_DIR, `${id}-v${variant}-${name}${suffix}`)
   try {
     writeFileSync(`${base}.stdout.txt`, r.out || '')
     writeFileSync(`${base}.stderr.txt`, r.err || '')
-    writeFileSync(`${base}.json`, JSON.stringify({ code: r.code, dur: r.dur, json: parseJson(r.out) }, null, 2))
+    writeFileSync(`${base}.json`, JSON.stringify({ code: r.code, dur: r.dur, attempt, json: parseJson(r.out) }, null, 2))
   } catch { /* 日志失败不阻断验证 */ }
+}
+
+function fileSha(rel) {
+  try {
+    const p = join(root, rel)
+    return existsSync(p) ? createHash('sha256').update(readFileSync(p)).digest('hex') : ''
+  } catch { return '' }
+}
+
+/** 任务指纹用于 --resume 校验：任何任务脚本/共享 helper/变体改动都会使旧 PASS 失效。 */
+function taskFingerprint(id) {
+  const files = [
+    'lib/common.ps1', 'lib/tabstate.ps1', 'lib/verify-batch-host.ps1',
+    `setup/${id}.ps1`, `oracle/${id}.ps1`, `cleanup/${id}.ps1`, `simulate/${id}.ps1`,
+    `variants/${id}.json`,
+  ]
+  return createHash('sha256').update(files.map((f) => `${f}:${fileSha(f)}`).join('\n')).digest('hex')
+}
+
+let resumeSummary = null
+if (resumeArg) {
+  if (!existsSync(resumeArg)) {
+    console.error(`verify-oracles: --resume file not found: ${resumeArg}`)
+    process.exit(2)
+  }
+  try { resumeSummary = JSON.parse(readFileSync(resumeArg, 'utf8')) } catch (e) {
+    console.error(`verify-oracles: invalid --resume JSON: ${resumeArg} (${e?.message || e})`)
+    process.exit(2)
+  }
+}
+const resumeResults = new Map()
+if (resumeSummary && Array.isArray(resumeSummary.results)) {
+  for (const r of resumeSummary.results) {
+    if (!r || !r.id) continue
+    const key = `${r.id}-v${r.variant || 1}`
+    if (!resumeSummary.taskFingerprints || resumeSummary.taskFingerprints[key] !== taskFingerprint(r.id)) continue
+    if (r.status === 'PASS' && r.cleanupOk !== false && !r.cleanupDirty && !r.envError) resumeResults.set(key, r)
+  }
 }
 
 // Same isolation as headless-run, but only for Notepad tasks. Dirty-only
@@ -179,60 +310,80 @@ if (needsTabState) {
 const results = []
 let failed = 0
 let envs = 0
+let envRetries = 0
 const work = []
 for (const id of ORACLE_IDS) {
   const declared = Math.max(1, Number(taskMeta.get(id)?.variants) || 1)
   for (let variant = 1; variant <= Math.min(variantsRequested, declared); variant++) work.push({ id, variant })
 }
-for (const { id, variant } of work) {
+const taskFingerprints = {}
+for (const { id, variant } of work) taskFingerprints[`${id}-v${variant}`] = taskFingerprint(id)
+
+async function runTaskOnce(id, variant, attempt) {
   const s = (k) => join(root, k, `${id}.ps1`)
   const rec = {
     id, variant, stages: taskMeta.get(id)?.stages || [], setupOk: false, emptyFail: false, simPass: false, simRepeat: false,
-    cleanupOk: true, cleanupDirty: false, envError: null, envBlocked: false, ac2Skip: taskMeta.get(id)?.ac2 === 'none', notes: [],
+    pass2Skipped: false,
+    cleanupOk: true, cleanupDirty: false, envError: null, envBlocked: false, envKind: null, ac2Skip: taskMeta.get(id)?.ac2 === 'none', notes: [],
+    attempts: attempt,
   }
   const st = existsSync(s('setup'))
 
   async function cleanupStep(phase) {
     if (!existsSync(s('cleanup'))) return
     const r = await runPs(s('cleanup'), id, 60000, variant)
-    writeStep(id, `cleanup-${phase}`, r, variant)
+    writeStep(id, `cleanup-${phase}`, r, variant, attempt)
     const j = parseJson(r.out)
+    if (r.code === 'TIMEOUT' || r.code === 'SPAWN_ERR') {
+      if (!rec.envError) {
+        rec.envError = `${phase} cleanup: ${r.code} ${(r.err || '').slice(0, 240)}`
+        rec.envKind = `cleanup_${String(r.code).toLowerCase()}`
+        rec.envBlocked = true
+      }
+      rec.cleanupOk = false
+      return
+    }
+    if (r.code === 2 || (j && (j.envError || j.envKind))) {
+      if (!rec.envError) {
+        rec.envError = `${phase} cleanup ENV: ${(j?.envError || r.err || '').slice(0, 240)}`
+        rec.envKind = j?.envKind || 'cleanup_env'
+        rec.envBlocked = true
+      }
+      rec.cleanupOk = false
+      return
+    }
     if (r.code !== 0 || j?.ok === false) rec.cleanupOk = false
     if (j?.dirty) {
       rec.cleanupDirty = true
       rec.cleanupOk = false
       rec.notes.push(`${phase} cleanup dirty: ${JSON.stringify(j.checks || []).slice(0, 240)}`)
     }
-    if (r.code === 'TIMEOUT' || r.code === 'SPAWN_ERR') {
-      rec.envError = rec.envError || `${phase} cleanup: ${r.code} ${(r.err || '').slice(0, 240)}`
-    }
   }
 
   await cleanupStep('initial')
   try {
-    const steps = [
-      ...(st ? [['setup', s('setup'), 120]] : []),
-      ['oracle-empty', s('oracle'), 120],
-      ...(rec.ac2Skip ? [] : [
-        ['simulate', s('simulate'), 120],
-        ['oracle-pass', s('oracle'), 120],
-        ['oracle-pass-2', s('oracle'), 120],
-      ]),
-    ]
+    const doPass2 = !rec.ac2Skip && (fullPass2 || PASS2_SENSITIVE.has(id))
     let emptyCode = null
-    for (const [name, script, to] of steps) {
-      if (!existsSync(script)) { rec.notes.push(`${name}: script missing`); continue }
-      const r = await runPs(script, id, to * 1000, variant)
-      writeStep(id, name, r, variant)
+    const handleResult = (name, r) => {
       const j = parseJson(r.out)
       if (name === 'oracle-empty') emptyCode = r.code
       if (name === 'setup') rec.setupOk = r.code === 0
       if (name === 'oracle-pass') rec.simPass = r.code === 0
       if (name === 'oracle-pass-2') rec.simRepeat = r.code === 0
-      if (r.code === 2 || (j && j.envError)) rec.envBlocked = true
-      if (r.code === 2 || r.code === 'SPAWN_ERR' || r.code === 'TIMEOUT') {
+      // 仅脚本显式 ENV（exit 2 / structured envError|envKind）或 runner 级超时/启动失败记为 ENV；
+      // 普通非零退出/断言失败为 FAIL（不再用关键词正则二次归类）。
+      const explicitEnv = r.code === 2 || Boolean(j && (j.envError || j.envKind))
+      if (r.code === 'TIMEOUT' || r.code === 'SPAWN_ERR') {
         rec.envError = `${name}: code=${r.code} ${(j?.envError || r.err || '').slice(0, 300)}`
-        break
+        rec.envKind = `${name}_${String(r.code).toLowerCase()}`
+        rec.envBlocked = true
+        return 'break'
+      }
+      if (explicitEnv) {
+        rec.envError = `${name}: code=${r.code} ${(j?.envError || r.err || '').slice(0, 300)}`
+        rec.envKind = j?.envKind || 'script_env'
+        rec.envBlocked = true
+        return 'break'
       }
       if (name === 'setup' && r.code !== 0) {
         rec.notes.push('setup did not reach ok: ' + JSON.stringify(j?.checks || j?.envError || r.code).slice(0, 240))
@@ -240,23 +391,91 @@ for (const { id, variant } of work) {
       if (r.code !== 0 && !['oracle-empty', 'setup'].includes(name)) {
         rec.notes.push(`${name}: code=${r.code} ${(r.err || '').slice(0, 200)}`)
       }
+      return null
+    }
+    let stopped = false
+    if (st && existsSync(s('setup'))) {
+      const r = await runPs(s('setup'), id, 120000, variant)
+      writeStep(id, 'setup', r, variant, attempt)
+      stopped = handleResult('setup', r) === 'break'
+    }
+    if (!stopped) {
+      const inner = [
+        { name: 'oracle-empty', kind: 'oracle', script: s('oracle'), to: 120, stopOnEnv: true },
+        ...(rec.ac2Skip ? [] : [
+          { name: 'simulate', kind: 'simulate', script: s('simulate'), to: 120, stopOnEnv: true },
+          { name: 'oracle-pass', kind: 'oracle', script: s('oracle'), to: 120, stopOnEnv: true },
+          ...(doPass2 ? [{ name: 'oracle-pass-2', kind: 'oracle', script: s('oracle'), to: 120, stopOnEnv: true }] : []),
+        ]),
+      ]
+      const present = []
+      for (const x of inner) {
+        if (!existsSync(x.script)) { rec.notes.push(`${x.name}: script missing`); continue }
+        present.push(x)
+      }
+      if (!noBatch && present.length > 1) {
+        const timeoutMs = present.reduce((sum, x) => sum + x.to * 1000, 0)
+        const batch = await runPsBatch(present, id, timeoutMs, variant)
+        for (let i = 0; i < present.length; i++) {
+          const x = present[i]
+          const r = batch.steps[i]
+          if (!r || r.code === 'NOT_RUN') continue
+          writeStep(id, x.name, r, variant, attempt)
+          if (handleResult(x.name, r) === 'break') break
+        }
+      } else {
+        for (const x of present) {
+          const r = await runPs(x.script, id, x.to * 1000, variant)
+          writeStep(id, x.name, r, variant, attempt)
+          if (handleResult(x.name, r) === 'break') break
+        }
+      }
     }
     rec.emptyFail = emptyCode === 1
+    if (!rec.ac2Skip && !doPass2) {
+      rec.pass2Skipped = true
+      rec.simRepeat = null
+      rec.notes.push('oracle-pass-2 skipped (non-sensitive task; --full-pass2 to force)')
+    }
   } finally {
     await cleanupStep('final')
   }
 
-  rec.envBlocked = rec.envBlocked || (Boolean(rec.envError)
-    && /calculator|clipboard|tabstate|tab state|notepad process|backup dir|network|arxiv|paint|powerpoint|excel|browser|edge|chrome/i.test(rec.envError))
   const baseOk = rec.setupOk && rec.emptyFail && rec.cleanupOk && !rec.cleanupDirty && !rec.envError
-  const ok = baseOk && (rec.ac2Skip || (rec.simPass && rec.simRepeat))
-  const status = rec.envBlocked ? 'ENV' : (!baseOk ? 'FAIL' : (rec.ac2Skip ? 'SKIP' : (ok ? 'PASS' : 'FAIL')))
-  rec.status = status
-  if (status === 'FAIL') failed++
-  if (status === 'ENV') envs++
-  console.log(`${status} ${id} v${variant} setup=${rec.setupOk} emptyFail=${rec.emptyFail} simPass=${rec.simPass} repeat=${rec.simRepeat} cleanup=${rec.cleanupOk}${rec.cleanupDirty ? ' dirty' : ''}${rec.envError ? ' envError=' + rec.envError : ''}${rec.notes.length ? ' notes=' + rec.notes.join(' ; ') : ''}`)
+  const ok = baseOk && (rec.ac2Skip || (rec.simPass && (rec.pass2Skipped || rec.simRepeat)))
+  rec.status = rec.envBlocked ? 'ENV' : (!baseOk ? 'FAIL' : (rec.ac2Skip ? 'SKIP' : (ok ? 'PASS' : 'FAIL')))
+  return rec
+}
+
+for (const { id, variant } of work) {
+  const key = `${id}-v${variant}`
+  if (resumeResults.has(key)) {
+    const prior = resumeResults.get(key)
+    const resumed = { ...prior, resumed: true, attempts: prior.attempts || 1 }
+    results.push(resumed)
+    console.log(`PASS ${id} v${variant} (resumed; cleanup=${resumed.cleanupOk}${resumed.cleanupDirty ? ' dirty' : ''})`)
+    continue
+  }
+  let rec = await runTaskOnce(id, variant, 1)
+  rec.attempts = 1
+  if (rec.status === 'ENV' && !noEnvRetry && rec.cleanupOk && !rec.cleanupDirty) {
+    rec.firstFailure = { status: rec.status, envKind: rec.envKind, envError: rec.envError, attempts: 1 }
+    envRetries++
+    console.log(`ENV ${id} v${variant} envKind=${rec.envKind || 'unknown'} — cleanup clean; retrying once`)
+    const retry = await runTaskOnce(id, variant, 2)
+    retry.attempts = 2
+    retry.firstFailure = rec.firstFailure
+    retry.envRetry = true
+    if (retry.status === 'PASS') retry.notes = [...(retry.notes || []), 'passed on ENV retry (attempt 2)']
+    rec = retry
+  }
+  rec.status = rec.status || (rec.envBlocked ? 'ENV' : 'FAIL')
+  if (rec.status === 'FAIL') failed++
+  if (rec.status === 'ENV') envs++
+  console.log(`${rec.status} ${id} v${variant} setup=${rec.setupOk} emptyFail=${rec.emptyFail} simPass=${rec.simPass} repeat=${rec.pass2Skipped ? 'skip' : rec.simRepeat} cleanup=${rec.cleanupOk}${rec.cleanupDirty ? ' dirty' : ''} attempts=${rec.attempts}${rec.envKind ? ` envKind=${rec.envKind}` : ''}${rec.envError ? ' envError=' + rec.envError : ''}${rec.notes.length ? ' notes=' + rec.notes.join(' ; ') : ''}`)
   results.push(rec)
 }
+if (envRetries) console.log(`envRetries=${envRetries}`)
 
 // 阶段子汇总：全量运行一次即可同时得到 S4 等阶段的结果，发布门禁无需重复跑 S4。
 const stageSummary = {}
@@ -287,12 +506,14 @@ try {
     startedAt: STAMP, stage: stageArg || null, stageFilter,
     isolation: isolationFilter || 'mixed',
     variants: variantsRequested,
+    strictEnv, resume: resumeArg || null, envRetries,
+    taskFingerprints,
     tabState: { backup: tbJson, restore: trJson }, stageSummary, results,
   }, null, 2))
 } catch { /* 忽略 */ }
 
 const pass = results.filter((r) => r.status === 'PASS').length
-console.log(`\nverify-oracles: ${pass}/${work.length} PASS${envs ? ` + ${envs} ENV` : ''}${failed ? ` (${failed} FAIL)` : ''} tasks=${ORACLE_IDS.length} variants=${variantsRequested} stage=${stageArg || 'all'}`)
+console.log(`\nverify-oracles: ${pass}/${work.length} PASS${envs ? ` + ${envs} ENV` : ''}${failed ? ` (${failed} FAIL)` : ''}${envRetries ? ` (envRetries=${envRetries})` : ''}${resumeArg ? ' resume=on' : ''} tasks=${ORACLE_IDS.length} variants=${variantsRequested} stage=${stageArg || 'all'}`)
 const stageParts = Object.entries(stageSummary).map(([stage, c]) => {
   const bits = [`${c.pass}/${c.total} PASS`]
   if (c.skip) bits.push(`+ ${c.skip} SKIP`)
@@ -302,4 +523,4 @@ const stageParts = Object.entries(stageSummary).map(([stage, c]) => {
 })
 if (stageParts.length) console.log(`阶段汇总: ${stageParts.join('; ')}`)
 console.log(`logs -> ${LOG_DIR}`)
-process.exit(failed ? 1 : 0)
+process.exit(failed ? 1 : (strictEnv && envs > 0 ? 2 : 0))

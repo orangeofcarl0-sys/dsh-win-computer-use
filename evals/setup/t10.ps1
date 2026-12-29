@@ -67,5 +67,5 @@ try {
   }
   Out-Finish -Ok ($t1.ok -and $t2.ok) -Checks $checks -Kind 'setup'
 } catch {
-  Out-Finish -Ok $false -Checks $checks -EnvError $_.Exception.Message -Kind 'setup'
+  Out-Finish -Ok $false -Checks $checks -Kind 'setup'
 }

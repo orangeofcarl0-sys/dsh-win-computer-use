@@ -67,10 +67,11 @@ function Add-Check {
 }
 
 function Out-Finish {
-  # oracle semantics: exit 0 pass / 1 fail / 2 env error. setup/cleanup/simulate: 0 ok / 2 env error.
+  # oracle semantics: exit 0 pass / 1 fail / 2 explicit environment error.
+  # setup/cleanup/simulate: 0 ok / 1 script or assertion failure / 2 explicit env error.
   # dirty=true means cleanup completed but left an unsafe window/tab that it refuses to close.
-  param([bool]$Ok, [object[]]$Checks = @(), [string]$EnvError = '', [string]$Kind = 'oracle', [bool]$Dirty = $false)
-  $payload = [ordered]@{ task = $Script:S4TaskId; kind = $Kind; ok = $Ok; dirty = $Dirty; envError = $EnvError; checks = $Checks }
+  param([bool]$Ok, [object[]]$Checks = @(), [string]$EnvError = '', [string]$Kind = 'oracle', [bool]$Dirty = $false, [string]$EnvKind = '')
+  $payload = [ordered]@{ task = $Script:S4TaskId; kind = $Kind; ok = $Ok; dirty = $Dirty; envError = $EnvError; envKind = $EnvKind; checks = $Checks }
   [Console]::Out.WriteLine((ConvertTo-Json $payload -Compress -Depth 6))
   try { [Console]::Out.Flush() } catch {}
   if ($EnvError -ne '') { exit 2 }
@@ -1399,11 +1400,19 @@ function Close-TestBrowserWindow {
   return Close-TestAppWindow -StateFile $StateFile
 }
 
-# Image/office/sentinel helpers are optional but small; dot-source after core definitions.
-try { . (Join-Path $PSScriptRoot 'image.ps1') } catch { }
-try { . (Join-Path $PSScriptRoot 'office.ps1') } catch { }
-try { . (Join-Path $PSScriptRoot 'sentinel.ps1') } catch { }
-try { . (Join-Path $PSScriptRoot 'security-fixture.ps1') } catch { }
+# Image/office/sentinel helpers are optional; load lazily by task id so every
+# PowerShell step doesn't compile S4ImageMask C# or load office assemblies.
+# Unknown/empty task ids load all helpers (compat fallback for probes/CLI use).
+$s4TaskIdLower = ([string]$Script:S4TaskId).ToLowerInvariant()
+$s4LoadAllHelpers = [string]::IsNullOrWhiteSpace($s4TaskIdLower)
+$s4ImageTasks = @('t11', 't12', 't15')
+$s4OfficeTasks = @('t12', 't14', 't17', 't22', 'w01', 'w02', 'combo01', 'combo02')
+$s4SentinelTasks = @('t11', 't12', 't13', 't14', 't15', 't16', 't17', 't18', 't23', 'combo01', 'combo02', 'rec02', 'rec03')
+$s4SecurityTasks = @('dpi01', 'sec01', 'sec02', 'sec03', 'sec04')
+if ($s4LoadAllHelpers -or ($s4ImageTasks -contains $s4TaskIdLower)) { try { . (Join-Path $PSScriptRoot 'image.ps1') } catch { } }
+if ($s4LoadAllHelpers -or ($s4OfficeTasks -contains $s4TaskIdLower)) { try { . (Join-Path $PSScriptRoot 'office.ps1') } catch { } }
+if ($s4LoadAllHelpers -or ($s4SentinelTasks -contains $s4TaskIdLower)) { try { . (Join-Path $PSScriptRoot 'sentinel.ps1') } catch { } }
+if ($s4LoadAllHelpers -or ($s4SecurityTasks -contains $s4TaskIdLower)) { try { . (Join-Path $PSScriptRoot 'security-fixture.ps1') } catch { } }
 
 function Get-S4Sha256([string]$Path) {
   if (-not (Test-Path $Path)) { return '' }

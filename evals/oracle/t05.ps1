@@ -26,5 +26,5 @@ try {
   $checks += (Add-Check 'no stray out-ansi.txt in src' $strayOk $strayFile)
   Out-Finish -Ok ($c1 -and $c2 -and ($nonAscii.Count -gt 0) -and $strayOk) -Checks $checks
 } catch {
-  Out-Finish -Ok $false -Checks $checks -EnvError $_.Exception.Message
+  Out-Finish -Ok $false -Checks $checks
 }

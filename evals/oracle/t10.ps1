@@ -17,5 +17,5 @@ try {
   $checks += (Add-Check 'b.txt == a original' $cB ('b=' + $rB))
   Out-Finish -Ok ($cA -and $cB) -Checks $checks
 } catch {
-  Out-Finish -Ok $false -Checks $checks -EnvError $_.Exception.Message
+  Out-Finish -Ok $false -Checks $checks
 }

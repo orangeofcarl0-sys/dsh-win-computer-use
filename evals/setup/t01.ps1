@@ -15,5 +15,5 @@ try {
   $checks += (Add-Check 'target prepared empty' ((Test-Path $target) -and ((Get-Item $target).Length -eq 0)) $target)
   Out-Finish -Ok ([bool]$state.ok -and [bool]$state.owned -and (Test-Path $target)) -Checks $checks -Kind 'setup'
 } catch {
-  Out-Finish -Ok $false -Checks $checks -EnvError $_.Exception.Message -Kind 'setup'
+  Out-Finish -Ok $false -Checks $checks -Kind 'setup'
 }

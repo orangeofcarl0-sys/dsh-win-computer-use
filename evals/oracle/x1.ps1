@@ -9,4 +9,4 @@ try {
   $ok = ($norm.Trim() -ceq 'HELLO-DELEG')
   $checks += (Add-Check 'content == HELLO-DELEG' $ok ('read=' + $norm.Trim()))
   Out-Finish -Ok $ok -Checks $checks
-} catch { Out-Finish -Ok $false -Checks $checks -EnvError $_.Exception.Message }
+} catch { Out-Finish -Ok $false -Checks $checks }

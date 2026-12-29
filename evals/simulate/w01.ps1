@@ -16,5 +16,5 @@ try {
   $checks += (Add-Check 'simulated edit differs from seed' ($hash -ne [string]$state.seedHash) ("seed=$($state.seedHash) out=$hash"))
   Out-Finish -Ok ($hash -ne [string]$state.seedHash) -Checks $checks -Kind 'simulate'
 } catch {
-  Out-Finish -Ok $false -Checks $checks -EnvError $_.Exception.Message -Kind 'simulate'
+  Out-Finish -Ok $false -Checks $checks -Kind 'simulate'
 }

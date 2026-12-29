@@ -30,5 +30,5 @@ try {
 
   Out-Finish -Ok ($oldGone -and $newThere -and $same -and $keepSame -and (-not $nearMiss) -and (($names -join ',') -eq ($expectedNames -join ','))) -Checks $checks
 } catch {
-  Out-Finish -Ok $false -Checks $checks -EnvError $_.Exception.Message
+  Out-Finish -Ok $false -Checks $checks
 }

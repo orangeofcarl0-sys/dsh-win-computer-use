@@ -21,5 +21,5 @@ try {
   $checks += (Add-Check 'no stale out-ansi.txt' (-not (Test-Path $f)) $f)
   Out-Finish -Ok ([bool]$state.ok -and [bool]$state.owned -and (-not (Test-Path $f))) -Checks $checks -Kind 'setup'
 } catch {
-  Out-Finish -Ok $false -Checks $checks -EnvError $_.Exception.Message -Kind 'setup'
+  Out-Finish -Ok $false -Checks $checks -Kind 'setup'
 }

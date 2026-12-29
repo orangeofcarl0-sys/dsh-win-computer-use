@@ -8,7 +8,8 @@
  *   node evals/probe-cu-compare.mjs --cases all --arms official,plugin --rounds 3
  *   node evals/probe-cu-compare.mjs --cases capabilities,ax_full --rounds 1
  * 报告：evals/headless-runs/cu-compare/<stamp>-l1.json（gitignore），stdout 打印摘要。
- * 退出：0 完成（含 FAIL/ENV 记录），1 探针基础设施致命错误。
+ * 退出：默认 0 完成（含 FAIL/ENV 记录），1 探针基础设施致命错误；
+ *       --strict：存在 FAIL → 1，仅存在 ENV → 2（KNOWN_LIMITATION 不计失败）。
  */
 import { mkdirSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
@@ -34,6 +35,7 @@ const val = (name, dflt = '') => {
 }
 const ARMS = String(val('arms', 'official,plugin')).split(',').map((s) => s.trim()).filter(Boolean)
 const ROUNDS = Math.max(1, Number(val('rounds', '3')) || 3)
+const STRICT = argv.includes('--strict')
 const CASES_ARG = val('cases', 'all')
 const STAMP = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)
 const REPORT_PATH = resolve(ROOT, val('out', join('evals', 'headless-runs', 'cu-compare', `${STAMP}-l1.json`)))
@@ -74,11 +76,17 @@ function passFail(ok, { ms = null, oracle = null, details = null, error = '', ve
 }
 function combineVerdicts(list) {
   if (!list.length) return 'ENV'
-  if (list.every((v) => v === 'PASS')) return 'PASS'
-  if (list.every((v) => v === 'ENV')) return 'ENV'
-  if (list.some((v) => v === 'FAIL')) return 'FAIL'
-  if (list.some((v) => v === 'PASS')) return 'PASS'
-  return 'ENV'
+  if (list.includes('FAIL')) return 'FAIL'
+  if (list.includes('ENV')) return 'ENV'
+  if (list.includes('KNOWN_LIMITATION')) return 'KNOWN_LIMITATION'
+  return 'PASS'
+}
+
+function isForegroundDenied(...values) {
+  return /FOREGROUND_DENIED|Windows refused foreground access/i.test(values.map((v) => {
+    if (v === undefined || v === null) return ''
+    return typeof v === 'string' ? v : JSON.stringify(v)
+  }).join('\n'))
 }
 
 function pluginHandle(fx) { return `pid:${fx.state.pid}` }
@@ -565,7 +573,10 @@ inspect('RESULT:' + JSON.stringify(__res));
             const st = fx.readState()
             const fgAfter = safe(getForegroundWindow, null)
             const oracleOk = st?.clicks === 1
+            const knownWpf = kind === 'wpf' && !oracleOk && !r.error
             return passFail(r.ok && oracleOk, {
+              verdict: knownWpf ? 'KNOWN_LIMITATION' : null,
+              ...(knownWpf ? { envKind: 'official_wpf_background_click' } : {}),
               ms: r.ms,
               oracle: { clicks: st?.clicks, expectedClicks: 1, foregroundChanged: fgBefore !== fgAfter },
               details: { receipt: r.parsed, foreground: { before: fgBefore, after: fgAfter } },
@@ -626,6 +637,7 @@ inspect('RESULT:' + JSON.stringify({ activate: __act, click: __res }));
           const fgAfter = safe(getForegroundWindow, null)
           const parsedClick = r.parsed?.click
           const env = /USER_ACTIVE|FOREGROUND_REQUIRED|INPUT_GAP/i.test(`${r.error} ${JSON.stringify(parsedClick || '')}`)
+            || isForegroundDenied(r.error, parsedClick)
           const ok = r.ok && !parsedClick?.error && st?.clicks === 1
           return passFail(ok, {
             verdict: env && !ok ? 'ENV' : null,
@@ -647,6 +659,7 @@ inspect('RESULT:' + JSON.stringify({ activate: __act, click: __res }));
         const st = fx.readState()
         const fgAfter = safe(getForegroundWindow, null)
         const env = /USER_ACTIVE|FOREGROUND_REQUIRED|INPUT_GAP/i.test(`${click.error?.message || ''} ${JSON.stringify(click.value || '')}`)
+          || isForegroundDenied(click.error?.message, click.value)
         const ok = act.ok && click.ok && st?.clicks === 1
         return passFail(ok, {
           verdict: env && !ok ? 'ENV' : null,
@@ -1177,7 +1190,10 @@ inspect('RESULT:' + JSON.stringify({ activate: __act }));
         const fgAfter = safe(getForegroundWindow, null)
         const activateOk = Boolean(actRes && !actRes.error) && fgAfter === fx.state.hwnd
         const ok = restored && activateOk
+        const fgDenied = !ok && isForegroundDenied(activateOk ? '' : actRes, `${showRes?.error || ''}`)
         return passFail(ok, {
+          verdict: fgDenied ? 'ENV' : null,
+          ...(fgDenied ? { envKind: 'foreground_lock' } : {}),
           ms: showMs + actMs,
           oracle: { minimizedBefore: infoMin.iconic, restored, foregroundAfterActivate: fgAfter, fixtureForeground: fgAfter === fx.state.hwnd },
           details: { show: showRes, showMs: round1(showMs), activate: actRes, activateMs: round1(actMs), icons: { afterShow: infoShow.iconic } },
@@ -1288,6 +1304,11 @@ async function main() {
         for (const arm of rRec.order) {
           try {
             const res = await caseDef.run({ arm, round, ctx })
+            if (res.verdict !== 'PASS' && res.verdict !== 'KNOWN_LIMITATION' && isForegroundDenied(res.error, res.details)) {
+              res.rawVerdict = res.verdict
+              res.verdict = 'ENV'
+              res.envKind = res.envKind || 'foreground_lock'
+            }
             rRec.arms[arm] = res
             const msTxt = res.ms !== null && res.ms !== undefined ? ` ${res.ms}ms` : ''
             console.log(`  r${round} ${arm.padEnd(8)} ${res.verdict}${msTxt}${res.error ? ' — ' + String(res.error).slice(0, 180) : ''}`)
@@ -1302,9 +1323,13 @@ async function main() {
       for (const arm of ARMS) {
         const results = rec.rounds.map((r) => r.arms[arm]).filter(Boolean)
         const count = (v) => results.filter((r) => r.verdict === v).length
+        const pass = count('PASS')
+        const fail = count('FAIL')
+        const env = count('ENV')
+        const known = count('KNOWN_LIMITATION')
         rec.summary[arm] = {
-          pass: count('PASS'), fail: count('FAIL'), env: count('ENV'),
-          verdict: results.every((r) => r.verdict === 'PASS') ? 'PASS' : (results.every((r) => r.verdict === 'ENV') ? 'ENV' : (results.some((r) => r.verdict === 'FAIL') ? 'FAIL' : 'MIXED')),
+          pass, fail, env, knownLimitation: known,
+          verdict: fail > 0 ? 'FAIL' : (env > 0 ? 'ENV' : (known > 0 ? 'KNOWN_LIMITATION' : 'PASS')),
           times: summarizeTimes(results.map((r) => r.ms)),
         }
       }
@@ -1315,10 +1340,15 @@ async function main() {
   }
   // 摘要
   console.log(`\n=== SUMMARY (${REPORT_PATH}) ===`)
+  let strictFail = false
+  let strictEnv = false
   for (const c of report.cases) {
     const parts = ARMS.map((arm) => {
       const s = c.summary[arm]
-      return `${arm}=${s.verdict}(${s.pass}/${s.pass + s.fail + s.env} pass, med=${s.times.medianMs}ms)`
+      if (s.fail > 0) strictFail = true
+      if (s.env > 0) strictEnv = true
+      const total = s.pass + s.fail + s.env + (s.knownLimitation || 0)
+      return `${arm}=${s.verdict}(${s.pass}/${total} pass, fail=${s.fail}, env=${s.env}, known=${s.knownLimitation || 0}, med=${s.times.medianMs}ms)`
     })
     console.log(`${c.id.padEnd(18)} ${parts.join('  ')}`)
   }
@@ -1326,7 +1356,7 @@ async function main() {
   // 持久 MCP 子进程会保持事件循环；探针显式收尾。
   const { stopDefaultTransport } = await import('../lib/driver/transport.js')
   stopDefaultTransport('compare probe complete')
-  process.exit(0)
+  process.exit(STRICT ? (strictFail ? 1 : (strictEnv ? 2 : 0)) : 0)
 }
 
 main().catch((err) => {
