@@ -444,12 +444,17 @@ const CASES = {
         await fx.waitState((s) => String(s.text || '').includes('PASTE-OK'), 5000)
         await delay(300)
         const state = fx.readState()
+        const clipAfter = captureClipboard()
         const oracleOk = String(state?.text || '').includes('PASTE-OK')
-        return result(act.ok && click.ok && paste.ok && oracleOk, ms, {
+        const clickWitnessOk = Number(state?.inputMouseDowns) === 1
+          && Math.abs(Number(state?.inputPosX) - 290) <= 15 && Math.abs(Number(state?.inputPosY) - 14) <= 15
+        const clipOk = clipAfter.ok === true && String(clipAfter.text || '').includes('PASTE-OK')
+        return result(act.ok && click.ok && paste.ok && oracleOk && clickWitnessOk && clipOk, ms, {
           containsMarker: oracleOk, text: state?.text, clipboardOverwritten: paste.value?.clipboardOverwritten === true,
+          clickWitnessOk, inputMouseDowns: state?.inputMouseDowns, clickPos: [state?.inputPosX, state?.inputPosY], clipOk,
         }, {
           getStateMs: st.ms, activateMs: act.ms, clickMs: click.ms, pasteMs: paste.ms,
-        }, errText(act) || errText(click) || errText(paste) || (!oracleOk ? 'pasted text not observed' : ''))
+        }, errText(act) || errText(click) || errText(paste) || (!oracleOk ? 'pasted text not observed' : (!clickWitnessOk ? 'paste click did not land at Input center' : (!clipOk ? 'independent clipboard read missing PASTE-OK' : ''))))
       })
     } finally {
       const restored = restoreClipboard(clipBefore)

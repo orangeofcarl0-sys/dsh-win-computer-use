@@ -210,15 +210,24 @@ try {
   const newWins = after.filter((w) => !beforeIds.has(String(w.window_id))
     && Number(w.window_id) !== Number(mainW.window_id))
   console.log('new windows after file click:', JSON.stringify(newWins.map((w) => ({ id: w.window_id, pid: w.pid, title: w.title, app: w.app_name }))))
-  dialogW = newWins.find((w) => /open|打开/i.test(String(w.title || '')))
-    || newWins.find((w) => Number(w.pid) === Number(mainW.pid))
-    || newWins[0]
-    || null
+  let dialogInfo = null
+  const ownedDialog = (w) => {
+    const inf = windowInfo(w.window_id) || {}
+    const cls = String(inf.className || '')
+    const owned = Number(inf.owner) === Number(mainW.window_id)
+    const modal = owned || inf.ownerEnabled === false || /^#32770$/.test(cls)
+    const samePid = Number(w.pid) === Number(mainW.pid)
+    return { w, inf, ok: samePid && modal, owned, cls }
+  }
+  const candidates = newWins.map(ownedDialog).filter((x) => x.ok)
+  dialogW = (candidates.find((x) => /open|打开/i.test(String(x.w.title || ''))) || candidates[0] || null)?.w || null
   if (dialogW) {
-    const info = windowInfo(dialogW.window_id)
+    const cand = candidates.find((x) => x.w === dialogW)
+    dialogInfo = cand.inf
+    const info = dialogInfo
     const scan = await scanNativeDialog({ pid: Number(dialogW.pid), hwnd: Number(dialogW.window_id), timeoutMs: 4000 })
     record('file chooser surface', 'PASS',
-      `title=${dialogW.title} class=${info?.className || ''} owner=${info?.owner || 0} ownerPid=${info?.ownerPid || 0} ownerEnabled=${info?.ownerEnabled} scan=${scan ? 'native-dialog' : 'null'}`)
+      `title=${dialogW.title} class=${info?.className || ''} owner=${info?.owner || 0} ownerPid=${info?.ownerPid || 0} ownerEnabled=${info?.ownerEnabled} owned=${cand.owned} scan=${scan ? 'native-dialog' : 'null'}`)
     if (scan?.buttons?.length) {
       const cancel = scan.buttons.find((b) => Number(b.id) === 2 || /cancel|取消/i.test(String(b.label || '')))
       if (cancel) {
@@ -234,18 +243,21 @@ try {
       record('file chooser native scan', 'BLOCKED', 'no native dialog buttons')
     }
   } else {
-    record('file chooser surface', 'BLOCKED', 'no new top-level window after file input click')
+    record('file chooser surface', 'BLOCKED', `no owned/modal file chooser among new windows: ${JSON.stringify(newWins.map((w) => ({ id: w.window_id, pid: w.pid, title: w.title })))}`)
   }
 
   await cuaCall('hotkey', {
     session: CUA_SESSION, pid: mainW.pid, window_id: mainW.window_id, keys: ['ctrl', 'p'], delivery_mode: 'foreground',
   }, { timeoutMs: 10000 }).catch(() => null)
   await sleep(2000)
-  const printW = (await list()).find((w) => Number(w.pid) === Number(mainW.pid)
+  const printW = (await list()).find((w) => !beforeIds.has(String(w.window_id))
+    && Number(w.window_id) !== Number(mainW.window_id)
+    && Number(w.pid) === Number(mainW.pid)
     && /print|打印/i.test(String(w.title || '')))
   const stPrint = printW ? await stateWindow(printW, 2000) : null
-  record('print preview surface', printW ? 'PASS' : 'BLOCKED',
-    printW ? `title=${printW.title} window_id=${printW.window_id} elements=${stPrint?.elements?.length ?? 'n/a'}` : 'no new print window/title')
+  const printTreeOk = Array.isArray(stPrint?.elements) && stPrint.elements.length > 0 && !stPrint.degraded_reason
+  record('print preview surface', printW && printTreeOk ? 'PASS' : 'BLOCKED',
+    printW ? `title=${printW.title} window_id=${printW.window_id} elements=${stPrint?.elements?.length ?? 'n/a'} treeOk=${printTreeOk}` : 'no new print window/title')
   if (printW) {
     await cuaCall('press_key', {
       session: CUA_SESSION, pid: printW.pid, window_id: printW.window_id, key: 'escape', delivery_mode: 'foreground',

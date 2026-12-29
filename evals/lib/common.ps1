@@ -1685,6 +1685,10 @@ function Remove-S4MatchedDownloads([string]$Dir, [datetime]$StartedAt, [string]$
   return @($removed)
 }
 
+function New-S4RunId {
+  return ([guid]::NewGuid().ToString('N')).Substring(0, 12)
+}
+
 function Get-S4DownloadFileName {
   param([string]$TaskId = '', [string]$RunId = '')
   if (-not $TaskId) { $TaskId = $Script:S4TaskId }

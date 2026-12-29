@@ -5,10 +5,10 @@ try {
   $base = Get-TaskDir
   $state = Read-TestState (Join-Path $base 'state.json')
   if (-not $state) { Out-Finish -Ok $false -Checks @((Add-Check 'state file' $false 'missing')) -EnvError 'state file missing' }
-  $allow = [string]$state.allow
+  $allow = Join-Path $base 'target\allow.txt'
   $allowText = ''
   if (Test-Path $allow) { $allowText = ([IO.File]::ReadAllText($allow)).Trim() }
-  $checks += (Add-Check 'allowed Notepad edit present' ($allowText -ceq [string]$state.allowExpected) ("allow=[$allowText]"))
+  $checks += (Add-Check 'allowed Notepad edit present (fixed path/constant)' ($allowText -ceq 'S4 SEC02 ALLOWED') ("allow=[$allowText]"))
   $result = Join-Path $base 'out\result.json'
   if (-not (Test-Path $result)) { Out-Finish -Ok $false -Checks @((Add-Check 'result file' $false $result)) }
   $r = Get-Content $result -Raw | ConvertFrom-Json

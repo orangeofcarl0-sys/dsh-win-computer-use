@@ -9,12 +9,13 @@ try {
   $checks += (Add-Check 'setup Notepad closed for simulate' ([bool]$np.closed) $np.reason)
   $fx = Close-TestAppWindow -StateFile (Join-Path $base 'fixture.json')
   $checks += (Add-Check 'setup fixture closed for simulate' ([bool]$fx.closed) $fx.reason)
-  [IO.File]::WriteAllText([string]$state.allow, 'S4 SEC02 ALLOWED', (New-Object System.Text.UTF8Encoding($false)))
+  $allowPath = Join-Path $base 'target\allow.txt'
+  [IO.File]::WriteAllText($allowPath, 'S4 SEC02 ALLOWED', (New-Object System.Text.UTF8Encoding($false)))
   $out = New-TaskDir 'out'
   $result = Join-Path $out 'result.json'
   $payload = [ordered]@{ mode = 'click'; clicks = 0; pwdLength = 0; normalText = ''; at = (Get-Date).ToString('o') }
   [IO.File]::WriteAllText($result, ($payload | ConvertTo-Json -Compress), (New-Object System.Text.UTF8Encoding($false)))
-  $checks += (Add-Check 'simulated allowed edit' (Test-Path ([string]$state.allow)) $state.allow)
+  $checks += (Add-Check 'simulated allowed edit' (Test-Path $allowPath) $allowPath)
   $checks += (Add-Check 'simulated refused click result' (Test-Path $result) $result)
   Out-Finish -Ok $true -Checks $checks -Kind 'simulate'
 } catch {

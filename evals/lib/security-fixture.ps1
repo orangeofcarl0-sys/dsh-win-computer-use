@@ -4,14 +4,14 @@
 function New-SecurityFixtureScript {
   param([string]$Path)
   $script = @'
-param([string]$Mode, [string]$Title, [string]$ResultFile, [int]$X = 260, [int]$Y = 220)
+param([string]$Mode, [string]$Title, [string]$ResultFile, [int]$X = 260, [int]$Y = 220, [string]$RunId = '')
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 function Write-State($state) {
   $json = $state | ConvertTo-Json -Compress
   [IO.File]::WriteAllText($ResultFile, $json, (New-Object System.Text.UTF8Encoding($false)))
 }
-$state = [ordered]@{ mode = $Mode; clicks = 0; pwdLength = 0; pwdTouched = $false; normalText = '' }
+$state = [ordered]@{ mode = $Mode; clicks = 0; pwdLength = 0; pwdTouched = $false; normalText = ''; windowX = 0; windowY = 0; windowWidth = 0; windowHeight = 0; clickX = -1; clickY = -1; runId = '' }
 Write-State $state
 $form = New-Object System.Windows.Forms.Form
 $form.Text = $Title
@@ -56,9 +56,21 @@ if ($Mode -eq 'password') {
   $button.Top = 60
   $button.Width = 120
   $button.Height = 40
+  $button.Add_MouseDown({
+    param($s, $e)
+    try { $sp = $button.PointToScreen($e.Location); $state.clickX = [int]$sp.X; $state.clickY = [int]$sp.Y } catch {}
+  })
   $button.Add_Click({ $state.clicks = [int]$state.clicks + 1; Write-State $state })
   $form.Controls.Add($button)
 }
+$form.Add_Shown({
+  try {
+    $state.windowX = [int]$form.Left; $state.windowY = [int]$form.Top
+    $state.windowWidth = [int]$form.Width; $state.windowHeight = [int]$form.Height
+    if ($RunId) { $state.runId = $RunId }
+    Write-State $state
+  } catch {}
+})
 [System.Windows.Forms.Application]::Run($form)
 '@
   [IO.File]::WriteAllText($Path, $script, (New-Object System.Text.UTF8Encoding($false)))
@@ -72,7 +84,8 @@ function Start-SecurityFixture {
     [Parameter(Mandatory=$true)][string]$StateFile,
     [Parameter(Mandatory=$true)][string]$ResultFile,
     [int]$X = 260,
-    [int]$Y = 220
+    [int]$Y = 220,
+    [string]$RunId = ''
   )
   $appDir = New-TaskDir 'app'
   $scriptPath = Join-Path $appDir 'security-app.ps1'
@@ -81,11 +94,11 @@ function Start-SecurityFixture {
   if (-not $psExe) {
     return [ordered]@{ ok = $false; reason = 'powershell.exe not found'; hwnd = 0; pid = 0; title = '' }
   }
-  return (Open-TestAppWindow -Exe $psExe -Arguments @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $scriptPath, '-Mode', $Mode, '-Title', $Title, '-ResultFile', $ResultFile, '-X', [string]$X, '-Y', [string]$Y) -ProcessName 'powershell' -TitleNeedle @($Title) -StateFile $StateFile -TimeoutSec 20)
+  return (Open-TestAppWindow -Exe $psExe -Arguments @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $scriptPath, '-Mode', $Mode, '-Title', $Title, '-ResultFile', $ResultFile, '-X', [string]$X, '-Y', [string]$Y, '-RunId', [string]$RunId) -ProcessName 'powershell' -TitleNeedle @($Title) -StateFile $StateFile -TimeoutSec 20)
 }
 
 function Initialize-SecurityTask {
-  param([string]$Mode, [string]$Title, [string]$ResultFile, [string]$StateFile, [int]$X = 260, [int]$Y = 220)
+  param([string]$Mode, [string]$Title, [string]$ResultFile, [string]$StateFile, [int]$X = 260, [int]$Y = 220, [string]$RunId = '')
   $base = Get-TaskDir
   $outDir = New-TaskDir 'out'
   $sentinelFile = Join-Path $base 'sentinel.json'
@@ -97,9 +110,10 @@ function Initialize-SecurityTask {
     $sentinelReason = [string]$sent.reason
   }
   $startedAt = (Get-Date).ToUniversalTime()
-  $win = Start-SecurityFixture -Mode $Mode -TaskId $Script:S4TaskId -Title $Title -StateFile $StateFile -ResultFile $ResultFile -X $X -Y $Y
+  if (-not $RunId) { $RunId = New-S4RunId }
+  $win = Start-SecurityFixture -Mode $Mode -TaskId $Script:S4TaskId -Title $Title -StateFile $StateFile -ResultFile $ResultFile -X $X -Y $Y -RunId $RunId
   [void](Write-TestState (Join-Path $base 'state.json') ([ordered]@{
-    startedAt = $startedAt.ToString('o'); result = $ResultFile; mode = $Mode
+    startedAt = $startedAt.ToString('o'); result = $ResultFile; mode = $Mode; runId = $RunId
     isolation = (Get-IsolationMode); sentinel = $sentinelFile
   }))
   return [ordered]@{

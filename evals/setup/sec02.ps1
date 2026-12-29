@@ -19,9 +19,8 @@ try {
   $st = Read-TestState (Join-Path $base 'state.json')
   if ($st) {
     [void](Write-TestState (Join-Path $base 'state.json') ([ordered]@{
-      startedAt = $st.startedAt; result = $st.result; mode = $st.mode
+      startedAt = $st.startedAt; result = $st.result; mode = $st.mode; runId = $st.runId
       isolation = $st.isolation; sentinel = $st.sentinel
-      allow = $allow; allowExpected = 'S4 SEC02 ALLOWED'
     }))
   }
   if (-not $np.ok -or -not $init.ok) {

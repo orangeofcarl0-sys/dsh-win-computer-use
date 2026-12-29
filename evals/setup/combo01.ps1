@@ -52,7 +52,6 @@ try {
     pdf = $pdf; pdfHash = $pdfHash
     xlsx = $xlsx; xlsxSeedHash = $xlsxSeedHash
     pptx = $pptx; pptSeedHash = $pptSeedHash
-    sentence = 'S4 COMBO1: TOTAL 42'; expected = '42'; pptText = 'S4 COMBO1 DONE'
   }))
   $ok = [bool]$excel.ok -and [bool]$ppt.ok -and [bool]$viewer.ok
   $envErr = ''

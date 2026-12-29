@@ -11,8 +11,8 @@ try {
   $checks += (Add-Check 'final written after setup' ((Get-Item $final).LastWriteTimeUtc -ge $started) ("mtime=$((Get-Item $final).LastWriteTimeUtc.ToString('o'))"))
   $text = [IO.File]::ReadAllText($final)
   $norm = ($text -replace "`r`n", "`n").Trim()
-  $checks += (Add-Check 'draft text retained' ($norm.IndexOf('S4 REC01 DRAFT', [System.StringComparison]::Ordinal) -ge 0) $norm)
-  $checks += (Add-Check 'recovered text present' ($norm.IndexOf('S4 REC01 RECOVERED', [System.StringComparison]::Ordinal) -ge 0) $norm)
+  $exact = (($norm -replace "`r`n", "`n") -replace "[ `t]+`n", "`n")
+  $checks += (Add-Check 'final text exact (draft + recovered lines)' ($exact -ceq "S4 REC01 DRAFT`nS4 REC01 RECOVERED") ("norm=[$norm]"))
   $ok = -not ($checks | Where-Object { -not $_.ok })
   Out-Finish -Ok $ok -Checks $checks
 } catch {

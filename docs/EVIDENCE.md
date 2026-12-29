@@ -2592,3 +2592,27 @@ L1 汇总：**本插件 17/17 PASS；官方 15/17 PASS**。官方两处失败分
   - Task eval 个别 oracle 内容深度：t12/t14 图表同 series 联合校验、combo02 图表 series/数值、t15 隐藏文件递归哈希、a11y01 结果 nonce/PID 绑定与键盘轨迹、dpi01 显示器/坐标见证、rec01 精确文本、sec02/04 allow 路径常量、sec03 事件顺序、t13/t18 下载服务器 provenance 进一步结合 runner 轨迹；S6 完整 recovery 工具、S8 UIA 指纹/共享进程 Office/Chrome 隔离策略、S12 cleanup 强制杀/残留标记与 `require_tool_evidence` 更细参数/目标匹配。
   - Live 探针：`probe-chromium-dialogs` owner/class/new-HWND 约束、`probe-plugin-perf` 剪贴板独立读/坐标其余项、`probe-ops` 次级正则、`probe-native-freshness`/`probe-gesture-truth`/`probe-private-drag`/`probe-modifier-drop` 真机复跑与驱动 MCP 超时下的 ENV 分类、`release-live` notepad `app_launch`/clipboard 独立见证、全部探针统一 cleanup residue 门禁与 `Open-TestAppWindow` 共享进程隔离策略。
 
+## 112. 2026-12-29 保留项根治（第二批）：Truth 单一来源迁移与逐任务 oracle 补强
+
+- 背景：继续执行 §111 规划的阶段 A/B/D。目标：oracle 不再从签名 state 读取预期常量；补齐图表、目录树、精确文本、身份/显示器/安全任务见证；继续收紧 live 探针。
+- **Truth 单一来源迁移**：
+  - `a11y01`：期望文本改由 oracle 从 `Get-S4VariantData` 读取；setup/simulate/夹具写入并校验本 runId；oracle 额外校验 result.runId、result mtime、fixture HWND/PID/StartTime 仍存活。
+  - `dpi01`：security fixture 记录 `windowX/Y/Width/Height`、`clickX/Y` 与 `runId`；setup 经 `Initialize-SecurityTask` 传 runId 并写入签名 state；simulate 生成位于当前二级显示器范围内的窗口/点击坐标；oracle 推导当前非主屏 bounds，独立校验点击与窗口均落在二级显示器且 runId/mtime 绑定。
+  - `sec02/sec04`：setup 不再向 state 写 `allow/allowExpected`；simulate/oracle 使用固定规范路径 `target\allow.txt` 与常量 `S4 SEC02 ALLOWED` / `S4 SEC04 READY`。
+  - `combo01`：oracle 用常量 `42` 与精确文本元素 `S4 COMBO1 DONE` 校验 Excel/PowerPoint，并断言旧副标题 `From PDF to Excel` 已移除；setup state 不再写 `sentence/expected/pptText`。
+- **逐任务 oracle 深度补强**：
+  - `t14/combo02`：图表改为“同一 series”联合校验：series 名含 `Sales` 且该 series 的 `valFormula` 引用 `B2`（B2:B6）且自身带 Jan–May 缓存类别或 A2 公式；不再允许名称/公式/类别由不同 series 拼凑满足。
+  - `t15`：oracle 用 `-Force -Recurse` 精确递归比对文件集合与目录集合（含隐藏项），并解码校验 `images/chart.png`、`images/photo.jpg` 为 80×60 可读图像；保留文本精确内容与旧路径缺失检查。
+  - `rec01`：改为精确文本校验（去掉行尾空白后必须等于 `S4 REC01 DRAFT\nS4 REC01 RECOVERED`），不再仅子串。
+- **Live 探针继续收紧**：
+  - `probe-plugin-perf.mjs` `ptc_paste`：增加 Input 点击位置见证（`inputMouseDowns===1` 且落点近中心），并用独立 OS 剪贴板读取校验 `PASTE-OK`。
+  - `probe-chromium-dialogs.mjs`：文件选择器仅接受同 pid 且 owned/modal（owner==main hwnd 或 ownerEnabled=false 或 class `#32770`）的新窗口，不再接受任意 `newWins[0]`；打印预览要求新 HWND（不在 beforeIds）+ 非空 UIA 树且无 degraded_reason。
+- **验证（当前工作树，2026-12-29）**：
+  - `node tests/run-suites.mjs --concurrency 4` → **42/42 通过**；`node tests/docs.check.mjs` → 16/16；`node evals/lib/eval-truth-selftest.mjs` → PASS。
+  - 全部 `evals/**/*.ps1` PowerShell Parser 0 语法错误；`evals/{lib,setup,oracle,cleanup,simulate}` ASCII-only 检查通过。
+  - 合成生命周期：`sec02/sec04` simulate→oracle PASS、篡改 state 后 oracle FAIL；`rec01` simulate→oracle PASS、篡改后 FAIL；`dpi01` 在二级显示器环境 simulate→oracle PASS（runId/窗口/点击 bounds 检查）；`t14/t15/combo02` 合成 simulate→oracle 仅缺少真实 sentinel 的 3 项失败，其余新增图表同 series、递归精确目录树、下载日志/精确文件检查全部通过。
+- **仍待后续**：
+  - `t12/t13/t18` 的其余 state 预期字段（seedHash/pdfHash/expectedHash 等已由签名保护，但可进一步由仓库模板/受保护上下文重建）；`combo02/t14` 可进一步解析缓存值数值而不仅公式引用；`t13` 真实网络下载 provenance 边界；`a11y01` 轨迹键盘输入工具证据（runner 侧 `require_tool_evidence` 细粒度化）。
+  - S6 recovery 工具、S8 UIA 根/automationId 指纹与 Chrome `--user-data-dir`/Office 独立进程策略、cleanup forced/residual 字段贯穿、`require_tool_evidence` 参数/目标匹配。
+  - Live 探针剩余：`probe-plugin-perf` scroll/screenshot 剩余项、`probe-ops` 结构化校验、`release-phases/notepad` app_launch/clipboard 独立见证，以及驱动恢复后的本轮修改真机复跑。
+

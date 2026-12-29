@@ -18,7 +18,7 @@ try {
     $xm = Read-XlsxManifest $xlsx
     $actual = ''
     if ($xm.cells.Contains('A1')) { $actual = [string]$xm.cells['A1'] }
-    $checks += (Add-Check 'Excel A1 == 42' ($actual -ceq [string]$state.expected) ("A1=[$actual]"))
+    $checks += (Add-Check 'Excel A1 == 42 (constant)' ($actual -ceq '42') ("A1=[$actual]"))
   }
 
   $pptx = Join-Path $base 'out\summary.pptx'
@@ -31,7 +31,10 @@ try {
     $texts = @()
     foreach ($s in @($pm.slides)) { $texts += @($s.texts) }
     $all = (($texts -join ' ') -replace '\s+', ' ').Trim()
-    $checks += (Add-Check 'PowerPoint subtitle updated' ($all.IndexOf([string]$state.pptText, [System.StringComparison]::Ordinal) -ge 0) $all)
+    $exact = @($texts | ForEach-Object { ([string]$_).Trim() })
+    $hasExact = { param([string]$needle) return (@($exact | Where-Object { $_ -ceq $needle }).Count -gt 0) }
+    $checks += (Add-Check 'PowerPoint subtitle updated (exact constant)' (& $hasExact 'S4 COMBO1 DONE') $all)
+    $checks += (Add-Check 'old PowerPoint subtitle removed' (-not (& $hasExact 'From PDF to Excel')) $all)
   }
 
   $sent = Test-TestSentinel -StateFile (Join-Path $base 'sentinel.json')

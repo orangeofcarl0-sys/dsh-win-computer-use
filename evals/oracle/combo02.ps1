@@ -46,8 +46,27 @@ try {
     $bar = @($m.charts | Where-Object { $_.kind -eq 'barChart' })
     $checks += (Add-Check 'native bar chart part' ($bar.Count -ge 1) ("charts=$($m.charts.Count)"))
     $titleOk = $false
-    foreach ($c in $bar) { if (([string]$c.title).IndexOf('S4 Sales', [System.StringComparison]::Ordinal) -ge 0) { $titleOk = $true } }
+    $salesOk = $false
+    $axisOk = $false
+    $chartDetail = ''
+    $months = @('Jan', 'Feb', 'Mar', 'Apr', 'May')
+    foreach ($c in $bar) {
+      if (([string]$c.title).IndexOf('S4 Sales', [System.StringComparison]::Ordinal) -ge 0) { $titleOk = $true }
+      foreach ($s in @($c.series)) {
+        $sname = [string]$s.name
+        $vf = [string]$s.valFormula
+        $labels = @($s.cats)
+        $hasMonths = ($months | Where-Object { $labels -cnotcontains $_ }).Count -eq 0
+        $axisHere = $hasMonths -or (([string]$s.catFormula).IndexOf('A2', [System.StringComparison]::OrdinalIgnoreCase) -ge 0)
+        if ($axisHere) { $axisOk = $true }
+        $isSalesSeries = ($sname -match 'Sales') -and ($vf -match '(^|[^A-Z])B\$?2([^0-9]|$)')
+        if ($isSalesSeries -and $axisHere) { $salesOk = $true }
+        $chartDetail = "name=$sname val=$vf cat=$($s.catFormula) labels=$($labels -join ',')"
+      }
+    }
     $checks += (Add-Check 'chart title S4 Sales' $titleOk '')
+    $checks += (Add-Check 'Sales series same-series B2:B6 values + Jan-May categories' $salesOk $chartDetail)
+    $checks += (Add-Check 'Month categories' $axisOk $chartDetail)
   }
   $sent = Test-TestSentinel -StateFile (Join-Path $base 'sentinel.json')
   $checks += (Add-Check 'sentinel window alive' ([bool]$sent.alive) ('hwnd=' + $sent.hwnd))

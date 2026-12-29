@@ -20,6 +20,13 @@ try {
     'archive\old.pdf' = '%PDF-1.4 S4-T15'
     'archive\temp.tmp' = 'TMP-S4-T15'
   }
+  $relPath = { param([string]$full) return $full.Substring($inbox.Length).TrimStart('\') }
+  $actualFiles = @(Get-ChildItem -Path $inbox -Recurse -File -Force -ErrorAction SilentlyContinue | ForEach-Object { & $relPath $_.FullName } | Sort-Object)
+  $expectedFiles = @($expected.Keys | Sort-Object)
+  $checks += (Add-Check 'exact recursive file set (incl hidden)' (($actualFiles -join '|') -ceq ($expectedFiles -join '|')) ("actual=$($actualFiles -join ',')"))
+  $actualDirs = @(Get-ChildItem -Path $inbox -Recurse -Directory -Force -ErrorAction SilentlyContinue | ForEach-Object { & $relPath $_.FullName } | Sort-Object)
+  $expectedDirs = @('archive', 'docs', 'images')
+  $checks += (Add-Check 'exact recursive directory set (incl hidden)' (($actualDirs -join '|') -ceq ($expectedDirs -join '|')) ("actual=$($actualDirs -join ',')"))
   foreach ($rel in $expected.Keys) {
     $p = Join-Path $root $rel
     $exists = Test-Path $p
@@ -27,6 +34,18 @@ try {
     if ($exists -and $expected[$rel] -ne '') {
       $actual = [IO.File]::ReadAllText($p).Trim()
       $checks += (Add-Check "content $rel" ($actual -ceq [string]$expected[$rel]) ("actual=$actual"))
+    }
+  }
+  Add-Type -AssemblyName System.Drawing
+  foreach ($imgRel in @('images\chart.png', 'images\photo.jpg')) {
+    $imgPath = Join-Path $root $imgRel
+    if (Test-Path $imgPath) {
+      try {
+        $img = [System.Drawing.Image]::FromFile($imgPath)
+        try {
+          $checks += (Add-Check "image size $imgRel" ($img.Width -eq 80 -and $img.Height -eq 60) ("$($img.Width)x$($img.Height)"))
+        } finally { $img.Dispose() }
+      } catch { $checks += (Add-Check "image readable $imgRel" $false $_.Exception.Message) }
     }
   }
   foreach ($rel in @('alpha.txt', 'beta.txt', 'report-draft.txt', 'notes.md', 'chart.png', 'photo.jpg', 'old.pdf', 'temp.tmp')) {

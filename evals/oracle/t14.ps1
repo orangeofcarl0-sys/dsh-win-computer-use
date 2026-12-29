@@ -41,17 +41,20 @@ try {
   foreach ($c in $bar) {
     if (([string]$c.title).IndexOf('S4 Sales', [System.StringComparison]::Ordinal) -ge 0) { $titleOk = $true }
     foreach ($s in @($c.series)) {
-      if (([string]$s.name).IndexOf('Sales', [System.StringComparison]::OrdinalIgnoreCase) -ge 0) { $seriesOk = $true }
-      if (([string]$s.valFormula).IndexOf('B2', [System.StringComparison]::OrdinalIgnoreCase) -ge 0) { $seriesOk = $true }
-      if (([string]$s.catFormula).IndexOf('A2', [System.StringComparison]::OrdinalIgnoreCase) -ge 0) { $axisOk = $true }
+      $sname = [string]$s.name
+      $vf = [string]$s.valFormula
       $labels = @($s.cats)
       $hasMonths = ($months | Where-Object { $labels -cnotcontains $_ }).Count -eq 0
-      if ($hasMonths) { $axisOk = $true }
-      $catDetail = "cat=$($s.catFormula) labels=$($labels -join ',')"
+      $axisHere = $hasMonths -or (([string]$s.catFormula).IndexOf('A2', [System.StringComparison]::OrdinalIgnoreCase) -ge 0)
+      if ($axisHere) { $axisOk = $true }
+      # Same-series conjunction: the series named Sales must itself reference B2:B6 values and Jan-May/A2 categories.
+      $isSalesSeries = ($sname -match 'Sales') -and ($vf -match '(^|[^A-Z])B\$?2([^0-9]|$)')
+      if ($isSalesSeries -and $axisHere) { $seriesOk = $true }
+      $catDetail = "name=$sname val=$vf cat=$($s.catFormula) labels=$($labels -join ',')"
     }
   }
   $checks += (Add-Check 'chart title S4 Sales' $titleOk '')
-  $checks += (Add-Check 'Sales series values' $seriesOk '')
+  $checks += (Add-Check 'Sales series same-series B2:B6 values + Jan-May categories' $seriesOk $catDetail)
   $checks += (Add-Check 'Month categories' $axisOk $catDetail)
   $sent = Test-TestSentinel -StateFile (Join-Path (Get-TaskDir) 'sentinel.json')
   $checks += (Add-Check 'sentinel window alive' ([bool]$sent.alive) ('hwnd=' + $sent.hwnd))
