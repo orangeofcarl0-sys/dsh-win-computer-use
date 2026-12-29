@@ -2691,3 +2691,16 @@ L1 汇总：**本插件 17/17 PASS；官方 15/17 PASS**。官方两处失败分
   - 真机：`probe-background-input.mjs` B0 posted click/text/key 与 pointer 可达 PASS（移除伪造 WM_ACTIVATE 后仍正常），其余多数因外部光标持续移动被 BLOCKED（6 PASS / 8 BLOCKED / 0 FAIL，未把脏桌面记 PASS）；`release-live.mjs` **85/85 PASS**（runtime 18/18、features 17/17、safety 14/14、notepad 36/36）。
 - **未在本批变更/后续**：默认阈值仍为显式 600ms；自动升级“目标已在前台”仍按 600ms userActive 判定，阅读停顿/真实指针扰动的更高阈值与双采样策略待产品拍板；private-drag 真机探针与 `probe-external-input` 在静默桌面复跑待补；MCP serialize 队列 guard 的假 transport 单测仅覆盖 CLI 路径（同一 guardedRequest 代码路径）、真实队列竞态探针可后续加入。
 
+## 118. 2026-12-29 文档梳理：输入所有权根治语义同步与基线校正
+
+- 本批仅文档/事实基线同步，不改运行时产品代码、工具 schema、配置键（25 工具/39 键）、默认值（cua-driver 0.87.0、fastMode off、inputGapMs 0、默认活动准入 600ms）或测试断言计数。
+- 同步语义（对应 §117 实现）：
+  - [BACKGROUND-INPUT](BACKGROUND-INPUT.md) 删除 B0 伪造 `WM_ACTIVATE` 步骤；[WINDOWS](WINDOWS.md)、[RUNTIME-PIPELINE](RUNTIME-PIPELINE.md)、[ERRORS](ERRORS.md)、[PTC](PTC.md)、[TOOLS](TOOLS.md)、[TROUBLESHOOTING](TROUBLESHOOTING.md)、[CONFIGURATION](CONFIGURATION.md) 统一为：自动 L2/L3 目标不在前台一律 `FOREGROUND_CONTENDED`（不再按 5000ms 空闲抢用户前台）；helper `capturedAtUtc` 精确 `lastInputAt` 归属与长/交叠/歧义窗口 `ownAmbiguous` fail-closed；发送边界 transport `preSendGuard`（MCP 队列出队/child ready 后或 CLI spawn 前，`pre_send_rejected`→`not_sent`）；`restoreForeground` 用户活跃跳过与 mid-probe CAS 撤销；private-drag helper 注入前/恢复前复查；`app_launch` 真实驱动路径启动前活动准入 + `app-launch` 租约；`inputGapGate` helper 不可用/探针失败 fail-closed `ACTIVITY_UNAVAILABLE`。
+  - [ARCHITECTURE](ARCHITECTURE.md) 顶部状态与模块表同步 activity/transport/foreground/inputGap/backgroundInput/actions；[AUTONOMY](AUTONOMY.md) 补充 `app_launch` 真实路径准入/租约、F22–F42/F23b 与独立 `tests/input-ownership.selftest.mjs`（10 项，不计入 npm test）；[TESTING](TESTING.md) 新增“输入所有权根治第一批”说明并更新当前基线；[VERIFICATION](../VERIFICATION.md) 新增 §1.29（EVIDENCE §117 验证）并把当前 release-live 门禁判据更新为 85/85（历史 81/81 保留）；[README](README.md)、[COMPATIBILITY](COMPATIBILITY.md)、[FAQ](FAQ.md)、[DYNAMIC-SURFACE](DYNAMIC-SURFACE.md)、[PTC](PTC.md)、[store-evidence](store-evidence.md) 更新当前基线条目。
+- 事实校正：`npm run check` 实际语法检查 **127/127** JS 文件（`lib/` 80 + 入口/evals/tests extra 46 + `index.js`），原 `tests/docs.facts.json` `syntaxFiles` 仍为 125（0e7ec8f 新增 `lib/activity.js`/`lib/inputCoordinator.js` 时漏更），本批改为 127 并同步当前文档；`offlineSuites=42`、`offlineChecks=1537`、`packFiles=131`、`evalTasks=41` 等其余事实不变；历史 EVIDENCE 条目不改写。
+- 验证（本批重跑）：
+  - `node tests/docs.check.mjs` → **16/16 通过**（工具 25、Config 39、错误码 34、无过期数字、无机器绝对路径）。
+  - `node tests/run-suites.mjs --concurrency 4` → **42/42 通过**（1537 项，约 26.4s）。
+  - `npm run check` → 通过（语法 **127/127**、`docs:check` 16、tasks **907**、gate manifest 16 条）。
+  - 真机沿用 §117 记录（本批未改代码/默认值，不重复运行真机）：`release-live` 85/85（runtime 18/18、features 17 项、safety 14/14、notepad 36/36）；`probe-background-input` 6 PASS / 8 BLOCKED / 0 FAIL（BLOCKED 因外部光标活动）。
+- 未改/后续：默认阈值 600ms、是否提高阈值/双采样待产品拍板；private-drag 真机探针与 `probe-external-input` 静默桌面复跑；MCP serialize 队列 guard 的假 transport 单测；旧 task eval 保留项（见 §117）。

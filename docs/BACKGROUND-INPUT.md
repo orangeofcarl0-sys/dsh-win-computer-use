@@ -80,7 +80,6 @@
 2. 屏幕点 = `snap.screenOrigin + 截图坐标 × scale`（与私有拖拽同一规则）。
 3. **预检**：`WindowFromPoint` 必须是目标窗口/子窗口；否则 `background_input_occluded`，**不发送**。
 4. 子窗口 class 为 `Button` 且 enabled/visible 时发 `BM_CLICK`（控件消息）；否则：
-   - `SendMessageTimeout(WM_ACTIVATE)` 到 root owner（假激活，不切前台）；
    - `PostMessage(WM_MOUSEMOVE)` → 10ms → `WM_LBUTTONDOWN` → 30ms → `WM_LBUTTONUP`；
    - 右键用 `WM_RBUTTONDOWN/UP`；双击用第二组 down/up，`CS_DBLCLKS` 时用 `WM_LBUTTONDBLCLK`。
    - **接收控件清理**：PostMessage 前重新校验 `ChildAt` 解析的实际接收控件属于目标窗口且 PID 相同；保存实际接收 HWND/PID 供 up/清理使用。up 重试前检查 `IsWindow`/归属：控件已销毁 → `receiverDestroyed:true`（记录可丢弃，不锁存）；控件变化/未入队 → `receiver_changed` / `unreleased:true`；其他 up 失败 → `mouse_up_failed` + `unreleased:true`。

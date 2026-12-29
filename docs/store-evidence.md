@@ -2,7 +2,7 @@
 
 > 目的：提供 DSH STORE 审查所需的一次性 profile 安装、启动、卸载证据、权限面与可复现步骤。
 > 读者：DSH STORE 审查者、部署维护者、安全审查者。
-> 状态：当前参考｜最后核对 2026-12-28（包名 `dsh-win-computer-use`；npm `latest` 正式版 `0.9.0`，tag `v0.9.0`；dev 预发布 **`0.10.0-dev.0`**，tag `v0.10.0-dev.0`，npm dist-tag `dev`，对应 dsh **`0.4.0-alpha.1`**；0.9.0 后新增回执/验证/generation fence/观察帧/宿主窗口保护/opt-in batch/可选视觉增强、设计原则与能力—应用面、D1–D10 修复、alpha.1 迁移与官方 CU 0.4 吸收；当前离线基线 42 套 / 1537 项（含 fastMode contracts +5）、语法 125/125、pack 131 文件；2026-12-27 本机 dsh 升级 `0.4.0-rc.1`（官方 CU `0.4.0-rc.1`）后完成差异审计、链路核对与基础测试：`release-live` 81/81、`verify-runtime` MCP+CLI 18/18、host 探针 restart 12/12 / fork 10/10 / ptc 8/8 / rc3 13/13 / task 6/6（EVIDENCE §81）；dev 门禁 `release-live` 81/81、CLI runtime 18/18 见 EVIDENCE §80；正式版仅在 dsh rc 版本发布）。
+> 状态：当前参考｜最后核对 2026-12-29（包名 `dsh-win-computer-use`；npm `latest` 正式版 `0.9.0`，tag `v0.9.0`；dev 预发布 **`0.10.0-dev.0`**，tag `v0.10.0-dev.0`，npm dist-tag `dev`，对应 dsh **`0.4.0-alpha.1`**；0.9.0 后新增回执/验证/generation fence/观察帧/宿主窗口保护/opt-in batch/可选视觉增强、设计原则与能力—应用面、D1–D10 修复、alpha.1 迁移与官方 CU 0.4 吸收；当前离线基线 42 套 / 1537 项（含 fastMode contracts +5）、语法 127/127、pack 131 文件；2026-12-27 本机 dsh 升级 `0.4.0-rc.1`（官方 CU `0.4.0-rc.1`）后完成差异审计、链路核对与基础测试：`release-live` 81/81、`verify-runtime` MCP+CLI 18/18、host 探针 restart 12/12 / fork 10/10 / ptc 8/8 / rc3 13/13 / task 6/6（EVIDENCE §81）；dev 门禁 `release-live` 81/81、CLI runtime 18/18 见 EVIDENCE §80；2026-12-29 输入所有权根治后 `release-live` **85/85**（runtime 18/18、features 17/17、safety 14/14、notepad 36/36）与 `probe-background-input` 6 PASS/8 BLOCKED/0 FAIL 见 EVIDENCE §117；正式版仅在 dsh rc 版本发布）。
 > 相关：[PERMISSIONS](../PERMISSIONS.md) · [VERIFICATION](../VERIFICATION.md) · [INSTALL](INSTALL.md) · [docs/README](README.md) · [docs/EVIDENCE](EVIDENCE.md) · [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md) · [MAINTAINING](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/MAINTAINING.md).
 
 ## 1. 一次性 profile 步骤（在 DSH 宿主执行）
@@ -40,7 +40,7 @@ rm -rf "$DSH_HOME"
 
 | 检查 | 命令 | 结果 |
 |---|---|---|
-| 语法 + 安装脚本 + 文档/任务一致性 | `npm run check` | 通过：语法 **125/125** JS + `bash -n install.sh uninstall.sh` + `docs:check` 16 项 + tasks 校验 **907 项** |
+| 语法 + 安装脚本 + 文档/任务一致性 | `npm run check` | 通过：语法 **127/127** JS + `bash -n install.sh uninstall.sh` + `docs:check` 16 项 + tasks 校验 **907 项** |
 | 入口可加载 | `node -e "import('./index.js')"` | 成功（导出 `name` / `inject` / `Config` / `apply` / `toolDefinitions`） |
 | 离线测试 | `npm test; echo $?` | **42 套 / 1537 ✅ / 0 ❌**（2026-12-28 工作树（dsh 0.4.0-rc.1 devDeps；含 fastMode contracts +5）；历史 1440） |
 | dsh 真机加载（历史） | `dsh --profile headless --patch <overlay> ...` | 2026-11-12 当时 dsh 0.2.2-rc.1、1 轮 5 步、2 个可见、20 个隐藏（历史，EVIDENCE §26.1）；真实 `screen_observe` + dispatcher 路由 |
@@ -51,7 +51,7 @@ rm -rf "$DSH_HOME"
 | 安全护栏 | `guard()` / `wrap()` / `policy` | 凭据硬保护、无快照/过期拒绝、`allowedApps`、极危注记、stop/resume 锁存；`autonomy` 的 blocked/sensitive/locked/guarded 策略 |
 | 权限声明 | `PERMISSIONS.md` + `package.json dsh.permissions` | spawn 固定 argv、`shell:false`；核心无网络；可选 GLM 外呼如实声明；无 npm install/postinstall/prepare；插件运行时由 `lib/lifecycle.js` + `ctx.effect` 清理持久 helper |
 | 文档/任务一致性 | `npm run check` | 工具/配置/错误码/链接/计数/标题结构 + S1-S4 阶段/脚本/AC2/coverage |
-| 当前工作树真机复核 | `node evals/release-live.mjs`（聚合 runtime/features/safety/notepad）/ `verify-runtime.mjs`（MCP+CLI）/ `verify-oracles` | `release-live` **81/81**（runtime 18、features 17、safety 13、notepad 33；共享 fixture/进程，EVIDENCE §75；2026-12-27 dsh 0.4.0-rc.1 基础复跑 **81/81**，EVIDENCE §81；2026-12-24 alpha.1 **81/81**，§77；rc.5 §76）；runtime **18/18**（MCP+CLI，rc.1 2026-12-27 复跑；alpha.1 2026-12-24 CLI 复跑）；全量 oracle **40/41 PASS + t13 SKIP**（阶段汇总 S4 **16/17 PASS + t13 SKIP**，0 FAIL/ENV/dirty，最近记录 rc.3 EVIDENCE §75/§63） |
+| 当前工作树真机复核 | `node evals/release-live.mjs`（聚合 runtime/features/safety/notepad）/ `verify-runtime.mjs`（MCP+CLI）/ `verify-oracles` | `release-live` **85/85**（2026-12-29 输入所有权根治后：runtime 18/18、features 17/17、safety 14/14、notepad 36/36；共享 fixture/进程，EVIDENCE §117；历史 2026-12-27 dsh 0.4.0-rc.1 基础复跑 **81/81**，EVIDENCE §81；2026-12-24 alpha.1 **81/81**，§77；rc.5 §76；初跑 §75 为旧 safety 13/notepad 33）；runtime **18/18**（MCP+CLI，rc.1 2026-12-27 复跑；alpha.1 2026-12-24 CLI 复跑）；全量 oracle **40/41 PASS + t13 SKIP**（阶段汇总 S4 **16/17 PASS + t13 SKIP**，0 FAIL/ENV/dirty，最近记录 rc.3 EVIDENCE §75/§63） |
 | 打包面 | `npm pack --dry-run --json` | **131 文件**，清单见 §4，无 `tests/`/`evals/`/`node_modules/` |
 
 ## 3. STORE 信号与权限边界

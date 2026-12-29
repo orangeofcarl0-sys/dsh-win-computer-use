@@ -2,7 +2,7 @@
 
 > 目的：把“声称支持”变成可复现的当前证据；区分最近一次重跑、完整通过基线、条件/历史验证与未验证项，逐轮原始记录见 [docs/EVIDENCE.md](docs/EVIDENCE.md)。
 > 读者：使用者、集成者、维护者、安全审查者、评测者。
-> 状态：当前参考｜最后核对 2026-12-29（cua-driver 0.87.0 升默认门禁与本机安装切换见 §1.24 与 [EVIDENCE §104/§105](docs/EVIDENCE.md)；npm `latest` 正式版 `v0.9.0`；**dev 预发布 `0.10.0-dev.0`**（tag `v0.10.0-dev.0`、npm dist-tag `dev`）对应 dsh `0.4.0-alpha.1`，仅 dsh rc 版本发布正式版；离线 **42 套 / 1537 项 / 0 失败**（2026-12-28 含 fastMode contracts +5）、语法 **125/125**、docs:check 16、tasks 907、pack **131 文件**；2026-12-27 本机 dsh 升级 **`0.4.0-rc.1`**（官方 CU `0.4.0-rc.1`）后完成差异审计、作用链路核对与基础测试：`release-live` **81/81**、`verify-runtime` MCP+CLI **18/18**、host 探针 restart **12/12** / fork **10/10** / ptc **8/8** / rc3 **13/13** / task **6/6**，官方臂只读/后台冒烟 **3/3 PASS**、前台系统输入 3 例因 T3 Code 前台锁 `FOREGROUND_DENIED` 记环境；详见 §1.13 与 [EVIDENCE §81](docs/EVIDENCE.md)；2026-12-27 快速模式阶段 1（F0/F1）见 §1.14 与 [EVIDENCE §82](docs/EVIDENCE.md)，2026-12-28 E1–E3 真实模型 A/B 与失败归因见 §1.15 与 [EVIDENCE §83](docs/EVIDENCE.md)，引导初筛 G-B/G-O 见 §1.16 与 [EVIDENCE §84](docs/EVIDENCE.md)，引导扩展 B2/O2（n=3）见 §1.17 与 [EVIDENCE §85](docs/EVIDENCE.md)，可见性/自动有界（n=3）见 §1.18 与 [EVIDENCE §86](docs/EVIDENCE.md)，自动有界负向/边界见 §1.19 与 [EVIDENCE §87](docs/EVIDENCE.md)，adaptive-v2 评估见 §1.20 与 [EVIDENCE §88](docs/EVIDENCE.md)；2026-12-24 在 **`0.4.0-alpha.1`** 完成 alpha.1 迁移、`autonomy.systemInput`/严格前置失败、PTC `normalized`/`moveBy`、键名规范化、外部输入干扰探针 3 轮（63 PASS）与官方 CU alpha.1 对比复跑（L1 插件 17/17、官方 15/17；L2 默认三任务插件 9/9、官方 8/9+1 ENV；综合任务见 §1.11 与 [EVIDENCE §79](docs/EVIDENCE.md)）；dev 发布门禁见 §1.12/EVIDENCE §80；0.9.0 后历史与 rc.5 记录见 §1.8/§1.9/§1.10/§1.11 与 [EVIDENCE §71–§79](docs/EVIDENCE.md)；0.9.0 发布历史见 §1.7 与 EVIDENCE §69）。
+> 状态：当前参考｜最后核对 2026-12-29（cua-driver 0.87.0 升默认门禁与本机安装切换见 §1.24 与 [EVIDENCE §104/§105](docs/EVIDENCE.md)；npm `latest` 正式版 `v0.9.0`；**dev 预发布 `0.10.0-dev.0`**（tag `v0.10.0-dev.0`、npm dist-tag `dev`）对应 dsh `0.4.0-alpha.1`，仅 dsh rc 版本发布正式版；离线 **42 套 / 1537 项 / 0 失败**（2026-12-29；含 fastMode contracts +5，另独立 `tests/input-ownership.selftest.mjs` 10 项 PASS 不计入）、语法 **127/127**、docs:check 16、tasks 907、pack **131 文件**；2026-12-27 本机 dsh 升级 **`0.4.0-rc.1`**（官方 CU `0.4.0-rc.1`）后完成差异审计、作用链路核对与基础测试：2026-12-29 `release-live` **85/85**（runtime 18/18、features 17/17、safety 14/14、notepad 36/36，见 §1.29 与 [EVIDENCE §117](docs/EVIDENCE.md)）、`verify-runtime` MCP+CLI **18/18**；2026-12-27 rc.1 基线历史 `release-live` 81/81（旧 safety 13/notepad 33），host 探针 restart **12/12** / fork **10/10** / ptc **8/8** / rc3 **13/13** / task **6/6**，官方臂只读/后台冒烟 **3/3 PASS**、前台系统输入 3 例因 T3 Code 前台锁 `FOREGROUND_DENIED` 记环境；详见 §1.13 与 [EVIDENCE §81](docs/EVIDENCE.md)；2026-12-27 快速模式阶段 1（F0/F1）见 §1.14 与 [EVIDENCE §82](docs/EVIDENCE.md)，2026-12-28 E1–E3 真实模型 A/B 与失败归因见 §1.15 与 [EVIDENCE §83](docs/EVIDENCE.md)，引导初筛 G-B/G-O 见 §1.16 与 [EVIDENCE §84](docs/EVIDENCE.md)，引导扩展 B2/O2（n=3）见 §1.17 与 [EVIDENCE §85](docs/EVIDENCE.md)，可见性/自动有界（n=3）见 §1.18 与 [EVIDENCE §86](docs/EVIDENCE.md)，自动有界负向/边界见 §1.19 与 [EVIDENCE §87](docs/EVIDENCE.md)，adaptive-v2 评估见 §1.20 与 [EVIDENCE §88](docs/EVIDENCE.md)；2026-12-24 在 **`0.4.0-alpha.1`** 完成 alpha.1 迁移、`autonomy.systemInput`/严格前置失败、PTC `normalized`/`moveBy`、键名规范化、外部输入干扰探针 3 轮（63 PASS）与官方 CU alpha.1 对比复跑（L1 插件 17/17、官方 15/17；L2 默认三任务插件 9/9、官方 8/9+1 ENV；综合任务见 §1.11 与 [EVIDENCE §79](docs/EVIDENCE.md)）；dev 发布门禁见 §1.12/EVIDENCE §80；0.9.0 后历史与 rc.5 记录见 §1.8/§1.9/§1.10/§1.11 与 [EVIDENCE §71–§79](docs/EVIDENCE.md)；0.9.0 发布历史见 §1.7 与 EVIDENCE §69）。
 > 相关：[docs/TESTING.md](docs/TESTING.md) · [docs/EVIDENCE.md](docs/EVIDENCE.md) · [docs/CU-COMPARE.md](docs/CU-COMPARE.md) · [docs/WINDOWS.md](docs/WINDOWS.md) · [docs/DRIVER-SDK.md](docs/DRIVER-SDK.md) · [MAINTAINING](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/MAINTAINING.md) · [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md) · [evals/README](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/evals/README.md)。
 
 ## 1. 当前基线、最近重跑与环境
@@ -46,7 +46,7 @@
 | 默认路径优化（未发布工作树） | ✅ 默认路径中位 `ax_full` 4,543→762ms、`element_actions` 16,564→2,955ms、`coordinate_click` 14,351→1,541ms、`ptc_paste` 24,002→5,021ms；本轮复跑 72/72 PASS（default 中位 `ax_full` 741.9ms 等，见 §59） | Windows 11 / cua-driver 0.52.13 | `probe-plugin-perf.mjs`；[EVIDENCE §56](docs/EVIDENCE.md)、[EVIDENCE §59](docs/EVIDENCE.md)、[docs/CU-COMPARE.md](docs/CU-COMPARE.md) §5/§2–§3 |
 | 持久进程/状态隔离复审修复（未发布工作树） | ✅ sidecar/MCP 代际与 stop/队列 deadline、lifecycle 清理、`lastClickTarget` 入 RuntimeState、移除 `lastActive`、request-scope 中性化与死代码清理；离线 37/1234、语法 100/100、pack 108、runtime MCP/CLI 18/18、safety 13/13、live 33/33 | Windows 11 / cua-driver 0.52.13 | [EVIDENCE §57](docs/EVIDENCE.md) |
 
-> 当前工作树基线为离线 `1537` 项（42 套；2026-12-28 含 fastMode contracts +5）、语法 `125/125`、pack `131` 文件；历史基线 `1507`（2026-12-24/27 工作树）、`1443`（2026-12-24 alpha 迁移工作树）/`1440`（2026-12-18 工作树）/`1273`（0.9.0 发布前）/`1240`（0.8.0 发布前）、`18/18`、`127 文件`/`108 文件`、`119/119`/`100/100`、`16 项`、`907 项` 保持历史口径，与各自轮次记录对齐；逐轮原始日志（`evals/verify-runs/`、`evals/headless-runs/`、`%TEMP%` 报告）不入库。
+> 当前工作树基线为离线 `1537` 项（42 套；2026-12-29 含 fastMode contracts +5）、语法 `127/127`、pack `131` 文件；历史基线 `1507`（2026-12-24/27 工作树）、`1443`（2026-12-24 alpha 迁移工作树）/`1440`（2026-12-18 工作树）/`1273`（0.9.0 发布前）/`1240`（0.8.0 发布前）、`18/18`、`127 文件`/`108 文件`、`119/119`/`100/100`、`16 项`、`907 项` 保持历史口径，与各自轮次记录对齐；逐轮原始日志（`evals/verify-runs/`、`evals/headless-runs/`、`%TEMP%` 报告）不入库。
 
 ### 1.3 2026-12-16 dsh 0.3.0-rc.3 真机与全量验证（未发布工作树）
 
@@ -393,6 +393,18 @@
 | L1 drag oracle | ✅ `probe-cu-compare --cases drag --arms plugin --rounds 1` **PASS**（14017.3ms） | 新增夹具 `dragStart/End/MaxDistance`；oracle 要求 Board 内起点/终点接近 20%/80%（容差 40.6px）、span=340≥0.4w、moves=36、dragUp/completed；不再仅凭任意 ≥8px move 判过 |
 | 回归 | ✅ 离线 42 套 / 1537 项 / 0 失败；`npm run check` 通过 | 本次仅改评测探针/夹具与 helper 回执见证字段，不改产品默认值/工具面/39 配置键 |
 
+### 1.29 2026-12-29 输入所有权根治第一批：精确归属、发送边界守卫与 helper/app_launch/B0 修正（EVIDENCE §117）
+
+> 同日前序测试基建批次（弱 oracle 审计 §110、eval 真值/证据链 §111–§112、安全证据与清理协议 §113、浏览器独立 profile/遗留恢复 §114、UIA 窗口指纹/Notepad 独立剪贴板 §115、release-live 85/85 与 cu-compare §116）的离线与真机记录见对应 EVIDENCE 条目；本批无新增工具/配置键/默认值变更（25 工具/39 顶层键不变）。
+
+| 项 | 结果 | 说明 |
+|---|---|---|
+| 离线/检查 | ✅ `node tests/run-suites.mjs --concurrency 4` **42/42 通过**（1537 项）；`npm run check` 通过（语法 127/127、docs 16、tasks 907、gate manifest 16）；pack 131 | `tests/input-ownership.selftest.mjs` **10 项 PASS**（不计入 npm test）；`evals/lib/eval-truth-selftest.mjs` PASS；`tools/private-drag.ps1`/`tools/background-input.ps1` ASCII-only 且编译/坏窗口请求验证通过 |
+| 精确归属与自动升级 | ✅ helper `Activity()` 返回同行 `capturedAtUtc`，精确 `lastInputAt = capturedAtUtc - idle`；长/交叠/旧响应歧义 `ownAmbiguous` fail-closed；自动 L2/L3 目标不在前台一律 `FOREGROUND_CONTENDED`，不按空闲时长抢用户前台；`ownInput` 不再授予无限空闲 | `lib/activity.js`/`tools/background-input.ps1`；F23b 覆盖精确自有/宽区间歧义/own 结束后外部输入；F22 覆盖自动升级不抢非前台 |
+| 发送边界与收尾 | ✅ transport `preSendGuard` 在 MCP 队列获权+child ready 后/CLI spawn 前复查，拒绝 `pre_send_rejected`→`not_sent` 且零派发；`onSendStart/onSendEnd` 在实际发送时刻登记自有注入；`restoreForeground` `userActive` 跳过、mid-probe CAS 撤销；`private-drag` helper 注入前/恢复前复查并在用户抢占时不恢复；`app_launch` 真实驱动路径启动前准入 + `app-launch` 租约；`inputGapGate` helper 不可用/探针失败 fail-closed `ACTIVITY_UNAVAILABLE`；B0 移除伪造 `WM_ACTIVATE` | `lib/driver/transport.js`/`lib/cua.js`/`lib/foreground.js`/`lib/actions.js`/`lib/backgroundInput.js`/`lib/inputGap.js`/`tools/private-drag.ps1`/`tools/background-input.ps1` |
+| 真机验证 | ✅ `release-live` **85/85 PASS**（runtime 18/18、features 17 项、safety 14/14、notepad 36/36）；`probe-background-input` **6 PASS / 8 BLOCKED / 0 FAIL**（B0 posted click/text/key 与 pointer 可达 PASS；其余因外部光标持续移动记 BLOCKED，未把脏桌面记 PASS）；后台 `activity` 探针真机返回 `clock:"captured"` | 报告 `%TEMP%/dsh-release-live-ownership.json`；`probe-background-input` 外部输入干扰未冒充 PASS |
+| 边界/未做 | 默认显式阈值仍 600ms；自动升级“目标已在前台”仍按 600ms `userActive`；`private-drag` 真机探针与 `probe-external-input` 静默桌面复跑待补；MCP serialize 队列 guard 的假 transport 单测仅覆盖 CLI 路径（同一 `guardedRequest` 代码路径）；`t12/t13/t18` 剩余 signed state 常量、release `app_launch` 独立见证等旧保留项仍在 | 见 [EVIDENCE §117](docs/EVIDENCE.md)、[BACKGROUND-INPUT](docs/BACKGROUND-INPUT.md)、[WINDOWS](docs/WINDOWS.md) |
+
 ## 2. 当前验证矩阵（功能与契约）
 
 | 验证面 | 当前结果 | 平台 | 证据 |
@@ -566,9 +578,9 @@ node evals/probe-ptc-live.mjs --case inputgap
 
 判据：
 
-- `npm test` 退出码 0，且最后每套都打印“全部通过”；总数 **1537**（42 套；2026-12-28 当前工作树；含 fastMode contracts +5；2026-12-24 为 1507，systemInput/PTC/键名 +64，较 alpha 迁移 1443；历史 1440/1273/1240 保持历史口径；各套断言数见 [docs/TESTING.md](docs/TESTING.md) §3.1；EVIDENCE §78）。
-- `npm run check` 退出码 0：语法 **125/125** JS（含 6 个 evals 发布聚合 JS、keyChord/systemInput 与外部输入探针）+ 2 bash `-n` + `docs:check` 16 项 + tasks 校验 **907 项**（S1-S4 阶段、脚本、AC2、variant、coverage 引用）。
-- `release-live` 输出 **81/81 通过**（runtime 18、features 17、safety 13、notepad 33）；共享 fixture 按精确 HWND/PID 清理；notepad 残留标签按脚本报告人工关闭。
+- `npm test` 退出码 0，且最后每套都打印“全部通过”；总数 **1537**（42 套；2026-12-29 当前工作树；含 fastMode contracts +5；2026-12-24 为 1507，systemInput/PTC/键名 +64，较 alpha 迁移 1443；历史 1440/1273/1240 保持历史口径；各套断言数见 [docs/TESTING.md](docs/TESTING.md) §3.1；EVIDENCE §78）。
+- `npm run check` 退出码 0：语法 **127/127** JS（含 6 个 evals 发布聚合 JS、keyChord/systemInput 与外部输入探针）+ 2 bash `-n` + `docs:check` 16 项 + tasks 校验 **907 项**（S1-S4 阶段、脚本、AC2、variant、coverage 引用）。
+- `release-live` 输出 **85/85 通过**（runtime 18、features 17、safety 14、notepad 36；2026-12-29 工作树，EVIDENCE §117；历史 81/81 为旧 safety 13/notepad 33）；共享 fixture 按精确 HWND/PID/UIA 指纹清理并复核 forced/residual；notepad 残留标签按脚本报告人工关闭。
 - `verify-runtime` 输出 `结果：18/18 通过`；默认 MCP 与 `CUA_DRIVER_TRANSPORT=cli` 都必须通过。
 - `live-action` 输出 **33/33**（会打开临时记事本窗口；按精确 HWND 清理，不按进程名杀，残留需如实报告）。
 - `probe-safety-runtime` 输出 **13/13**；`node evals/probe-external-input.mjs --rounds 3` 输出 **63 PASS / 0 FAIL**（3 轮 × 21 项合成外部输入干扰，仅评测用，不作为真实用户证据；EVIDENCE §78）。

@@ -161,7 +161,7 @@
 - `element` 走 `element_token`，支持后台/隐藏窗口，不受 DPI 混合影响；像素路径 best-effort。
 - `relative: true` 把 `x/y` 当作窗口宽高的 0–999 整数千分比，按快照截图尺寸换算并 clamp；适合只看到缩放预览/无法可靠估像素时。与 `from_zoom`、`element` 互斥。`computer_drag` 与 `computer_hover(real=false)` 同样支持。
 - 投递与干扰层级：先 `screen_observe` → 优先后台 UIA/PostMessage → 后台不可用时由 `deliveryMode=auto` 前台升级 → 最后才显式 `foreground=true`/真实指针/系统输入。`autonomy.systemInput=deny` 拒绝显式/隐式系统输入但允许后台路径；严格前置激活失败且未发送时返回 `[system_input_activation_failed]`（`actionSent:false`、`not_sent`、`reobserve`），保留快照与批准缓存。
-- **默认用户活动准入/租约**：真实输入/前台入口会先读桌面活动（不新增配置键）：外部键鼠活跃（<600ms）、安全桌面或活动不可信时返回 `USER_ACTIVE`/`SECURE_DESKTOP`/`ACTIVITY_*`，本次不发送且保留快照；自动 L2/L3 升级还要求目标已在前台或外部长期无活动，否则 `FOREGROUND_CONTENDED`。用户中途切走时前台恢复 CAS 跳过恢复（不抢回），`ACTION_META` 可含 `userPreempted/foregroundBefore/foregroundAfter/realPointerMoved/userActive`；0.87 `foreground_changed` 返回 `[FOREGROUND_PREEMPTED]`（`actionSent:true`/`possibly_sent`/`reobserve`，不重试）。同进程多 Agent 的真实输入整段由进程内输入租约串行（`INPUT_LEASE_BUSY`）；后台 UIA/PostMessage/B0 不受活动门禁影响，可与用户并行。
+- **默认用户活动准入/租约**：真实输入/前台入口会先读桌面活动（不新增配置键）：外部键鼠活跃（<600ms）、安全桌面或活动不可信时返回 `USER_ACTIVE`/`SECURE_DESKTOP`/`ACTIVITY_*`，本次不发送且保留快照；发送前 transport 队列出队/child ready 后（CLI spawn 前）还有 `preSendGuard` 最后复查（`pre_send_rejected`→`not_sent`）。自动 L2/L3 升级要求目标已在前台且无外部活跃输入，目标不在前台一律 `FOREGROUND_CONTENDED`（不按空闲时长抢前台；需显式 `computer_activate`/`foreground=true`）。用户中途切走时前台恢复 CAS 跳过恢复（不抢回），`ACTION_META` 可含 `userPreempted/foregroundBefore/foregroundAfter/realPointerMoved/userActive`；0.87 `foreground_changed` 返回 `[FOREGROUND_PREEMPTED]`（`actionSent:true`/`possibly_sent`/`reobserve`，不重试）。同进程多 Agent 的真实输入整段由进程内输入租约串行（`INPUT_LEASE_BUSY`）；后台 UIA/PostMessage/B0 不受活动门禁影响，可与用户并行（B0 不发伪造 `WM_ACTIVATE`）。
 - `native-dialog` 快照的按钮是 **Win32 原生控件**：只支持 `computer_click(element=编号)` 单次左键（`BM_CLICK`，异步/未验证）；坐标点击、type/key/scroll/drag、double/right、modifier/count>1/from_zoom 一律拒绝。点击后先 `screen_observe` 确认对话框是否关闭；不要重复点击或自动选择 Yes/No。
 - 实验性兜底通道（后台输入/原生 Button，默认 off）统一见 §4.2。
 - 坐标点击按快照条目中心 24px 内取最近元素，回执回显目标（编号/角色/标签/当前值；密码值隐藏）。
@@ -285,11 +285,12 @@
 | `name` | string | 否 | — | 应用显示名 |
 | `bundle_id` | string | 否 | — | bundle id / AUMID |
 | `launch_path` | string | 否 | — | 可执行文件完整路径/启动命令（来自 `list_apps`）；与 `name`/`bundle_id` 可同时提供，驱动优先使用 `launch_path` |
-| `bring_to_front` | boolean | 否 | `false` | 启动后前置（受 `inputGapMs` 门禁约束） |
+| `bring_to_front` | boolean | 否 | `false` | 启动后前置（受活动准入/`inputGapMs` 门禁约束） |
 | `creates_new_instance` | boolean | 否 | `false` | Windows 驱动当前为 no-op |
 
 - 驱动 daemon 可能是 High IL（取决于启动方式），但 `app_launch` 子进程不保证继承（0.52.13 实测 PowerShell 子进程为 Medium）；非提权客户端可能关不掉 High IL 子窗口（UIPI）。事实矩阵见 [WINDOWS §1](WINDOWS.md)。任务结束提示用户手动关闭；**不要按进程名杀**。
 - 启动成功即 `ok:true`；前置失败只写“启动成功，但前置未确认”，并返回 `window_id`。
+- **真实驱动路径活动准入与租约**：真实 transport 下启动前先做默认用户活动准入（外部键鼠活跃/安全桌面/活动不可信 → `USER_ACTIVE`/`SECURE_DESKTOP`/`ACTIVITY_*`，不启动），并整段持有进程内 `app-launch` 真实输入租约；stub 测试路径不受影响。
 - 输出 `pid`/`window_id`（没有可见主窗时为 null）。`name`/`bundle_id`/`launch_path` 会同时传给策略，`blockedApps`/`allowedApps` 的 `aumid:`/`path:` 项可准确拦截。
 
 ### 4.11 `computer_activate`
@@ -531,7 +532,7 @@
 - 以下缺口也返回 `CAPABILITY_UNAVAILABLE`（带 `availableActions`/替代）。具体包括：`performAction` 的未映射 action、`scroll` 的无 ScrollPattern 目标、`selectText` 的 `text_pattern_missing`。
 - 选项缺口：`CAPABILITY_OPTION_UNAVAILABLE`（middle click、`holdMs`+双击、html paste、`details`、`mouseMove.moveBy:true` 等）。
 - 新错误映射：`normalized`/`elementId`/`relative` 冲突、越界比例坐标、未知键 → `INVALID_ARGUMENT`；`systemInput=deny/ask` 拒绝 → `POLICY_DENIED`；严格前置激活失败 → `SYSTEM_INPUT_ACTIVATION_FAILED`（`details.actionSent:false`/`dispatchStatus:'not_sent'`/`retry:'reobserve'`）；全局输入锁存 → `INPUT_CLEANUP_SUSPECT`。
-- `inputGapMs>0` 且最近键鼠仍活跃，或默认真实输入活动准入检测到外部用户活跃（最近输入 <600ms）：`USER_ACTIVE`，本次未发送；自动升级目标不在前台且外部空闲不足为 `FOREGROUND_CONTENDED`；发送后被用户/外部抢占为 `FOREGROUND_PREEMPTED`（`actionSent:true`/`possibly_sent`，不重试、不抢回）。
+- `inputGapMs>0` 且最近键鼠仍活跃，或默认真实输入活动准入/发送前 `preSendGuard` 检测到外部用户活跃（最近输入 <600ms；精确 `capturedAtUtc` 归属，歧义 fail-closed）：`USER_ACTIVE`，本次未发送；自动升级目标不在前台一律 `FOREGROUND_CONTENDED`（不按空闲时长抢前台；目标已前台但外部活跃为 `USER_ACTIVE`）；发送后被用户/外部抢占为 `FOREGROUND_PREEMPTED`（`actionSent:true`/`possibly_sent`，不重试、不抢回）。
 - 快照/策略/stop 错误：`OBSERVE_REQUIRED`、`STALE_SNAPSHOT`、`POLICY_DENIED`、`OPERATION_LOCKED`。
 
 ### 11.4 约束

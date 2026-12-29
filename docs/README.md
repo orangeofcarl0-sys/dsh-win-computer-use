@@ -2,7 +2,7 @@
 
 > 目的：按“读者要做什么”组织全部文档，并明确每篇文档描述的是**当前实现**、**历史证据**还是**研究分析**。
 > 读者：使用者、集成者、维护者、安全审查者、评测者。
-> 状态：当前索引（最后核对 2026-12-28；npm `latest` 正式版 `0.9.0`（tag `v0.9.0`）；dev 预发布 **`0.10.0-dev.0`**（tag `v0.10.0-dev.0`、npm dist-tag `dev`）对应 dsh **`0.4.0-alpha.1`**，正式版仅在 dsh rc 版本发布；本机 dsh 已升级 **`0.4.0-rc.1`**（官方 CU `0.4.0-rc.1`）并完成差异审计、作用链路核对与基础测试（见 [EVIDENCE §81](EVIDENCE.md)）；快速模式 `fastMode: balanced`（opt-in，默认 off；39 键）与候选预设见 [CONFIGURATION §5.6](CONFIGURATION.md) 与 [FAST-MODE-PLAN](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/FAST-MODE-PLAN.md)，阶段 1 测量与 E1–E3 真实模型记录见 [EVIDENCE §82–§83](EVIDENCE.md)；只读 `--dump-config` 观察到用户 web profile 已安装 `0.10.0-dev.0`，本轮未修改）；由 `npm run docs:check` 校验关键事实与链接。
+> 状态：当前索引（最后核对 2026-12-29；npm `latest` 正式版 `0.9.0`（tag `v0.9.0`）；dev 预发布 **`0.10.0-dev.0`**（tag `v0.10.0-dev.0`、npm dist-tag `dev`）对应 dsh **`0.4.0-alpha.1`**，正式版仅在 dsh rc 版本发布；本机 dsh 已升级 **`0.4.0-rc.1`**（官方 CU `0.4.0-rc.1`）并完成差异审计、作用链路核对与基础测试（见 [EVIDENCE §81](EVIDENCE.md)）；快速模式 `fastMode: balanced`（opt-in，默认 off；39 键）与候选预设见 [CONFIGURATION §5.6](CONFIGURATION.md) 与 [FAST-MODE-PLAN](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/FAST-MODE-PLAN.md)，阶段 1 测量与 E1–E3 真实模型记录见 [EVIDENCE §82–§83](EVIDENCE.md)；只读 `--dump-config` 观察到用户 web profile 已安装 `0.10.0-dev.0`，本轮未修改）；2026-12-29 输入所有权根治第一批（精确 `capturedAtUtc` 归属/`preSendGuard`/自动升级不抢前台/helper 与 `inputGap` fail-closed/B0 无 `WM_ACTIVATE`）与测试真值、安全证据、浏览器隔离、UIA 指纹、release-live 85/85 见 [EVIDENCE §111–§117](EVIDENCE.md)、[VERIFICATION §1.29](../VERIFICATION.md) 与 [BACKGROUND-INPUT](BACKGROUND-INPUT.md)；由 `npm run docs:check` 校验关键事实与链接。
 
 ## 1. 先看这里
 
@@ -165,7 +165,7 @@ S1-S4 现在表示**测试阶段**：S1 基础功能、S2 像素定位、S3 覆�
 
 ```bash
 npm run docs:check    # 工具/配置/错误码覆盖、链接、过期数字、标题结构
-npm run check         # 语法 125/125 + 文档/任务一致性
+npm run check         # 语法 127/127 + 文档/任务一致性
 ```
 
 改工具、配置键、错误码、权限面或发布文件时，按 [MAINTAINING](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/MAINTAINING.md) 的检查清单同步文档，并更新 `tests/docs.facts.json`。历史证据只追加、不改写；若历史结论被新版本推翻，在新日期节说明并更新当前参考文档，而不是回溯修改旧日期记录。

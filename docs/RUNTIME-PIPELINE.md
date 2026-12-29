@@ -195,13 +195,14 @@ humanAction / type / key / scroll / drag / set_value
        inputGapMs>0：needsInputGap → inputGapGate（USER_ACTIVE 拒绝未发送）
   -> humanClick: glideCursor（auto 单次 / human 5 段 / off 不动；仅确定前台投递滑行，auto/background 的后台优先路径不滑行）
   -> cuaDeliver（真实输入段持有进程内 real-input lease，可重入）
-       显式/强制前台：活动准入（外部 <600ms/USER_ACTIVE、SECURE_DESKTOP、ACTIVITY_*；自有注入账本）→
-                      bring_to_front 前后复查（目标不再前台/USER_ACTIVE → not_sent，不恢复）→
-                      动作 → CAS 恢复（仅当前前台仍是目标且无用户抢占；否则 userPreempted/foregroundBefore/After）
+       显式/强制前台：活动准入（外部 <600ms/USER_ACTIVE、SECURE_DESKTOP、ACTIVITY_*；实际发送时刻登记的精确自有注入账本）→
+                      bring_to_front 前后复查（目标不再前台/USER_ACTIVE → not_sent，不恢复；mid-probe 用户活跃按 CAS 撤销本次抢来的前台）→
+                      动作 → CAS 恢复（仅当前前台仍是目标且无用户抢占；restoreForeground 在 userActive 时跳过；否则 userPreempted/foregroundBefore/After）
        L1 background（不占真实输入租约，不查活动，可与用户并行）
-       L2 foreground（background_unavailable；策略通过后租约内复查：自动升级要求目标已前台或外部空闲≥5s，否则 FOREGROUND_CONTENDED/USER_ACTIVE）
+       L2 foreground（background_unavailable；策略通过后租约内复查：自动升级要求目标已在前台且无外部活跃，否则 FOREGROUND_CONTENDED/USER_ACTIVE；不按空闲时长抢非前台）
        L3 bring_to_front + foreground retry + CAS restore（租约内整段串行；foreground_changed → FOREGROUND_PREEMPTED/possibly_sent，不重试）
-       （强制前台指针动作 preflight 一次；force 遇到 foreground_unavailable 也走 L3）
+       （强制前台指针动作 preflight 一次；force 遇到 foreground_unavailable 也走 L3；private-drag helper 注入前/恢复前独立复查用户活跃，用户抢占时不恢复旧前台）
+  -> driver transport 发送边界 preSendGuard（MCP 严格串行队列入队获权 + child ready 后、写 stdin 前 / CLI spawn 前；复查活动/安全桌面，非 bring 动作目标不在前台 → pre_send_rejected → not_sent/FOREGROUND_PREEMPTED；onSendStart/onSendEnd 在实际发送时刻登记自有注入）
   -> normalizeMcp
   -> engineRefusal / deliveryFailure / isUnverified / isForegroundPreempted
   -> settleAction
@@ -217,12 +218,13 @@ humanAction / type / key / scroll / drag / set_value
 
 ### 5.2 投递链与升级
 
-- `deliveryMode: auto`：L1 background（UIA Invoke/PostMessage，不抢焦点）→ `background_unavailable` 时 L2 foreground（驱动自带激活→SendInput→恢复）→ `foreground_unavailable` 时 L3 `bring_to_front`（AttachThreadInput 绕 Windows 前台锁）→ 前台动作 → `bring_to_front(previous_fg_hwnd)` 恢复原前台。
+- `deliveryMode: auto`：L1 background（UIA Invoke/PostMessage，不抢焦点）→ `background_unavailable` 时 L2 foreground（仅当目标已在前台且无外部活跃输入；驱动自带激活→SendInput→恢复）→ `foreground_unavailable` 时 L3 `bring_to_front`（AttachThreadInput 绕 Windows 前台锁）→ 前台动作 → `bring_to_front(previous_fg_hwnd)` 恢复原前台。自动 L2/L3 前的租约内复查统一要求目标已在前台，目标不在前台一律 `FOREGROUND_CONTENDED`，不再按 5000ms 空闲抢占用户前台；`ownInput` 也不再被当作无限外部空闲。
 - `unverifiable` 的指针动作（click/scroll/drag）仅在**非 element_token 且回执 route 不是 `accessibility`/`uia`** 且有 pid 时触发 L3；**element_token 与 accessibility/uia 路由已发送的动作不再前台重试**（避免重复提交/双击）。强制前台 pointer 动作先 `bring_to_front` 再执行一次并恢复，不走失败后重试。
 - `hotkey`/组合键：组合键一律自动前台（后台 synthetic 不更新 OS 修饰键状态，`Ctrl+V` 只落 `v`）；`hotkey` 的 XAML 先验拒绝/超时不走 unverified L3。
 - 无 pid 的 desktop scope 无锁可绕，不升级；`bring_to_front` 返回 `ok:true + effect:"refused"` 按拒绝处理；`previous_fg_hwnd == 目标 window_id` 时跳过恢复自己；恢复 pid 依赖 `windowMap`（`list_windows` 时记录，未知补查），失败/未知在回执如实说明。
 - 0.87 的 `background_occluded`（`effect:"refused"` + 建议 foreground）按 `background_unavailable` 参与 L2 自动前台重试；`foreground_changed`（`effect:"unverifiable"` + error 文案说明动作已发送/勿重复）在 `v087` 归一化时保留 unverifiable、把 error 降为 warning，不误判为引擎拒绝；`settleAction` 将其映射为 `[FOREGROUND_PREEMPTED]`（`ok:false`、`actionSent:true`、`dispatchStatus:"possibly_sent"`、`retry:"reobserve"`、`userPreempted:true`、`foregroundChanged:true`），不自动重试、不恢复旧前台。
 - 默认活动准入/租约不改变 `systemInput` 授权契约：后台 L1/读不占租约；策略/guard/repeat 仍在租约前执行；租约等待超时 `INPUT_LEASE_BUSY`、代次变化取消 `INPUT_LEASE_ABORTED`（PTC 映射 `OPERATION_LOCKED`）；PTC `paste` 在租约内完成 clipboard_write→沉降→Ctrl+V。
+- **精确归属与发送边界守卫**：helper `activity` 返回与空闲值同一时刻的 `capturedAtUtc`，Node 以 `capturedAtUtc - idle` 得精确 `lastInputAt`；自有窗口 `[start-50, end+5]` 仅当旧响应区间可完全证明位于短自有窗口内才 own，长/交叠/歧义（`ownAmbiguous`）fail-closed。`preSendGuard` 位于 transport 实际出队/启动边界（`pre_send_rejected`→`not_sent`，不重试/不升级）；`restoreForeground` 用户活跃时跳过，`bringToFrontAndRun` mid-probe 用户活跃按 CAS 撤销；`private-drag` helper 注入前/恢复前复查并透传 `previousFg/gateLastInputAt/minIdleMs`；`app_launch` 真实驱动路径启动前准入并持 `app-launch` 租约；`inputGapGate` helper 不可用/探针失败 fail-closed `ACTIVITY_UNAVAILABLE`；B0 不发送 `WM_ACTIVATE`。
 - `deliveryFailure(value)` 识别 `background_unavailable`、`foreground_unavailable`、硬 `delivery_failed`。顶层 `code/reason/message/detail/status/refusal` 中的 `delivery_failed`（词边界）判硬失败；`escalation.reason` 是升级建议，不单独判硬失败。
 - `background_delivery_failed` 与 0.52.13 `press_key` background 的 `effect:"unverifiable"` + `escalation:{reason:"delivery_failed",target:"foreground"}`（`route:"synthetic_events"`）属于“已发送但未验证 + 建议前台升级”，按 advisory 处理：`ok:true`、`actionSent:true`、`dispatchStatus:"possibly_sent"`、`retry:"reobserve"`，文案提示先观察勿重复。裸 escalation（无 `unverifiable` 证据）或顶层硬信号仍报 `DELIVERY_FAILED`。
 - `settleAction` 对硬投递失败返回 `ok:false`，不消费快照；`delivery_failed` 另标 suspect。普通 `effect:unverifiable` 仍是“已送达但未验证”：`ok:true` + `UNVERIFIED_NOTE`。
@@ -425,7 +427,7 @@ cleanup -> setup -> dsh headless -> oracle -> cleanup
 | 检查 | 当前结果（2026-12-18 工作树） | 命令/证据 |
 |---|---|---|
 | 离线测试 | 41 套 / 1443 项（2026-12-24 工作树；历史 1440） | `npm test; echo $?`；[EVIDENCE §77](EVIDENCE.md) |
-| 语法/文档/任务一致性 | `npm run check` 通过（语法 125/125、docs:check 16、tasks 907） | `npm run check` |
+| 语法/文档/任务一致性 | `npm run check` 通过（语法 127/127、docs:check 16、tasks 907） | `npm run check` |
 | 打包面 | 131 文件（无 `tests/`/`evals/`） | `npm pack --dry-run --json`；[store-evidence](store-evidence.md) |
 | 真驱动运行时 | 18/18（MCP 与 `CUA_DRIVER_TRANSPORT=cli` 各 18/18） | `node verify-runtime.mjs`；[EVIDENCE §56/§57](EVIDENCE.md) |
 | 安全运行时探针 | 13/13 | `node evals/probe-safety-runtime.mjs`；[EVIDENCE §57](EVIDENCE.md) |

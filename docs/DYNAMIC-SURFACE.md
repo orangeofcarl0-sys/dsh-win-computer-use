@@ -103,7 +103,7 @@
 ### 4.2 模式、配置与分组
 
 - `surfaceMode` 取值：`dispatcher`（默认）/`hybrid`（稳定面）/`expand`（opt-in 实验面）。
-- `expand` 初始可见面仍是 `computer_do` + `screen_observe`；不新增工具、不改变 `toolDefinitions()` 的 25 个工具总数；新增 4 个配置键（共 38 键，均为 opt-in/诊断/保护）。
+- `expand` 初始可见面仍是 `computer_do` + `screen_observe`；不新增工具、不改变 `toolDefinitions()` 的 25 个工具总数；新增 4 个配置键（当时共 38 键，均为 opt-in/诊断/保护；后续新增 opt-in `fastMode` 后当前共 39 键）。
 - `computer_do` 在 `expand` 模式下额外接受 `action: "expand"`（默认模式 schema 不变）；可带可选 `groups`（参数 schema 枚举校验；空数组由 `resolveExpandGroups` 拒绝）：
 
 | 分组 | 工具（互斥覆盖 23 个隐藏工具） |
@@ -157,7 +157,7 @@
   - 工具面隔离：展开前后 `AgentToolRegistry` 名字集合与 `ToolStep` 步骤捕获边界（旧 step 看不到新增工具）；隐藏工具直接调用不可解析；展开工具仍是 `toolDefinitions()` 同一对象，仍走未知参数/guard/stop 管线；`computer_do.call` 对可见工具提示直接调用。
   - 生命周期：`agent/created`、preset 切换、已有 agent 初始化、apply 重置、多 Agent 隔离、非预设事件无副作用；PTC 两套注册表共存；0.2.2 缺 `include` 的 warning + dispatcher 降级路径。
 - `tests/dispatcher.test.mjs` 覆盖 surfaceMode 枚举断言（`dispatcher/hybrid/expand`，无 `dynamic`）。
-- 当前离线基线（2026-12-27 工作树）：42 套 / 1507 项 / 0 失败；`npm run check` 通过（语法 123/123、docs:check 16、tasks 907）；`npm pack --dry-run --json` 129 文件（无测试/探针入包）；dsh 0.4.0-rc.1 真机基础复跑：`release-live` 81/81、`verify-runtime` MCP+CLI 18/18、host 探针 restart 12/12 / fork 10/10 / ptc 8/8 / rc3 13/13 / task 6/6（EVIDENCE §81）；alpha.1 复跑见 EVIDENCE §77；rc.5 复跑 §76；rc.3 全量记录（含 oracle/perf）见 EVIDENCE §63/§75。
+- 当前离线基线（2026-12-29 工作树）：42 套 / 1537 项 / 0 失败；`npm run check` 通过（语法 127/127、docs:check 16、tasks 907）；`npm pack --dry-run --json` 131 文件（无测试/探针入包）；dsh 0.4.0-rc.1 真机：`release-live` 85/85（runtime 18/18、features 17 项、safety 14/14、notepad 36/36；EVIDENCE §117）、`verify-runtime` MCP+CLI 18/18、host 探针 restart 12/12 / fork 10/10 / ptc 8/8 / rc3 13/13 / task 6/6（EVIDENCE §81）；alpha.1 复跑见 EVIDENCE §77；rc.5 复跑 §76；rc.3 全量记录（含 oracle/perf）见 EVIDENCE §63/§75。
 
 ### 5.2 宿主集成探针（dsh 0.3 mock provider）
 

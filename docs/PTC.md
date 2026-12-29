@@ -160,9 +160,9 @@ facade 把协议错误包装成 `CuaError`（`code`、`details`，可选 `action
 | `OPERATION_LOCKED` | `computer_stop` 锁存 |
 | `CAPABILITY_UNAVAILABLE` | 缺口方法/目标能力缺失（见 §5 与 `details`）；`sendKeyEvent` 属于此列 |
 | `CAPABILITY_OPTION_UNAVAILABLE` | 选项不支持（见 §5） |
-| `USER_ACTIVE` | 默认活动准入（外部键鼠活跃 <600ms）或 `inputGapMs>0` 空闲不足；真实输入/前台操作未发送，等待并重新观察 |
-| `FOREGROUND_CONTENDED` / `SECURE_DESKTOP` / `ACTIVITY_UNAVAILABLE` | 自动升级会让出/安全桌面/活动探针不可用或空闲值不可信；未发送 |
-| `FOREGROUND_PREEMPTED` / `USER_PREEMPTED` | 发送后前台/窗口被用户或外部抢占（`details.actionSent:true`/`possibly_sent`）；不自动重试、不恢复旧前台，先重新观察 |
+| `USER_ACTIVE` | 默认活动准入/发送前 `preSendGuard`（外部键鼠活跃 <600ms；精确 `capturedAtUtc` 归属，长/交叠/歧义窗口 fail-closed）或 `inputGapMs>0` 空闲不足；真实输入/前台操作未发送，等待并重新观察 |
+| `FOREGROUND_CONTENDED` / `SECURE_DESKTOP` / `ACTIVITY_UNAVAILABLE` | 自动升级目标不在前台一律让出（不按空闲时长抢前台）/安全桌面/活动探针不可用或空闲值不可信（含 `inputGapGate` fail-closed）；未发送 |
+| `FOREGROUND_PREEMPTED` / `USER_PREEMPTED` | 发送后前台/窗口被用户或外部抢占（`details.actionSent:true`/`possibly_sent`）；不自动重试、不恢复旧前台，先重新观察；发送前 guard 目标不再前台则为 `not_sent`/`actionSent:false` |
 | `INPUT_LEASE_BUSY` | 同进程另一真实输入操作持有租约且等待超时；未发送（`INPUT_LEASE_ABORTED` 映射 `OPERATION_LOCKED`） |
 | `OPERATION_FAILED` | 其他执行失败；含 `scroll_no_effect`、`scroll_partial`、`text_not_found`、重复点击抑制（回执保留 `[repeat_suppressed]` 原文）等 |
 | `OPERATION_TIMEOUT` / `DELIVERY_FAILED` | 执行超时/结果未知、输入未送达 |
@@ -205,8 +205,8 @@ node evals/probe-uia-patterns.mjs --pid 4242 --window-id 77 --max 300 --json
 | 范围 | 当前状态 |
 |---|---|
 | 离线 PTC | `tests/ptc.test.mjs` 232 项：门控/preset、协议校验、快照生命周期、动作映射、show/scroll/performAction/selectText/paste、selectText 策略重授权/sensitive/guarded/locked 与密码保护（F2d–F2i）、guarded 超时与全局输入锁存（F2f2/F2f3）、`systemInput` deny/ask 与 capabilities（F2j–F2o）、`normalized` 别名/互斥/越界、`moveBy` 诊断、键名规范化、`INPUT_CLEANUP_SUSPECT` 映射与 facade 透传（F3a–F3m）、缺口与选项错误矩阵、facade、策略/stop 继承、请求作用域与持久 UIA sidecar 生命周期 |
-| 离线基线 | 42 套 / 1507 项（2026-12-24 工作树；历史 1440）；`npm run check` 通过（语法 123/123、docs:check 16、tasks 907）；`npm pack --dry-run --json` 129 文件 |
-| 真机基线 | `node verify-runtime.mjs` 18/18；`node evals/probe-safety-runtime.mjs` 13/13；`node tests/live-action.e2e.mjs 3` 33/33 |
+| 离线基线 | 42 套 / 1537 项（2026-12-29 工作树；历史 1507/1440；另独立 `tests/input-ownership.selftest.mjs` 10 项 PASS 不计入）；`npm run check` 通过（语法 127/127、docs:check 16、tasks 907）；`npm pack --dry-run --json` 131 文件 |
+| 真机基线 | `node verify-runtime.mjs` 18/18；`node evals/probe-safety-runtime.mjs` 13/13；`node tests/live-action.e2e.mjs 3` 33/33；`release-live` 85/85（2026-12-29，EVIDENCE §117） |
 | 真机 PTC | 自建 WPF fixture + 真实驱动：selectText（[EVIDENCE](EVIDENCE.md) §42）；paste 8/8、inputGap 8/8（§47）；WPF scroll 7/7 与 0.2.2 headless `run_code` 38/38、Web 四阶段 25/25（§38） |
 | 宿主集成 | dsh 0.3.0-rc.1/rc.2/rc.3/rc.5、0.4.0-alpha.1 与 0.4.0-rc.1 mock host 的 PTC `run_code` 下一步 SDK 绑定 8/8（[EVIDENCE](EVIDENCE.md) §47/§51/§63/§76/§77/§81）；0.2.2 门控与降级见 §47 |
 | 边界 | 真实模型端点上的 0.3 `run_code` 动作未在 rc.2 复跑；不把门控/离线当真实模型动作 pass；`expand` 的缓存结论仅见 [DYNAMIC-SURFACE](DYNAMIC-SURFACE.md) §5.3 |
