@@ -497,6 +497,28 @@
 | fastMode 自动复核注记 | ✅ `lib/actions.js` `fastPostDiffNote` 按 unchanged/changed/structural/stale/unavailable 给出下一步，`unchanged` 说明快照保留、预期不改变 AX 可继续用当前快照；B11 增加断言 | 显式 `observe_after`/`verifyAfterAction:auto` 文案不变；未重跑真实模型验证步数收益 |
 | 回归 | ✅ 最终改动后 `node tests/run-suites.mjs --concurrency 4` **42/42（1537 项）**、`npm run check`、`docs.check` 通过 | 未跑 perf72；`probe-external-input` 场景 5 新基线需静默桌面复跑 |
 
+### 1.40 2026-12-30 语义化非独占投递 P0/P1：uiaPatterns + UIA Pattern sidecar（实现与离线/真机 helper 验证；EVIDENCE §130）
+
+| 项 | 结果 | 说明 |
+|---|---|---|
+| P0 指标 | ✅ `runtimeState.fastMetrics` 增加 `uiaPatternCalls/Confirmed/Unverified/FallbackReasons`、`deliveryLayers`、`foregroundActions/foregroundMs`；`settleAction` 按 `delivery.mode` 记层；`cuaDeliver` 对 `delivery.mode=foreground` 记录次数与耗时（不含参数/正文） | 为后续适配器/hybrid 对比提供基线；未改默认行为 |
+| P1 配置与模块 | ✅ 新增 `uiaPatterns: off|auto`（默认 `off`）；`lib/uiaPatterns.js`（角色规划/唯一匹配请求/结果归一化/安全回退分类/指标）；`tools/uia-action.ps1`（ASCII-only 持久 sidecar；Invoke/Toggle/SelectionItem/ExpandCollapse；状态轮询读回；密码/disabled/offscreen/歧义拒绝；超时/异常已派发按 unknown） | 25 工具面不变（40 顶层配置键）；`off` 零 spawn；`lifecycle.stopSidecarHelpers` 清理 |
+| 投递链接入 | ✅ `cuaDeliver` 新增 `nonExclusiveFallback`：仅驱动 L1 明确 `background_unavailable`（未发送）且非显式前台时尝试；安全不适用返回 null 继续原 L2/L3；已派发 confirmed/unverifiable/超时由语义层接管（绝不自动升级/重试）；`humanClick`/`humanAction` 仅对单次左键无修饰元素点击传入 | `deliveryMode=background` 也允许语义模式（不占真实输入）；`foreground=true`/modifier/组合键/from_zoom/密码/Edit 等不接管；回执 `语义模式`，未确认覆盖通用提示，明确不要加 foreground 重试 |
+| 离线测试 | ✅ 新增 `tests/uia-patterns.test.mjs` 13 项通过（UP1–UP12 + 汇总）：角色规划/排除；真实 `cuaDeliver+actions` 链（fake transport+runner）confirmed/unverifiable/超时不升级、安全不适用回退 L2、off 零调用、Button→Invoke、Edit 不接管；runner 非 Windows 结构化 unavailable；指标计数 | `node tests/run-suites.mjs --concurrency 4` **43/43 通过（1551 项）**；`npm run check` 通过（语法 128/128、docs:check 16、tasks 907、gate manifest 16）；pack 135 文件 |
+| 真机 helper 探针 | ✅ 自建 WPF fixture（`DSH-UIA-PATTERN-WPF`，按精确 PID 清理）：Toggle `Off→On` confirmed、SelectionItem `Choice A false→true` confirmed、Invoke 点击计数 0→1（effect unverifiable）、错误矩形/角色 `target_unmatched` 未派发；`uia-action.ps1` PowerShell Parser 0 错误、ASCII-only | 在 150% DPI 环境验证物理矩形匹配；WinForms .NET `FindAll` 将控件暴露为 Pane 且 UIA pattern 不适用（helper 安全未匹配，不误操作）；真实主干仍是驱动 L1 先试，模式只做未发送后的补位 |
+| 边界与未做 | ⚠️ 本轮未跑真实模型/S4 GUI 或 hybrid 对照；UIA Pattern 目前仅 click 元素路径，ScrollItem/RangeValue/PTC performAction 扩展与 ctrl 多选待后续；未 commit/push/tag | 默认 `uiaPatterns: off`，对现有基线零行为差异 |
+| 适配器排期决定 | 📌 2026-12-30 用户决定：**特定应用语义适配器（浏览器 CDP / Office COM / files / PDF）仅文档化排期，暂不实施**；当前不做针对特定类型软件的额外适配 | 影响 ROADMAP C32/A23 与 [EVIDENCE §130](docs/EVIDENCE.md)；核心继续通用 UIA 语义模式与输入所有权治理；不新增适配器代码/工具/配置键/权限面；未来恢复需重新批准并满足 A23 触发条件 |
+
+### 1.41 2026-12-30 前台抢占策略配置 `preemptionPolicy`（stealth / decisive / takeover；EVIDENCE §131）
+
+| 项 | 结果 | 说明 |
+|---|---|---|
+| 配置与策略 | ✅ 新增顶层键 `preemptionPolicy: stealth|decisive|takeover`，默认 `stealth` 保持旧行为（40→41 键，25 工具不变）；`lib/activity.js` 增加 `normalizePreemptionPolicy`/`preemptionPolicyProfile`/`inputOverlappedAction`；`lib/inputGap.js` 增加 `allowWhileUserActive` | `stealth` 原样；`decisive` 约 120ms 等待后活跃也直取一次、动作后若前台仍是目标则 CAS 还原（即使用户期间活跃；切到别的窗口仍让出）；动作窗口内 deliberate 输入重叠 → `confirmed` 降 `unverifiable` + `user_interference`（settleAction 标 suspect）；`takeover` 不等待，前置前启用短时输入隔离、动作后解除；隔离不可用明确降级 decisive 并回执注记 |
+| 投递链接线 | ✅ `lib/cua.js` `cuaDeliverImpl` 透传策略（call 包装注入 `preemptionPolicy` 供 `preSendGuard`；`probeForForeground`/`admit` 按策略传递 waitMs/allowWhileUserActive）；`lib/human.js` 与 `lib/actions.js` 的 click/type/key/scroll/原生 drag 均透传 `cfg.preemptionPolicy`；`lib/foreground.js` 包装 `bringToFrontAndRun` 管理 takeover 输入隔离并在异常/返回路径 finally 解除、追加降级/干扰/看门狗注记 | private-drag/activate/app_launch/hover/后台通道不在此配置作用域（沿用原准入）；默认 stealth 路径行为与旧版一致（旧测试全部通过） |
+| 输入隔离（takeover） | ✅ `lib/backgroundInput.js` 新增 `inputFilterStart/Stop` 客户端命令与 `startExclusiveInputFilter/stopExclusiveInputFilter`；`tools/background-input.ps1` 新增临时低级键鼠过滤器（`WH_KEYBOARD_LL`/`WH_MOUSE_LL`，物理输入吞掉、INJECTED 输入放行、保留 Windows 安全注意键 Ctrl+Alt+Del；helper 看门狗 ≤5000ms、helper 退出/`restore`/`shutdown` 自动移除） | helper C# 编译通过；`inputFilterStart{maxMs:200}`→`inputFilterStop` 真机冒烟 46ms、active=false/expired=false、blocked 0；**未用物理键鼠做活体验证**（登记待办）；默认 stealth 不安装 |
+| 测试与文档 | ✅ 新增 `tests/preemption-policy.test.mjs` 13 项（PP1–PP13）；`node tests/run-suites.mjs --concurrency 4` **44/44 通过（1565 项）**；`npm run check` 通过（语法 128/128、docs 16、tasks 907、gate manifest 16）；pack 135 文件 | 更新 CONFIGURATION（41 键）、TOOLS、RUNTIME-PIPELINE、BACKGROUND-INPUT §9.1、PERMISSIONS/SECURITY 的 opt-in 过滤披露、ARCHITECTURE、TESTING、VERIFICATION、store-evidence、EVIDENCE §131、README/docs 计数 |
+| 边界与未做 | ⚠️ 未跑真实模型/S4 对比、perf72；未用真实物理键鼠验证拦截/安全键/看门狗自动解除；private-drag/app_launch/hover 未纳入策略；未 commit/push/tag | 默认 `stealth`；`takeover` 为 opt-in 全局输入过滤（非安全边界），见 BACKGROUND-INPUT §9.1 |
+
 ## 2. 当前验证矩阵（功能与契约）
 
 | 验证面 | 当前结果 | 平台 | 证据 |
@@ -670,8 +692,8 @@ node evals/probe-ptc-live.mjs --case inputgap
 
 判据：
 
-- `npm test` 退出码 0，且最后每套都打印“全部通过”；总数 **1537**（42 套；2026-12-29 当前工作树；含 fastMode contracts +5；2026-12-24 为 1507，systemInput/PTC/键名 +64，较 alpha 迁移 1443；历史 1440/1273/1240 保持历史口径；各套断言数见 [docs/TESTING.md](docs/TESTING.md) §3.1；EVIDENCE §78）。
-- `npm run check` 退出码 0：语法 **127/127** JS（含 6 个 evals 发布聚合 JS、keyChord/systemInput 与外部输入探针）+ 2 bash `-n` + `docs:check` 16 项 + tasks 校验 **907 项**（S1-S4 阶段、脚本、AC2、variant、coverage 引用）。
+- `npm test` 退出码 0，且最后每套都打印“全部通过”；总数 **1565**（44 套；2026-12-30 当前工作树；新增 uia-patterns 13 项 + preemption-policy 13 项；2026-12-29 为 1537/42 套；含 fastMode contracts +5；2026-12-24 为 1507，systemInput/PTC/键名 +64，较 alpha 迁移 1443；历史 1440/1273/1240 保持历史口径；各套断言数见 [docs/TESTING.md](docs/TESTING.md) §3.1；EVIDENCE §78）。
+- `npm run check` 退出码 0：语法 **128/128** JS（含 6 个 evals 发布聚合 JS、keyChord/systemInput、uiaPatterns 与外部输入探针）+ 2 bash `-n` + `docs:check` 16 项 + tasks 校验 **907 项**（S1-S4 阶段、脚本、AC2、variant、coverage 引用）。
 - `release-live` 输出 **85/85 通过**（runtime 18、features 17、safety 14、notepad 36；2026-12-29 工作树，EVIDENCE §117；历史 81/81 为旧 safety 13/notepad 33）；共享 fixture 按精确 HWND/PID/UIA 指纹清理并复核 forced/residual；notepad 残留标签按脚本报告人工关闭。
 - `verify-runtime` 输出 `结果：18/18 通过`；默认 MCP 与 `CUA_DRIVER_TRANSPORT=cli` 都必须通过。
 - `live-action` 输出 **33/33**（会打开临时记事本窗口；按精确 HWND 清理，不按进程名杀，残留需如实报告）。
@@ -679,7 +701,7 @@ node evals/probe-ptc-live.mjs --case inputgap
 - `verify-oracles` 全量 **40/41 PASS + t13 SKIP**，输出 `阶段汇总` 中 S4 为 **16/17 PASS + t13 SKIP**；SKIP 不是 PASS，dirty/ENV 不计入 pass。若桌面有用户 Notepad 运行，默认门禁会因 TabState 保护拒绝备份（exit 2）；不要关闭用户窗口，保存后重跑。`--isolation dirty` 的替代结果用于定位，不冒充默认/全量门禁通过（§1.1、EVIDENCE §59）。
 - 对比/性能探针：2026-12-17 dsh 0.3.0-rc.3 复跑插件 L1 17/17（51/51 轮）、官方 15/17（WPF `background_click` 已知限制 + `show_activate` 环境）；L2 默认三任务两臂均 9/9、无 ENV/timeout，插件 wall/token/steps/calls 更低；复杂综合任务扩展（workflow/formflow/dualwin）两臂各 9/9 PASS，总 wall 1,410.6s→616.4s、总 token 4,333,116→1,786,522、steps 153→122、calls 144→113（EVIDENCE §67）；perf **72/72 PASS**、cleanupFailures=0。详见 [docs/CU-COMPARE.md](docs/CU-COMPARE.md) §2–§5 与 EVIDENCE §66/§67（历史 rc.2 轮次见 §53/§59）。
 - 阶段成员：S1 10 / S2 5 / S3 26 / S4 17（成员合计 58，唯一 41）；`node tests/tasks.check.mjs` 必须通过。
-- `npm pack --dry-run --json` 的文件数与 `tests/docs.facts.json` / [docs/store-evidence.md](docs/store-evidence.md) 一致（当前 **131 文件**）。
+- `npm pack --dry-run --json` 的文件数与 `tests/docs.facts.json` / [docs/store-evidence.md](docs/store-evidence.md) 一致（当前 **135 文件**）。
 - headless 探针的 `status` 返回 `dispatcher` / 2 可见 / 23 隐藏（`expand` 仅在 dsh 0.3 上显式设 `surfaceMode: expand` 并核对；0.2.2 会显示降级提示）。
 - 若 `verify-oracles` 的 PowerShell 报 `Add-Type` 找不到 `C:\Windows\TEMP\*.cs`，先设 `TEMP`/`TMP` 到 `%LOCALAPPDATA%\Temp`。
 

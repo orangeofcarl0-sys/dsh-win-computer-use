@@ -160,8 +160,9 @@
 
 - `element` 走 `element_token`，支持后台/隐藏窗口，不受 DPI 混合影响；像素路径 best-effort。
 - `relative: true` 把 `x/y` 当作窗口宽高的 0–999 整数千分比，按快照截图尺寸换算并 clamp；适合只看到缩放预览/无法可靠估像素时。与 `from_zoom`、`element` 互斥。`computer_drag` 与 `computer_hover(real=false)` 同样支持。
-- 投递与干扰层级：先 `screen_observe` → 优先后台 UIA/PostMessage → 后台不可用时由 `deliveryMode=auto` 前台升级 → 最后才显式 `foreground=true`/真实指针/系统输入。`autonomy.systemInput=deny` 拒绝显式/隐式系统输入但允许后台路径；严格前置激活失败且未发送时返回 `[system_input_activation_failed]`（`actionSent:false`、`not_sent`、`reobserve`），保留快照与批准缓存。
+- 投递与干扰层级：先 `screen_observe` → 优先后台 UIA/PostMessage →（`uiaPatterns:auto` 时，驱动明确 `background_unavailable` 后先尝试 UIA 语义模式）→ 后台不可用时由 `deliveryMode=auto` 前台升级 → 最后才显式 `foreground=true`/真实指针/系统输入。`autonomy.systemInput=deny` 拒绝显式/隐式系统输入但允许后台路径；严格前置激活失败且未发送时返回 `[system_input_activation_failed]`（`actionSent:false`、`not_sent`、`reobserve`），保留快照与批准缓存。
 - **默认用户活动准入/租约**：真实输入/前台入口会先读桌面活动（不新增配置键）：外部键鼠活跃（显式/默认 <1000ms；同窗自动升级与 private-drag 长手势 <1500ms）、安全桌面或活动不可信时返回 `USER_ACTIVE`/`SECURE_DESKTOP`/`ACTIVITY_*`，本次不发送且保留快照；发送前 transport 队列出队/child ready 后（CLI spawn 前）还有 `preSendGuard` 最后复查（`pre_send_rejected`→`not_sent`），并做 120ms 双采样稳定确认（二次 idle 单调增长且前台不变，否则 `USER_ACTIVE`）；private-drag midGate 同样双采样，helper 注入前/恢复前以单调 tick 复查用户活动。自动 L2/L3 升级要求目标已在前台且无外部活跃输入，目标不在前台一律 `FOREGROUND_CONTENDED`（不按空闲时长抢前台；需显式 `computer_activate`/`foreground=true`）。用户中途切走时前台恢复 CAS 跳过恢复（不抢回），`ACTION_META` 可含 `userPreempted/foregroundBefore/foregroundAfter/realPointerMoved/userActive`；0.87 `foreground_changed` 返回 `[FOREGROUND_PREEMPTED]`（`actionSent:true`/`possibly_sent`/`reobserve`，不重试）。同进程多 Agent 的真实输入整段由进程内输入租约串行（`INPUT_LEASE_BUSY`）；后台 UIA/PostMessage/B0 不受活动门禁影响，可与用户并行（B0 不发伪造 `WM_ACTIVATE`）。
+- **前台抢占策略（`preemptionPolicy`，默认 `stealth`）**：`stealth` 保持等待安静/活跃让出/恢复跳过；`decisive` 约 120ms 短暂等待后活跃也直接前置接管一次并快速 CAS 还原（用户切走则让出），动作窗口内检测到用户键入/点击重叠时把结果降为 `unverifiable` + `user_interference` 并标可疑；`takeover` 不等待，动作前启用短时输入隔离（低级键鼠过滤器只阻断物理输入、放行注入输入，保留 Ctrl+Alt+Del；5s 看门狗），动作后解除并还原；隔离不可用则明确降级 `decisive` 并注记。适用于经 `cuaDeliver` 的前台动作（click/type/key/scroll/原生 drag）；private-drag/activate/app_launch/hover 仍按原准入。
 - `native-dialog` 快照的按钮是 **Win32 原生控件**：只支持 `computer_click(element=编号)` 单次左键（`BM_CLICK`，异步/未验证）；坐标点击、type/key/scroll/drag、double/right、modifier/count>1/from_zoom 一律拒绝。点击后先 `screen_observe` 确认对话框是否关闭；不要重复点击或自动选择 Yes/No。
 - 实验性兜底通道（后台输入/原生 Button，默认 off）统一见 §4.2。
 - 坐标点击按快照条目中心 24px 内取最近元素，回执回显目标（编号/角色/标签/当前值；密码值隐藏）。
@@ -176,6 +177,7 @@
 
 两组实验通道，只在显式开启后接管**没有可交互 UIA 元素**的目标；失败/未验证不自动前台、不自动换通道。
 
+- **UIA 语义模式（`uiaPatterns: auto`，默认 off）**：**有可交互元素**的元素点击在驱动 L1 明确 `background_unavailable`（未发送）后、L2/L3 前台升级前尝试插件侧 `tools/uia-action.ps1`：CheckBox→Toggle、RadioButton/TabItem/ListItem/TreeItem→SelectionItem.Select、Button/SplitButton/Hyperlink/MenuItem→Invoke、ComboBox→ExpandCollapse；按 pid/hwnd + role + name + 快照矩形唯一匹配（歧义/密码/disabled/offscreen 不派发），Toggle/SelectionItem/ExpandCollapse 读回状态变化才 `confirmed`；已派发未确认/超时只返回 `unverifiable`（不回退前台、不重复），安全不适用（无 pattern/未匹配）继续原 L2/L3；回执 `语义模式`，轨迹指标 `uiaPatternCalls/Confirmed/Unverified/FallbackReasons`；`off` 零 spawn。
 - **后台输入（`backgroundInput` / `syntheticPointer` / `anchoredInput`）**：B0 `WM_*`/`BM_CLICK` 覆盖 click 家族（左/右/双击）与普通 key/文本；B1 合成触控左单击（`auto` 带 anchor；`promote` 对普通 message 窗口无 anchor、系统提升为鼠标消息）；B2/B3 左单击（`cursor` 用 `BlockInput`；`cursor-clip` 用 `ClipCursor` 5×5 免提权、不阻塞键盘；`window` 临时移窗口）。B1/B2/B3 需 `allowedApps`；B1 遮挡失败关闭。等级定义、通道矩阵、错误码与实测统一见 [BACKGROUND-INPUT](BACKGROUND-INPUT.md)。
 - **原生 Button 触发（`nativeButtonTrigger`）**：对 `element` 的 `Button` 单次左键，重新枚举同 pid 标准 `Button`/`WindowsForms10.BUTTON*`，严格 class/style/label/屏幕点唯一匹配后 `PostMessage(BM_CLICK)`；回执 `route=win32-native-button`、`effect:unverifiable`，秒级返回，避免触发模态时 UIA Invoke 30s；明确未匹配回退 driver，`owner_disabled`/超时不回退；10s latch 防重复；WPF/WinUI/ToolStrip 通常 `no_match`。
 

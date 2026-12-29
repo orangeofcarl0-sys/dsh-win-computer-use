@@ -149,6 +149,14 @@ anchoredInput: off         # off | cursor | cursor-clip | window（B2/B3）
 - B1/B2/B3 真实输入/移窗路径在发送前做用户活动准入（外部键鼠活跃 → `background_input_user_active`/`[USER_ACTIVE]` 零派发；安全桌面 → `background_input_secure_desktop`；活动不可信 → `background_input_activity_unavailable`），并与插件前台/真实输入共享进程内真实输入租约；B0（消息/控件，不移动光标/焦点；不发送 WM_ACTIVATE）不受影响。B3 期间窗口被外部移动归类为用户抢占（`[USER_PREEMPTED]`，不还原/不锁存后续输入）；只有真正清理失败才登记全局锁存。
 - 可选 `inputGapMs>0` 时，前台/系统输入前会先经 helper `probe` 检查 `inputIdleMs`；不满足返回 `USER_ACTIVE` 且不发送。该等待式门禁默认 0=off（不等待轮询）；默认活动准入仍生效。`GetLastInputInfo` 不是安全边界，仅提高安静桌面下的可靠性。
 
+### 9.1 前台抢占输入隔离（`preemptionPolicy: takeover`，opt-in）
+
+- 与 B0–B3 独立：`preemptionPolicy` 管的是 `cuaDeliver` 前台动作（click/type/key/scroll/原生 drag）；默认 `stealth` **不安装任何过滤器**，行为与旧版一致。
+- `takeover` 时 `foreground.js` 先向同一持久 helper 发 `inputFilterStart {maxMs≤5000}`：独立线程在消息循环上安装 `WH_KEYBOARD_LL` + `WH_MOUSE_LL`，回调仅放行带 `LLKHF_INJECTED`/`LLMHF_INJECTED`（及 lower-IL injected）标志的注入事件，吞掉其余物理键鼠；随后 driver bring_to_front → 前台动作 → CAS 恢复 → `inputFilterStop`。
+- 安全键：Windows 安全注意序列 **Ctrl+Alt+Del** 在低级钩子之前由系统处理，始终可用；其余物理键鼠（含 Win+L 等）在隔离窗口内不投递到应用（约几十毫秒到最长 5s；`type_text/drag` 长动作可能达到上限后看门狗自动解除并回执 warning）。
+- 失败/退出语义：`SetWindowsHookEx` 失败（安全软件/权限/其他）→ `input_filter_unavailable`，前台流程明确降级 `decisive` 并在回执 note 写明“未阻断用户输入”；`inputFilterStop` 未确认/看门狗已过期 → 回执附加警告（helper 退出/崩溃由 OS 自动移除钩子；`computer_stop`/apply 的 `restore`/`shutdown` 也会解除）。
+- 限制：低级过滤器不是安全边界，无法阻止更高完整性/内核/远程注入的输入，也不试图阻止用户按 Ctrl+Alt+Del 切到安全桌面；helper 在隔离期间只记录 `blockedKeyboard/blockedMouse` 计数，不记录按键内容。**尚未在真实桌面用物理键鼠做活体验证**（本轮仅 helper start/stop 46ms 冒烟与离线 fake 测试），登记为待验证项。
+
 ## 10. 回执与错误
 
 成功回执的 `delivery.mode`：

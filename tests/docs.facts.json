@@ -4,15 +4,15 @@
   "dispatcherHidden": 23,
   "hybridVisible": 7,
   "hybridHidden": 18,
-  "configKeys": 39,
+  "configKeys": 41,
   "capabilityCount": 24,
   "conditionCount": 9,
   "taskFamilyCount": 9,
-  "offlineSuites": 42,
-  "offlineChecks": 1537,
-  "syntaxFiles": 127,
+  "offlineSuites": 44,
+  "offlineChecks": 1565,
+  "syntaxFiles": 128,
   "runtimeChecks": 18,
-  "packFiles": 131,
+  "packFiles": 135,
   "evalTasks": 41,
   "stageS1": 10,
   "stageS2": 5,
@@ -25,5 +25,5 @@
   "nodeMin": "22.18.0",
   "driverBaseline": "0.23.2",
   "driverCanary": "0.52.13",
-  "lastVerified": "2026-12-29"
+  "lastVerified": "2026-12-30"
 }

@@ -1,6 +1,6 @@
 # CONFIGURATION — 配置与环境变量
 
-> 目的：完整说明 39 个配置键、环境变量覆盖、加载优先级、配置间交互与已知陷阱。
+> 目的：完整说明 41 个配置键、环境变量覆盖、加载优先级、配置间交互与已知陷阱。
 > 读者：部署者、集成者、排障者、需要改配置或宿主 profile 的维护者。
 > 状态：当前实现（最后核对 2026-12-28；由 `npm run docs:check` 校验配置键数量与 `docs/ERRORS.md` 错误码覆盖；`fastMode` 为 opt-in 快速模式，默认 `off`）。
 > 相关：[INSTALL](INSTALL.md) · [TOOLS](TOOLS.md) · [AUTONOMY](AUTONOMY.md) · [PTC](PTC.md) · [DYNAMIC-SURFACE](DYNAMIC-SURFACE.md) · [ERRORS](ERRORS.md) · [DRIVER-SDK](DRIVER-SDK.md) · [WINDOWS](WINDOWS.md)。
@@ -23,11 +23,11 @@
 - `verboseReceipts` 只有严格布尔 `true` 才生效；
 - `surfaceMode=expand` 在缺少 dsh 0.3 能力（`AgentToolRegistry` / `ctx.tools.include` / `ctx.on`）时由 `apply()` 降级为 `dispatcher`，并记录 warning 与 `status` 提示。
 
-当前版本为 0.9.0 已发布 + 2026-12-28 未发布工作树（含 `fastMode: balanced` opt-in）（2026-12-27 本机 dsh 升级 `0.4.0-rc.1`（官方 CU `0.4.0-rc.1`）的差异审计/链路核对/基础测试与基线同步，见 [EVIDENCE §81](EVIDENCE.md)；2026-12-24 dsh 0.4.0-alpha.1 兼容迁移、alpha subagent 输出解析、嵌套 `autonomy.approvalTimeoutMs` 与 `autonomy.systemInput`（默认 `auto`）、严格系统输入前置失败语义、PTC `normalized` 别名/`moveBy` 诊断、Windows 键名规范化、全局输入安全锁存与清理语义、C28 残余延迟优化、C23 主路由探针与复杂任务对比、回执/验证/generation fence/观察帧与有界/宿主窗口保护/opt-in `computer_batch`/可选视觉增强；默认路径持久 MCP/PowerShell sidecar 优化、生命周期收敛与 per-Agent 状态修复自 0.8.0 起）；版本历史见 [CHANGELOG](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/CHANGELOG.md)。以下 39 个顶层键均为当前实现（`systemInput` 是 `autonomy` 嵌套子键，不增加顶层键数）。
+当前版本为 0.9.0 已发布 + 2026-12-28 未发布工作树（含 `fastMode: balanced` opt-in）（2026-12-27 本机 dsh 升级 `0.4.0-rc.1`（官方 CU `0.4.0-rc.1`）的差异审计/链路核对/基础测试与基线同步，见 [EVIDENCE §81](EVIDENCE.md)；2026-12-24 dsh 0.4.0-alpha.1 兼容迁移、alpha subagent 输出解析、嵌套 `autonomy.approvalTimeoutMs` 与 `autonomy.systemInput`（默认 `auto`）、严格系统输入前置失败语义、PTC `normalized` 别名/`moveBy` 诊断、Windows 键名规范化、全局输入安全锁存与清理语义、C28 残余延迟优化、C23 主路由探针与复杂任务对比、回执/验证/generation fence/观察帧与有界/宿主窗口保护/opt-in `computer_batch`/可选视觉增强；默认路径持久 MCP/PowerShell sidecar 优化、生命周期收敛与 per-Agent 状态修复自 0.8.0 起）；版本历史见 [CHANGELOG](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/CHANGELOG.md)。以下 41 个顶层键均为当前实现（`systemInput` 是 `autonomy` 嵌套子键，不增加顶层键数）。
 
 ## 2. 配置键总表
 
-39 个顶层键按域分组列出。`autonomy` 的嵌套子键在 §2.7 单独列出，不改变顶层键计数。
+41 个顶层键按域分组列出。`autonomy` 的嵌套子键在 §2.7 单独列出，不改变顶层键计数。
 
 ### 2.1 观察与工具面
 
@@ -46,6 +46,8 @@
 | 键 | 类型 | 默认 | 枚举/范围 | 作用 |
 |---|---|---|---|---|
 | `deliveryMode` | string | `auto` | `background`/`auto`/`foreground` | 后台优先；`auto` 命中 `background_unavailable` 自动前台，必要时 L3 绕前台锁并恢复原前台 |
+| `uiaPatterns` | string | `off` | `off`/`auto` | **语义化非独占投递（opt-in）**：`auto` 时驱动 L1 对元素点击明确 `background_unavailable` 后，在 L2/L3 前尝试插件侧 UIA Pattern sidecar（CheckBox→Toggle、RadioButton/TabItem/ListItem/TreeItem→SelectionItem.Select、Button/SplitButton/Hyperlink/MenuItem→Invoke、ComboBox→ExpandCollapse）；按 pid/hwnd+role+name+快照矩形唯一匹配，Toggle/SelectionItem/ExpandCollapse 读回状态确认；已派发未确认/超时只报 `unverifiable`，不重试、不升级前台；`off` 零 spawn、行为不变 |
+| `preemptionPolicy` | string | `stealth` | `stealth`/`decisive`/`takeover` | **前台抢占策略（opt-in；默认 `stealth` 保持原让出优先行为）**：`stealth` 等待用户安静、仍活跃则 `USER_ACTIVE` 不发送、恢复时活跃则跳过（任务可延长、不阻断用户）；`decisive` 短等待约 120ms 后即使仍检测到活跃也直接前置接管一次、动作后只要前台仍是代理目标就 CAS 还原（用户切到别的窗口则让出），若用户键入/点击与动作窗口重叠则把 `confirmed` 降为 `unverifiable` + `user_interference` 并标可疑（不谎报成功）；`takeover` 不等待，动作期间启用短时输入隔离（低级键鼠过滤器仅放行注入输入，保留 Windows 安全注意键 Ctrl+Alt+Del；看门狗 ≤5000ms、helper 退出/异常自动移除），前置→动作→CAS 恢复→解除隔离；隔离不可用时明确降级 `decisive` 并在回执注记。作用域：经 `cuaDeliver` 的前台动作（click/type/key/scroll/原生 drag）；private-drag/activate/app_launch/hover/后台通道沿用原准入 |
 | `maxClickHoldMs` | number | `5000` | `0`–`5000` | `computer_click.hold_ms` 的插件侧上限；超过直接拒绝，不静默退化为普通点击。驱动是否接受 `hold_ms` 由能力标志 `clickHold` 决定（0.52.13 为 `false`） |
 | `inputGapMs` | number | `0` | `0`–`10000` | `>0` 时，在可能发送前台/系统输入的入口（click/type/key/scroll/drag、activate、hover real、app_launch bring_to_front）前等待最近键鼠输入空闲至少该毫秒数；默认 `0`＝关闭等待式门禁（默认活动准入仍生效，见 §7/§3 说明）。`GetLastInputInfo` 不是安全边界；实测记录见 [EVIDENCE](EVIDENCE.md) §47 |
 | `actionGuard` | string | `on` | `on`/`off` | 同窗口、同目标、同投递模式等签名在 5s 内重复且期间观察未报告界面变化 → `[repeat_suppressed]`；只作用于 `computer_click`/`computer_right_click` |
@@ -251,7 +253,7 @@
 
 ### 5.6 快速模式（`fastMode: balanced` 与手动候选预设）
 
-**`fastMode` 是 opt-in 默认行为开关（默认 `off`；顶层 39 键）**：
+**`fastMode` 是 opt-in 默认行为开关（默认 `off`；顶层 41 键）**：
 
 ```yaml
 - id: dsh-win-computer-use

@@ -26,9 +26,10 @@
 | 原生对话框 | `powershell.exe` + `tools/native-dialog.ps1`（一次性 sidecar） | Windows 标准 `#32770` 模态对话框：只读子控件枚举 + `BM_CLICK`；`nativeDialogs:off` 禁用 |
 | 原生菜单 | `powershell.exe` + `tools/native-menu.ps1`（一次性 sidecar） | Windows 经典 HMENU：同 pid、精确路径、叶子命令、`PostMessage(WM_COMMAND)`；`nativeMenus:off` 禁用（默认 off） |
 | 原生 Button | `powershell.exe` + `tools/native-button.ps1`（一次性 sidecar） | Windows 标准 Win32/WinForms Button：同 pid、唯一 class/style/label/屏幕点匹配、单次 `BM_CLICK`；`nativeButtonTrigger:off` 禁用（默认 off） |
-| 实验后台输入 + 默认活动探针 | `powershell.exe` + `tools/background-input.ps1`（持久 sidecar） | Windows 实验性 B0/B1/B2/B3 默认三键 off（B1/B2/B3 需 `allowedApps`）+ 默认真实输入活动准入只读 `activity`（首次真实输入/前台/激活/移窗路径懒启动；纯后台路径不启动 helper）；同 pid/session/完整性校验；无文件/网络；PTC `show` 复用 `SW_SHOWNOACTIVATE` |
+| 实验后台输入 + 默认活动探针 + 可选输入隔离 | `powershell.exe` + `tools/background-input.ps1`（持久 sidecar） | Windows 实验性 B0/B1/B2/B3 默认三键 off（B1/B2/B3 需 `allowedApps`）+ 默认真实输入活动准入只读 `activity`（首次真实输入/前台/激活/移窗路径懒启动；纯后台路径不启动 helper）；`preemptionPolicy:takeover`（默认 stealth 零安装）时额外 `inputFilterStart/Stop` 短时低级键鼠过滤器（物理输入阻断、注入输入放行、保留 Ctrl+Alt+Del、≤5s 看门狗）；同 pid/session/完整性校验；无文件/网络；PTC `show` 复用 `SW_SHOWNOACTIVATE` |
 | PTC 点滚动 | `powershell.exe` + `tools/uia-scroll.ps1`（持久 sidecar） | UIA `ScrollPattern`；同 pid + 点命中校验；固定 argv、stdin 按行 JSON；空闲退出/超时重置；无文件/网络；仅 `computer_cua.scroll` 调用 |
 | PTC 文本选择 | `powershell.exe` + `tools/uia-text.ps1`（持久 sidecar） | UIA `TextPattern`；同 pid + 点命中校验；固定 argv、stdin 按行 JSON + base64 文本；空闲退出/超时重置；无文件/网络；仅 `computer_cua.selectText` 调用 |
+| UIA 语义模式（可选） | `powershell.exe` + `tools/uia-action.ps1`（持久 sidecar） | `uiaPatterns:auto`（默认 off，off 零 spawn）且驱动点击 L1 明确 `background_unavailable` 时：Invoke/Toggle/SelectionItem/ExpandCollapse；同 pid/hwnd+role+name+快照物理矩形唯一匹配，密码/disabled/offscreen 拒绝；状态读回确认；不注入输入、不写文件、不联网；超时 kill 自己的 helper；stop/apply/dispose 清理 |
 | DWM 外框诊断（可选） | `powershell.exe` + `tools/dwm-frame.ps1`（一次性，按需） | 仅 `screen_observe(frame_info:true)` 时读取 `GetWindowRect` 与 `DwmGetWindowAttribute(DWMWA_EXTENDED_FRAME_BOUNDS)`；只读、无文件/网络；默认路径零 spawn |
 | 宿主窗口扫描（默认零 spawn） | `powershell.exe` + `tools/host-window-scan.ps1`（一次性） | 仅 Electron 宿主或显式 `DSH_HOST_WINDOW_SCAN=1` 且 `hostWindowGuard:auto` 时枚举同族进程窗口（同 exe/Electron/DeepSeek/harness/dsh，排除 explorer/终端）；只读；测试/Node 默认仅 process-only |
 | OCR（可选视觉） | `powershell.exe` + `tools/ocr-scan.ps1`（持久 sidecar） | 仅 `visualEnhance:auto` 时 WinRT OCR；stdin 只传 base64 PNG/JSON 行；无文件/网络；空闲 120s 退出；`apply`/`computer_stop`/卸载清理 |
@@ -48,6 +49,7 @@
 - 不承诺绕过 UIPI/TCC/管理员窗口边界。
 - 不在 npm 生命周期中执行任何脚本。
 - 不做全局键盘/内核驱动注入、反作弊规避、UAC 自动化。
+- **例外披露（opt-in）**：`preemptionPolicy: takeover` 时，`tools/background-input.ps1` 在短时前台动作窗口内临时安装低级键鼠过滤器（`WH_KEYBOARD_LL`/`WH_MOUSE_LL`）以阻断物理键鼠、放行带 INJECTED 标志的注入输入，保留 Windows 安全注意键 Ctrl+Alt+Del；看门狗 ≤5000ms，`inputFilterStop`/`restore`/`shutdown`/helper 退出自动解除；默认 `stealth` 不安装任何过滤器。
 
 ## 2. 进程与命令面
 
@@ -99,7 +101,7 @@ spawn(powershellExecutable(), [
 - 持久模式（`createPersistentSidecar`）：stdin/stdout 按行 JSON；启动先 `{"ready":true}`（无需 ready 的 helper 可关闭）；统一维护 child/generation/inflight/queue/idle/stderrTail/ready 状态。
 - 当前生命周期修复：启动 token（proc/gen/timer/finish）管理；`stop()` 会结算 pending start、清理 readiness timer、kill 当前进程、拒绝 inflight 与队列；ready 前非 JSON 输出直接 kill/reset；请求 deadline 可由调用方指定 `timeoutFromEnqueue:true`（入队计时的条目超时会从队列移除，不干扰在途请求）；超时/坏响应重置子进程；空闲 120s 自动退出；stdout/stderr 按 generation 保护，旧进程事件不会干扰新子进程。
 - 清理入口集中在 `lib/lifecycle.js`：
-  - `stopSidecarHelpers()` 停止 `privateDrag`、PTC native（`uia-scroll`/`uia-text` 共用 sidecar 边界）、`passwordScan`；
+  - `stopSidecarHelpers()` 停止 `privateDrag`、PTC native（`uia-scroll`/`uia-text` 共用 sidecar 边界）、`uiaPatterns`、`passwordScan`；
   - `stopPersistentHelpers()` = `stopSidecarHelpers()` + `stopDriverTransport()`；
   - `resetSessionForApply()` 在每次 `apply` 时重置会话状态、停止旧 sidecar/MCP、重置后台输入/原生按钮 latch/策略批准；
   - `disposePluginResources()` 在插件卸载时 await 停止后台输入、重置状态并停止全部持久 helper；
@@ -115,9 +117,10 @@ spawn(powershellExecutable(), [
 | `tools/native-dialog.ps1` | 一次性 sidecar（最后一行 JSON） | `nativeDialogs !== 'off'`、Windows、UIA 树为空且同 pid 标准 `#32770` 模态对话框；`off` 零 spawn | 只读 `EnumChildWindows`/class/title/enabled/rect；只返回 Button/Static，不读 Edit 内容；点击时重新校验 pid/class/modal/id/class/label/enabled/visible，只发一次 `PostMessage(BM_CLICK)`；不按 ID 盲发 `WM_COMMAND`；不联网/不写文件 |
 | `tools/native-menu.ps1` | 一次性 sidecar（最后一行 JSON） | `nativeMenus: auto`（默认 off）且驱动 `invoke_menu` 结构化拒绝、pid/window 有效；`off` 零 spawn | `resolve` 只读 `GetMenu`/`GetSubMenu`/`GetMenuItemInfo`/`GetMenuString`；缺失/歧义/禁用/owner-draw/最终项含子菜单拒绝；`invoke` 重新解析并校验 commandId 后只发一次 `PostMessage(WM_COMMAND)`；只顶层标准 HMENU，不碰系统菜单；不联网/不写文件 |
 | `tools/native-button.ps1` | 一次性 sidecar（最后一行 JSON） | `nativeButtonTrigger: auto`（默认 off）、Windows、`computer_click(element=Button)` 单次左键、非 native-dialog；`off` 零 spawn | 只匹配同 pid 顶层窗口标准 `Button`/`WindowsForms10.BUTTON*`（`BS_PUSHBUTTON`/`BS_DEFPUSHBUTTON`，WinForms 允许 owner-draw）；严格 class/style/label/屏幕点唯一匹配；只发一次 `PostMessage(BM_CLICK)`；不激活、不自动选择 Yes/No；10s latch |
-| `tools/background-input.ps1` | 持久 sidecar（ready + 行 JSON） | 默认真实输入/前台/激活路径只读 `activity`（首次使用时懒启动）；`backgroundInput`/`syntheticPointer`/`anchoredInput` 任一非 off 且无 UIA 目标时 B0–B3；PTC `show` 也会按需调用 | 同 pid/session/完整性校验；`activity` 只读前台/输入空闲/安全桌面；B0 `WM_*`/`BM_CLICK`；B1 `InjectSyntheticPointerInput`；B2 `SetCursorPos`+`BlockInput` 或 `ClipCursor`；B3 `SetWindowPos`；`Add-Type` 使用用户 TEMP；不联网/不写用户文件；`computer_stop` 先 `restore`+`shutdown`，`apply` 硬重置，dispose await 停止 |
+| `tools/background-input.ps1` | 持久 sidecar（ready + 行 JSON） | 默认真实输入/前台/激活路径只读 `activity`（首次使用时懒启动）；`backgroundInput`/`syntheticPointer`/`anchoredInput` 任一非 off 且无 UIA 目标时 B0–B3；PTC `show` 也会按需调用；`preemptionPolicy:takeover` 时 `inputFilterStart/Stop`（默认 stealth 零安装） | 同 pid/session/完整性校验；`activity` 只读前台/输入空闲/安全桌面；B0 `WM_*`/`BM_CLICK`；B1 `InjectSyntheticPointerInput`；B2 `SetCursorPos`+`BlockInput` 或 `ClipCursor`；B3 `SetWindowPos`；`inputFilter` 低级键鼠过滤器只阻断物理输入、放行注入输入、保留 Ctrl+Alt+Del、5s 看门狗、仅计数不记内容；`Add-Type` 使用用户 TEMP；不联网/不写用户文件；`computer_stop` 先 `restore`+`shutdown`，`apply` 硬重置，dispose await 停止 |
 | `tools/uia-scroll.ps1` | 持久 sidecar（ready + 行 JSON） | PTC `computer_cua.scroll`（`ptcBridge:on` 且仅 PTC preset Agent）；Windows | UIA `ScrollPattern` 点滚动；同 pid + 点命中校验；`SetProcessDpiAwarenessContext`；不截图/不写文件/不联网；空闲 120s 退出，超时/失败重置；stop/apply/dispose 清理 |
 | `tools/uia-text.ps1` | 持久 sidecar（ready + 行 JSON） | PTC `computer_cua.selectText`（`ptcBridge:on` 且仅 PTC preset Agent）；Windows | UIA `TextPattern` 查找并 Select；文本/前后缀 base64 过线；同 pid + 点命中校验；不截图/不写文件/不联网；空闲 120s 退出，超时/失败重置；stop/apply/dispose 清理 |
+| `tools/uia-action.ps1` | 持久 sidecar（ready + 行 JSON） | `uiaPatterns:auto`（默认 off 零 spawn）、Windows、元素点击 L1 明确 `background_unavailable` 后；在 L2/L3 前 | UIA 控件语义模式（Invoke/Toggle/SelectionItem/ExpandCollapse）；同 pid/hwnd + ControlType/Name + 快照物理矩形唯一匹配，歧义/密码/禁用/离屏未派发；Toggle/SelectionItem/ExpandCollapse 状态轮询读回，Invoke 仅 unverifiable；不截图/不写文件/不联网；空闲 120s 退出，超时重置；stop/apply/dispose 清理 |
 | `tools/dwm-frame.ps1` | 一次性（按需、30s 缓存） | `screen_observe(frame_info:true)`；Windows | 只读 DWM 扩展外框 vs GetWindowRect；不写文件/不联网；默认路径零 spawn |
 | `tools/host-window-scan.ps1` | 一次性 | Electron 或 `DSH_HOST_WINDOW_SCAN=1` 且 `hostWindowGuard:auto`；Windows | 只读同族进程窗口枚举（同 exe/Electron/DeepSeek/harness/dsh；排除 explorer/终端）；不按标题；测试/Node 默认零 spawn |
 | `tools/ocr-scan.ps1` | 持久 sidecar（ready + 行 JSON） | `visualEnhance:auto` 且 OCR 请求；Windows | WinRT OCR；stdin base64 PNG；不写文件/不联网；空闲 120s 退出；apply/stop/dispose 清理 |
@@ -151,10 +154,10 @@ spawn(powershellExecutable(), [
 | 进程与生命周期边界 | `lib/sidecar.js`、`lib/driver/transport.js`、`lib/lifecycle.js`、`lib/cua.js`、`lib/driver/info.js`、`lib/driver/capabilities.js`、`lib/driver/normalize.js` |
 | 会话与请求作用域 | `lib/runtimeState.js`、`lib/request-scope.js`、`lib/snapshot.js`、`lib/observe.js`、`lib/observe/*.js`、`lib/actions.js`、`lib/ops.js`、`lib/pipeline.js`、`lib/guard.js`、`lib/policy.js`、`lib/authorize.js`、`lib/task.js` |
 | PTC 对象桥接 | `lib/ptc/*`（`tool.js`、`tool-core.js`、`tool-app.js`、`tool-interact.js`、`tool-support.js`、`protocol.js`、`native.js`、`facade.js`、`facade.d.ts`） |
-| Windows native/实验 helper | `lib/passwordScan.js`、`lib/privateDrag.js`、`lib/nativeDialogs.js`、`lib/nativeMenus.js`、`lib/nativeButtonTrigger.js`、`lib/backgroundInput.js`、`lib/activity.js`、`lib/inputCoordinator.js`、`lib/inputGap.js`、`lib/human.js`、`lib/foreground.js`、`lib/windowMap.js`、`lib/capture.js`、`lib/menu.js`、`lib/menuPath.js`、`lib/keyFallback.js`、`lib/toolCatalog.js`、`lib/dispatcher.js`、`lib/surface-expand.js`、`lib/trajectory.js`、`lib/roles.js`、`lib/receipt.js`、`lib/engine.js`、`lib/classify.js`、`lib/vision.js`、`lib/attach.js`、`lib/config.js`、`lib/actionMeta.js`、`lib/tool-defs/*.js` |
-| 随包脚本 | `tools/uia-password-scan.ps1`、`tools/private-drag.ps1`、`tools/native-dialog.ps1`、`tools/native-menu.ps1`、`tools/native-button.ps1`、`tools/background-input.ps1`、`tools/uia-scroll.ps1`、`tools/uia-text.ps1`、`tools/dwm-frame.ps1`、`tools/host-window-scan.ps1`、`tools/ocr-scan.ps1`、`tools/image-probe.ps1`、`tools/popup-scan.ps1`、`tools/dwm-frame.ps1`、`tools/host-window-scan.ps1`、`tools/ocr-scan.ps1`、`tools/image-probe.ps1`、`tools/popup-scan.ps1`、`tools/uia-scroll.ps1`、`tools/uia-text.ps1`、`tools/password-probe.ps1`、`tools/make_theme.py` |
+| Windows native/实验 helper | `lib/passwordScan.js`、`lib/privateDrag.js`、`lib/nativeDialogs.js`、`lib/nativeMenus.js`、`lib/nativeButtonTrigger.js`、`lib/backgroundInput.js`、`lib/activity.js`、`lib/inputCoordinator.js`、`lib/inputGap.js`、`lib/human.js`、`lib/foreground.js`、`lib/uiaPatterns.js`、`lib/windowMap.js`、`lib/capture.js`、`lib/menu.js`、`lib/menuPath.js`、`lib/keyFallback.js`、`lib/toolCatalog.js`、`lib/dispatcher.js`、`lib/surface-expand.js`、`lib/trajectory.js`、`lib/roles.js`、`lib/receipt.js`、`lib/engine.js`、`lib/classify.js`、`lib/vision.js`、`lib/attach.js`、`lib/config.js`、`lib/actionMeta.js`、`lib/tool-defs/*.js` |
+| 随包脚本 | `tools/uia-password-scan.ps1`、`tools/private-drag.ps1`、`tools/native-dialog.ps1`、`tools/native-menu.ps1`、`tools/native-button.ps1`、`tools/background-input.ps1`、`tools/uia-scroll.ps1`、`tools/uia-text.ps1`、`tools/uia-action.ps1`、`tools/dwm-frame.ps1`、`tools/host-window-scan.ps1`、`tools/ocr-scan.ps1`、`tools/image-probe.ps1`、`tools/popup-scan.ps1`、`tools/dwm-frame.ps1`、`tools/host-window-scan.ps1`、`tools/ocr-scan.ps1`、`tools/image-probe.ps1`、`tools/popup-scan.ps1`、`tools/uia-scroll.ps1`、`tools/uia-text.ps1`、`tools/password-probe.ps1`、`tools/make_theme.py` |
 
-完整发布包文件清单（`npm pack` 共 131 文件，不含 `tests/`、`evals/`、`node_modules/`）见 [docs/store-evidence.md](docs/store-evidence.md) 与 `npm pack --dry-run --json`。
+完整发布包文件清单（`npm pack` 共 135 文件，不含 `tests/`、`evals/`、`node_modules/`）见 [docs/store-evidence.md](docs/store-evidence.md) 与 `npm pack --dry-run --json`。
 
 ### 3.2 环境变量与优先级
 

@@ -85,7 +85,7 @@ flowchart LR
 | 文件 | 关键导出/职责 | 依赖/备注 |
 |---|---|---|
 | `index.js` | `Config`、`apply`、`toolDefinitions`：组合根；apply 生命周期、工具编译/注册、expand 与 PTC 桥接、日志 | 全部 lib |
-| `lib/config.js` | `Config`、`normalizeConfig`：39 个配置键 schema 与内部 cfg 归一化（默认值/正则/autonomy） | dispatcher / policy |
+| `lib/config.js` | `Config`、`normalizeConfig`：41 个配置键 schema 与内部 cfg 归一化（默认值/正则/autonomy） | dispatcher / policy |
 | `lib/pipeline.js` | `createPipeline`：stop 锁存 → 全局输入安全锁存检查（输入类工具）→ 未知参数 → guard → 策略（authorizeAction）→ 重复抑制 → 实现 → 注记；超时/异常回执与 PTC rejection；`runWithRuntime` 包裹；`INPUT_MUTATION_TOOLS` 执行前后清空密码扫描短缓存 | runtimeState / toolCatalog / guard / authorize / loopGuard / receipt / ptc.protocol / cua / ops / passwordScan |
 | `lib/authorize.js` | `authorizeAction`：`evaluatePolicy` → 审计日志 → `resolvePolicyDecision`（传入 `autonomy.approvalTimeoutMs`）的共享授权入口（普通工具与 PTC native 共用） | policy / trajectory |
 | `lib/tool-defs/*.js` | 五组工具定义（`observe`/`actions`/`task`/`ops`/`meta`）与共享 schema 常量 | observe / actions / task / ops / cua / policy / dispatcher |
@@ -645,13 +645,14 @@ PTC 与 observe 共用同一模块：`lib/ptc/tool-core.js` 用 `scopeLookup` �
 | A18 | `app_launch` 子进程 | 完整性级别取决于驱动版本与启动路径；实测 0.52.13 daemon 为 High，但 powershell.exe 子进程为 Medium | 不能一律假定 High；清理能力按实际 IL 判断 | `probe-launch` 记录子进程/daemon IL；高完整性残留写 leftover |
 | A19 | 实验性后台输入 | `backgroundInput`/`syntheticPointer`/`anchoredInput` 默认 off；只对无交互 UIA 的目标；B1 遮挡失败关闭；B2 `cursor` 依赖 `BlockInput`，`cursor-clip` 用 `ClipCursor` 免提权；B3 会移窗口 | B0/B1/B3 真机通过；严格 B2 默认非提权失败关闭、提权后 PASS、`cursor-clip` PASS；实测见 [BACKGROUND-INPUT](BACKGROUND-INPUT.md) | 生产不自动提权；不把 BLOCKED 当 PASS |
 | A22 | PTC `selectText` 策略 | **已修复（2026-12-15，提交 `00971d5`）**：`selectText` 在 helper 前调用 `authorizeNative('computer_key', ...)`，并拒绝 `is_password`/密码候选（`password_protected`）；`tools/uia-text.ps1` 跳过 `IsPassword` 候选；`blockedApps`/`sensitiveApps`/`locked`/`allowedApps`/guarded/策略审计均覆盖 | 修复前缺口已关闭；回归见 `tests/ptc.test.mjs` F2d–F2i 与 [EVIDENCE](EVIDENCE.md) §60 | 保留历史记录；不再作为当前已知缺口 |
+| A23 | 应用边界自动化适配器 | **2026-12-30 文档化排期，暂不实施**：特定应用语义适配（浏览器 CDP/Office COM/files/PDF）按用户决定冻结；当前仅保留通用 UIA 语义模式 `uiaPatterns`（默认 off）与 P0 指标 | 不新增特定软件适配代码/工具/配置/权限面；核心包不引入文件写入/网络 | 见仓库根 `ROADMAP.md` C32/A23；恢复需重新批准并满足触发条件 |
 | G6 | 平台 | macOS 近期未回归；Linux 未验证 | 不要把“能加载”当“已验收” | 见 [COMPATIBILITY](COMPATIBILITY.md) |
 | G7 | 部署 | web profile 已安装 `dsh-win-computer-use@0.9.0`（备份 `dsh-win-computer-use.0.8.0-kept`；更早 0.7.0/0.6.0 备份保留）并已重启 dsh web；3080 监听 | 会话内冒烟待做 | 会话内冒烟（`computer_do status` → 2 可见 / 23 隐藏） |
 
 ## 16. 测试与证据
 
-- 离线：42 套、1537 项检查（2026-12-28 工作树：较 2026-12-24 的 1507 新增 fastMode contracts 5 项；含 task T11 3 项与 systemInput/PTC normalized/键名规范化新增 64 项；历史 2026-12-17/18 为 1440；schema 52 场景；PTC 232 项；capability-catalog 10 项；dynamic-surface 71 项；sidecar 20、runtime-state 17、driver.transport 21、posture 45、tools 29、policy 72、action-bounds 45、human.click 27、config.plumbing 41、background-input 72、native-dialogs 21、system-input 23、key.xaml 43；结构收敛与复审修复见 [STRUCTURE-REVIEW](STRUCTURE-REVIEW.md)）。分层、失败模式与新增测试方法见 [TESTING](TESTING.md)；驱动版本兼容层见 [DRIVER-SDK](DRIVER-SDK.md)；完整运行时链路见 [RUNTIME-PIPELINE](RUNTIME-PIPELINE.md)。
-- 语法/文档/打包：`npm run check` 通过（语法 127/127、docs:check 16、tasks 907）；`npm pack --dry-run --json` 131 文件（无 `tests/`、`evals/`）；`git diff --check` 通过。
+- 离线：44 套、1565 项检查（2026-12-30 工作树：新增 `uia-patterns.test.mjs` 13 项 + `preemption-policy.test.mjs` 13 项；2026-12-28 为 42 套/1537 项：较 2026-12-24 的 1507 新增 fastMode contracts 5 项；含 task T11 3 项与 systemInput/PTC normalized/键名规范化新增 64 项；历史 2026-12-17/18 为 1440；schema 52 场景；PTC 232 项；capability-catalog 10 项；dynamic-surface 71 项；sidecar 20、runtime-state 17、driver.transport 21、posture 45、tools 29、policy 72、action-bounds 45、human.click 27、config.plumbing 41、background-input 72、native-dialogs 21、system-input 23、key.xaml 43；结构收敛与复审修复见 [STRUCTURE-REVIEW](STRUCTURE-REVIEW.md)）。分层、失败模式与新增测试方法见 [TESTING](TESTING.md)；驱动版本兼容层见 [DRIVER-SDK](DRIVER-SDK.md)；完整运行时链路见 [RUNTIME-PIPELINE](RUNTIME-PIPELINE.md)。
+- 语法/文档/打包：`npm run check` 通过（语法 128/128、docs:check 16、tasks 907）；`npm pack --dry-run --json` 135 文件（无 `tests/`、`evals/`）；`git diff --check` 通过。
 - 真机与发布门禁：2026-12-17 在 dsh 0.3.0-rc.3 上完成 0.9.0 发布前门禁（bump 提交 `99d4351`，EVIDENCE §69）：`verify-runtime` 18/18（MCP 与 CLI 各一次）、`live-action.e2e 3` 33/33、`probe-safety-runtime` 13/13、全量 oracle 40/41 + t13 SKIP、S4 16/17 + t13 SKIP、perf 72/72（default/ablation ×3）、离线 37 套/1273 项、pack 108 文件；此前 2026-12-16 rc.3 兼容与 C28 验证见 EVIDENCE §63/§64/§68；前序 rc.2 记录见 §51/§56/§57。
 - 对比基准（官方 CUA 来源与引用见 [CU-COMPARE](CU-COMPARE.md#11-官方-computer-use定义与引用)）：2026-12-17 dsh 0.3.0-rc.3 复跑插件 L1 17/17（51/51 轮）、官方 15/17（`background_click` WPF 已知限制 + `show_activate` 环境；45/51 轮），L2 双臂各 9/9，总 wall 701.4s→295.9s、总 token 1,999,793→684,179、steps 97→59、工具调用 88→50（EVIDENCE §66）；历史 2026-12-15 rc.2 二次复跑官方 15/17（用户 Notepad 前台）与 2026-12-15 前序干净环境官方 16/17 见 EVIDENCE §59/§53；历史 0.2.2-rc.1 headless 5 步（2 可见 / 21 隐藏，2026-11-12 当时为 20）。
 - 评测：`evals/` 41 条任务，S1 10 / S2 5 / S3 26 / S4 17（成员 58，可重叠）；oracle 双向验证；未覆盖项见 [evals/BLOCKED](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/evals/BLOCKED.md)。
@@ -662,7 +663,7 @@ PTC 与 observe 共用同一模块：`lib/ptc/tool-core.js` 用 `scopeLookup` �
 - [docs/README](README.md) — 唯一文档索引
 - [RUNTIME-PIPELINE](RUNTIME-PIPELINE.md) — 宿主到驱动的完整链路
 - [TOOLS](TOOLS.md) — 工具契约
-- [CONFIGURATION](CONFIGURATION.md) — 39 个配置键与环境变量
+- [CONFIGURATION](CONFIGURATION.md) — 41 个配置键与环境变量
 - [ERRORS](ERRORS.md) — 错误码
 - [WINDOWS](WINDOWS.md) — Windows 工程细节
 - [BACKGROUND-INPUT](BACKGROUND-INPUT.md) — 实验性后台输入

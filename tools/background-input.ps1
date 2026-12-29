@@ -162,6 +162,28 @@ public static class DshInput
         public POINT pt;
     }
 
+    [StructLayout(LayoutKind.Sequential)]
+    public struct KBDLLHOOKSTRUCT
+    {
+        public uint vkCode;
+        public uint scanCode;
+        public uint flags;
+        public uint time;
+        public IntPtr dwExtraInfo;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct MSLLHOOKSTRUCT
+    {
+        public POINT pt;
+        public uint mouseData;
+        public uint flags;
+        public uint time;
+        public IntPtr dwExtraInfo;
+    }
+
+    public delegate IntPtr LowLevelProc(int nCode, IntPtr wParam, IntPtr lParam);
+
     public delegate IntPtr WndProc(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam);
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
@@ -233,6 +255,13 @@ public static class DshInput
     [DllImport("user32.dll")] static extern bool TranslateMessage(ref MSG msg);
     [DllImport("user32.dll")] static extern IntPtr DispatchMessage(ref MSG msg);
     [DllImport("user32.dll")] static extern IntPtr DefWindowProc(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+
+    // ---- input filter (takeover mode: low-level physical input filter) ----
+    [DllImport("user32.dll", SetLastError = true)] static extern IntPtr SetWindowsHookEx(int idHook, LowLevelProc lpfn, IntPtr hMod, uint dwThreadId);
+    [DllImport("user32.dll", SetLastError = true)] static extern bool UnhookWindowsHookEx(IntPtr hhk);
+    [DllImport("user32.dll")] static extern IntPtr CallNextHookEx(IntPtr hhk, int nCode, IntPtr wParam, IntPtr lParam);
+    [DllImport("user32.dll")] static extern bool GetMessage(out MSG lpMsg, IntPtr hWnd, uint wMsgFilterMin, uint wMsgFilterMax);
+    [DllImport("user32.dll")] static extern bool PostThreadMessage(uint idThread, uint msg, IntPtr wParam, IntPtr lParam);
 
     // ---- synthetic pointer ----
     [DllImport("user32.dll")] static extern IntPtr CreateSyntheticPointerDevice(int pointerType, uint maxCount, int mode);
@@ -630,6 +659,229 @@ public static class DshInput
             if (!d.ContainsKey(kv.Key)) d[kv.Key] = kv.Value;
         }
         return d;
+    }
+
+    // ---- input filter state (takeover) ----
+    static readonly object hookSync = new object();
+    static Thread hookThread;
+    static uint hookThreadId;
+    static IntPtr hookKb = IntPtr.Zero;
+    static IntPtr hookMs = IntPtr.Zero;
+    static volatile bool hookActive = false;
+    static volatile string hookError = "";
+    static int hookBlockedKb = 0;
+    static int hookBlockedMs = 0;
+    static ManualResetEventSlim hookReady = null;
+    static Timer hookWatchdog = null;
+    static int hookStartedTick = 0;
+    static int hookLastDurationMs = 0;
+    static bool hookLastExpired = false;
+    static int hookLastBlockedKb = 0;
+    static int hookLastBlockedMs = 0;
+    static bool hookHasLastStop = false;
+    static LowLevelProc hookKbProc = KbHookProc;
+    static LowLevelProc hookMsProc = MsHookProc;
+
+    static IntPtr KbHookProc(int nCode, IntPtr wParam, IntPtr lParam)
+    {
+        try
+        {
+            if (nCode >= 0)
+            {
+                KBDLLHOOKSTRUCT k = (KBDLLHOOKSTRUCT)Marshal.PtrToStructure(lParam, typeof(KBDLLHOOKSTRUCT));
+                // 0x10 LLKHF_INJECTED, 0x02 LLKHF_LOWER_IL_INJECTED: let cua-driver/automation input pass.
+                if ((k.flags & 0x10u) == 0 && (k.flags & 0x02u) == 0)
+                {
+                    Interlocked.Increment(ref hookBlockedKb);
+                    return (IntPtr)1;
+                }
+            }
+        }
+        catch { }
+        return CallNextHookEx(IntPtr.Zero, nCode, wParam, lParam);
+    }
+
+    static IntPtr MsHookProc(int nCode, IntPtr wParam, IntPtr lParam)
+    {
+        try
+        {
+            if (nCode >= 0)
+            {
+                MSLLHOOKSTRUCT m = (MSLLHOOKSTRUCT)Marshal.PtrToStructure(lParam, typeof(MSLLHOOKSTRUCT));
+                // 0x01 LLMHF_INJECTED, 0x02 LLMHF_LOWER_IL_INJECTED: let injected input pass.
+                if ((m.flags & 0x01u) == 0 && (m.flags & 0x02u) == 0)
+                {
+                    Interlocked.Increment(ref hookBlockedMs);
+                    return (IntPtr)1;
+                }
+            }
+        }
+        catch { }
+        return CallNextHookEx(IntPtr.Zero, nCode, wParam, lParam);
+    }
+
+    static void HookThreadProc()
+    {
+        bool ok = false;
+        try
+        {
+            hookThreadId = GetCurrentThreadId();
+            MSG dummy;
+            PeekMessage(out dummy, IntPtr.Zero, 0, 0, 0);
+            IntPtr hMod = GetModuleHandle(null);
+            IntPtr hk = SetWindowsHookEx(13, hookKbProc, hMod, 0); // WH_KEYBOARD_LL
+            if (hk == IntPtr.Zero)
+            {
+                hookError = "keyboard_hook_failed:" + Marshal.GetLastWin32Error();
+            }
+            else
+            {
+                hookKb = hk;
+                IntPtr hm = SetWindowsHookEx(14, hookMsProc, hMod, 0); // WH_MOUSE_LL
+                if (hm == IntPtr.Zero)
+                {
+                    hookError = "mouse_hook_failed:" + Marshal.GetLastWin32Error();
+                    UnhookWindowsHookEx(hk);
+                    hookKb = IntPtr.Zero;
+                }
+                else
+                {
+                    hookMs = hm;
+                    hookActive = true;
+                    ok = true;
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            hookError = "hook_thread_failed:" + ex.Message;
+        }
+        ManualResetEventSlim ready = hookReady;
+        if (ready != null) ready.Set();
+        if (ok)
+        {
+            MSG msg;
+            while (GetMessage(out msg, IntPtr.Zero, 0, 0))
+            {
+                TranslateMessage(ref msg);
+                DispatchMessage(ref msg);
+            }
+        }
+        if (hookKb != IntPtr.Zero) { try { UnhookWindowsHookEx(hookKb); } catch { } hookKb = IntPtr.Zero; }
+        if (hookMs != IntPtr.Zero) { try { UnhookWindowsHookEx(hookMs); } catch { } hookMs = IntPtr.Zero; }
+        hookActive = false;
+    }
+
+    static Dictionary<string, object> StopInputFilterInternal(string reason)
+    {
+        Thread t = null;
+        bool wasActive;
+        lock (hookSync)
+        {
+            wasActive = hookActive;
+            if (hookWatchdog != null) { try { hookWatchdog.Dispose(); } catch { } hookWatchdog = null; }
+            if (hookKb != IntPtr.Zero) { try { UnhookWindowsHookEx(hookKb); } catch { } hookKb = IntPtr.Zero; }
+            if (hookMs != IntPtr.Zero) { try { UnhookWindowsHookEx(hookMs); } catch { } hookMs = IntPtr.Zero; }
+            uint tid = hookThreadId;
+            if (tid != 0) { try { PostThreadMessage(tid, 0x0012, IntPtr.Zero, IntPtr.Zero); } catch { } }
+            t = hookThread;
+            hookThread = null;
+            hookThreadId = 0;
+        }
+        if (t != null && t != Thread.CurrentThread) { try { t.Join(600); } catch { } }
+        int kb = Interlocked.CompareExchange(ref hookBlockedKb, 0, 0);
+        int ms = Interlocked.CompareExchange(ref hookBlockedMs, 0, 0);
+        int duration = hookStartedTick > 0 ? unchecked(Environment.TickCount - hookStartedTick) : 0;
+        bool expired = String.Equals(reason, "watchdog", StringComparison.OrdinalIgnoreCase);
+        lock (hookSync)
+        {
+            hookLastExpired = expired;
+            hookLastDurationMs = duration;
+            hookLastBlockedKb = kb;
+            hookLastBlockedMs = ms;
+            hookHasLastStop = true;
+        }
+        Dictionary<string, object> d = Ok();
+        d["active"] = false;
+        d["wasActive"] = wasActive;
+        d["stopped"] = wasActive;
+        d["expired"] = expired;
+        d["reason"] = reason;
+        d["durationMs"] = duration;
+        d["blockedKeyboard"] = kb;
+        d["blockedMouse"] = ms;
+        if (wasActive && expired) d["warning_code"] = "input_filter_watchdog";
+        return d;
+    }
+
+    static void HookWatchdogCallback(object state)
+    {
+        try { StopInputFilterInternal("watchdog"); } catch { }
+    }
+
+    public static Dictionary<string, object> StartInputFilter(int maxMs)
+    {
+        ManualResetEventSlim ready;
+        int limit = Math.Max(50, Math.Min(5000, maxMs <= 0 ? 5000 : maxMs));
+        lock (hookSync)
+        {
+            if (hookActive || hookThread != null) return Fail("input_filter_already_active", "input filter already active");
+            if (IsSecureDesktop()) return Fail("secure_desktop", "not on default input desktop");
+            hookBlockedKb = 0;
+            hookBlockedMs = 0;
+            hookError = "";
+            hookLastExpired = false;
+            hookHasLastStop = false;
+            hookStartedTick = 0;
+            ready = new ManualResetEventSlim(false);
+            hookReady = ready;
+            hookThreadId = 0;
+            hookThread = new Thread(HookThreadProc);
+            hookThread.IsBackground = true;
+            hookThread.Name = "DshInputFilter";
+            hookThread.Start();
+        }
+        bool signaled = ready.Wait(1800);
+        lock (hookSync)
+        {
+            if (!signaled || !hookActive)
+            {
+                string err = !String.IsNullOrEmpty(hookError) ? hookError : (signaled ? "hook_not_active" : "hook_start_timeout");
+                Thread t = hookThread;
+                hookThread = null;
+                if (hookKb != IntPtr.Zero) { try { UnhookWindowsHookEx(hookKb); } catch { } hookKb = IntPtr.Zero; }
+                if (hookMs != IntPtr.Zero) { try { UnhookWindowsHookEx(hookMs); } catch { } hookMs = IntPtr.Zero; }
+                if (t != null && t != Thread.CurrentThread) { try { t.Join(300); } catch { } }
+                return Fail("input_filter_unavailable", err);
+            }
+            hookStartedTick = Environment.TickCount;
+            if (hookWatchdog != null) { try { hookWatchdog.Dispose(); } catch { } }
+            hookWatchdog = new Timer(HookWatchdogCallback, null, limit, Timeout.Infinite);
+            Dictionary<string, object> d = Ok();
+            d["active"] = true;
+            d["maxMs"] = limit;
+            return d;
+        }
+    }
+
+    public static Dictionary<string, object> StopInputFilter(string reason)
+    {
+        lock (hookSync)
+        {
+            if (hookThread == null && !hookActive)
+            {
+                Dictionary<string, object> d = Ok();
+                d["active"] = false;
+                d["wasActive"] = false;
+                d["stopped"] = false;
+                d["expired"] = hookHasLastStop && hookLastExpired;
+                d["durationMs"] = hookLastDurationMs;
+                d["blockedKeyboard"] = hookLastBlockedKb;
+                d["blockedMouse"] = hookLastBlockedMs;
+                return d;
+            }
+        }
+        return StopInputFilterInternal(String.IsNullOrEmpty(reason) ? "user" : reason);
     }
 
     // ---- validation ----
@@ -1913,6 +2165,7 @@ public static class DshInput
     // ---- lifecycle ----
     public static Dictionary<string, object> Restore()
     {
+        try { StopInputFilterInternal("restore"); } catch { }
         StopWorker();
         Dictionary<string, object> d = Ok();
         d["restored"] = true;
@@ -1921,6 +2174,7 @@ public static class DshInput
 
     public static Dictionary<string, object> Shutdown()
     {
+        try { StopInputFilterInternal("shutdown"); } catch { }
         StopWorker();
         Dictionary<string, object> d = Ok();
         d["shutdown"] = true;
@@ -1945,6 +2199,8 @@ while ($true) {
         $resp = $null
         switch ($cmd) {
             'activity' { $resp = [DshInput]::Activity() }
+            'inputFilterStart' { $resp = [DshInput]::StartInputFilter([int]$req.maxMs) }
+            'inputFilterStop' { $resp = [DshInput]::StopInputFilter([string]$req.reason) }
             'probe' { $resp = [DshInput]::Probe([long]$req.hwnd, [int]$req.pid) }
             'show' { $resp = [DshInput]::ShowWindowSafe([long]$req.hwnd, [int]$req.pid) }
             'postMouse' { $resp = [DshInput]::PostMouse([long]$req.hwnd, [int]$req.pid, [int]$req.x, [int]$req.y, [string]$req.button, [int]$req.count) }

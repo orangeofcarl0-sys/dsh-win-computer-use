@@ -2890,3 +2890,38 @@ L1 汇总：**本插件 17/17 PASS；官方 15/17 PASS**。官方两处失败分
   - **真机验证（fixture，`%TEMP%` 内临时脚本，`cua('getState', {appHandle:'pid:...', windowId})`）**：修复前同一调用在 `list_apps` 上 30s 超时；修复后第 1 次 4580ms（含冷 `start_session` 2894ms、首次 `list_windows`/`get_window_state`），第 2 次 **293ms**；trajectory driver 仅 `start_session` 1 次、`list_windows` 2 次（总 3180ms，含冷启动）、`get_window_state` 2 次（总 708ms），**0 次 `list_apps`**。
 - **fastMode 自动复核注记减少多余 observe/zoom**：`lib/actions.js` 新增 `fastPostDiffNote`（见 §128 小树 P3.4）：自动 `post_observe` 的 `unchanged` 注记“窗口 AX 未变化（快照保留）；若该动作本就不改变 AX/勾选状态可继续使用当前快照；若预期界面变化先 screen_observe，未确认前不要重复动作”，`changed` 给摘要并保留快照，`structural`/`stale`/`unavailable` 明确旧快照清空；显式 `observe_after` 与 `verifyAfterAction:auto` 注记不变。`contracts.test.mjs` B11 增加 unchanged 文案断言。
 - **验证**：`node tests/ptc.test.mjs`、`contracts.test.mjs`、完整离线 `42/42（1537 项）`、`npm run check`、`docs.check` 均通过（最终改动后复跑）；未重新跑真实模型全量/perf72；`evals/probe-external-input` 场景 5 的新基线仍需静默桌面复跑。
+
+## 130. 2026-12-30 语义根治第一阶段：通用 UIA 语义模式（uiaPatterns）落地；特定应用适配器文档化排期、暂不实施
+
+- **决策与范围**：
+  - 先按“语义根治”方向落地 **P0 指标 + P1 插件侧 UIA 语义模式**，不改默认行为、不增加工具面（25 工具不变）、不改变权限承诺（仅新增不写文件/不联网的 UIA helper）。
+  - 用户 2026-12-30 决定：**暂不做针对特定类型软件的额外适配**；浏览器 CDP / Office COM / files / PDF 等应用边界适配器仅文档化排期（ROADMAP C32/A23），不进入本轮实现。当前核心继续走通用控件语义（`uiaPatterns`）与输入所有权治理，不新增适配器工具/配置键/权限面。
+- **实现**：
+  - `lib/config.js` 新增 `uiaPatterns: 'off' | 'auto'`，默认 `off`（顶层配置键 39→40）；`off` 零 spawn、行为与旧版一致。
+  - 新增 `lib/uiaPatterns.js`：角色→pattern 规划（CheckBox→Toggle、RadioButton/TabItem/ListItem/TreeItem→SelectionItem.Select、Button/SplitButton/Hyperlink/MenuItem→Invoke、ComboBox→ExpandCollapse）；仅单次左键、无 modifier、非 foreground、非密码、有快照物理矩形时尝试；安全不适用返回 `null` 继续原 L2/L3；已派发未确认/超时/异常只返回 `unverifiable`（不重试、不升级前台），并记录 `uiaPatternCalls/Confirmed/Unverified/FallbackReasons`、`deliveryLayers` 指标。
+  - 新增 `tools/uia-action.ps1`（ASCII-only、持久 sidecar、ready + 行 JSON）：目标 HWND UIA 子树按 ControlType + Name + 物理矩形唯一匹配；支持 Invoke/Toggle/SelectionItem（Select/Add/Remove）/ExpandCollapse/ScrollIntoView；密码、disabled、offscreen、歧义/未匹配在派发前拒绝；Toggle/SelectionItem/ExpandCollapse 轮询状态读回确认（500ms 内），Invoke 返回 unverifiable；已派发调用异常/超时按 unknown 处理；`lifecycle.stopSidecarHelpers` 清理。
+  - 接入：`lib/cua.js` `cuaDeliverImpl` 新增 `opts.nonExclusiveFallback`，仅在 `!force && isBackgroundUnavailable(value)`（驱动 L1 明确未发送）时调用；`lib/human.js` 透传；`lib/actions.js` 元素点击构建回退闭包（modifier/count/右键/from_zoom/foreground/密码/Edit 等不接管）；`lib/observe.js` 快照条目增加内部 `rect/localRect/matchName/automationId/className`，不进入模型文本；`lib/receipt.js` 新增 `语义模式` 标签与未确认专门提示（不要重复动作、不要立即加 `foreground=true` 重试）；`lib/runtimeState.js` 新增 `foregroundActions/foregroundMs` 与语义指标；`lib/cua.js` 记录 foreground 交付次数/耗时。
+  - 文档/权限：`PERMISSIONS.md` 与 `package.json` 声明 `tools/uia-action.ps1`（仅 `uiaPatterns:auto` 懒启动、不写文件/不联网、超时 kill 自己的 helper）；同步 CONFIGURATION/TOOLS/RUNTIME-PIPELINE/ARCHITECTURE/TESTING/VERIFICATION/store-evidence/README 等计数。
+- **验证**：
+  - 离线：新增 `tests/uia-patterns.test.mjs` 13 项通过（角色规划/排除；fake transport+runner 经真实 `cuaDeliver/actions` 链覆盖 confirmed/unverifiable/超时不升级、安全不适用回退 L2、off 零调用、Button→Invoke、Edit 不接管、runner 非 Windows 结构化 unavailable、指标计数）；`node tests/run-suites.mjs --concurrency 4` **43/43（1551 项）**；`npm run check` 通过（语法 128/128、docs:check 16、tasks 907、gate manifest 16）；`npm pack --dry-run --json` 135 文件。
+  - 真机 helper 探针（`%TEMP%` 自建 WPF fixture `DSH-UIA-PATTERN-WPF`，物理矩形经 DPI 换算，精确 PID 清理）：Toggle `Off→On` `confirmed`、SelectionItem `Choice A false→true` `confirmed`、Invoke 点击计数 `0→1`（`unverifiable`）、错误矩形/错误角色 `target_unmatched` 未派发；`tools/uia-action.ps1` PowerShell Parser 0 错误、ASCII-only。
+  - WinForms 观察：PowerShell .NET UIA `FromHandle` 在自建 WinForms fixture 下仅暴露 `Pane` 子节点且无 CheckBox/Toggle 等 pattern（非 helper 误判）；现有 `nativeButtonTrigger`/驱动 L1 仍负责该形态，helper 安全未匹配不误操作。
+- **排期文档（未实施部分）**：
+  - 特定应用适配器设计要点保留为决策依据：核心/适配器权限分离（companion 独立声明 `writePaths`/网络/COM helper）、GUI 与 hybrid 双轨评测（hybrid 不计入 GUI 基线）、provider 顺序 browser owned CDP → Office attach-only Excel → PPT/Word → files/PDF、状态级 CAS/目标锁与修改后快照失效、helper 超时隔离。
+  - 排期设计文档：仓库根 `APP-ADAPTERS-PLAN.md`（未入包）；恢复条件见 ROADMAP §3 A23：用户明确重新批准；非适配器路径的 `foregroundMs/foregroundActions/userActiveRefusals` 指标证明残余前台值得投入；companion/权限隔离与 hybrid 双轨口径确定；先单 provider 独立评审。
+- **边界**：未跑真实模型/S4 GUI 或 hybrid 对照、perf72；`uiaPatterns` 目前只接元素点击路径（ScrollItem/RangeValue/PTC performAction/ctrl 多选后续）；未 commit/push/tag/publish。
+
+## 131. 2026-12-30 前台抢占策略 `preemptionPolicy`：stealth / decisive / takeover
+
+- **背景**：用户指出抢占本身不可避免，关键是“不拖沓、抢了就把这次动作完整做完，且不能因为用户没反应过来还在键入/点击而让 agent 失误”；并提出三档配置：尽量无感（可接受任务时间延长）、尽量干脆但最大程度还原用户行为语义、直接前面接管只留安全键。
+- **实现**：
+  - `lib/config.js` 新增顶层 `preemptionPolicy: stealth|decisive|takeover`，默认 `stealth`（40→41 键；25 工具不变）；`lib/activity.js` 新增 `PREEMPTION_POLICIES`、`normalizePreemptionPolicy`、`preemptionPolicyProfile`、`inputOverlappedAction`（纯函数；扩展 contention 元数据 `userInterference`）。
+  - `lib/inputGap.js` `foregroundActivityAdmission` 新增 `allowWhileUserActive`：等待预算耗尽后若仅因 `USER_ACTIVE` 仍拒绝且允许活跃则返回 `ok:true, proceededWhileActive:true`；`SECURE_DESKTOP`/`ACTIVITY_UNAVAILABLE` 与 `FOREGROUND_CONTENDED` 仍拒绝。
+  - `lib/cua.js`：`cuaDeliverImpl` 解析 profile，包装 `call` 注入 `preemptionPolicy` 供 `preSendGuard`；`probeForForeground`/`admit` 传入 `waitMs`/`allowWhileUserActive`（stealth 完全沿用原 1400/0/自适应与 120ms 双采样）；预检/升级/L3 透传策略；`lib/human.js`、`lib/actions.js` 的 click/type/key/scroll/原生 drag 透传 `cfg.preemptionPolicy`。
+  - `lib/foreground.js`：`bringToFrontAndRun` 包装策略；`decisive` 跳过 mid-probe 活跃拒绝，动作后只要前台仍为目标就带 `restoreOnUserActive:true` CAS 还原（即使 `userActive`；用户切到别的窗口仍让出），并用 `inputOverlappedAction` 检测 deliberate 输入重叠——重叠时把 `confirmed` 降为 `unverifiable`、加 `user_interference:true`/`userInterference` 元数据并标可疑（回执明确先 observe 勿直接重试）；`takeover` 在 bring 前经 `startExclusiveInputFilter` 启用输入隔离，返回/异常路径解除，隔离生效时跳过重叠降级；隔离安装失败则降级 `decisive` 并在 note 明确“未阻断用户输入”；看门狗过期/解除失败附警告。
+  - `lib/backgroundInput.js` 新增 `inputFilterStart/Stop` 请求与 `startExclusiveInputFilter/stopExclusiveInputFilter`、测试注入；`tools/background-input.ps1` 新增持久 helper 内临时低级键鼠过滤器（`WH_KEYBOARD_LL`/`WH_MOUSE_LL`，回调仅放行带 INJECTED/LOWER_IL_INJECTED 标志的注入事件，吞掉其余物理输入；Ctrl+Alt+Del 由 Windows SAS 在钩子前处理保留；看门狗 ≤5000ms；`inputFilterStop`/`restore`/`shutdown`/helper 退出自动解除；仅记录 blockedKeyboard/blockedMouse 计数，不记录输入内容）。
+- **安全边界披露**：这是对既有“默认不安装全局钩子”的 **opt-in 例外**：仅 `preemptionPolicy:takeover` 且执行经 `cuaDeliver` 的前台动作时安装，默认 `stealth` 零安装；已同步 `PERMISSIONS.md`、`docs/SECURITY.md`、`docs/BACKGROUND-INPUT.md` §9.1、`docs/TOOLS.md`、`docs/RUNTIME-PIPELINE.md`、`docs/CONFIGURATION.md`（41 键）。作用域不含 private-drag/activate/app_launch/hover/后台通道。
+- **验证**：
+  - 离线：新增 `tests/preemption-policy.test.mjs` 13 项（PP1–PP13：策略 profile/重叠检测、allowWhileUserActive 准入、decisive 活跃直取+CAS 还原/干扰降级/切走让出、takeover 隔离顺序与降级、stealth 保持 USER_ACTIVE、cuaDeliver 端到端接线、隔离客户端结构化错误）；`node tests/run-suites.mjs --concurrency 4` **44/44（1565 项）**；`npm run check` 通过（语法 128/128、docs 16、tasks 907、gate manifest 16）；pack 135 文件。
+  - helper：C# 编译通过（`activity`/`shutdown`）；`inputFilterStart{maxMs:200}`→`inputFilterStop{reason:"probe"}` 活体冒烟 `active=true→false, stopped=true, expired=false, durationMs=46, blockedKeyboard=0, blockedMouse=0`。
+- **未验证/边界**：未用真实物理键鼠验证拦截/安全键/看门狗自动解除/长动作超时降级；未跑真实模型/S4 GUI 对比或 perf72；private-drag/app_launch/hover/activate 未接入策略；未 commit/push/tag/publish。
