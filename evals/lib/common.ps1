@@ -1513,8 +1513,8 @@ function Close-TestPaintDoc {
 }
 
 function Open-TestBrowserWindow {
-  # Reuse the user's browser profile, but require a NEW window/HWND from --new-window.
-  # Never creates a dedicated profile and never closes an existing user window.
+  # Use a per-task dedicated browser profile (isolated cookies/session) and require a
+  # NEW window/HWND launched after this call. Never touches or closes user windows.
   param([string]$Url, [string]$TitleNeedle, [string]$StateFile)
   $candidates = @(
     (Join-Path $env:ProgramFiles 'Google\Chrome\Application\chrome.exe'),
@@ -1528,7 +1528,21 @@ function Open-TestBrowserWindow {
   }
   $procName = 'chrome'
   if ($exe -match 'msedge') { $procName = 'msedge' }
-  return Open-TestAppWindow -Exe $exe -Arguments @('--new-window', $Url) -ProcessName $procName -TitleNeedle @($TitleNeedle) -StateFile $StateFile
+  $profileDir = Join-Path (Get-TaskDir) ('browser-profile-' + (New-S4RunId))
+  try { if (-not (Test-Path $profileDir)) { New-Item -ItemType Directory -Path $profileDir -Force | Out-Null } } catch {}
+  $args = @(
+    ('--user-data-dir="' + $profileDir + '"'), '--no-first-run', '--no-default-browser-check',
+    '--disable-sync', '--new-window', $Url
+  )
+  $st = Open-TestAppWindow -Exe $exe -Arguments $args -ProcessName $procName -TitleNeedle @($TitleNeedle) -StateFile $StateFile
+  if (Test-Path $StateFile) {
+    $s = Read-TestState $StateFile
+    if ($s) {
+      $s | Add-Member -NotePropertyName profileDir -NotePropertyValue $profileDir -Force
+      [void](Write-TestState $StateFile $s)
+    }
+  }
+  return $st
 }
 
 function Close-TestBrowserWindow {

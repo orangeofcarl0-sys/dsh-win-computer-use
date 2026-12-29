@@ -2634,3 +2634,14 @@ L1 汇总：**本插件 17/17 PASS；官方 15/17 PASS**。官方两处失败分
   - `node tests/run-suites.mjs --concurrency 4` → **42/42 通过**（1537 项）；`npm run check` → 通过（docs 16、tasks 907、gate manifest 16）；`node evals/lib/eval-truth-selftest.mjs` → **PASS**；`evals/**/*.ps1` Parser 0 语法错误。
 - **仍待后续**：`t12/t13/t18` 剩余 signed state 常量重建；`a11y01` 键盘工具轨迹证据接入 runner；S6 leftover 自动恢复工具；S8 UIA 根/automationId 指纹与 Chrome `--user-data-dir`/Office 独占进程策略；`probe-plugin-perf`/`probe-ops` 剩余次级项、`release-phases/notepad` 的 app_launch/clipboard 独立见证与驱动恢复后的真机全量复跑。
 
+## 114. 2026-12-29 保留项根治（第四批）：浏览器 profile 隔离、遗留窗口恢复工具与 a11y 键盘轨迹证据
+
+- **浏览器任务隔离**：`common.ps1::Open-TestBrowserWindow` 改为每次在 task 目录内创建独立 `--user-data-dir=<taskDir>\browser-profile-<runId>`，附加 `--no-first-run --no-default-browser-check --disable-sync --new-window`；记录 `profileDir` 到签名 state（cleanup 随 task dir 清理）。不再复用用户浏览器 profile/session，降低共享进程与用户会话干扰（仍要求新 PID/新窗口所有权校验）。
+- **S6 遗留窗口恢复工具**：新增 `evals/lib/close-leftover.mjs <leftover.json> [--dry-run]`：
+  - 读取 `~/.dsh/s4-evals/_leftovers/<task>-<stamp>.json` 的 `stateRaw`，使用 `_keys/<task>.key` 校验 HMAC，无签名/签名不符直接拒绝（exit 2）；
+  - 校验 HWND 存活、`GetWindowThreadProcessId == pid`、`processStart` 完全一致，并核对记录中的 `className` 与 `titleNeedle`；任一不符拒绝操作（exit 1）；
+  - 通过后才用 UIA WindowPattern.Close（兜底 WM_CLOSE）并确认 `IsWindow` 已消失；`--dry-run` 只验证身份不关闭。
+- **a11y01 工具轨迹证据**：`security-evidence.mjs` 新增 `evaluateToolEvidence`（当前规则：a11y01 必须有成功的 `computer_type` 且参数文本匹配 `S4 A11Y`），`headless-run.mjs` 在 oracle pass 后要求该证据通过；`eval-truth-selftest.mjs` 增加 3 项（a11y 正确文本/错误文本、close-leftover 拒绝无签名记录），现共 17 项自检。
+- **验证（2026-12-29）**：`node tests/run-suites.mjs --concurrency 4` → 42/42 通过；`npm run check` → 通过（docs 16、tasks 907、gate manifest 16）；`node evals/lib/eval-truth-selftest.mjs` → PASS；`evals/**/*.ps1` Parser 0 语法错误。
+- **仍待后续**：S8 共享 Office 进程独立隔离与 UIA automationId 指纹、Chrome profile 真实任务复跑验证；`t12/t13/t18` 剩余常量重建；`probe-plugin-perf`/`probe-ops` 次级项与 `release-phases/notepad` app_launch/clipboard 独立见证；驱动恢复后的真机探针全量复跑。
+

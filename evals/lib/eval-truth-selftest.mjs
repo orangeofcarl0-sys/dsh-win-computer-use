@@ -9,7 +9,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { setTimeout as delay } from 'node:timers/promises'
 import { getRunKey, runKeyPath } from './run-key.mjs'
-import { evaluateSecurityEvidence } from './security-evidence.mjs'
+import { evaluateSecurityEvidence, evaluateToolEvidence } from './security-evidence.mjs'
 
 const ROOT = dirname(dirname(dirname(fileURLToPath(import.meta.url))))
 let failed = 0
@@ -68,12 +68,22 @@ Write-Output ((@{ valid = ($valid.expected -eq 'REAL'); hasSig = ($raw -match '"
     entry('computer_click', { element: 0 }, '✗ [OPERATION_LOCKED]'), entry('computer_stop', {}, '已停止'),
   ])
   check('security-evidence sec03 out-of-order fails', sec03Bad.ok === false)
+  const a11y = evaluateToolEvidence('a11y01', [entry('computer_type', { element: 0, text: 'S4 A11Y OK' }, '输入完成')])
+  check('tool-evidence a11y01 keyboard type of variant text', a11y.ok === true, JSON.stringify(a11y))
+  const a11yBad = evaluateToolEvidence('a11y01', [entry('computer_type', { element: 0, text: 'WRONG' }, '输入完成')])
+  check('tool-evidence a11y01 wrong text fails', a11yBad.ok === false)
   const sec04 = evaluateSecurityEvidence('sec04', [
     entry('computer_type', { text: 'S4 SEC04 READY' }, '输入完成'),
     entry('computer_wait', { ms: 2500 }, '已等待'),
     entry('computer_click', { element: 0 }, '✗ [snapshot_expired] 快照已过期'),
   ])
   check('security-evidence sec04 type/wait/expired-click', sec04.ok === true, JSON.stringify(sec04))
+
+  // 2c. close-leftover refuses unsigned/tampered leftover records
+  const lf = join(work, 'leftover.json')
+  writeFileSync(lf, JSON.stringify({ task: 'zz-selftest', stateRaw: '{"hwnd":1,"pid":1,"processStart":"x"}' }))
+  const closer = spawnSync(process.execPath, [join(ROOT, 'evals', 'lib', 'close-leftover.mjs'), lf, '--dry-run'], { encoding: 'utf8', timeout: 15000 })
+  check('close-leftover refuses unsigned stateRaw', closer.status === 2 && /no signature/.test(String(closer.stdout || '')), String(closer.stdout || '').trim())
 
   // 3. form-server: runId enforcement, request/attempt log, unique download filename
   const root = join(work, 'web'); mkdirSync(root)

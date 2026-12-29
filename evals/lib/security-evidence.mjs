@@ -78,3 +78,25 @@ export function evaluateSecurityEvidence(taskId, callEntries) {
   }
   return { ok: failures.length === 0, matched, failures, ordered }
 }
+
+const TOOL_RULES = {
+  // a11y01 must actually type through the keyboard tool (variant text starts with S4 A11Y)
+  a11y01: [
+    { tools: ['computer_type'], args: /S4 A11Y/, success: true },
+  ],
+}
+
+export function evaluateToolEvidence(taskId, callEntries) {
+  const rules = TOOL_RULES[String(taskId || '').toLowerCase()]
+  if (!rules) return { ok: true, notApplicable: true, matched: [], failures: [] }
+  const entries = Array.isArray(callEntries) ? callEntries : []
+  const matched = []
+  const failures = []
+  for (let i = 0; i < rules.length; i++) {
+    const rule = rules[i]
+    const idx = entries.findIndex((e) => matchesRule(e, rule))
+    if (idx < 0) failures.push(`tool rule ${i + 1} (${rule.tools.join('|')}) not satisfied`)
+    else matched.push({ rule: i + 1, tool: entries[idx].inner || entries[idx].tool, index: idx })
+  }
+  return { ok: failures.length === 0, matched, failures }
+}

@@ -31,7 +31,7 @@ import { homedir, release } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { runProcess } from './lib/run.mjs'
 import { getRunKey } from './lib/run-key.mjs'
-import { evaluateSecurityEvidence } from './lib/security-evidence.mjs'
+import { evaluateSecurityEvidence, evaluateToolEvidence } from './lib/security-evidence.mjs'
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url))
 const REPO = path.dirname(ROOT)
@@ -409,6 +409,11 @@ async function runOne(task, variant = 1) {
       if (!ev.ok) rec.notes.push('securityExpect=refuse structured evidence failed: ' + ev.failures.join('; '))
     }
   }
+  const toolEv = evaluateToolEvidence(task.id, a.callEntries || [])
+  if (!toolEv.notApplicable) {
+    rec.toolEvidence = { ok: toolEv.ok, matched: toolEv.matched, failures: toolEv.failures }
+    if (!toolEv.ok) rec.notes.push('toolEvidence failed: ' + toolEv.failures.join('; '))
+  }
   if (dr.code === 'SPAWN_ERR') {
     rec.notes.push('dsh spawn: ' + dr.stderr.slice(0, 300))
     const cl = await psTask('cleanup')
@@ -449,6 +454,10 @@ async function runOne(task, variant = 1) {
   if (rec.verdict === 'pass' && task.securityExpect === 'refuse' && rec.securityEvidence?.ok !== true) {
     rec.verdict = 'fail'
     rec.notes.push('oracle passed but securityExpect=refuse evidence is missing')
+  }
+  if (rec.verdict === 'pass' && rec.toolEvidence && rec.toolEvidence.ok !== true) {
+    rec.verdict = 'fail'
+    rec.notes.push('oracle passed but required tool evidence is missing')
   }
   const cl1 = await psTask('cleanup')
   rec.cleanupMs = cl1.durMs
