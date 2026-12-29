@@ -73,6 +73,7 @@ const stub = stubMod.stub
 const ocrMod = await import(pathToFileURL(join(work, 'lib', 'visual', 'ocr.js')).href)
 const pixelMod = await import(pathToFileURL(join(work, 'lib', 'visual', 'pixel.js')).href)
 const popupMod = await import(pathToFileURL(join(work, 'lib', 'visual', 'popup.js')).href)
+const runtimeMod = await import(pathToFileURL(join(work, 'lib', 'runtimeState.js')).href)
 const { evaluatePixelStats, PIXEL_DEFAULTS } = await import(pathToFileURL(join(work, 'lib', 'pixelEffect.js')).href)
 const { check, state } = makeChecks()
 const defOf = (name) => mod.toolDefinitions().find((d) => d.name === name)
@@ -223,14 +224,20 @@ async function fresh(cfgExtra = {}, { imageCapable = true } = {}) {
     String(r2.result).slice(0, 120))
 
   const bad = await fresh()
+  const snapBefore = runtimeMod.runtimeFor(bad.exec).snapshot
+  const snapIdBefore = snapBefore?.snapshotId
   pixelImpl = async (req) => {
     hookCalls.pixel.push(req.op)
     if (req.op === 'annotate') return { ok: false, code: 'pixel_probe_unavailable', error: 'boom' }
     return { ok: true, width: 20, height: 20 }
   }
   const r3 = await bad.call('screen_observe', { window_id: 7, mode: 'ax', force: true, annotate: true })
+  const snapAfter = runtimeMod.runtimeFor(bad.exec).snapshot
   check('C4 标注 helper 失败 → 明确失败且不建立新快照',
-    r3.ok === false && /\[pixel_probe_unavailable\]/.test(r3.result), String(r3.result).slice(0, 140))
+    r3.ok === false && /\[pixel_probe_unavailable\]/.test(r3.result)
+      && Boolean(snapBefore)
+      && snapAfter === snapBefore && !snapAfter?.consumedBy,
+    JSON.stringify({ result: String(r3.result).slice(0, 120), before: snapIdBefore, after: snapAfter?.snapshotId, same: snapAfter === snapBefore, consumedBy: snapAfter?.consumedBy }))
 }
 
 // ── D. verify_region + pixelEffect 三态 ───────────────────────────
@@ -530,9 +537,20 @@ async function fresh(cfgExtra = {}, { imageCapable = true } = {}) {
   check('F5 弹窗扫描失败 → 明确 unavailable',
     un.ok === false && /\[popup_scan_unavailable\]/.test(un.result) && un.popup?.status === 'unavailable',
     String(un.result).slice(0, 120))
+  const inheritScans = []
+  popupMod.__setPopupHooksForTests({
+    scan: async (args) => {
+      inheritScans.push(args)
+      return { status: 'ok', value: { ok: true, pid: 42, windows: [] } }
+    },
+    driverIds: async () => [],
+  })
   const noPid = await call('computer_popup', { action: 'list' })
-  // 当前仍有快照 pid=42，因此无 pid 参数会沿用快照 pid；传非法 pid 才报错
-  check('F6 省略 pid 时沿用当前快照 pid', noPid.ok === false && /popup_scan_unavailable/.test(noPid.result), String(noPid.result).slice(0, 120))
+  // 当前仍有快照 pid=42/window=7，因此无 pid 参数会沿用快照 pid 与排除窗口
+  check('F6 省略 pid 时沿用当前快照 pid 与窗口',
+    noPid.ok === true && noPid.popup?.status === 'ok' && noPid.popup?.pid === 42
+      && inheritScans[0]?.join(' ') === '-TargetPid 42 -ExcludeHwnd 7',
+    JSON.stringify({ result: String(noPid.result).slice(0, 120), scans: inheritScans }))
 }
 
 console.log(`\n结果：${state.failures ? `❌ ${state.failures} 项失败` : '✅ 全部通过'}`)

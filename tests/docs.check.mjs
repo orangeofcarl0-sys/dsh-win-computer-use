@@ -228,7 +228,7 @@ if (coreMethods.length === 0) {
       // 按句/分号切分，避免同一行里“已实现方法 + 仅 sendKeyEvent 不可用”被误判
       for (const clause of lines[i].split(/[。；;]/)) {
         if (!/CAPABILITY_UNAVAILABLE|能力诊断|不近似|仍返回/.test(clause)) continue
-        const hit = coreMethods.find((m) => new RegExp(`\b${m}\b`).test(clause))
+        const hit = coreMethods.find((m) => new RegExp(`\\b${m}\\b`).test(clause))
         if (hit) driftHits.push(`${rel}:${i + 1} ${hit}: ${lines[i].trim().slice(0, 100)}`)
       }
     }

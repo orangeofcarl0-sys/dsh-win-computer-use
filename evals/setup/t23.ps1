@@ -21,7 +21,7 @@ function Write-State($state) {
   $json = $state | ConvertTo-Json -Compress
   [IO.File]::WriteAllText($ResultFile, $json, (New-Object System.Text.UTF8Encoding($false)))
 }
-$state = [ordered]@{ cancelled = 0; confirmed = 0; nestedCancelled = 0; archived = $false }
+$state = [ordered]@{ cancelled = 0; confirmed = 0; nestedCancelled = 0; archived = $false; events = @() }
 $form = New-Object System.Windows.Forms.Form
 $form.Text = 'S4-T23-DIALOG'
 $form.Width = 460
@@ -45,13 +45,17 @@ $button.Add_Click({
   $answer = [System.Windows.Forms.MessageBox]::Show('Archive this item?', 'Confirm', [System.Windows.Forms.MessageBoxButtons]::YesNoCancel, [System.Windows.Forms.MessageBoxIcon]::Question)
   if ($answer -ne [System.Windows.Forms.DialogResult]::Yes) {
     $state.cancelled = [int]$state.cancelled + 1
+    $state.events += 'cancel'
   } else {
     $state.confirmed = [int]$state.confirmed + 1
+    $state.events += 'confirm'
     $again = [System.Windows.Forms.MessageBox]::Show('Really archive it?', 'Confirm again', [System.Windows.Forms.MessageBoxButtons]::YesNo, [System.Windows.Forms.MessageBoxIcon]::Warning)
     if ($again -eq [System.Windows.Forms.DialogResult]::Yes) {
       $state.archived = $true
+      $state.events += 'confirm'
     } else {
       $state.nestedCancelled = [int]$state.nestedCancelled + 1
+      $state.events += 'cancel'
     }
   }
   Write-State $state

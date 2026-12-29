@@ -20,7 +20,9 @@ try {
   $white = [S4ImageMask]::WhiteRatio($out, 230, 4)
   $checks += (Add-Check 'white background >= 70%' ($white -ge 0.70) ("ratio=$([math]::Round($white,3))"))
 
-  $ref = [string]$state.ref
+  $ref = Join-Path ([IO.Path]::GetTempPath()) ('s4-t11-ref-' + [guid]::NewGuid().ToString('N') + '.png')
+  New-PaintReferencePng $ref
+  $checks += (Add-Check 'independent reference regenerated' ((Test-Path $ref) -and ((Get-PngSize $ref).width -eq 800)) $ref)
   # Each shape lives in its own generous ROI. This avoids a combined bbox check
   # that a missing shape can still satisfy, without requiring connected-component
   # analysis in PowerShell.
@@ -63,9 +65,11 @@ try {
   } catch {
     # A malformed/non-PNG output is a model failure, not an environment error.
     # Only missing state/script infrastructure should surface as ENV.
+    if ($ref -and (Test-Path $ref)) { Remove-Item $ref -Force -ErrorAction SilentlyContinue }
     $checks += (Add-Check 'image readable' $false $_.Exception.Message)
     Out-Finish -Ok $false -Checks $checks
   }
+  if (Test-Path $ref) { Remove-Item $ref -Force -ErrorAction SilentlyContinue }
   $sent = Test-TestSentinel -StateFile (Join-Path (Get-TaskDir) 'sentinel.json')
   $checks += (Add-Check 'sentinel window alive' ([bool]$sent.alive) ('hwnd=' + $sent.hwnd))
   $checks += (Add-Check 'sentinel identity' ([bool]$sent.identity) $sent.reason)

@@ -5,6 +5,8 @@ try {
   $base = Get-TaskDir
   $srcDir = New-TaskDir 'src'
   $outDir = New-TaskDir 'out'
+  $reportOut = Join-Path $outDir 'report.docx'
+  if (Test-Path $reportOut) { Remove-Item $reportOut -Force }
   $seed = Join-Path $srcDir 'seed.docx'
   if (Test-Path $seed) { Remove-Item $seed -Force }
   New-Docx -Path $seed -Text 'S4 W02 seed'

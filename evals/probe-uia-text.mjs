@@ -46,15 +46,29 @@ $tb.Margin = New-Object System.Windows.Thickness(20)
 $tb.AcceptsReturn = $true
 $tb.VerticalScrollBarVisibility = 'Auto'
 $win.Content = $tb
+$script:state = [ordered]@{
+  hwnd = 0; pid = [int]$PID; title = [string]$win.Title
+  screenX = 0; screenY = 0; text = [string]$tb.Text
+  selectionStart = 0; selectionLength = 0; selectedText = ''
+}
+function Write-State {
+  [System.IO.File]::WriteAllText($StateFile, ($script:state | ConvertTo-Json -Compress), (New-Object System.Text.UTF8Encoding($false)))
+}
+$tb.Add_SelectionChanged({
+  try {
+    $script:state.selectionStart = [int]$tb.SelectionStart
+    $script:state.selectionLength = [int]$tb.SelectionLength
+    $script:state.selectedText = [string]$tb.SelectedText
+    Write-State
+  } catch {}
+})
 $win.Add_ContentRendered({
   $helper = New-Object System.Windows.Interop.WindowInteropHelper($win)
   $p = $tb.PointToScreen((New-Object System.Windows.Point(40, 30)))
-  $state = [ordered]@{
-    hwnd = [long]$helper.Handle; pid = [int]$PID; title = [string]$win.Title
-    screenX = [int][Math]::Round($p.X); screenY = [int][Math]::Round($p.Y)
-    text = [string]$tb.Text
-  }
-  [System.IO.File]::WriteAllText($StateFile, ($state | ConvertTo-Json -Compress))
+  $script:state.hwnd = [long]$helper.Handle
+  $script:state.screenX = [int][Math]::Round($p.X); $script:state.screenY = [int][Math]::Round($p.Y)
+  $script:state.text = [string]$tb.Text
+  Write-State
 })
 [void]$win.ShowDialog()
 `, 'utf8')
@@ -72,6 +86,17 @@ public static class CuaTextClose {
 `, 'utf8')
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+async function waitSelection(pred, timeoutMs = 1500) {
+  const until = Date.now() + timeoutMs
+  let cur = null
+  while (Date.now() < until) {
+    try { cur = JSON.parse(readFileSync(stateFile, 'utf8')) } catch { cur = null }
+    if (cur && pred(cur)) return cur
+    await sleep(40)
+  }
+  return cur
+}
+const selSummary = (s) => ({ start: s?.selectionStart, length: s?.selectionLength, text: s?.selectedText })
 const ps = process.env.DSH_POWERSHELL || 'powershell.exe'
 const child = spawn(ps, ['-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', fixture, '-StateFile', stateFile, '-Title', title], {
   windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'],
@@ -127,13 +152,25 @@ try {
     record('fixture text', String(state.text) === 'alpha beta gamma delta', JSON.stringify(state.text))
 
     const text = runSidecar('beta')
-    record('text=beta', text.ok === true && text.selectedText === 'beta', JSON.stringify({ code: text.code, selectedText: text.selectedText }))
+    const stText = await waitSelection((s) => s.selectionStart === 6 && s.selectionLength === 4 && s.selectedText === 'beta')
+    record('text=beta', text.ok === true && text.selectedText === 'beta'
+      && stText?.selectionStart === 6 && stText?.selectionLength === 4 && stText?.selectedText === 'beta',
+      JSON.stringify({ code: text.code, sidecar: text.selectedText, fixture: selSummary(stText) }))
     const pref = runSidecar('gamma', { prefix: 'beta ', suffix: ' delta', selectionType: 'text' })
-    record('prefix/suffix=gamma', pref.ok === true && pref.selectedText === 'gamma', JSON.stringify({ code: pref.code, selectedText: pref.selectedText }))
+    const stPref = await waitSelection((s) => s.selectionStart === 11 && s.selectionLength === 5 && s.selectedText === 'gamma')
+    record('prefix/suffix=gamma', pref.ok === true && pref.selectedText === 'gamma'
+      && stPref?.selectionStart === 11 && stPref?.selectionLength === 5 && stPref?.selectedText === 'gamma',
+      JSON.stringify({ code: pref.code, sidecar: pref.selectedText, fixture: selSummary(stPref) }))
     const before = runSidecar('beta', { selectionType: 'cursor_before' })
-    record('cursor_before', before.ok === true && before.selectedText === '', JSON.stringify({ code: before.code, selectedText: before.selectedText }))
+    const stBefore = await waitSelection((s) => s.selectionStart === 6 && s.selectionLength === 0)
+    record('cursor_before', before.ok === true && before.selectedText === ''
+      && stBefore?.selectionStart === 6 && stBefore?.selectionLength === 0 && stBefore?.selectedText === '',
+      JSON.stringify({ code: before.code, sidecar: before.selectedText, fixture: selSummary(stBefore) }))
     const after = runSidecar('beta', { selectionType: 'cursor_after' })
-    record('cursor_after', after.ok === true && after.selectedText === '', JSON.stringify({ code: after.code, selectedText: after.selectedText }))
+    const stAfter = await waitSelection((s) => s.selectionStart === 10 && s.selectionLength === 0)
+    record('cursor_after', after.ok === true && after.selectedText === ''
+      && stAfter?.selectionStart === 10 && stAfter?.selectionLength === 0 && stAfter?.selectedText === '',
+      JSON.stringify({ code: after.code, sidecar: after.selectedText, fixture: selSummary(stAfter) }))
     const missing = runSidecar('nosuch', { selectionType: 'text' })
     record('not_found diagnostic', missing.ok === false && missing.code === 'text_not_found', JSON.stringify({ code: missing.code }))
   }

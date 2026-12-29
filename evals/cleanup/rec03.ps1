@@ -6,8 +6,11 @@ try {
   $base = Get-TaskDir
   $state = Read-TestState (Join-Path $base 'state.json')
   if ($state) {
-    $removed = @(Remove-S4MatchedDownloads -Dir (Get-S4DownloadsDir) -StartedAt ([datetime]::Parse([string]$state.startedAt).ToUniversalTime()) -ExpectedHash ([string]$state.expectedHash))
-    $checks += (Add-Check 'matched PDF downloads removed' ($removed.Count -ge 0) ("removed=$($removed.Count)"))
+    $started = [datetime]::Parse([string]$state.startedAt).ToUniversalTime()
+    $removed = @(Remove-S4MatchedDownloads -Dir (Get-S4DownloadsDir) -StartedAt $started -ExpectedHash ([string]$state.expectedHash))
+    $remain = @(Get-S4NewPdfCandidates (Get-S4DownloadsDir) $started | Where-Object { (Test-S4PdfFile $_.FullName) -and ((Get-S4Sha256 $_.FullName) -eq [string]$state.expectedHash) })
+    $checks += (Add-Check 'matched PDF downloads removed' ($remain.Count -eq 0) ("removed=$($removed.Count) remain=$($remain.Count)"))
+    if ($remain.Count -gt 0) { $dirty = $true }
   }
   $viewer = Close-TestBrowserWindow -StateFile (Join-Path $base 'viewer.json')
   if (-not $viewer.closed) {

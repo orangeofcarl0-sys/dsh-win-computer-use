@@ -56,14 +56,17 @@ const ELEMENTS = [
 export async function cuaCall(tool, args = {}) {
   // 每次调用读取场景（测试会在场景之间切换它）
   const SCENARIO = process.env.CUA_STUB_SCENARIO || 'ok'
+  // primeSnapshot 用正常观察建立快照；不能把 driver-error / engine-refusal 注入到建快照阶段，
+  // 否则动作场景测到的是 snapshot_missing 而不是驱动错误/引擎拒绝。
+  const PRIME = process.env.CUA_STUB_PRIME === '1'
   calls.push({ tool, args })
-  if (SCENARIO === 'driver-error') {
+  if (!PRIME && SCENARIO === 'driver-error') {
     const err = new Error('cua-driver: engine refused (stub)')
     err.code = 'ENGINE_REFUSED'
     throw err
   }
   // 驱动以"结构化拒绝"表达的动作失败（真实形态：refusal 是对象，见 lib/engine.js）
-  if (SCENARIO === 'engine-refusal') {
+  if (!PRIME && SCENARIO === 'engine-refusal') {
     if (tool === 'invoke_menu') return { refusal: { code: 'menu_path_unavailable', message: 'no such menu path (stub)' } }
     return { refusal: { code: 'element_not_visible' }, delivery: { mode: 'background' } }
   }
@@ -105,7 +108,7 @@ export async function cuaCall(tool, args = {}) {
     case 'get_cursor_position':
       return { x: 10, y: 20 }
     case 'invoke_menu':
-      return { ok: true }
+      return { ok: true, effect: 'confirmed' }
     default:
       return { ok: true }
   }
@@ -122,11 +125,12 @@ const plugin = await loadPlugin(work)
 let subagentMode = 'stub'
 const fakeSubagents = {
   list: () => ['spawn'],
-  async start() {
+  getProvider: (name) => (name === 'spawn' ? {} : undefined),
+  async startActivation() {
     const structured = subagentMode === 'unstructured' ? null : { ok: true, summary: 'stub 完成', evidence: ['stub 证据'] }
     return {
-      id: 'child-stub',
-      localAgent: {},
+      childId: 'child-stub',
+      messageId: 'msg-stub',
       result: Promise.resolve({ stopReason: 'completed', structured, text: '子 agent 末尾输出（stub）' }),
       async dispose() {},
     }
@@ -146,7 +150,7 @@ function setServices(mode) {
   else ctxServices.subagents = fakeSubagents
 }
 
-plugin.apply(ctx, { ttlMs: 60000, maxElements: 120, deliveryMode: 'auto', nativeImage: 'auto', passwordScan: 'off' })
+plugin.apply(ctx, { ttlMs: 60000, maxElements: 120, deliveryMode: 'auto', nativeImage: 'auto', passwordScan: 'off', actionGuard: 'off' })
 // dispatcher 默认只注册 2 个可见工具；schema 测试直接取 apply 构建的全部定义（含隐藏工具）。
 const mod = await import(pathToFileURL(join(work, 'index.js')).href)
 const allDefs = new Map(mod.toolDefinitions().map((d) => [d.name, d]))
@@ -186,7 +190,7 @@ const scenarios = [
   { name: 'clipboard/read', stub: 'ok', tool: 'computer_clipboard', args: { action: 'read' } },
   { name: 'clipboard/write', stub: 'ok', tool: 'computer_clipboard', args: { action: 'write', text: 'x' } },
   { name: 'app_list/ok', stub: 'ok', tool: 'app_list', args: {} },
-  { name: 'app_launch/ok', stub: 'ok', tool: 'app_launch', args: { app: 'notepad' } },
+  { name: 'app_launch/ok', stub: 'ok', tool: 'app_launch', args: { name: 'notepad' } },
   { name: 'activate/ok', stub: 'ok', tool: 'computer_activate', args: { window_id: 77 } },
   { name: 'verify/ok', stub: 'ok', tool: 'computer_verify', args: { window_id: 77, expect: JSON.stringify([{ element: { selector: { role: 'Button', label_contains: 'Save' }, exists: true } }]) } },
   { name: 'verify/unknown', stub: 'ok', tool: 'computer_verify', args: { window_id: 77, expect: '不是json' } },
@@ -224,10 +228,86 @@ const scenarios = [
   { name: 'task/no-service', stub: 'ok', tool: 'computer_task', args: { goal: '打开记事本' }, subagents: 'none' },
 ]
 
+const runtimeMod = await import(pathToFileURL(join(work, 'lib', 'runtimeState.js')).href)
+function clearCurrentSnapshot() {
+  const rt = runtimeMod.runtimeFor(baseExec)
+  if (rt) rt.snapshot = null
+}
+
 // 让 observe 类工具拥有快照（动作工具需要新鲜快照才走到驱动层）
 // force=true：观察降噪默认开，重复观察会返回"状态未变"桩（元素集合为空）→ 编号查找会失败
 async function primeSnapshot() {
-  await runTool('screen_observe', { window: '4242', mode: 'ax', force: true })
+  const prev = process.env.CUA_STUB_PRIME
+  process.env.CUA_STUB_PRIME = '1'
+  try { await runTool('screen_observe', { window: '4242', mode: 'ax', force: true }) }
+  finally {
+    if (prev === undefined) delete process.env.CUA_STUB_PRIME
+    else process.env.CUA_STUB_PRIME = prev
+  }
+}
+
+// 每个场景都必须显式声明预期成败（以及关键拒绝码/文案）：只校验 schema 会把"场景实际
+// 走到别的分支仍返回合法形状"（例如无服务 task 返回 ok:true、engine-refusal 变成
+// snapshot_missing）当成通过。expectOk 缺失本身记为失败。
+const SNAP = /\[snapshot_missing\]/
+const DRV = /engine refused \(stub\)/
+const ENG = /element_not_visible/
+const expectations = {
+  'observe/ax-ok': { ok: true },
+  'observe/query-readonly': { ok: true },
+  'observe/native-ok': { ok: true },
+  'observe/desktop-fallback': { ok: true, re: /观测降级/ },
+  'observe/driver-error': { ok: false, re: DRV },
+  'observe/perms-null': { ok: true },
+  'zoom/ok': { ok: true, re: /区域截图完成/ },
+  'zoom/desktop-fallback': { ok: false, re: /window-level observation denied/ },
+  'zoom/driver-error': { ok: false, re: DRV },
+  'click/no-snapshot': { ok: false, re: SNAP },
+  'type/no-snapshot': { ok: false, re: SNAP },
+  'set_value/ok': { ok: true, re: /设值完成/ },
+  'key/no-snapshot': { ok: false, re: SNAP },
+  'scroll/no-snapshot': { ok: false, re: SNAP },
+  'drag/no-snapshot': { ok: false, re: SNAP },
+  'wait/ok': { ok: true, re: /已等待 50ms/ },
+  'clipboard/read': { ok: true, re: /stub-clipboard/ },
+  'clipboard/write': { ok: true, re: /已写入剪贴板/ },
+  'app_list/ok': { ok: true, re: /运行中应用/ },
+  'app_launch/ok': { ok: true, re: /应用已启动/ },
+  'activate/ok': { ok: true, re: /已激活窗口/ },
+  'verify/ok': { ok: true, re: /验证 satisfied/ },
+  'verify/unknown': { ok: false, re: /不是合法 JSON/ },
+  'menu/ok': { ok: true, re: /已调用菜单路径/ },
+  'click/driver-error': { ok: false, re: DRV },
+  'click/modifier': { ok: true, re: /点击完成/ },
+  'click/relative': { ok: true, re: /点击完成/ },
+  'double_click/relative': { ok: true, re: /双击完成/ },
+  'right_click/relative': { ok: true, re: /右键点击完成/ },
+  'drag/relative': { ok: true, re: /拖拽完成/ },
+  'double_click/no-snapshot': { ok: false, re: SNAP },
+  'double_click/element': { ok: true, re: /双击完成/ },
+  'right_click/no-snapshot': { ok: false, re: SNAP },
+  'right_click/driver-error': { ok: false, re: DRV },
+  'wait_for/satisfied': { ok: true, re: /验证 satisfied/ },
+  'wait_for/timeout': { ok: false, re: /等待超时/ },
+  'wait_for/bad-predicate': { ok: false, re: /不是合法 JSON/ },
+  'hover/ok': { ok: true, re: /虚拟光标已移至/ },
+  'hover/relative': { ok: true, re: /虚拟光标已移至/ },
+  'hover/driver-error': { ok: false, re: DRV },
+  'click/engine-refusal': { ok: false, re: ENG },
+  'type/engine-refusal': { ok: false, re: ENG },
+  'set_value/engine-refusal': { ok: false, re: ENG },
+  'key/engine-refusal': { ok: false, re: ENG },
+  'scroll/engine-refusal': { ok: false, re: ENG },
+  'drag/engine-refusal': { ok: false, re: ENG },
+  'menu/refusal': { ok: false, re: /menu_path_unavailable/ },
+  'stop/hit': { ok: true, re: /已停止/ },
+  'resume/hit': { ok: true, re: /已解锁/ },
+  'task/structured': { ok: true, re: /computer_task 完成/ },
+  'task/no-structured': { ok: false, re: /未返回结构化结果/ },
+  'task/no-service': { ok: false, re: /未提供 subagents 服务/ },
+}
+for (const sc of scenarios) {
+  if (!expectations[sc.name]) throw new Error('scenario missing expectation: ' + sc.name)
 }
 
 let failures = 0
@@ -237,15 +317,21 @@ for (const sc of scenarios) {
   process.env.CUA_STUB_RELOAD = String(Date.now())
   setServices(sc.subagents || 'stub')
   process.env.CUA_STUB_PREDICATE = sc.predicate || 'satisfied'
-  if (sc.tool !== 'screen_observe' && sc.tool !== 'screen_zoom' && !sc.name.startsWith('observe')) {
+  const noSnapshotCase = sc.name.includes('no-snapshot')
+  if (noSnapshotCase) clearCurrentSnapshot()
+  else if (sc.tool !== 'screen_observe' && sc.tool !== 'screen_zoom' && !sc.name.startsWith('observe')) {
     await primeSnapshot()
   }
   const r = await runTool(sc.tool, sc.args)
   if (r.missing) { results.push({ sc: sc.name, ok: false, issues: ['tool not registered'] }); failures++; continue }
-  if (r.error) { results.push({ sc: sc.name, ok: true, note: 'threw: ' + String(r.error).slice(0, 80) }); continue }
+  if (r.error) { results.push({ sc: sc.name, ok: false, issues: ['threw: ' + String(r.error).slice(0, 80)] }); failures++; continue }
   // 宿主校验的是经 JSON 传输后的值（undefined 键会在序列化时消失）——先往返一次再校验
   const wire = JSON.parse(JSON.stringify(r.value ?? null))
   const issues = validateSchema(r.def.output.schema, wire)
+  const exp = expectations[sc.name]
+  if (exp.ok === false && wire?.ok !== false) issues.push('expected ok:false, got ok:' + String(wire?.ok))
+  if (exp.ok === true && wire?.ok !== true) issues.push('expected ok:true, got ok:' + String(wire?.ok))
+  if (exp.re && !exp.re.test(String(wire?.result || ''))) issues.push('expected result match ' + String(exp.re))
   // render 必须产出内容块数组
   let renderOk = true
   try {
@@ -254,7 +340,7 @@ for (const sc of scenarios) {
   } catch (e) { renderOk = false; issues.push('render threw: ' + String(e.message).slice(0, 80)) }
   if (!renderOk) issues.push('render did not return content blocks')
   if (issues.length) failures++
-  if (process.env.CUA_SCHEMA_DUMP) console.log('   → ' + sc.name + ': ' + String(wire?.result || '').slice(0, 120).replace(/\n/g, ' ⏎ '))
+  if (process.env.CUA_SCHEMA_DUMP) console.log('   → ' + sc.name + ' [ok=' + String(wire?.ok) + ']: ' + String(wire?.result || '').slice(0, 120).replace(/\n/g, ' ⏎ '))
   results.push({ sc: sc.name, ok: issues.length === 0, issues })
 }
 

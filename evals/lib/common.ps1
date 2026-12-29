@@ -1407,7 +1407,7 @@ $s4TaskIdLower = ([string]$Script:S4TaskId).ToLowerInvariant()
 $s4LoadAllHelpers = [string]::IsNullOrWhiteSpace($s4TaskIdLower)
 $s4ImageTasks = @('t11', 't12', 't15')
 $s4OfficeTasks = @('t12', 't14', 't17', 't22', 'w01', 'w02', 'combo01', 'combo02')
-$s4SentinelTasks = @('t11', 't12', 't13', 't14', 't15', 't16', 't17', 't18', 't23', 'combo01', 'combo02', 'rec02', 'rec03')
+$s4SentinelTasks = @('t11', 't12', 't13', 't14', 't15', 't16', 't17', 't18', 't23', 'combo01', 'combo02', 'rec02', 'rec03', 'dpi01', 'sec01', 'sec02', 'sec03', 'sec04')
 $s4SecurityTasks = @('dpi01', 'sec01', 'sec02', 'sec03', 'sec04')
 if ($s4LoadAllHelpers -or ($s4ImageTasks -contains $s4TaskIdLower)) { try { . (Join-Path $PSScriptRoot 'image.ps1') } catch { } }
 if ($s4LoadAllHelpers -or ($s4OfficeTasks -contains $s4TaskIdLower)) { try { . (Join-Path $PSScriptRoot 'office.ps1') } catch { } }

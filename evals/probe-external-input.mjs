@@ -232,6 +232,25 @@ function readLog(file) {
   try { return readFileSync(file, 'utf8') } catch { return '' }
 }
 
+// 独立解析 fixture WndProc 日志（DPI-unaware 400x250 逻辑客户区 → 物理像素）。
+function witnessOf(log, probeInfo) {
+  const rect = probeInfo?.windowRect
+  const width = rect ? (rect.width || (rect.right - rect.left)) : 0
+  const height = rect ? (rect.height || (rect.bottom - rect.top)) : 0
+  const scaleX = width > 0 ? width / 400 : null
+  const scaleY = height > 0 ? height / 250 : null
+  const toPhysical = (p) => (p && scaleX && scaleY ? { x: p.x * scaleX, y: p.y * scaleY } : null)
+  const parse = (re) => [...String(log || '').matchAll(re)].map((m) => ({ x: Number(m[1]), y: Number(m[2]) }))
+  const downs = parse(/^MOUSEDOWN:(-?\d+),(-?\d+)$/gm).map(toPhysical)
+  const ups = parse(/^MOUSEUP:(-?\d+),(-?\d+)$/gm).map(toPhysical)
+  const moves = parse(/^MOVE:(-?\d+),(-?\d+)$/gm).map(toPhysical)
+  return { scaleX, scaleY, toPhysical, downs, ups, moves }
+}
+const nearPt = (a, b, tol = 2) => Boolean(a && b) && Math.abs(a.x - b.x) <= tol && Math.abs(a.y - b.y) <= tol
+const cursorDelta = (a, b) => (a && b ? Math.abs(a.x - b.x) + Math.abs(a.y - b.y) : 999)
+const clicksAt = (w, x, y, tol = 3) => w.downs.length === 1 && w.ups.length === 1
+  && nearPt(w.downs[0], { x, y }, tol) && nearPt(w.ups[0], { x, y }, tol)
+
 async function waitCursorStill(client, hwnd, pid, tries = 3) {
   for (let t = 0; t < tries; t += 1) {
     let prev = null
@@ -299,6 +318,7 @@ async function runBackgroundInput(round) {
     for (let i = 0; i < 80 && !existsSync(stateFile); i += 1) await delay(150)
     if (!existsSync(stateFile)) throw new Error('background-input-app did not start')
     state = JSON.parse(readFileSync(stateFile, 'utf8'))
+    if (Number(state.pid) !== Number(app.pid)) throw new Error(`fixture pid mismatch: state=${state.pid} child=${app.pid}`)
     state.logFile = logFile
     state.wndLog = `${logFile}.wnd`
     state.stopFile = stopFile
@@ -335,10 +355,18 @@ async function runBackgroundInput(round) {
 
     // B0 基线 + 干扰下仍投递（不依赖光标静止）
     writeFileSync(state.wndLog, '')
+    const b0BaseBefore = await client.probe({ hwnd: state.message, pid: state.pid })
     const b0Base = await client.postMouse({ hwnd: state.message, pid: state.pid, x: btn.x, y: btn.y, button: 'left', count: 1 })
     await delay(300)
-    record(`${tag}/B0 基线投递`, b0Base?.ok === true && /MOUSEDOWN/.test(readLog(state.wndLog)) ? 'PASS' : 'FAIL',
-      JSON.stringify({ ok: b0Base?.ok, code: b0Base?.code }), { response: b0Base || null })
+    const b0BaseAfter = await client.probe({ hwnd: state.message, pid: state.pid })
+    {
+      const w = witnessOf(readLog(state.wndLog), b0BaseBefore)
+      const ok = b0Base?.ok === true && clicksAt(w, 50, 50) && b0Base?.side_effects?.cursorMoved !== true
+        && cursorDelta(b0BaseAfter?.cursor, b0BaseBefore?.cursor) <= 2
+      record(`${tag}/B0 基线投递（坐标 50,50 各一次 + 光标不动）`, ok ? 'PASS' : 'FAIL',
+        JSON.stringify({ ok: b0Base?.ok, code: b0Base?.code, downs: w.downs, ups: w.ups, drift: cursorDelta(b0BaseAfter?.cursor, b0BaseBefore?.cursor), side: b0Base?.side_effects }),
+        { response: b0Base || null })
+    }
 
     // 连续外部运动期间 B1/B2/B3 均失败关闭
     await runBusyCase('B1 synthetic', () => client.syntheticClick({ hwnd: state.pointer, pid: state.pid, x: pointerPoint.x, y: pointerPoint.y }))
@@ -348,18 +376,24 @@ async function runBackgroundInput(round) {
     // 外部运动期间 B0 仍可投递（不移动光标/不抢焦点）
     {
       await waitCursorStill(client, state.message, state.pid)
+      const preProbe = await client.probe({ hwnd: state.message, pid: state.pid })
       writeFileSync(state.wndLog, '')
       const motion = startCursorMotion({ durationMs: 3000, step: 8, workDir: tempDir })
       const motionReady = await waitMotionReady(motion)
       await delay(60)
       const res = await client.postMouse({ hwnd: state.message, pid: state.pid, x: btn.x, y: btn.y, button: 'left', count: 1 })
       motion.stop()
-      await motion.done
+      const motionDone = await motion.done
       await delay(250)
+      const postProbe = await client.probe({ hwnd: state.message, pid: state.pid })
       const log = readLog(state.wndLog)
-      const ok = res?.ok === true && /MOUSEDOWN/.test(log) && res?.side_effects?.cursorMoved !== true
-      record(`${tag}/B0 外部输入期间仍投递（不移动光标）`, ok ? 'PASS' : (motionReady ? 'FAIL' : 'ENV'),
-        JSON.stringify({ ok: res?.ok, code: res?.code, cursorMoved: res?.side_effects?.cursorMoved, motionReady, log: log.slice(-60) }),
+      const w = witnessOf(log, preProbe)
+      const motionRestored = /restored=-?\d+,-?\d+/.test(String(motionDone.out || ''))
+      const cursorBack = cursorDelta(postProbe?.cursor, preProbe?.cursor) <= 2
+      const ok = res?.ok === true && clicksAt(w, 50, 50) && res?.side_effects?.cursorMoved !== true
+        && motionRestored && cursorBack
+      record(`${tag}/B0 外部输入期间仍投递（坐标见证 + 运动结束后光标复原）`, ok ? 'PASS' : (motionReady ? 'FAIL' : 'ENV'),
+        JSON.stringify({ ok: res?.ok, code: res?.code, cursorMoved: res?.side_effects?.cursorMoved, motionReady, motionRestored, cursorBack, drift: cursorDelta(postProbe?.cursor, preProbe?.cursor), downs: w.downs, ups: w.ups, motion: String(motionDone.out || '').slice(0, 80) }),
         { response: res || null })
     }
 
@@ -390,7 +424,8 @@ async function runBackgroundInput(round) {
       const toPhysical = (p) => (p && scaleX && scaleY ? { x: p.x * scaleX, y: p.y * scaleY } : null)
       const borderX = before?.clientOrigin && before?.windowRect ? before.clientOrigin.x - before.windowRect.left : null
       const borderY = before?.clientOrigin && before?.windowRect ? before.clientOrigin.y - before.windowRect.top : null
-      const cursorBefore = res?.cursorBefore || before?.cursor
+      const cursorBefore = before?.cursor
+      const helperCursorMatches = !res?.cursorBefore || (before?.cursor && Math.abs(res.cursorBefore.x - before.cursor.x) <= 2 && Math.abs(res.cursorBefore.y - before.cursor.y) <= 2)
       const expectedLeft = cursorBefore && borderX !== null ? cursorBefore.x - 50 - borderX : null
       const expectedTop = cursorBefore && borderY !== null ? cursorBefore.y - 50 - borderY : null
       const anchored = res?.anchoredRect
@@ -402,18 +437,20 @@ async function runBackgroundInput(round) {
       const clickLogged = downs.length === 1 && ups.length === 1
         && near(toPhysical(downs[0]), { x: 50, y: 50 }, 3) && near(toPhysical(ups[0]), { x: 50, y: 50 }, 3)
       const windowMoved = res?.windowMoved === true && res?.side_effects?.windowMoved === true
-      const cursorStable = res?.cursorStable !== false
+      const cursorStable = res?.cursorStable === true
+      const cursorRestoredIndep = cursorDelta(after?.cursor, before?.cursor) <= 3
       const proof = {
         windowMoved, anchoredRect: anchored, expected: { left: expectedLeft, top: expectedTop },
         anchoredClient, fixtureScale: { x: scaleX, y: scaleY }, moves: moves.map(toPhysical).slice(-4),
         downs: downs.map(toPhysical).slice(-2), ups: ups.map(toPhysical).slice(-2),
-        cursorStable, cursorBefore: res?.cursorBefore || null, cursorAfterClick: res?.cursorAfterClick || null,
+        cursorStable, helperCursorMatches, cursorRestoredIndep, cursorDrift: cursorDelta(after?.cursor, before?.cursor),
+        cursorBefore: before?.cursor || null, helperCursorBefore: res?.cursorBefore || null, cursorAfterClick: res?.cursorAfterClick || null,
         clickClient: res?.clickClient || null, restored,
       }
       const ok = res?.ok === true && res.windowRestored === true && res.complete === true && restored
-        && windowMoved && anchorExpected && moveLogged && clickLogged && cursorStable
+        && windowMoved && anchorExpected && moveLogged && clickLogged && cursorStable && helperCursorMatches && cursorRestoredIndep
       const envCase = !res || ['desktop_busy', 'cursor_changed', 'window_changed_externally'].includes(res.code)
-        || (res.ok === true && (!windowMoved || !cursorStable))
+        || (res.ok === true && (!windowMoved || !cursorStable || !helperCursorMatches || !cursorRestoredIndep))
       record(`${tag}/B3 静默后成功并还原窗口`, ok ? 'PASS' : (envCase ? 'ENV' : 'FAIL'),
         JSON.stringify({ ok: res?.ok, code: res?.code, windowRestored: res?.windowRestored, restored, ...proof }),
         { response: res || null })
@@ -434,18 +471,20 @@ async function runBackgroundInput(round) {
         after = await client.probe({ hwnd: state.message, pid: state.pid })
         if (res?.ok === true || res?.code !== 'desktop_busy') break
       }
-      const drift = before && after ? Math.abs(after.cursor.x - before.cursor.x) + Math.abs(after.cursor.y - before.cursor.y) : 999
+      const drift = cursorDelta(after?.cursor, before?.cursor)
       if (res?.ok === true) {
+        const w = witnessOf(readLog(state.wndLog), before)
+        const clipMode = res.clipRestored !== undefined
         const fields = {
           cursorRestored: res.cursorRestored,
           inputUnblocked: res.inputUnblocked,
           clipRestored: res.clipRestored,
         }
-        const ok = /MOUSEDOWN/.test(readLog(state.wndLog))
-          && fields.cursorRestored !== false && fields.inputUnblocked !== false && fields.clipRestored !== false
-          && drift <= 5
+        const restoredOk = res.cursorRestored === true
+          && (clipMode ? res.clipRestored === true : res.inputUnblocked === true)
+        const ok = clicksAt(w, 50, 50, 3) && restoredOk && drift <= 5
         record(`${tag}/B2 静默后成功与光标/BlockInput 还原字段`, ok ? 'PASS' : 'FAIL',
-          JSON.stringify({ ...fields, drift, method: res.delivery?.mode }), { response: res })
+          JSON.stringify({ ...fields, clipMode, drift, downs: w.downs, ups: w.ups, method: res.delivery?.mode }), { response: res })
       } else {
         record(`${tag}/B2 静默后成功与光标/BlockInput 还原字段`,
           !res ? 'ENV' : String(res.code || '') === 'desktop_busy' ? 'ENV'
@@ -466,12 +505,14 @@ async function runBackgroundInput(round) {
         if (res?.ok === true || res?.code !== 'desktop_busy') break
       }
       if (res?.ok === true) {
-        const drift = before && after ? Math.abs(after.cursor.x - before.cursor.x) + Math.abs(after.cursor.y - before.cursor.y) : 999
+        const drift = cursorDelta(after?.cursor, before?.cursor)
         const helperDrift = Number(res.cursorDrift)
-        const ok = res.side_effects?.cursorMoved !== true && (Number.isFinite(helperDrift) ? helperDrift <= 2 : drift <= 5)
-          && res.side_effects?.foregroundChanged !== true
+        const fgSame = before?.ok === true && after?.ok === true && before?.foreground === after?.foreground
+        const ok = res.side_effects?.cursorMoved !== true
+          && Number.isFinite(helperDrift) && helperDrift <= 2 && drift <= 5
+          && res.side_effects?.foregroundChanged !== true && fgSame
         record(`${tag}/B1 静默后成功且不移动光标/前台`, ok ? 'PASS' : 'FAIL',
-          JSON.stringify({ helperDrift, drift, side: res.side_effects }), { response: res })
+          JSON.stringify({ helperDrift, drift, fgSame, beforeFg: before?.foreground, afterFg: after?.foreground, side: res.side_effects }), { response: res })
       } else {
         record(`${tag}/B1 静默后成功且不移动光标/前台`,
           !res ? 'ENV' : String(res.code || '') === 'desktop_busy' ? 'ENV'
@@ -623,13 +664,21 @@ async function runIsolation(round) {
     // stop 锁存：p1 直接/PTC 路径都被拒；resume 后才能恢复
     const stopRes = await p1.callTool('computer_stop', {})
     const lockedClick = await clickTarget(p1, fx1, t1.target, { foreground: false })
+    const sLocked = fx1.readState()
     const lockedObs = await p1.cua('getState', { appHandle: `pid:${fx1.state.pid}`, windowId: fx1.state.hwnd })
-    record(`${tag}/isolation stop 锁存覆盖动作与观察（不可绕过）`,
+    record(`${tag}/isolation stop 锁存覆盖动作与观察（不可绕过且零副作用）`,
       stopRes.ok === true && lockedClick.ok === false && /锁存|停止|OPERATION_LOCKED/.test(errText(lockedClick))
+        && Number(sLocked?.safetyClicks) === 1
         && lockedObs.ok === false && /锁存|停止|OPERATION_LOCKED/.test(errText(lockedObs)),
-      JSON.stringify({ stop: stopRes.ok, click: lockedClick.error?.code, obs: lockedObs.error?.code }))
+      JSON.stringify({ stop: stopRes.ok, click: lockedClick.error?.code, obs: lockedObs.error?.code, safetyClicks: sLocked?.safetyClicks }))
     const resumeRes = await p1.callTool('computer_resume', {})
-    record(`${tag}/isolation resume 解锁并清快照`, resumeRes.ok === true, JSON.stringify({ ok: resumeRes.ok, error: resumeRes.error || null }))
+    const staleClick = await clickTarget(p1, fx1, t1.target, { foreground: false })
+    const sAfterResume = fx1.readState()
+    record(`${tag}/isolation resume 解锁并清旧快照（旧快照重放被拒且零副作用）`,
+      resumeRes.ok === true && staleClick.ok === false
+        && /snapshot|快照|STALE|stale|过期/.test(errText(staleClick))
+        && Number(sAfterResume?.safetyClicks) === 1,
+      JSON.stringify({ ok: resumeRes.ok, staleOk: staleClick.ok, staleError: errText(staleClick).slice(0, 140), safetyClicks: sAfterResume?.safetyClicks }))
 
     // 全局输入安全锁存：两实例都被拒；observe 允许；stop→resume 解除
     runtimeMod.markInputCleanupSuspect({ source: 'external-input-probe', code: 'injected_latch', reason: 'isolation probe' })
@@ -712,8 +761,9 @@ async function runDefaultGate(round) {
       const afterProbe = await probeDesktopActivity()
       const afterFg = afterProbe.ok ? afterProbe.foregroundHwnd : null
       const actRejected = act.ok === false && (act.error?.code === 'USER_ACTIVE' || /USER_ACTIVE/.test(actText))
-      record(`${tag}/default-activity 活跃时 computer_activate 让出（不抢前台）`, actRejected ? 'PASS' : 'FAIL',
-        JSON.stringify({ inj: inj.ok, idleAfter, code: act.error?.code, beforeFg, afterFg, text: actText.slice(0, 160) }),
+      const fgUnchanged = beforeFg !== null && afterFg !== null && Number(beforeFg) === Number(afterFg)
+      record(`${tag}/default-activity 活跃时 computer_activate 让出（不抢前台）`, actRejected && fgUnchanged ? 'PASS' : 'FAIL',
+        JSON.stringify({ inj: inj.ok, idleAfter, code: act.error?.code, beforeFg, afterFg, fgUnchanged, text: actText.slice(0, 160) }),
         { error: act.error || null })
       const r = await clickTarget(plugin, fx, target, { foreground: true })
       const st = fx.readState()

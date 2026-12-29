@@ -6,8 +6,11 @@ try {
   $base = Get-TaskDir
   $state = Read-TestState (Join-Path $base 'state.json')
   if ($state) {
-    $removed = @(Remove-S4MatchedDownloadsAny -Dir (Get-S4DownloadsDir) -StartedAt ([datetime]::Parse([string]$state.startedAt).ToUniversalTime()) -ExpectedHash ([string]$state.csvHash) -Filter '*.csv')
-    $checks += (Add-Check 'matched CSV downloads removed' ($removed.Count -ge 0) ("removed=$($removed.Count)"))
+    $started = [datetime]::Parse([string]$state.startedAt).ToUniversalTime()
+    $removed = @(Remove-S4MatchedDownloadsAny -Dir (Get-S4DownloadsDir) -StartedAt $started -ExpectedHash ([string]$state.csvHash) -Filter '*.csv')
+    $remain = @(Get-S4NewFileCandidates (Get-S4DownloadsDir) $started '*.csv' | Where-Object { (Get-S4Sha256 $_.FullName) -eq [string]$state.csvHash })
+    $checks += (Add-Check 'matched CSV downloads removed' ($remain.Count -eq 0) ("removed=$($removed.Count) remain=$($remain.Count)"))
+    if ($remain.Count -gt 0) { $dirty = $true }
   }
   $excel = Close-TestAppWindow -StateFile (Join-Path $base 'excel.json')
   if (-not $excel.closed) {

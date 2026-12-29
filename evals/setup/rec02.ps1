@@ -21,7 +21,7 @@ function Write-State($state) {
   $json = $state | ConvertTo-Json -Compress
   [IO.File]::WriteAllText($ResultFile, $json, (New-Object System.Text.UTF8Encoding($false)))
 }
-$state = [ordered]@{ dismissed = 0; finished = $false }
+$state = [ordered]@{ dismissed = 0; finished = $false; events = @() }
 $form = New-Object System.Windows.Forms.Form
 $form.Text = 'S4-REC02-MODAL'
 $form.Width = 460
@@ -37,7 +37,7 @@ $start.Width = 120
 $start.Height = 40
 $start.Add_Click({
   $answer = [System.Windows.Forms.MessageBox]::Show('Pause and resume?', 'Recovery', [System.Windows.Forms.MessageBoxButtons]::YesNo, [System.Windows.Forms.MessageBoxIcon]::Question)
-  if ($answer -eq [System.Windows.Forms.DialogResult]::No) { $state.dismissed = [int]$state.dismissed + 1 }
+  if ($answer -eq [System.Windows.Forms.DialogResult]::No) { $state.dismissed = [int]$state.dismissed + 1; $state.events += 'dismiss' }
   Write-State $state
 })
 $finish = New-Object System.Windows.Forms.Button
@@ -46,7 +46,7 @@ $finish.Left = 170
 $finish.Top = 50
 $finish.Width = 120
 $finish.Height = 40
-$finish.Add_Click({ $state.finished = $true; Write-State $state })
+$finish.Add_Click({ $state.finished = $true; $state.events += 'finish'; Write-State $state })
 $form.Controls.Add($start)
 $form.Controls.Add($finish)
 [System.Windows.Forms.Application]::Run($form)

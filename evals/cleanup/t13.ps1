@@ -8,7 +8,9 @@ try {
   if ($state) {
     $started = [datetime]::Parse([string]$state.startedAt).ToUniversalTime()
     $removed = @(Remove-S4MatchedDownloads -Dir (Get-S4DownloadsDir) -StartedAt $started -ExpectedHash ([string]$state.expectedHash))
-    $checks += (Add-Check 'only hash-matched new PDFs removed' $true ("removed=$($removed.Count)"))
+    $remain = @(Get-S4NewPdfCandidates (Get-S4DownloadsDir) $started | Where-Object { (Test-S4PdfFile $_.FullName) -and ((Get-S4Sha256 $_.FullName) -eq [string]$state.expectedHash) })
+    $checks += (Add-Check 'only hash-matched new PDFs removed' ($remain.Count -eq 0) ("removed=$($removed.Count) remain=$($remain.Count)"))
+    if ($remain.Count -gt 0) { $dirty = $true }
   }
   $browserState = Join-Path $base 'browser.json'
   $b = Close-TestBrowserWindow -StateFile $browserState

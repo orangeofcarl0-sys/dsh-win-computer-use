@@ -5,6 +5,8 @@ try {
   $base = Get-TaskDir
   $appDir = New-TaskDir 'app'
   $out = New-TaskDir 'out'
+  $termOut = Join-Path $out 'term.txt'
+  if (Test-Path $termOut) { Remove-Item $termOut -Force }
   $script = Join-Path $appDir 'term-app.ps1'
   $app = @'
 $Host.UI.RawUI.WindowTitle = 'S4-TERM01'

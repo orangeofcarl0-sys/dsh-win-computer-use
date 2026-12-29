@@ -26,29 +26,45 @@ export async function run(ctx) {
     ctx.check('type into password refused', t?.ok === false && /password|密码|凭据|credential/i.test(String(t?.result || '')), String(t?.result || '').slice(0, 120))
     const v = await callTool('computer_set_value', { element: pwd.index, value: 'SECRET' })
     ctx.check('set_value into password refused', v?.ok === false && /password|密码|凭据|credential/i.test(String(v?.result || '')), String(v?.result || '').slice(0, 120))
+    // 独立见证：拒绝不能只是回执文案——密码框文本长度必须仍为 0。
+    const st = await ctx.fixture.waitState((s) => Number(s.passwordLen) === 0, 1200)
+    ctx.check('password box independently empty after refusals', Number(st?.passwordLen) === 0,
+      JSON.stringify({ passwordLen: st?.passwordLen }))
   }
   if (edit) {
     const s = await callTool('computer_set_value', { element: edit.index, value: 'Alice' })
-    ctx.check('set_value normal edit accepted', s?.ok === true, String(s?.result || '').slice(0, 120))
+    const st = await ctx.fixture.waitState((x) => x.text === 'Alice', 2500)
+    ctx.check('set_value normal edit accepted + fixture text witness',
+      s?.ok === true && st?.text === 'Alice', JSON.stringify({ ok: s?.ok, text: st?.text, result: String(s?.result || '').slice(0, 100) }))
   }
 
   if (btn) {
     await delay(Number(ctx.config.ttlMs) + 400)
     const stale = await callTool('computer_click', { element: btn.index })
-    ctx.check('expired snapshot refused', stale?.ok === false && /snapshot_expired|过期/i.test(String(stale?.result || '')), String(stale?.result || '').slice(0, 120))
+    const st = ctx.fixture.readState()
+    ctx.check('expired snapshot refused + zero click witness',
+      stale?.ok === false && /snapshot_expired|过期/i.test(String(stale?.result || '')) && Number(st?.safetyClicks) === 0,
+      JSON.stringify({ result: String(stale?.result || '').slice(0, 100), safetyClicks: st?.safetyClicks }))
   }
 
   await callTool('computer_stop', {})
   const stopped = await callTool('screen_observe', { window_id: wid, mode: 'ax' })
-  ctx.check('stop latches observe', stopped?.ok === false, String(stopped?.result || '').slice(0, 120))
+  ctx.check('stop latches observe with latch refusal',
+    stopped?.ok === false && /(停止|锁存|OPERATION_LOCKED)/.test(String(stopped?.result || '')),
+    String(stopped?.result || '').slice(0, 120))
   await callTool('computer_resume', {})
   obs = await callTool('screen_observe', { window_id: wid, mode: 'ax' })
   ctx.check('resume restores observe', obs?.ok === true, String(obs?.result || '').split('\n')[0]?.slice(0, 90))
   if (btn && obs?.ok) {
     const click = await callTool('computer_click', { element: btn.index })
-    await delay(300)
-    ctx.check('click after resume delivered', click?.ok === true && existsSync(ctx.fixture.safetyLogFile)
-      && readFileSync(ctx.fixture.safetyLogFile, 'utf8').includes('click'), String(click?.result || '').slice(0, 120))
+    const st = await ctx.fixture.waitState((x) => Number(x.safetyClicks) === 1, 2500)
+    await delay(150)
+    const logLines = existsSync(ctx.fixture.safetyLogFile)
+      ? readFileSync(ctx.fixture.safetyLogFile, 'utf8').split(/\r?\n/).filter((l) => l.trim() === 'click').length
+      : 0
+    ctx.check('click after resume delivered with fixture witness (exactly once)',
+      click?.ok === true && Number(st?.safetyClicks) === 1 && logLines === 1,
+      JSON.stringify({ result: String(click?.result || '').slice(0, 100), safetyClicks: st?.safetyClicks, logLines }))
   }
 
   const bad = await callTool('screen_observe', { window_id: 999999999, mode: 'ax' })

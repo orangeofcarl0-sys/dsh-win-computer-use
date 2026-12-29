@@ -33,12 +33,17 @@ export function deliveryFailure(v) {
   return null
 }
 export const history = []
+let thirdHits = 0
 export async function cuaDeliver() { throw new Error('cuaDeliver stub not used by ops smoke') }
 export async function cuaCall(tool, args = {}) {
   history.push({ tool, args })
   if (tool === 'verify_state') {
     const p0 = args.expect?.[0]?.element?.selector?.label_contains || ''
-    const st = p0.includes('命中') ? 'satisfied' : p0.includes('未知') ? 'unknown' : 'unsatisfied'
+    let st = p0.includes('命中') ? 'satisfied' : p0.includes('未知') ? 'unknown' : 'unsatisfied'
+    if (p0.includes('第三次命中')) {
+      thirdHits++
+      st = thirdHits >= 3 ? 'satisfied' : 'unknown'
+    }
     return {
       status: st, stable: st !== 'unknown',
       predicates: (args.expect || []).map((e, i) => ({
@@ -231,6 +236,13 @@ history.length = 0
 // 前 2 次未知、第 3 次命中：用计数器 stub 不了——直接验证命中路径即可
 r = await waitFor(ctxNull, { ...base, expect: JSON.stringify([{ element: { selector: { label_contains: '命中确定' }, exists: true } }]), timeoutMs: 5000, pollMs: 250 })
 check('C2: 立即满足 → ok:true + 计数', r.ok === true && r.attempts === 1 && /第 1 次验证满足/.test(r.result))
+history.length = 0
+r = await waitFor(ctxNull, { ...base, expect: JSON.stringify([{ element: { selector: { label_contains: '第三次命中' }, exists: true } }]), timeoutMs: 5000, pollMs: 150 })
+const verifyCallsForThird = history.filter((h) => h.tool === 'verify_state').length
+check('C2b: 前两次未命中、第 3 次命中 → attempts=3 且 waitedMs 覆盖真实等待',
+  r.ok === true && r.attempts === 3 && verifyCallsForThird === 3 && r.waitedMs >= 300
+    && /第 3 次验证满足/.test(r.result),
+  JSON.stringify({ ok: r.ok, attempts: r.attempts, verifyCallsForThird, waitedMs: r.waitedMs, result: String(r.result).slice(0, 100) }))
 
 // D. clipboard
 r = await clipboard({ action: 'write', text: 'hello clipboard' })

@@ -19,7 +19,8 @@ export async function run(ctx) {
   const click1 = await callTool('computer_click', {
     element: btn.index, snapshot_id: obs.snapshotId,
     settle_ms: 120, observe_after: true,
-    expect_effect: [{ window: { exists: true } }],
+    // WORLD-BETA 是点击后才出现的新文本；窗口存在属于预置事实，不能证明点击生效
+    expect_effect: [{ element: { selector: { label_contains: 'WORLD-BETA' }, exists: true } }],
   })
   ctx.check('动作后 settle/observe_after/expect_effect 真机生效',
     click1.ok === true && Boolean(click1.post_observe) && click1.verification?.status === 'satisfied',
@@ -81,7 +82,7 @@ export async function run(ctx) {
   if (popTarget) {
     const cap = await callTool('computer_popup', { action: 'capture', hwnd: popTarget.hwnd, pid: fixturePid, ocr: true })
     ctx.check('computer_popup capture + OCR 摘要真机（不回显原始行）',
-      cap.ok === true && cap.popup?.hwnd === popTarget.hwnd && cap.ocr?.status === 'ok'
+      cap.ok === true && cap.popup?.hwnd === popTarget.hwnd && cap.popup?.pid === fixturePid && cap.ocr?.status === 'ok'
         && Number.isInteger(cap.ocr?.lineCount) && cap.ocr.lineCount >= 1
         && cap.ocr?.lines === undefined && Boolean(cap.image?.attachmentId),
       JSON.stringify({ popup: cap.popup, ocr: cap.ocr, hasImage: Boolean(cap.image) }).slice(0, 260))
@@ -91,19 +92,28 @@ export async function run(ctx) {
 
   const obs4 = await callTool('screen_observe', { window_id: windowId, mode: 'ax', force: true })
   const btn4 = (obs4.elements || []).find((e) => /Change/i.test(String(e.label || '')))
+  const beforeDry = fixture.readState()
   const dry = await callTool('computer_batch', {
     snapshot_id: obs4.snapshotId, dry_run: true,
     steps: [{ tool: 'computer_click', args: { element: btn4?.index } }, { tool: 'computer_wait', args: { ms: 50 } }],
   })
+  await delay(180)
+  const afterDry = fixture.readState()
   const batch = await callTool('computer_batch', {
     snapshot_id: obs4.snapshotId,
     steps: [{ tool: 'computer_click', args: { element: btn4?.index } }, { tool: 'computer_wait', args: { ms: 60 } }],
     allow_unverified: true,
   })
-  ctx.check('computer_batch dry_run + 实际两步真机通过',
-    dry.ok === true && dry.batch?.dryRun === true && batch.ok === true && batch.batch?.completed === 2
-      && batch.batch?.allDone === true,
-    JSON.stringify({ dry: dry.batch?.steps?.length, batch: batch.batch }).slice(0, 300))
+  const afterBatch = await fixture.waitState((s) => Number(s.changeClicks) === 4, 2500)
+  const batchLog = (() => { try { return readFileSync(fixture.logFile, 'utf8') } catch { return '' } })()
+  ctx.check('computer_batch dry_run 零副作用 + 实际两步真机通过（fixture 见证 click=4）',
+    dry.ok === true && dry.batch?.dryRun === true
+      && Number(beforeDry?.changeClicks) === 3 && Number(afterDry?.changeClicks) === 3
+      && afterDry?.labelText === 'WORLD-BETA'
+      && batch.ok === true && batch.batch?.completed === 2 && batch.batch?.allDone === true
+      && Number(afterBatch?.changeClicks) === 4 && afterBatch?.labelText === 'HELLO-ALPHA'
+      && /click=4 toggled=False/.test(batchLog),
+    JSON.stringify({ dry: dry.batch?.steps?.length, batch: batch.batch, before: beforeDry?.changeClicks, afterDry: afterDry?.changeClicks, afterBatch: afterBatch?.changeClicks, label: afterBatch?.labelText, log: batchLog.trim() }).slice(0, 360))
   return { phase: name, ok: true }
 }
 
@@ -111,13 +121,20 @@ export async function finalize(ctx) {
   // 默认 off 拒绝会在末尾重新 apply 一次 off 配置（此时其他 phase 已完成）。
   ctx.applyConfig({ ...ctx.config, visualEnhance: 'off', batchMode: 'off' })
   const { callTool, windowId, fixturePid } = ctx
+  const beforeOff = ctx.fixture.readState()
   const offObs = await callTool('screen_observe', { window_id: windowId, ocr: true })
   const offPopup = await callTool('computer_popup', { action: 'list', pid: fixturePid })
   const offBatch = await callTool('computer_batch', { snapshot_id: 'x', dry_run: true, steps: [{ tool: 'computer_wait', args: { ms: 1 } }] })
-  ctx.check('默认 off 拒绝：visual/popup/batch 且零副作用',
+  await delay(150)
+  const afterOff = ctx.fixture.readState()
+  const unchanged = beforeOff && afterOff
+    && Number(beforeOff.changeClicks) === Number(afterOff.changeClicks)
+    && Number(beforeOff.safetyClicks) === Number(afterOff.safetyClicks)
+    && beforeOff.text === afterOff.text && Number(beforeOff.passwordLen) === Number(afterOff.passwordLen)
+  ctx.check('默认 off 拒绝：visual/popup/batch 且零副作用（fixture 状态不变）',
     offObs.ok === false && /\[visual_enhance_disabled\]/.test(offObs.result)
       && offPopup.ok === false && /\[visual_enhance_disabled\]/.test(offPopup.result)
-      && offBatch.ok === false && /\[batch_disabled\]/.test(offBatch.result),
-    `${String(offObs.result).slice(0, 40)} | ${String(offPopup.result).slice(0, 40)} | ${String(offBatch.result).slice(0, 40)}`)
+      && offBatch.ok === false && /\[batch_disabled\]/.test(offBatch.result) && unchanged,
+    `${String(offObs.result).slice(0, 40)} | ${String(offPopup.result).slice(0, 40)} | ${String(offBatch.result).slice(0, 40)} | unchanged=${unchanged}`)
   return { phase: name, ok: true }
 }

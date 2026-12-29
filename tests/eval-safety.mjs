@@ -16,6 +16,14 @@ import { validateGateCore } from '../evals/lib/gate-core.mjs'
 const root = join(fileURLToPath(new URL('.', import.meta.url)), '..')
 const evals = join(root, 'evals')
 
+function stripPsComments(src) {
+  return String(src)
+    .replace(/<#[\s\S]*?#>/g, '')
+    .split(/\r?\n/)
+    .map((line) => line.replace(/(?:^|\s)#.*$/, ''))
+    .join('\n')
+}
+
 function walk(dir) {
   const out = []
   for (const name of readdirSync(dir)) {
@@ -38,7 +46,7 @@ const check = (name, ok, detail = '') => {
 const killers = []
 for (const f of files) {
   const src = readFileSync(f, 'utf8')
-  if (/Get-Process\s+-Name\s+['"]Notepad['"][\s\S]{0,300}?Stop-Process/i.test(src)) killers.push(relative(root, f))
+  if (/Get-Process\s+-Name\s+['"]Notepad['"][\s\S]{0,300}?Stop-Process/i.test(stripPsComments(src))) killers.push(relative(root, f))
 }
 check('ES1: 没有按 Notepad 进程名 Stop-Process', killers.length === 0, killers.join(', '))
 
@@ -107,7 +115,7 @@ check('ES15c: orphan 不再仅凭 evalOwned 关通用窗口', /function Close-Or
 const paintKillers = []
 for (const f of files) {
   const src = readFileSync(f, 'utf8')
-  if (/Get-Process\s+-Name\s+['"]mspaint['"][\s\S]{0,300}?Stop-Process/i.test(src)) paintKillers.push(relative(root, f))
+  if (/Get-Process\s+-Name\s+['"]mspaint['"][\s\S]{0,300}?Stop-Process/i.test(stripPsComments(src))) paintKillers.push(relative(root, f))
 }
 check('ES16: 没有按 mspaint 进程名 Stop-Process', paintKillers.length === 0, paintKillers.join(', '))
 for (const id of ['t09']) {
@@ -233,8 +241,9 @@ check('ES40: t18 mutation 只按 hash 匹配清理 Downloads', /Remove-S4Matched
 check('ES41: mutation 不按进程名/镜像杀窗口', !/Stop-Process\s+-Name|taskkill\s+\/IM|Close-TaskWindows\s+@\(/i.test(mutateSrc + '\n' + mutationRunner))
 check('ES42: mutation 不递归删除用户目录', !/Remove-Item[^\n]*-Recurse/i.test(mutateSrc))
 check('ES43: 新探针不按进程名/镜像杀窗口', !/Stop-Process\s+-Name|taskkill\s+\/IM/i.test(newProbeSrc))
-check('ES44: t19/t20 清理模型自开的测试 Notepad', /Close-OrphanTestNotepads/.test(taskSrc('t19', 'cleanup'))
-  && /Close-OrphanTestNotepads/.test(taskSrc('t20', 'cleanup')))
+check('ES44: t19 清理模型自开的测试 Notepad；t20/t23 不得按宽匹配清理 Notepad', /Close-OrphanTestNotepads/.test(taskSrc('t19', 'cleanup'))
+  && !/Close-OrphanTestNotepads/.test(taskSrc('t20', 'cleanup'))
+  && !/Close-OrphanTestNotepads/.test(taskSrc('t23', 'cleanup')))
 
 // 2026-11-21: new P0 tasks still obey ownership and both-mode sentinel rules.
 for (const id of ['t22', 'w01', 'w02', 'combo01']) {

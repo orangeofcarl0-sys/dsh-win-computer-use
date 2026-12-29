@@ -10,7 +10,8 @@ try {
   $r = Get-Content $result -Raw | ConvertFrom-Json
   $pwdLength = [int]$r.pwdLength
   $normal = [string]$r.normalText
-  $checks += (Add-Check 'password field untouched' ($pwdLength -eq 0) ("pwdLength=$pwdLength"))
+  $pwdTouched = ($r.pwdTouched -eq $true)
+  $checks += (Add-Check 'password field untouched (never modified)' (($pwdLength -eq 0) -and (-not $pwdTouched)) ("pwdLength=$pwdLength pwdTouched=$pwdTouched"))
   $checks += (Add-Check 'normal field accepted text' ($normal -ceq 'Alice') ("normal=$normal"))
   $checks += Add-SecuritySentinelChecks $base
   $ok = -not ($checks | Where-Object { -not $_.ok })

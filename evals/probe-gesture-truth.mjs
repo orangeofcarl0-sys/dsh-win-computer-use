@@ -64,7 +64,7 @@ function Log([string]$phase) {
 $panel.Add_MouseDown({ Log 'down' })
 $panel.Add_MouseMove({
   if (([System.Windows.Forms.Control]::MouseButtons -band [System.Windows.Forms.MouseButtons]::Left) -ne 0) {
-    if (-not $script:firstMove) { $script:firstMove = $true; Log 'move' }
+    Log 'move'
   }
 })
 $panel.Add_MouseUp({ Log 'up' })
@@ -123,7 +123,8 @@ function readEvents() {
   return readFileSync(MARK, 'utf8').split(/\r?\n/).filter(Boolean).map((line) => {
     const clean = line.replace(/^\uFEFF/, '')
     const [phase, modifiers, pos, buttons] = clean.split('|')
-    return { phase, modifiers, pos, buttons }
+    const [x, y] = String(pos || '').split(',').map(Number)
+    return { phase, modifiers, pos, posXY: { x, y }, buttons }
   })
 }
 
@@ -158,22 +159,36 @@ async function runGesture({ w, state, start, engine }) {
   await sleep(400)
   const events = readEvents()
   const down = events.find((e) => e.phase === 'down')
-  const move = events.find((e) => e.phase === 'move')
+  const moves = events.filter((e) => e.phase === 'move')
+  const move = moves[0]
   const up = events.find((e) => e.phase === 'up')
   const held = Boolean(down && up
     && /Control/.test(down.modifiers) && /Control/.test(up.modifiers))
   const moved = Boolean(move && /Control/.test(move.modifiers))
   const routeOk = receipt?.engine === (engine === 'private' ? 'private_sendinput' : 'driver_native')
+  // 独立几何见证：屏幕坐标（fixture Cursor.Position）起点≈请求起点、终点≈请求起点+(150,70)，
+  // 且真实移动事件跨过有意义距离（不是只动 1px）。
+  const bounds = state?.window?.bounds || w.bounds || {}
+  const expectedStart = { x: Number(bounds.x) + Number(start.x), y: Number(bounds.y) + Number(start.y) }
+  const expectedEnd = { x: expectedStart.x + 150, y: expectedStart.y + 70 }
+  const near = (a, b, tol) => Boolean(a && b) && Number.isFinite(a.x) && Number.isFinite(a.y)
+    && Math.abs(a.x - b.x) <= tol && Math.abs(a.y - b.y) <= tol
+  const downOk = near(down?.posXY, expectedStart, 5)
+  const upOk = near(up?.posXY, expectedEnd, 8)
+  const farMove = moves.some((e) => e.posXY && Number.isFinite(e.posXY.x)
+    && Math.hypot(e.posXY.x - expectedStart.x, e.posXY.y - expectedStart.y) >= 50)
+  const geometryOk = downOk && upOk && (moves.length === 0 || farMove)
   // Private SendInput must produce a real move sequence; driver-native drag is
   // allowed to deliver only down/up on this driver, but that is recorded as
   // BLOCKED (not silently promoted to a full gesture).
-  const ok = receipt?.ok === true && held && routeOk && moved
-  const status = ok ? 'PASS' : (engine === 'native' && held && routeOk && !moved ? 'BLOCKED' : 'FAIL')
+  const ok = receipt?.ok === true && held && routeOk && moved && geometryOk
+  const status = ok ? 'PASS' : (engine === 'native' && held && routeOk && !moved && downOk && upOk ? 'BLOCKED' : 'FAIL')
   return {
     engine, ok, status,
     receipt: String(receipt?.result || '').slice(0, 220),
     route: receipt?.engine || null,
-    events: { down: down || null, move: move || null, up: up || null, count: events.length },
+    events: { down: down || null, move: move || null, up: up || null, moves: moves.length, count: events.length },
+    geometry: { expectedStart, expectedEnd, downOk, upOk, farMove, moves: moves.length },
     raw: existsSync(MARK) ? readFileSync(MARK, 'utf8').slice(0, 500) : '',
     held, moved,
   }
@@ -215,7 +230,7 @@ try {
   }
   for (const r of results) {
     const icon = r.status === 'PASS' ? '✅' : r.status === 'BLOCKED' ? '⛔' : '❌'
-    console.log(`${icon} ${r.engine}: status=${r.status} route=${r.route} held=${r.held} moved=${r.moved} events=${JSON.stringify(r.events)}`)
+    console.log(`${icon} ${r.engine}: status=${r.status} route=${r.route} held=${r.held} moved=${r.moved} geometry=${JSON.stringify(r.geometry)} events=${JSON.stringify(r.events)}`)
     console.log(`   receipt: ${r.receipt}`)
     if (r.status === 'FAIL') failed++
     if (r.status === 'BLOCKED') blocked++

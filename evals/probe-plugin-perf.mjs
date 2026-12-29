@@ -22,7 +22,8 @@
  * 退出：0 全部 PASS 且清理完成；1 有 FAIL/清理失败/致命错误（默认 ENV 也非零）；
  *       --strict-env：FAIL→1、仅 ENV→2。
  */
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -141,11 +142,19 @@ async function withFixture(ctx, kind, fn) {
   } finally {
     const closeRes = await fx.close()
     ctx.cleanup.fixtures.push({ kind, title: fx.title, ...closeRes })
-    if (!closeRes.closed) ctx.cleanup.cleanupFailures++
+    if (!closeRes.closed || closeRes.forcedExactPid || closeRes.hwndAlive) ctx.cleanup.cleanupFailures++
   }
 }
 
 const pluginHandle = (fx) => `pid:${fx.state.pid}`
+function frameFileHash(path) {
+  try {
+    if (typeof path !== 'string' || !path || !existsSync(path)) return null
+    const st = statSync(path)
+    if (!st.isFile() || st.size <= 0) return null
+    return createHash('sha256').update(readFileSync(path)).digest('hex').slice(0, 24)
+  } catch { return null }
+}
 
 async function observeAx(plugin, fx, extra = {}) {
   return plugin.callTool('screen_observe', { window: fx.title, ...extra })
@@ -195,14 +204,20 @@ const CASES = {
     return withFixture(ctx, 'wpf', async (fx) => {
       const r = await observeAx(plugin, fx, { mode: 'native' })
       const v = r.value || {}
-      const image = v.image || v.screenshotFile || (Array.isArray(v.images) ? v.images[0] : null)
-      const ok = r.ok === true && Boolean(image || /native|截图|image/i.test(String(v.result || '')))
+      const image = v.image || null
+      const imageBytes = Number(image?.bytes ?? image?.size ?? (v.bytes ?? 0)) || 0
+      const fileOk = typeof v.screenshotFile === 'string' && v.screenshotFile
+        && existsSync(v.screenshotFile) && statSync(v.screenshotFile).size > 0
+      const hasBytes = imageBytes > 0 || fileOk
+      const ok = r.ok === true && hasBytes
       return result(ok, r.ms, {
         mode: v.effectiveMode ?? v.mode ?? null,
         hasImage: Boolean(image),
+        imageBytes,
         screenshotFile: Boolean(v.screenshotFile),
+        fileOk,
         elements: Array.isArray(v.elements) ? v.elements.length : 0,
-      }, { textChars: String(v.result || '').length }, errText(r))
+      }, { textChars: String(v.result || '').length }, errText(r) || (!ok ? 'native observe returned no image bytes/file' : ''))
     })
   },
 
@@ -265,6 +280,7 @@ const CASES = {
       if (!obs.ok || !inputEl) {
         return result(false, performance.now() - t0, { observeOk: obs.ok, foundInput: Boolean(inputEl) }, { stage: 'observe' }, errText(obs) || 'Input not found')
       }
+      const stBefore = fx.readState()
       const click = await plugin.callTool('computer_click', { element: inputEl.index, snapshot_id: obs.value.snapshotId })
       const type = await plugin.callTool('computer_type', { text: 'BG-OK' })
       const key = await plugin.callTool('computer_key', { key: 'a' })
@@ -273,12 +289,13 @@ const CASES = {
       await delay(350)
       const st = fx.readState()
       const typeOk = String(st?.text || '').includes('BG-OK')
-      const keyOk = Number(st?.keyEvents || 0) >= 1
+      const keyDelta = Number(st?.keyEvents || 0) - Number(stBefore?.keyEvents ?? 0)
+      const keyOk = keyDelta === 1 && /^A$/i.test(String(st?.lastKey || ''))
       return result(click.ok && type.ok && key.ok && typeOk && keyOk, ms, {
-        typeOk, keyOk, text: st?.text, keyEvents: st?.keyEvents, lastKey: st?.lastKey,
+        typeOk, keyOk, keyDelta, text: st?.text, keyEvents: st?.keyEvents, lastKey: st?.lastKey,
       }, {
         observeMs: obs.ms, clickMs: click.ms, typeMs: type.ms, keyMs: key.ms,
-      }, errText(click) || errText(type) || errText(key) || (!typeOk ? 'text not observed' : (!keyOk ? 'key event not observed' : '')))
+      }, errText(click) || errText(type) || errText(key) || (!typeOk ? 'text not observed' : (!keyOk ? `key event mismatch (delta=${keyDelta}, lastKey=${st?.lastKey})` : '')))
     })
   },
 
@@ -299,13 +316,16 @@ const CASES = {
       await fx.waitState((s) => s.clicks >= 1, 5000)
       await delay(400)
       const st = fx.readState()
-      const oracleOk = st?.clicks === 1
+      const posOk = Number(st?.clickMeDowns) === 1
+        && Math.abs(Number(st?.clickMePos1X) - 60) <= 10 && Math.abs(Number(st?.clickMePos1Y) - 16) <= 10
+      const oracleOk = st?.clicks === 1 && posOk
       return result(act.ok && click.ok && oracleOk, ms, {
-        clicks: st?.clicks, expectedClicks: 1, relX, relY,
+        clicks: st?.clicks, expectedClicks: 1, relX, relY, posOk,
+        clickDowns: st?.clickMeDowns, clickPos: [st?.clickMePos1X, st?.clickMePos1Y],
       }, {
         observeMs: obs.ms, activateMs: act.ms, clickMs: click.ms,
         clickResult: click.ok ? click.value?.result : undefined,
-      }, errText(act) || errText(click) || (!oracleOk ? `clicks=${st?.clicks}` : ''))
+      }, errText(act) || errText(click) || (!oracleOk ? (!posOk ? `click position off center (${st?.clickMePos1X},${st?.clickMePos1Y})` : `clicks=${st?.clicks}`) : ''))
     })
   },
 
@@ -314,7 +334,10 @@ const CASES = {
       const r = await plugin.cua('getState', { appHandle: pluginHandle(fx), windowId: fx.state.hwnd })
       const v = r.value || {}
       const tree = String(v.tree || '')
-      const ok = r.ok === true && Boolean(v.snapshotId) && /Input/.test(tree) && /Submit/.test(tree)
+      const els = Array.isArray(v.elements) ? v.elements : []
+      const hasName = (n) => els.some((e) => String(e.label || e.name || '') === n)
+        || new RegExp('(?:automationId|name|Label)="' + n + '"|"label":\\s*"' + n + '"').test(tree)
+      const ok = r.ok === true && Boolean(v.snapshotId) && hasName('Input') && hasName('Submit')
       return result(ok, r.ms, {
         snapshotId: Boolean(v.snapshotId), treeChars: tree.length,
         elements: Array.isArray(v.elements) ? v.elements.length : 0,
@@ -434,7 +457,8 @@ const CASES = {
     }
   },
 
-  // 同窗口二次 native 观察：imageDedup=auto 仅在同字节帧时跳过附件；帧变化时必须重新附图片。
+  // 同窗口三次 native 观察：未变帧（r1/r2）按 imageDedup=auto 跳过附件；修改文本改变画面后（r3）
+  // 必须重新附图片且 hash 变化。mutated/独立文件 hash 见证防止"常量 hash 跳过新帧"的假通过。
   async observe_repeat_image(plugin, ctx) {
     return withFixture(ctx, 'wpf', async (fx) => {
       await delay(300) // 等窗口首帧/焦点渲染稳定，避免把正常画面差异误判成去重失效
@@ -449,21 +473,58 @@ const CASES = {
       const firstHash = typeof v1.imageHash === 'string' && v1.imageHash ? v1.imageHash : null
       const secondHash = typeof v2.imageHash === 'string' && v2.imageHash ? v2.imageHash : null
       const identical = Boolean(firstHash && secondHash && firstHash === secondHash)
-      // auto: 同字节帧必须跳过且不带图；帧字节变化则必须重新带图。off: 永不跳过。
-      const ok = r1.ok === true && r2.ok === true && firstHasImage && Boolean(firstHash && secondHash)
-        && (auto ? (secondSkipped === identical && Boolean(secondHasImage) === !identical) : !secondSkipped && secondHasImage)
+      const fh1 = frameFileHash(v1.screenshotFile)
+      const fh2 = frameFileHash(v2.screenshotFile)
+      const independentRepeat = fh1 && fh2 ? (fh1 === fh2) : null
+      // 修改画面：对 Input 设值（独立状态 text 变化作为见证），随后 native 观察必须反映新帧。
+      const ax = await observeAx(plugin, fx)
+      const inputEl = pluginFindElement(ax.value, 'Input')
+      let mutated = false
+      let mutateError = ''
+      if (ax.ok && inputEl) {
+        const sv = await plugin.callTool('computer_set_value', { element: inputEl.index, snapshot_id: ax.value.snapshotId, value: 'FRAME-CHANGE-9' })
+        const stM = await fx.waitState((s) => s.text === 'FRAME-CHANGE-9', 4000)
+        mutated = sv.ok === true && stM?.text === 'FRAME-CHANGE-9'
+        if (!mutated) mutateError = errText(sv) || `setValue witness failed (text=${stM?.text})`
+      } else {
+        mutateError = errText(ax) || 'Input element not found for frame mutation'
+      }
+      const r3 = await observeAx(plugin, fx, { mode: 'native', force: true })
+      const v3 = r3.value || {}
+      const thirdSkipped = v3.imageSkipped === true
+      const thirdHasImage = Boolean(v3.image)
+      const thirdHash = typeof v3.imageHash === 'string' && v3.imageHash ? v3.imageHash : null
+      const fh3 = frameFileHash(v3.screenshotFile)
+      const hashChangedAfterMutation = Boolean(thirdHash && firstHash && thirdHash !== firstHash && (!secondHash || thirdHash !== secondHash))
+      const independentChanged = fh1 && fh3 ? fh1 !== fh3 : null
+      const pairRule = auto
+        ? (secondSkipped === identical && secondHasImage === !identical)
+        : (!secondSkipped && secondHasImage)
+      const thirdRule = auto
+        ? (!thirdSkipped && thirdHasImage)
+        : (!thirdSkipped && thirdHasImage)
+      const ok = r1.ok === true && r2.ok === true && r3.ok === true
+        && firstHasImage && Boolean(firstHash && secondHash && thirdHash)
+        && pairRule && mutated && hashChangedAfterMutation && independentChanged !== false
+        && thirdRule
       const detail = !auto
-        ? (secondSkipped ? 'imageDedup off but second frame skipped' : '')
-        : identical
-          ? (secondSkipped && !secondHasImage ? '' : 'imageDedup auto but identical frame was not skipped')
-          : (secondSkipped || !secondHasImage ? 'imageDedup auto skipped a changed frame' : '')
-      return result(ok, r1.ms + r2.ms, {
+        ? (secondSkipped || thirdSkipped ? 'imageDedup off but a frame was skipped' : '')
+        : (!mutated
+          ? mutateError || 'frame mutation witness failed'
+          : (!hashChangedAfterMutation
+            ? 'frame changed after setValue but imageHash did not change (stale/constant hash)'
+            : (independentChanged === false
+              ? 'independent screenshot bytes unchanged after frame mutation'
+              : (!pairRule ? 'imageDedup auto repeated-frame rule mismatch' : (!thirdRule ? 'imageDedup auto skipped changed frame' : '')))))
+      return result(ok, r1.ms + r2.ms + r3.ms, {
         imageDedup: plugin.config?.imageDedup || 'off',
         firstHasImage, secondSkipped, secondHasImage, identical,
-        firstHash, secondHash,
-        firstImageBytes: v1.image?.bytes ?? null, secondImageBytes: v2.image?.bytes ?? null,
-        firstChars: String(v1.result || '').length, secondChars: String(v2.result || '').length,
-      }, { firstMs: r1.ms, secondMs: r2.ms }, errText(r1) || errText(r2) || detail)
+        firstHash, secondHash, thirdHash,
+        firstImageBytes: v1.image?.bytes ?? null, secondImageBytes: v2.image?.bytes ?? null, thirdImageBytes: v3.image?.bytes ?? null,
+        mutated, thirdSkipped, thirdHasImage, hashChangedAfterMutation,
+        fileHash: { first: fh1, second: fh2, third: fh3, independentRepeat, independentChanged },
+        firstChars: String(v1.result || '').length, secondChars: String(v2.result || '').length, thirdChars: String(v3.result || '').length,
+      }, { firstMs: r1.ms, secondMs: r2.ms, thirdMs: r3.ms, mutateMs: ax.ms }, errText(r1) || errText(r2) || errText(r3) || detail)
     })
   },
 

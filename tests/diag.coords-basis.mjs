@@ -32,4 +32,7 @@ const z = await cuaCall('zoom', { pid: np.pid, window_id: np.window_id, x1: 0, y
 console.log('zoom 200x150 ->', z.width + 'x' + z.height, '| 比例 =', (200 / z.width).toFixed(4))
 
 const { execFileSync } = await import('node:child_process')
-execFileSync('powershell', ['-NoProfile', '-Command', "Get-Process -Name Notepad -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue; 'ok'"], { stdio: 'ignore' })
+// 只关闭本次 launch_app 返回 PID 的进程；禁止按 Notepad 进程名误杀用户窗口。
+if (Number(launch?.pid) > 0) {
+  try { execFileSync('taskkill', ['/PID', String(launch.pid), '/T', '/F'], { stdio: 'ignore' }) } catch {}
+}

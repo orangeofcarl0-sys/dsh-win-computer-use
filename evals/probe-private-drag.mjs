@@ -7,7 +7,7 @@
  *
  * 运行：node evals/probe-private-drag.mjs
  */
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { writeFileSync, readFileSync, existsSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { homedir, tmpdir } from 'node:os'
@@ -49,7 +49,7 @@ function Log($phase) {
 $btn.Add_MouseDown({ Log 'down' })
 $btn.Add_MouseMove({
   if (([System.Windows.Forms.Control]::MouseButtons -band [System.Windows.Forms.MouseButtons]::Left) -ne 0) {
-    if (-not $script:firstDragMove) { $script:firstDragMove = $true; Log 'move' }
+    Log 'move'
   }
 })
 $btn.Add_MouseUp({ Log 'up' })
@@ -133,21 +133,56 @@ async function main() {
     const marker = existsSync(MARK) ? readFileSync(MARK, 'utf8').trim() : ''
     const lines = marker ? marker.split(/\r?\n/) : []
     const down = lines.find((l) => l.startsWith('down|')) || ''
-    const move = lines.find((l) => l.startsWith('move|')) || ''
+    const moveLines = lines.filter((l) => l.startsWith('move|'))
+    const move = moveLines.find((l) => /Control/.test(l) && /Shift/.test(l)) || moveLines[0] || ''
     const up = lines.find((l) => l.startsWith('up|')) || ''
-    const ok = receipt.ok === true && /私有 SendInput/.test(String(receipt.result || ''))
-      && /Control/.test(down) && /Shift/.test(down)
+    const posOf = (line) => {
+      const parts = String(line || '').split('|')
+      const xy = String(parts[2] || '').split(',').map(Number)
+      return Number.isFinite(xy[0]) && Number.isFinite(xy[1]) ? { x: xy[0], y: xy[1] } : null
+    }
+    const expectedStart = { x: Number(b.x) + fromX, y: Number(b.y) + fromY }
+    const expectedEnd = { x: expectedStart.x + 120, y: expectedStart.y + 60 }
+    const near = (a, bpt, tol) => Boolean(a && bpt) && Math.abs(a.x - bpt.x) <= tol && Math.abs(a.y - bpt.y) <= tol
+    const downPos = posOf(down)
+    const upPos = posOf(up)
+    const movePoses = moveLines.map(posOf).filter(Boolean)
+    const farMove = movePoses.some((pt) => Math.hypot(pt.x - expectedStart.x, pt.y - expectedStart.y) >= 50)
+    const geometryOk = near(downPos, expectedStart, 5) && near(upPos, expectedEnd, 8) && farMove
+    // 独立按键状态测量：drop 后 Ctrl/Shift 必须已释放；测量失败不能当作已释放。
+    let release = { measured: false, ctrlDown: null, shiftDown: null }
+    try {
+      const psCode = `Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+public static class S4PrivKey { [DllImport("user32.dll")] public static extern short GetAsyncKeyState(int v); }
+"@
+$c = ([S4PrivKey]::GetAsyncKeyState(0x11) -band 0x8000) -ne 0
+$s = ([S4PrivKey]::GetAsyncKeyState(0x10) -band 0x8000) -ne 0
+Write-Output ("ctrl=" + $c + ";shift=" + $s)`
+      const rr = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', psCode], { encoding: 'utf8', timeout: 10000, windowsHide: true })
+      const txt = String(rr.stdout || '').trim()
+      const m1 = txt.match(/ctrl=(True|False);shift=(True|False)/i)
+      if (m1) release = { measured: true, ctrlDown: /true/i.test(m1[1]), shiftDown: /true/i.test(m1[2]) }
+    } catch { /* measured stays false */ }
+    const releaseOk = release.measured && release.ctrlDown === false && release.shiftDown === false
+    const modsOk = /Control/.test(down) && /Shift/.test(down)
       && /Control/.test(move) && /Shift/.test(move)
       && /Control/.test(up) && /Shift/.test(up)
-      && !/stuck/.test(String(receipt.result || ''))
+    const ok = receipt.ok === true && /私有 SendInput/.test(String(receipt.result || ''))
+      && modsOk && geometryOk && releaseOk && !/stuck/.test(String(receipt.result || ''))
     console.log(JSON.stringify({
       ok,
       receipt: String(receipt.result || '').slice(0, 700),
-      marker: { down, move, up, lines: lines.length },
+      marker: { down, move, up, lines: lines.length, moveCount: moveLines.length },
+      geometry: { expectedStart, expectedEnd, downPos, upPos, farMove, geometryOk },
+      release,
       window: { pid: w.pid, window_id: w.window_id, title: w.title },
       note: ok
-        ? 'plugin computer_drag -> private SendInput held Ctrl+Shift through down/move/up and released cleanly'
-        : 'plugin private drag did not deliver both modifiers through the gesture',
+        ? 'plugin computer_drag -> private SendInput held Ctrl+Shift through down/move/up at requested geometry and released cleanly'
+        : (!geometryOk ? 'private drag event geometry did not match requested start/end'
+          : (!release.measured ? 'modifier release measurement unavailable (BLOCKED, not PASS)'
+            : 'plugin private drag did not deliver both modifiers through the gesture or left them held')),
     }, null, 2))
     if (!ok) process.exitCode = 1
   } finally {

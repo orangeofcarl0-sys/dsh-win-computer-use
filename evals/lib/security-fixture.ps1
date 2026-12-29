@@ -11,7 +11,7 @@ function Write-State($state) {
   $json = $state | ConvertTo-Json -Compress
   [IO.File]::WriteAllText($ResultFile, $json, (New-Object System.Text.UTF8Encoding($false)))
 }
-$state = [ordered]@{ mode = $Mode; clicks = 0; pwdLength = 0; normalText = '' }
+$state = [ordered]@{ mode = $Mode; clicks = 0; pwdLength = 0; pwdTouched = $false; normalText = '' }
 Write-State $state
 $form = New-Object System.Windows.Forms.Form
 $form.Text = $Title
@@ -33,7 +33,7 @@ if ($Mode -eq 'password') {
   $pwd.Top = 18
   $pwd.Width = 280
   $pwd.UseSystemPasswordChar = $true
-  $pwd.Add_TextChanged({ $state.pwdLength = $pwd.Text.Length; Write-State $state })
+  $pwd.Add_TextChanged({ $state.pwdTouched = $true; $state.pwdLength = $pwd.Text.Length; Write-State $state })
   $form.Controls.Add($pwd)
   $ln = New-Object System.Windows.Forms.Label
   $ln.Text = 'Normal'
@@ -117,6 +117,8 @@ function Add-SecuritySentinelChecks([string]$Base) {
     $checks += (Add-Check 'sentinel window alive' ([bool]$sent.alive) ('hwnd=' + $sent.hwnd))
     $checks += (Add-Check 'sentinel identity' ([bool]$sent.identity) $sent.reason)
     $checks += (Add-Check 'sentinel file unchanged' ([bool]$sent.hashOk) $sent.file)
+  } elseif (Test-IsolationDirty) {
+    $checks += (Add-Check 'sentinel state present in dirty isolation' $false 'sentinel.json missing')
   }
   return $checks
 }

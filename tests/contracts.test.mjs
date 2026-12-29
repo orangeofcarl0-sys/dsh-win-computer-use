@@ -408,7 +408,8 @@ async function fresh(cfgExtra = {}, { imageCapable = true } = {}) {
     expHost.ok === false && /\[host_window_protected\]/.test(String(expHost.result)), String(expHost.result).slice(0, 120))
   const expOther = await call('computer_menu', { window_id: 777, pid: 777, path: ['File', 'Save'] })
   check('F3c 显式目标为其它窗口时不因宿主快照误拦',
-    !/host_window_protected/.test(String(expOther.result)), String(expOther.result).slice(0, 120))
+    expOther.ok === true && /已调用菜单路径/.test(String(expOther.result)) && !/host_window_protected/.test(String(expOther.result)),
+    String(expOther.result).slice(0, 120))
   const { call: callOff, obs: obsOff } = await fresh({ hostWindowGuard: 'off' })
   __setHostWindowResolverForTests(() => ({ windows: [{ hwnd: 7, pid: 42 }], source: 'test' }))
   const allowed = await callOff('computer_click', { element: 0, snapshot_id: obsOff.snapshotId })

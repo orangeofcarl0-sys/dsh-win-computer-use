@@ -164,7 +164,12 @@ function jsonLine(text) {
 const stateFile = join(work, 'explorer.json')
 function openExplorer() { return jsonLine(runPs(helperPath, ['open', sandbox, leaf, stateFile])) }
 function closeExplorer() { return jsonLine(runPs(helperPath, ['close', '', '', stateFile])) }
-const ctrlDown = () => runPs(keyPath) === '1'
+function ctrlDownState() {
+  const out = runPs(keyPath)
+  if (out === '1') return true
+  if (out === '0') return false
+  return null
+}
 
 async function waitFile(p, ms = 6000) {
   const deadline = Date.now() + ms
@@ -217,9 +222,10 @@ try {
 
   // 2) modifier released
   await delay(300)
-  const stuckKey = ctrlDown()
+  const stuckKey = ctrlDownState()
   const stuckReceipt = /未释放|stuck/i.test(String(copy?.result || ''))
-  pass('ctrl modifier released after drop', !stuckKey && !stuckReceipt, `keyDown=${stuckKey} receiptStuck=${stuckReceipt}`)
+  if (stuckKey === null) blocked('ctrl modifier released after drop', `key state measurement failed (tri-state unknown); receiptStuck=${stuckReceipt}`)
+  else pass('ctrl modifier released after drop', stuckKey === false && !stuckReceipt, `keyDown=${stuckKey} receiptStuck=${stuckReceipt}`)
 
   // 3) plain drag -> move (reopen Explorer so the view is fresh)
   const closed = closeExplorer()
@@ -386,10 +392,9 @@ async function runExcel(engine = 'native', withCtrl = true) {
       await delay(300)
       await call('screen_observe', { window_id: hwnd, mode: 'native' })
     }
+    const isExactA2 = (v) => String(v || '').replace(/\$/g, '').trim().toUpperCase() === 'A2'
     let sel = jsonLine(runPs(excelHelperPath, ['selection', '', '', '', String(hwnd)]))
-    let selOk = sel?.ok && (sel.cellSelected === true
-      || /(^|\$)[A-Z]*\$?2/i.test(String(sel.address || ''))
-      || /(^|\$)[A-Z]*\$?2/i.test(String(sel.focusedName || '')))
+    let selOk = sel?.ok && (isExactA2(sel.address) || isExactA2(sel.focusedName))
     if (!selOk && org) {
       // Element click may focus the formula bar instead of the cell; retry with
       // the measured A2 center before declaring selection unavailable.
@@ -399,9 +404,7 @@ async function runExcel(engine = 'native', withCtrl = true) {
       await delay(300)
       await call('screen_observe', { window_id: hwnd, mode: 'native' })
       sel = jsonLine(runPs(excelHelperPath, ['selection', '', '', '', String(hwnd)]))
-      selOk = sel?.ok && (sel.cellSelected === true
-        || /(^|\$)[A-Z]*\$?2/i.test(String(sel.address || ''))
-        || /(^|\$)[A-Z]*\$?2/i.test(String(sel.focusedName || '')))
+      selOk = sel?.ok && (isExactA2(sel.address) || isExactA2(sel.focusedName))
     }
     if (sel?.ok && selOk) pass(`${p}Excel A2 selected`, true, `address=${sel.address} cell=${sel.cellName} cellSelected=${sel.cellSelected} focused=${sel.focusedName}`)
     else record(`${p}Excel A2 selected`, 'BLOCKED', sel?.reason || `no A2 selection proof (${JSON.stringify(sel)})`)
@@ -471,8 +474,9 @@ async function runExcel(engine = 'native', withCtrl = true) {
         `requested=${engine} private=${privateRoute} native=${nativeRoute} result=${dragText.slice(0, 160)}`)
     }
     const curAfter = jsonLine(runPs(excelHelperPath, ['cursor', '', '', '', '0']))
-    pass(`${p}Excel Ctrl released`, curAfter?.ctrl !== true,
-      `ctrl=${curAfter?.ctrl} cursor=${curAfter?.x},${curAfter?.y}`)
+    if (typeof curAfter?.ctrl !== 'boolean') blocked(`${p}Excel Ctrl released`, `cursor probe unavailable: ${JSON.stringify(curAfter)}`)
+    else pass(`${p}Excel Ctrl released`, curAfter.ctrl === false,
+      `ctrl=${curAfter.ctrl} cursor=${curAfter?.x},${curAfter?.y}`)
     await delay(1200)
 
     // The private drag restores the pre-drag foreground; bring Excel back before

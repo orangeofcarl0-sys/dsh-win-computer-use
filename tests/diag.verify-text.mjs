@@ -47,6 +47,8 @@ for (const [name, expect] of shapes) {
     console.log(`verify[${name}] threw: ${String(e.message).slice(0, 100)}`)
   }
 }
-// 清理
+// 清理：只关闭本次启动并观察到的精确 PID（及其子进程）；禁止按 Notepad 进程名误杀。
 const { execFileSync } = await import('node:child_process')
-execFileSync('powershell', ['-NoProfile', '-Command', `Get-Process -Name Notepad -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -like '*${mark}*' } | Stop-Process -Force -ErrorAction SilentlyContinue; 'ok'`], { stdio: 'ignore' })
+if (Number(win?.pid) > 0) {
+  try { execFileSync('taskkill', ['/PID', String(win.pid), '/T', '/F'], { stdio: 'ignore' }) } catch {}
+}

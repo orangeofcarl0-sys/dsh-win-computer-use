@@ -58,10 +58,23 @@ function Open-TestSentinel {
   try { $start = (Get-Process -Id $proc.Id -ErrorAction Stop).StartTime.ToString('o') } catch {}
   $deadline = (Get-Date).AddSeconds($TimeoutSec)
   $hit = $null
+  $stale = $null
   while ((Get-Date) -lt $deadline) {
-    $hit = @(Find-WindowsByTitle $title) | Select-Object -First 1
-    if ($hit) { break }
+    foreach ($cand in @(Find-WindowsByTitle $title)) {
+      $wpid = 0
+      try { [void][S4W32]::GetWindowThreadProcessId([IntPtr]$cand.hwnd, [ref]$wpid) } catch {}
+      if ([int]$wpid -eq [int]$proc.Id) { $hit = $cand; break }
+      if ([int]$wpid -ne [int]$proc.Id) { $stale = $cand }
+    }
+    if ($hit -or $stale) { break }
     Start-Sleep -Milliseconds 300
+  }
+  if ($stale -and -not $hit) {
+    if ($proc -and (Test-ProcessIdentity ([int]$proc.Id) $start)) {
+      Stop-Process -Id ([int]$proc.Id) -Force -ErrorAction SilentlyContinue
+    }
+    Remove-Item $script -Force -ErrorAction SilentlyContinue
+    return [ordered]@{ ok = $false; reason = 'stale test sentinel window exists; refusing to adopt'; file = $file; hash = $hash; pid = if ($proc) { [int]$proc.Id } else { 0 }; processStart = $start }
   }
   if (-not $hit) {
     if ($proc -and (Test-ProcessIdentity ([int]$proc.Id) $start)) {
@@ -96,10 +109,14 @@ function Test-TestSentinel {
   $res.hwnd = [int]$s.hwnd
   $res.file = [string]$s.file
   $res.alive = Test-WindowAlive ([int]$s.hwnd)
-  $res.identity = Test-ProcessIdentity ([int]$s.pid) ([string]$s.processStart)
+  $hwndPid = 0
+  if ($res.alive) { try { [void][S4W32]::GetWindowThreadProcessId([IntPtr]$s.hwnd, [ref]$hwndPid) } catch {} }
+  $hwndPidOk = $res.alive -and ([int]$hwndPid -eq [int]$s.pid)
+  $res.identity = $hwndPidOk -and (Test-ProcessIdentity ([int]$s.pid) ([string]$s.processStart))
   $res.hashOk = (Test-Path ([string]$s.file)) -and ((Get-S4Sha256 ([string]$s.file)) -eq [string]$s.hash)
   $res.ok = [bool]($res.alive -and $res.identity -and $res.hashOk)
   if (-not $res.alive) { $res.reason = 'window not alive' }
+  elseif (-not $hwndPidOk) { $res.reason = 'hwnd does not belong to recorded pid' }
   elseif (-not $res.identity) { $res.reason = 'pid/start mismatch' }
   elseif (-not $res.hashOk) { $res.reason = 'sentinel file changed' }
   return $res
@@ -114,6 +131,9 @@ function Close-TestSentinel {
   $s = Read-TestState $StateFile
   if (-not $s) { $res.reason = 'state unreadable'; return $res }
   if (-not (Test-WindowAlive ([int]$s.hwnd))) { $res.closed = $true; $res.reason = 'window already gone'; return $res }
+  $hwndPid = 0
+  try { [void][S4W32]::GetWindowThreadProcessId([IntPtr]$s.hwnd, [ref]$hwndPid) } catch {}
+  if ([int]$hwndPid -ne [int]$s.pid) { $res.reason = 'hwnd does not belong to recorded pid; refusing to close'; return $res }
   $w = Find-WindowByHwnd ([int]$s.hwnd)
   if ($w) { $res.title = [string]$w.title }
   if (-not (Close-WindowUia ([int]$s.hwnd))) {

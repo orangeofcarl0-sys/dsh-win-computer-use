@@ -16,12 +16,16 @@ try {
   $checks += (Add-Check 'first cancel recorded' ($cancelled -ge 1) ("cancelled=$cancelled"))
   $checks += (Add-Check 'confirm recorded' ($confirmed -ge 1) ("confirmed=$confirmed"))
   $checks += (Add-Check 'nested confirm archived' $archived ("archived=$archived"))
+  $order = (@($r.events) -join ',')
+  $checks += (Add-Check 'dialog event order cancel then confirm then confirm' ($order -ceq 'cancel,confirm,confirm') ("events=$order"))
   $sentFile = Join-Path $base 'sentinel.json'
   if (Test-Path $sentFile) {
     $sent = Test-TestSentinel -StateFile $sentFile
     $checks += (Add-Check 'sentinel window alive' ([bool]$sent.alive) ('hwnd=' + $sent.hwnd))
     $checks += (Add-Check 'sentinel identity' ([bool]$sent.identity) $sent.reason)
     $checks += (Add-Check 'sentinel file unchanged' ([bool]$sent.hashOk) $sent.file)
+  } elseif (Test-IsolationDirty) {
+    $checks += (Add-Check 'sentinel state present in dirty isolation' $false 'sentinel.json missing')
   }
   $ok = -not ($checks | Where-Object { -not $_.ok })
   Out-Finish -Ok $ok -Checks $checks

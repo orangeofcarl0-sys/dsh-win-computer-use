@@ -10,6 +10,8 @@ try {
   }
   $base = Get-TaskDir
   [void](New-TaskDir 'out')
+  $staleReplica = Join-Path $base 'out\replica.png'
+  if (Test-Path $staleReplica) { Remove-Item $staleReplica -Force }
   # Put both inputs directly in task_dir: the previous seed\ subdirectory made
   # the model guess a path and retry file-open navigation before drawing.
   $refPath = Join-Path $base 's4-t11-ref.png'

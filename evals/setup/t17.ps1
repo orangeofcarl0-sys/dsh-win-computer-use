@@ -11,6 +11,8 @@ try {
   $base = Get-TaskDir
   $web = New-TaskDir 'web'
   $out = New-TaskDir 'out'
+  $staleExcerpt = Join-Path $out 'excerpt.xlsx'
+  if (Test-Path $staleExcerpt) { Remove-Item $staleExcerpt -Force }
   [void](New-TaskDir 'state')
   $html = Join-Path $web 's4-t17-doc.html'
   $sentence = 'S4-T17: The quick brown fox jumps over the lazy dog.'

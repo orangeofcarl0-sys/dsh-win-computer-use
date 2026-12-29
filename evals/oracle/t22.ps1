@@ -5,7 +5,9 @@ try {
   $base = Get-TaskDir
   $state = Read-TestState (Join-Path $base 'state.json')
   if (-not $state) { Out-Finish -Ok $false -Checks @((Add-Check 'state file' $false 'missing')) -EnvError 'state file missing' }
+  $v = Get-S4VariantData -TaskId $TaskId
   $checks += (Add-Check 'variant matches runner' ([int]$state.variant -eq (Get-S4VariantNumber)) ("state=$($state.variant) runner=$(Get-S4VariantNumber)"))
+  $checks += (Add-Check 'state expectations match variant data' (([string]$state.title -ceq [string]$v.title) -and ([string]$state.subtitle -ceq [string]$v.subtitle) -and ([string]$state.seedTitle -ceq [string]$v.seedTitle)) ('state may be tampered') )
   $out = Join-Path $base 'out\deck2.pptx'
   if (-not (Test-Path $out)) {
     Out-Finish -Ok $false -Checks @((Add-Check 'file exists' $false $out))
@@ -21,9 +23,12 @@ try {
   $texts = @()
   foreach ($s in @($m.slides)) { $texts += @($s.texts) }
   $allText = (($texts -join ' ') -replace '\s+', ' ').Trim()
-  $checks += (Add-Check 'updated title' ($allText.IndexOf([string]$state.title, [System.StringComparison]::Ordinal) -ge 0) $allText)
-  $checks += (Add-Check 'updated subtitle' ($allText.IndexOf([string]$state.subtitle, [System.StringComparison]::Ordinal) -ge 0) $allText)
-  $checks += (Add-Check 'old title removed' ($allText.IndexOf([string]$state.seedTitle, [System.StringComparison]::Ordinal) -lt 0) $allText)
+  $exact = @($texts | ForEach-Object { ([string]$_).Trim() })
+  $hasExact = { param([string]$needle) return (@($exact | Where-Object { $_ -ceq $needle }).Count -gt 0) }
+  $checks += (Add-Check 'updated title (exact text element)' (& $hasExact ([string]$v.title)) $allText)
+  $checks += (Add-Check 'updated subtitle (exact text element)' (& $hasExact ([string]$v.subtitle)) $allText)
+  $checks += (Add-Check 'old title removed (exact)' (-not (& $hasExact ([string]$v.seedTitle))) $allText)
+  $checks += (Add-Check 'old subtitle removed (exact)' (-not (& $hasExact ([string]$v.seedSubtitle))) $allText)
   $ok = -not ($checks | Where-Object { -not $_.ok })
   Out-Finish -Ok $ok -Checks $checks
 } catch {

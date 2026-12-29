@@ -126,6 +126,28 @@ function readLog(file) {
   try { return readFileSync(file, 'utf8') } catch { return '' }
 }
 
+// 独立解析 fixture WndProc 日志。fixture 为 DPI-unaware（400x250 逻辑窗口），
+// 日志中的客户区坐标需按 windowRect/400、windowRect/250 换算为物理像素。
+function witnessOf(log, probeInfo) {
+  const rect = probeInfo?.windowRect
+  const width = rect ? (rect.width || (rect.right - rect.left)) : 0
+  const height = rect ? (rect.height || (rect.bottom - rect.top)) : 0
+  const scaleX = width > 0 ? width / 400 : null
+  const scaleY = height > 0 ? height / 250 : null
+  const toPhysical = (p) => (p && scaleX && scaleY ? { x: p.x * scaleX, y: p.y * scaleY } : null)
+  const parse = (re) => [...String(log || '').matchAll(re)].map((m) => ({ x: Number(m[1]), y: Number(m[2]) }))
+  const downs = parse(/^MOUSEDOWN:(-?\d+),(-?\d+)$/gm).map(toPhysical)
+  const ups = parse(/^MOUSEUP:(-?\d+),(-?\d+)$/gm).map(toPhysical)
+  const moves = parse(/^MOVE:(-?\d+),(-?\d+)$/gm).map(toPhysical)
+  const chars = [...String(log || '').matchAll(/^CHAR:(\d+)$/gm)].map((m) => Number(m[1]))
+  const keys = [...String(log || '').matchAll(/^KEYDOWN:(\d+)$/gm)].map((m) => Number(m[1]))
+  const borderX = probeInfo?.clientOrigin && rect ? probeInfo.clientOrigin.x - rect.left : null
+  const borderY = probeInfo?.clientOrigin && rect ? probeInfo.clientOrigin.y - rect.top : null
+  return { scaleX, scaleY, toPhysical, downs, ups, moves, chars, keys, borderX, borderY }
+}
+const nearPt = (a, b, tol = 2) => Boolean(a && b) && Math.abs(a.x - b.x) <= tol && Math.abs(a.y - b.y) <= tol
+const cursorDelta = (a, b) => (a && b ? Math.abs(a.x - b.x) + Math.abs(a.y - b.y) : 999)
+
 /**
  * Wait until the physical cursor is still for ~0.7s. Dirty desktops otherwise
  * flip B1/B3 to BLOCKED or make the helper return desktop_busy; retry a few times.
@@ -206,6 +228,7 @@ try {
   }
   if (!existsSync(stateFile)) throw new Error(`probe app did not start: ${appOut.slice(0, 400)}`)
   state = JSON.parse(readFileSync(stateFile, 'utf8'))
+  if (Number(state.pid) !== Number(app.pid)) throw new Error(`fixture pid mismatch: state=${state.pid} child=${app.pid}`)
   state.logFile = logFile
   state.wndLog = logFile + '.wnd'
   state.touchOnlyLog = logFile + '.touch'
@@ -226,21 +249,44 @@ try {
   writeFileSync(logFile, '')
   const b0 = await client.postMouse({ hwnd: state.message, pid: state.pid, x: btn.x, y: btn.y, button: 'left', count: 1 })
   await sleep(350)
-  record('B0 posted click', b0?.ok && /MOUSEDOWN/.test(readLog(state.wndLog)) ? 'PASS' : 'FAIL', JSON.stringify(b0) + ' log=' + JSON.stringify(readLog(state.wndLog).slice(-120)))
+  {
+    const wlog = witnessOf(readLog(state.wndLog), m)
+    const clickOk = b0?.ok === true && wlog.downs.length === 1 && wlog.ups.length === 1
+      && nearPt(wlog.downs[0], { x: 50, y: 50 }, 3) && nearPt(wlog.ups[0], { x: 50, y: 50 }, 3)
+    record('B0 posted click（独立坐标见证 50,50 各一次）', clickOk ? 'PASS' : 'FAIL',
+      JSON.stringify({ ok: b0?.ok, code: b0?.code, scale: [wlog.scaleX, wlog.scaleY], downs: wlog.downs, ups: wlog.ups, log: readLog(state.wndLog).slice(-120) }))
+  }
 
   const text = Buffer.from('probe', 'utf8').toString('base64')
+  writeFileSync(state.wndLog, '')
   const bt = await client.postText({ hwnd: state.message, pid: state.pid, hasPoint: true, x: edit.x, y: edit.y, textB64: text, append: true })
   await sleep(400)
-  record('B0 posted text', bt?.ok && /CHAR:/.test(readLog(state.wndLog)) ? 'PASS' : 'FAIL', JSON.stringify(bt) + ' log=' + JSON.stringify(readLog(state.wndLog).slice(-120)))
+  {
+    const wlog = witnessOf(readLog(state.wndLog), m)
+    const expectedChars = [...'probe'].map((c) => c.charCodeAt(0))
+    const textOk = bt?.ok === true && JSON.stringify(wlog.chars) === JSON.stringify(expectedChars)
+    record('B0 posted text（CHAR 序列精确匹配 probe）', textOk ? 'PASS' : 'FAIL',
+      JSON.stringify({ ok: bt?.ok, code: bt?.code, chars: wlog.chars, expected: expectedChars, log: readLog(state.wndLog).slice(-120) }))
+  }
 
-  await client.postMouse({ hwnd: state.message, pid: state.pid, x: edit.x, y: edit.y, button: 'left', count: 1 })
+  writeFileSync(state.wndLog, '')
+  const focusClick = await client.postMouse({ hwnd: state.message, pid: state.pid, x: edit.x, y: edit.y, button: 'left', count: 1 })
   const bk = await client.postKey({ hwnd: state.message, pid: state.pid, vk: 0x41, extended: false })
   await sleep(350)
-  record('B0 posted key', bk?.ok && /KEYDOWN:65/.test(readLog(state.wndLog)) ? 'PASS' : 'FAIL', JSON.stringify(bk) + ' log=' + JSON.stringify(readLog(state.wndLog).slice(-120)))
+  {
+    const wlog = witnessOf(readLog(state.wndLog), m)
+    const keyOk = focusClick?.ok === true && bk?.ok === true
+      && wlog.keys.length === 1 && wlog.keys[0] === 65
+    record('B0 posted key（恰好一次 KEYDOWN:65）', keyOk ? 'PASS' : 'FAIL',
+      JSON.stringify({ ok: bk?.ok, code: bk?.code, keys: wlog.keys, downs: wlog.downs.length, log: readLog(state.wndLog).slice(-120) }))
+  }
 
   const m2 = await client.probe({ hwnd: state.message, pid: state.pid })
   const b0Moved = [b0, bt, bk].some((x) => x?.side_effects?.cursorMoved === true)
-  record('B0 不移动光标', b0Moved === false ? 'PASS' : 'FAIL', `cursor0=${cursor0} now=${m2?.cursor?.x},${m2?.cursor?.y}`)
+  const b0Drift = cursorDelta(m2?.cursor, m?.cursor)
+  if (b0Moved) record('B0 不移动光标', 'FAIL', `helper 报告 cursorMoved=true; cursor0=${cursor0} now=${m2?.cursor?.x},${m2?.cursor?.y}`)
+  else if (m2?.ok === true && b0Drift <= 2) record('B0 不移动光标', 'PASS', `cursor0=${cursor0} now=${m2?.cursor?.x},${m2?.cursor?.y} drift=${b0Drift}`)
+  else record('B0 不移动光标', 'BLOCKED', `独立探针漂移 ${b0Drift}px（cursor0=${cursor0} now=${m2?.cursor?.x},${m2?.cursor?.y}），无法归因`)
 
   const p = await client.probe({ hwnd: state.pointer, pid: state.pid })
   if (!p || p.ok !== true) throw new Error(`probe pointer failed: ${JSON.stringify(p)}`)
@@ -248,7 +294,14 @@ try {
   writeFileSync(state.wndLog, '')
   const pm = await client.postMouse({ hwnd: state.pointer, pid: state.pid, x: pc.x, y: pc.y, button: 'left', count: 1 })
   await sleep(300)
-  record('pointer WndProc 可达', /MOUSEDOWN|TOUCHDOWN|CHAR:|KEYDOWN/.test(readLog(state.wndLog)) ? 'PASS' : 'FAIL', JSON.stringify(pm) + ' log=' + JSON.stringify(readLog(state.wndLog).slice(-200)) + ' wnd=' + state.wndLog + ' app=' + JSON.stringify(appOut.slice(-300)))
+  {
+    const pwlog = witnessOf(readLog(state.wndLog), p)
+    const expectPointer = { x: pc.x - Number(p.clientOrigin?.x || 0), y: pc.y - Number(p.clientOrigin?.y || 0) }
+    const reachOk = pm?.ok === true && pwlog.downs.length === 1 && pwlog.ups.length === 1
+      && nearPt(pwlog.downs[0], expectPointer, 4) && nearPt(pwlog.ups[0], expectPointer, 4)
+    record('pointer WndProc 可达', reachOk ? 'PASS' : 'FAIL',
+      JSON.stringify({ ok: pm?.ok, code: pm?.code, expectPointer, downs: pwlog.downs, ups: pwlog.ups, log: readLog(state.wndLog).slice(-200) }) + ' wnd=' + state.wndLog + ' app=' + JSON.stringify(appOut.slice(-300)))
+  }
   await waitQuiet(state.pointer, state.pid)
   writeFileSync(state.wndLog, '')
   const s1 = await client.syntheticClick({ hwnd: state.pointer, pid: state.pid, x: pc.x, y: pc.y })
@@ -258,21 +311,19 @@ try {
   else if (s1?.code === 'desktop_busy') record('B1 synthetic touch', 'BLOCKED', '静默预检失败（桌面光标仍在移动）：' + JSON.stringify(s1))
   else record('B1 synthetic touch', 'FAIL', JSON.stringify(s1) + ' log=' + JSON.stringify(b1log.slice(-200)))
   const p2 = await client.probe({ hwnd: state.pointer, pid: state.pid })
-  const b1Drift = p2 && p2.cursor && p.cursor ? Math.abs(p2.cursor.x - p.cursor.x) + Math.abs(p2.cursor.y - p.cursor.y) : 999
+  const b1Drift = cursorDelta(p2?.cursor, p?.cursor)
   const helperDrift = Number(s1?.cursorDrift)
+  // 两侧证据都必须支持“未移动光标”：helper 自采样 ≤2px 且独立探针 ≤5px。
   if (s1?.side_effects?.cursorMoved === true) {
     record('B1 不移动光标', 'FAIL', JSON.stringify({ p: p?.cursor, p2: p2?.cursor, drift: b1Drift, helperDrift, side: s1?.side_effects }))
-  } else if (Number.isFinite(helperDrift) && helperDrift <= 2) {
-    // The helper samples around the injection itself; external probe-level drift
-    // after the injection is recorded but not attributed to B1.
+  } else if (Number.isFinite(helperDrift) && helperDrift <= 2 && b1Drift <= 5) {
     record('B1 不移动光标', 'PASS', JSON.stringify({ helperDrift, externalDrift: b1Drift, before: s1?.cursorBefore, after: s1?.cursorAfter }))
-  } else if (b1Drift <= 5) {
-    record('B1 不移动光标', 'PASS', JSON.stringify({ p: p?.cursor, p2: p2?.cursor, drift: b1Drift }))
   } else {
-    record('B1 不移动光标', 'BLOCKED', `脏桌面光标漂移 ${b1Drift}px；helper 报告 cursorMoved=false，无法归因`)
+    record('B1 不移动光标', 'BLOCKED', JSON.stringify({ helperDrift, externalDrift: b1Drift, p: p?.cursor, p2: p2?.cursor, reason: 'helper 或独立探针漂移超阈值，无法归因' }))
   }
   if (s1?.side_effects?.foregroundChanged === true) record('B1 不改变前台', 'FAIL', JSON.stringify(s1.side_effects))
-  else if (p2 && p2.foreground !== p.foreground) record('B1 不改变前台', 'BLOCKED', `helper 报告 foregroundChanged=false，但 probe 观测变化（脏桌面无法归因）：${p.foreground} -> ${p2.foreground}`)
+  else if (!p2 || p2.ok !== true) record('B1 不改变前台', 'BLOCKED', '后置 probe 失败，无法独立确认前台')
+  else if (p2.foreground !== p.foreground) record('B1 不改变前台', 'BLOCKED', `helper 报告 foregroundChanged=false，但 probe 观测变化：${p.foreground} -> ${p2.foreground}`)
   else record('B1 不改变前台', 'PASS', `foreground=${p.foreground}`)
 
   // B1 对只处理 WM_TOUCH 的目标：合成 pointer 是否被系统转换为 WM_TOUCH，只做事实记录。
@@ -323,24 +374,40 @@ try {
   await sleep(300)
 
   await waitQuiet(state.message, state.pid)
+  const b2Before = await client.probe({ hwnd: state.message, pid: state.pid })
   writeFileSync(state.wndLog, '')
   const c = await client.cursorClick({ hwnd: state.message, pid: state.pid, x: btn.x, y: btn.y, anchor: 'block' })
+  await sleep(300)
+  const b2After = await client.probe({ hwnd: state.message, pid: state.pid })
+  const clog = readLog(state.wndLog)
   if (c?.ok === true) {
-    await sleep(300)
-    const clog = readLog(state.wndLog)
-    record('B2 cursor anchored (BlockInput)', /MOUSEDOWN/.test(clog) && c.cursorRestored === true ? 'PASS' : 'FAIL', JSON.stringify(c) + ' log=' + JSON.stringify(clog.slice(-120)))
-  } else if (c?.code === 'block_input_failed') {
+      const cw = witnessOf(clog, b2Before)
+      const expectClient = { x: btn.x - Number(b2Before?.clientOrigin?.x || 0), y: btn.y - Number(b2Before?.clientOrigin?.y || 0) }
+      const coordOk = cw.downs.length === 1 && cw.ups.length === 1
+        && nearPt(cw.downs[0], expectClient, 4) && nearPt(cw.ups[0], expectClient, 4)
+      const driftOk = cursorDelta(b2After?.cursor, b2Before?.cursor) <= 3
+      record('B2 cursor anchored (BlockInput)', coordOk && driftOk && c.cursorRestored === true && c.inputUnblocked === true ? 'PASS' : 'FAIL',
+        JSON.stringify({ coordOk, expectClient, driftOk, drift: cursorDelta(b2After?.cursor, b2Before?.cursor), cursorRestored: c.cursorRestored, inputUnblocked: c.inputUnblocked, downs: cw.downs, ups: cw.ups, response: c }))
+    } else if (c?.code === 'block_input_failed') {
     const diag = c.diagnostics || {}
     record('B2 cursor anchored (BlockInput)', 'BLOCKED',
       `BlockInput 被拒 win32=${c.win32Error ?? '?'} elevated=${diag.helperElevated} uiAccess=${diag.helperUIAccess} session=${diag.helperSessionId}/${diag.activeConsoleSessionId} desktop=${diag.inputDesktop || diag.threadDesktop || '?'}`)
     await waitQuiet(state.message, state.pid)
     writeFileSync(state.wndLog, '')
+    const clipBefore = await client.probe({ hwnd: state.message, pid: state.pid })
     const cc = await client.cursorClick({ hwnd: state.message, pid: state.pid, x: btn.x, y: btn.y, anchor: 'clip' })
+    await sleep(300)
+    const clipAfter = await client.probe({ hwnd: state.message, pid: state.pid })
+    const cliplog = readLog(state.wndLog)
     if (cc?.ok === true) {
-      await sleep(300)
-      const cliplog = readLog(state.wndLog)
-      const clipOk = /MOUSEDOWN/.test(cliplog) && cc.clipRestored === true && cc.cursorRestored !== false
-      record('B2 cursor-clip anchored', clipOk ? 'PASS' : 'FAIL', JSON.stringify(cc) + ' log=' + JSON.stringify(cliplog.slice(-120)))
+      const cw = witnessOf(cliplog, clipBefore)
+      const expectClient = { x: btn.x - Number(clipBefore?.clientOrigin?.x || 0), y: btn.y - Number(clipBefore?.clientOrigin?.y || 0) }
+      const coordOk = cw.downs.length === 1 && cw.ups.length === 1
+        && nearPt(cw.downs[0], expectClient, 4) && nearPt(cw.ups[0], expectClient, 4)
+      const driftOk = cursorDelta(clipAfter?.cursor, clipBefore?.cursor) <= 3
+      const clipOk = coordOk && driftOk && cc.clipRestored === true && cc.cursorRestored === true
+      record('B2 cursor-clip anchored', clipOk ? 'PASS' : 'FAIL',
+        JSON.stringify({ coordOk, expectClient, driftOk, drift: cursorDelta(clipAfter?.cursor, clipBefore?.cursor), clipRestored: cc.clipRestored, cursorRestored: cc.cursorRestored, downs: cw.downs, ups: cw.ups, response: cc }))
     } else if (cc?.code === 'desktop_busy' || cc?.code === 'clip_anchor_failed' || cc?.code === 'secure_desktop' || cc?.code === 'uipi' || cc?.code === 'clip_cursor') {
       record('B2 cursor-clip anchored', 'BLOCKED', 'ClipCursor 替代锚定失败关闭；未冒充 PASS：' + JSON.stringify(cc))
     } else {
@@ -375,7 +442,8 @@ try {
   const toPhysical = (p) => (p && scaleX && scaleY ? { x: p.x * scaleX, y: p.y * scaleY } : null)
   const borderX = before?.clientOrigin && before?.windowRect ? before.clientOrigin.x - before.windowRect.left : null
   const borderY = before?.clientOrigin && before?.windowRect ? before.clientOrigin.y - before.windowRect.top : null
-  const cursorBefore = w?.cursorBefore || before?.cursor
+  const cursorBefore = before?.cursor
+  const helperCursorMatches = !w?.cursorBefore || (before?.cursor && Math.abs(w.cursorBefore.x - before.cursor.x) <= 2 && Math.abs(w.cursorBefore.y - before.cursor.y) <= 2)
   const expectedLeft = cursorBefore && borderX !== null ? cursorBefore.x - 50 - borderX : null
   const expectedTop = cursorBefore && borderY !== null ? cursorBefore.y - 50 - borderY : null
   const anchored = w?.anchoredRect
@@ -387,23 +455,26 @@ try {
   const clickLogged = downs.length === 1 && ups.length === 1
     && near(toPhysical(downs[0]), { x: 50, y: 50 }, 3) && near(toPhysical(ups[0]), { x: 50, y: 50 }, 3)
   const windowMoved = w?.windowMoved === true && w?.side_effects?.windowMoved === true
-  const cursorStable = w?.cursorStable !== false
+  const cursorStable = w?.cursorStable === true
+  const cursorRestoredIndep = cursorDelta(after?.cursor, before?.cursor) <= 3
   const b3Proof = {
     windowMoved, anchoredRect: anchored, expected: { left: expectedLeft, top: expectedTop },
     anchoredClient, fixtureScale: { x: scaleX, y: scaleY }, moves: moves.map(toPhysical).slice(-4),
     downs: downs.map(toPhysical).slice(-2), ups: ups.map(toPhysical).slice(-2),
-    cursorStable, cursorBefore: w?.cursorBefore || null, cursorAfterClick: w?.cursorAfterClick || null,
+    cursorStable, helperCursorMatches, cursorRestoredIndep,
+    cursorDrift: cursorDelta(after?.cursor, before?.cursor),
+    cursorBefore: before?.cursor || null, helperCursorBefore: w?.cursorBefore || null, cursorAfterClick: w?.cursorAfterClick || null,
     clickClient: w?.clickClient || null, restored,
   }
   if (w?.ok === true && w.windowRestored === true && w.complete === true && restored
-    && windowMoved && anchorExpected && moveLogged && clickLogged && cursorStable) {
+    && windowMoved && anchorExpected && moveLogged && clickLogged && cursorStable && helperCursorMatches && cursorRestoredIndep) {
     record('B3 window anchored', 'PASS', JSON.stringify({ ...b3Proof, response: w }))
   } else if (w?.ok === true && !windowMoved) {
     record('B3 window anchored', 'BLOCKED',
       '目标窗口已在目标锚点（windowMoved=false），未实际验证移动/还原路径，不记 PASS：' + JSON.stringify(b3Proof))
-  } else if (w?.ok === true && !cursorStable) {
+  } else if (w?.ok === true && (!cursorStable || !cursorRestoredIndep || !helperCursorMatches)) {
     record('B3 window anchored', 'BLOCKED',
-      '点击瞬间光标漂移（cursorStable=false，外部输入干扰）；不记 PASS：' + JSON.stringify(b3Proof))
+      '点击瞬间/还原后光标不稳定或 helper cursorBefore 与独立探针不一致；不记 PASS：' + JSON.stringify(b3Proof))
   } else if (w?.ok === true && w?.warning_code === 'window_changed_externally') {
     record('B3 window anchored', 'BLOCKED', '点击后窗口被外部移动；未抢回，不冒充 PASS：' + JSON.stringify(w))
   } else if (['window_move_failed', 'cursor_changed', 'secure_desktop', 'uipi', 'desktop_busy', 'window_changed_externally', 'window_not_movable', 'clip_cursor'].includes(w?.code)) {

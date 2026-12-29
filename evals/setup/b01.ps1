@@ -6,6 +6,7 @@ try {
   $web = New-TaskDir 'web'
   $out = New-TaskDir 'out'
   $result = Join-Path $out 'result.json'
+  if (Test-Path $result) { Remove-Item $result -Force }
   $srv = Start-TestFormServer -Root $web -ResultFile $result -StateFile (Join-Path $base 'server.json') -Mode 'tabs'
   $checks += (Add-Check 'local tabs server' ([bool]$srv.ok) ("port=$($srv.port) reason=$($srv.reason)"))
   if (-not $srv.ok) { Out-Finish -Ok $false -Checks $checks -Kind 'setup' -EnvError ('tabs server unavailable: ' + $srv.reason) }

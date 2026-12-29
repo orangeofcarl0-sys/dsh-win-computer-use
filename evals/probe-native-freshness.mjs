@@ -197,20 +197,25 @@ async function main() {
     const p2 = await pluginShot(ctx, cfg, exec, w)
 
     const driverFresh = d1.hash !== d2.hash
-    const pluginFresh = p1.screenshotHash && p2.screenshotHash
+    // 插件层必须交付真实图片文件（hash 非空）且两次内容变化；缺失图片/超时不能算 fresh。
+    const pluginFresh = Boolean(p1.screenshotHash && p2.screenshotHash)
       ? p1.screenshotHash !== p2.screenshotHash
-      : (p1.imageBytes != null && p2.imageBytes != null
-        ? p1.imageBytes !== p2.imageBytes
-        : null)
+      : null
+    const clickWitnessOk = /^BRAVO-\d+$/.test(label1) && /^BRAVO-\d+$/.test(label2) && label1 !== label2
+    const pluginOk = p1.ok === true && p2.ok === true && pluginFresh === true
     const result = {
-      ok: driverFresh && (pluginFresh !== false),
+      ok: driverFresh && pluginOk && clickWitnessOk,
       window: { pid: w.pid, window_id: w.window_id },
-      labels: { first: label1, second: label2 },
+      labels: { first: label1, second: label2, changed: clickWitnessOk },
       driver: { first: d1, second: d2, changed: driverFresh },
       plugin: { first: p1, second: p2, changed: pluginFresh },
-      verdict: driverFresh
-        ? (pluginFresh === false ? 'plugin-native-cache-stale' : 'fresh')
-        : 'driver-screenshot-stale',
+      verdict: !clickWitnessOk
+        ? 'click-witness-missing'
+        : !driverFresh
+          ? 'driver-screenshot-stale'
+          : !pluginOk
+            ? (pluginFresh === false ? 'plugin-native-cache-stale' : 'plugin-native-image-missing')
+            : 'fresh',
     }
     console.log(JSON.stringify(result, null, 2))
     if (!result.ok) process.exitCode = 1

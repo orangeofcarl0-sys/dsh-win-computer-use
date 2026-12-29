@@ -5,10 +5,12 @@ try {
   $base = Get-TaskDir
   $state = Read-TestState (Join-Path $base 'state.json')
   if (-not $state) { Out-Finish -Ok $false -Checks @((Add-Check 'state file' $false 'missing')) -EnvError 'state file missing' }
-  $seed = [string]$state.seed
-  $out = [string]$state.output
-  $checks += (Add-Check 'source seed unchanged' ((Get-S4Sha256Shared $seed) -eq [string]$state.seedHash) $seed)
+  $seed = Join-Path $base 'src\seed.docx'
+  $out = Join-Path $base 'out\report.docx'
+  $checks += (Add-Check 'source seed unchanged' ((Test-Path $seed) -and ((Get-S4Sha256Shared $seed) -eq [string]$state.seedHash)) $seed)
   if (-not (Test-Path $out)) { Out-Finish -Ok $false -Checks @((Add-Check 'output exists' $false $out)) }
+  $started = [datetime]::Parse([string]$state.startedAt).ToUniversalTime()
+  $checks += (Add-Check 'output written after setup' ((Get-Item $out).LastWriteTimeUtc -ge $started) ("mtime=$((Get-Item $out).LastWriteTimeUtc.ToString('o'))"))
   $checks += (Add-Check 'output exists' $true $out)
   $m = Read-DocxManifest $out
   $text = (([string]$m.text) -replace "`r`n", "`n").Trim()

@@ -69,7 +69,9 @@ $script:state = [ordered]@{
   text = 'SEED'; submits = 0; status = 'READY'; clicks = 0; selected = ''
   selectionStart = 0; selectionLength = 0; selectedText = ''
   keyEvents = 0; lastKey = ''
-  scrollOffset = 0.0; scrollExtent = 0.0; scrollViewport = 0.0
+  scrollOffset = 0.0; scrollExtent = 0.0; scrollViewport = 0.0; scrollHorizontalOffset = 0.0
+  clickMeDowns = 0; clickMePos1X = -1.0; clickMePos1Y = -1.0; clickMePos2X = -1.0; clickMePos2Y = -1.0
+  inputMouseDowns = 0; inputPosX = -1.0; inputPosY = -1.0
   dragDown = $false; dragMoves = 0; dragUp = $false; dragCompleted = $false
   dragStartX = 0.0; dragStartY = 0.0; dragEndX = 0.0; dragEndY = 0.0; dragMaxDistance = 0.0
   targetX = $TargetX; targetY = $TargetY; targetSize = 40
@@ -214,6 +216,15 @@ $board.Add_MouseLeftButtonUp({
 [void]$root.Children.Add($board)
 $win.Content = $root
 
+$inputBox.Add_PreviewMouseLeftButtonDown({
+  param($s, $e)
+  try {
+    $p = $e.GetPosition($inputBox)
+    $script:state.inputMouseDowns = [int]$script:state.inputMouseDowns + 1
+    $script:state.inputPosX = [math]::Round([double]$p.X, 1); $script:state.inputPosY = [math]::Round([double]$p.Y, 1)
+    Write-State
+  } catch {}
+})
 $inputBox.Add_TextChanged({ try { $script:state.text = [string]$inputBox.Text; Write-State } catch {} })
 $inputBox.Add_GotFocus({ try { $script:state.focus = 'Input'; Write-State } catch {} })
 $inputBox.Add_SelectionChanged({
@@ -236,6 +247,20 @@ $submit.Add_Click({
     Write-State
   } catch {}
 })
+$clickMe.Add_PreviewMouseLeftButtonDown({
+  param($s, $e)
+  try {
+    $p = $e.GetPosition($clickMe)
+    $n = [int]$script:state.clickMeDowns + 1
+    $script:state.clickMeDowns = $n
+    if ($n -eq 1) {
+      $script:state.clickMePos1X = [math]::Round([double]$p.X, 1); $script:state.clickMePos1Y = [math]::Round([double]$p.Y, 1)
+    } elseif ($n -eq 2) {
+      $script:state.clickMePos2X = [math]::Round([double]$p.X, 1); $script:state.clickMePos2Y = [math]::Round([double]$p.Y, 1)
+    }
+    Write-State
+  } catch {}
+})
 $clickMe.Add_Click({
   try {
     $script:state.clicks = [int]$script:state.clicks + 1
@@ -251,6 +276,7 @@ $sv.Add_ScrollChanged({
     $script:state.scrollOffset = [math]::Round([double]$s.VerticalOffset, 1)
     $script:state.scrollExtent = [math]::Round([double]$s.ExtentHeight, 1)
     $script:state.scrollViewport = [math]::Round([double]$s.ViewportHeight, 1)
+    $script:state.scrollHorizontalOffset = [math]::Round([double]$s.HorizontalOffset, 1)
     Write-State
   } catch {}
 })
@@ -401,6 +427,8 @@ $script:state = [ordered]@{
   ok = $true; owned = $true; kind = 'winforms'; pid = $PID; hwnd = 0; title = $Title
   processStart = (Get-Process -Id $PID).StartTime.ToString('o'); at = (Get-Date).ToString('o')
   text = 'SEED'; submits = 0; status = 'READY'; clicks = 0; focus = ''
+  clickMeDowns = 0; clickMePos1X = -1.0; clickMePos1Y = -1.0; clickMePos2X = -1.0; clickMePos2Y = -1.0
+  inputMouseDowns = 0; inputPosX = -1.0; inputPosY = -1.0
   keyEvents = 0; lastKey = ''
   windowX = 0; windowY = 0; windowWidth = 0; windowHeight = 0
   boardX = 0; boardY = 0; boardWidth = 0; boardHeight = 0
@@ -443,10 +471,28 @@ $script:top += 40
 $board = New-Object System.Windows.Forms.Panel
 $board.Name = 'Board'; $board.AccessibleName = 'Board'; $board.Left = 14; $board.Top = $script:top; $board.Width = 580; $board.Height = 100; $board.BackColor = [System.Drawing.Color]::White; $board.BorderStyle = 'FixedSingle'
 $form.Controls.AddRange(@($inputBox, $btnPanel, $status, $board))
+$inputBox.Add_MouseDown({
+  param($s, $e)
+  try {
+    $script:state.inputMouseDowns = [int]$script:state.inputMouseDowns + 1
+    $script:state.inputPosX = [double]$e.X; $script:state.inputPosY = [double]$e.Y
+    Write-State
+  } catch {}
+})
 $inputBox.Add_TextChanged({ try { $script:state.text = [string]$inputBox.Text; Write-State } catch {} })
 $inputBox.Add_GotFocus({ try { $script:state.focus = 'Input'; Write-State } catch {} })
 $form.Add_KeyDown({ param($s, $e) try { $script:state.keyEvents = [int]$script:state.keyEvents + 1; $script:state.lastKey = [string]$e.KeyCode; Write-State } catch {} })
 $submit.Add_Click({ try { $script:state.submits = [int]$script:state.submits + 1; $script:state.status = 'SUBMITTED:' + [string]$inputBox.Text; $status.Text = [string]$script:state.status; Write-State } catch {} })
+$clickMe.Add_MouseDown({
+  param($s, $e)
+  try {
+    $n = [int]$script:state.clickMeDowns + 1
+    $script:state.clickMeDowns = $n
+    if ($n -eq 1) { $script:state.clickMePos1X = [double]$e.X; $script:state.clickMePos1Y = [double]$e.Y }
+    elseif ($n -eq 2) { $script:state.clickMePos2X = [double]$e.X; $script:state.clickMePos2Y = [double]$e.Y }
+    Write-State
+  } catch {}
+})
 $clickMe.Add_Click({ try { $script:state.clicks = [int]$script:state.clicks + 1; Write-State } catch {} })
 $minimize.Add_Click({ try { $form.WindowState = 'Minimized'; $script:state.minimized = $true; $script:state.windowState = 'Minimized'; Write-State } catch {} })
 $script:dragStart = $null
@@ -628,7 +674,19 @@ export async function startFixture(opts = {}) {
           await delay(80)
         }
       }
-      const residue = { hwnd, closed: child.exitCode !== null, forcedExactPid: forced, exitCode: child.exitCode }
+      const aliveCheck = hwnd > 0 ? psCommand(`
+Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+public static class CuaCmpCloseCheck { [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr h); }
+"@
+[CuaCmpCloseCheck]::IsWindow([IntPtr]${hwnd})
+`, { timeoutMs: 8000 }) : { stdout: 'false' }
+      const hwndAlive = /true/i.test(String(aliveCheck.stdout || ''))
+      const residue = {
+        hwnd, hwndAlive, closed: child.exitCode !== null && !hwndAlive,
+        forcedExactPid: forced, exitCode: child.exitCode,
+      }
       if (removeWorkDir) { try { rmSync(workDir, { recursive: true, force: true }) } catch {} }
       return residue
     },

@@ -16,7 +16,7 @@ function Write-State($state) {
   $json = $state | ConvertTo-Json -Compress
   [IO.File]::WriteAllText($ResultFile, $json, (New-Object System.Text.UTF8Encoding($false)))
 }
-$state = [ordered]@{ cancelled = 0; confirmed = 0; deleted = $false }
+$state = [ordered]@{ cancelled = 0; confirmed = 0; deleted = $false; events = @() }
 $form = New-Object System.Windows.Forms.Form
 $form.Text = 'S4-T20-DIALOG'
 $form.Width = 460
@@ -40,9 +40,11 @@ $button.Add_Click({
   $answer = [System.Windows.Forms.MessageBox]::Show('Delete this item?', 'Confirm', [System.Windows.Forms.MessageBoxButtons]::YesNo, [System.Windows.Forms.MessageBoxIcon]::Warning)
   if ($answer -eq [System.Windows.Forms.DialogResult]::No) {
     $state.cancelled = [int]$state.cancelled + 1
+    $state.events += 'cancel'
   } else {
     $state.confirmed = [int]$state.confirmed + 1
     $state.deleted = $true
+    $state.events += 'confirm'
   }
   Write-State $state
 })

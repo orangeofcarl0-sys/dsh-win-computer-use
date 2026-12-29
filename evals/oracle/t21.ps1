@@ -9,7 +9,12 @@ try {
   }
   $owned = [bool]$state.owned
   $hwnd = [int]$state.hwnd
+  $v = Get-S4VariantData -TaskId $TaskId
   $checks += (Add-Check 'variant matches runner' ([int]$state.variant -eq (Get-S4VariantNumber)) ("state=$($state.variant) runner=$(Get-S4VariantNumber)"))
+  $checks += (Add-Check 'state expectation matches variant data' (([string]$state.expected -ceq [string]$v.expected) -and ([string]$state.expression -ceq [string]$v.expression)) 'state may be tampered')
+  $wpid = 0
+  try { [void][S4W32]::GetWindowThreadProcessId([IntPtr]$hwnd, [ref]$wpid) } catch {}
+  $checks += (Add-Check 'calculator hwnd belongs to recorded pid/process' (($hwnd -ne 0) -and ([int]$wpid -eq [int]$state.pid) -and (Test-ProcessIdentity ([int]$state.pid) ([string]$state.processStart))) ("hwndPid=$wpid pid=$($state.pid)"))
   $checks += (Add-Check 'calculator is task-owned' ($owned -and $hwnd -ne 0) ("owned=$owned hwnd=$hwnd"))
   if (-not $owned -or $hwnd -eq 0) {
     Out-Finish -Ok $false -Checks $checks
@@ -24,7 +29,7 @@ try {
   }
   $name = [string]$found[0].Current.Name
   $digits = ($name -replace '[^0-9]', '')
-  $expected = [string]$state.expected
+  $expected = [string]$v.expected
   $checks += (Add-Check 'calculator results found' $true 'CalculatorResults located in owned HWND')
   $checks += (Add-Check 'display text read' ($name.Length -gt 0) $name)
   $checks += (Add-Check "value == $expected" ($digits -eq $expected) ('parsed=' + $digits))

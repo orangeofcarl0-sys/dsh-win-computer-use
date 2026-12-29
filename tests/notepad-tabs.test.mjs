@@ -32,7 +32,23 @@ if (r.status !== 0) { console.error('❌ notepad-tabs exit', r.status, r.stderr 
 const lines = String(r.stdout || '').split(/\r?\n/).filter((l) => l.trim().startsWith('['))
 let rows = null
 try { rows = JSON.parse(lines[lines.length - 1]) } catch {}
-if (!Array.isArray(rows) || rows.length === 0) { console.error('❌ notepad-tabs: no JSON output', r.stdout, r.stderr); process.exit(1) }
+const expectedNames = [
+  'exact-one', 'extra-user-tab', 'modified-test-tab', 'unknown-suffix', 'two-expected', 'count-mismatch',
+  'allowed-final-rename', 'allowed-other-tab', 'allowed-count-mismatch', 'tabstate-clear-only-test',
+]
+if (!Array.isArray(rows)) { console.error('❌ notepad-tabs: no JSON output', r.stdout, r.stderr); process.exit(1) }
+const names = rows.map((row) => row?.name)
+const missingCases = expectedNames.filter((n) => !names.includes(n))
+const extraCases = names.filter((n) => !expectedNames.includes(n))
+if (missingCases.length || extraCases.length || rows.length !== expectedNames.length) {
+  console.error('❌ notepad-tabs: case set mismatch', JSON.stringify({ missingCases, extraCases, got: names }))
+  process.exit(1)
+}
+if (!rows.every((row) => typeof row.expected === 'boolean' && typeof row.actual === 'boolean')
+  || rows.filter((row) => row.expected === true).length !== 4 || rows.filter((row) => row.expected === false).length !== 6) {
+  console.error('❌ notepad-tabs: expected truth table malformed', JSON.stringify(rows.map((x) => [x.name, x.expected, x.actual])))
+  process.exit(1)
+}
 
 let failures = 0
 for (const row of rows) {

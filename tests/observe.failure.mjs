@@ -84,7 +84,8 @@ async function fresh() {
     await call('screen_observe', { window: '42', mode: 'ax' })
     const o = await call('screen_observe', { window: '42', mode: 'ax' })
     const c = await call('computer_click', { element: 0 })
-    check('O3: 桌面降级仍返回观察结果', o.ok === true && /desktop|桌面|visualOnly|原生/.test(o.result || ''), String(o.result || '').slice(0, 120))
+    check('O3: 桌面降级仍返回观察结果', o.ok === true && o.mode === 'desktop-visual' && o.visualOnly === true,
+      JSON.stringify({ ok: o.ok, mode: o.mode, visualOnly: o.visualOnly, result: String(o.result || '').slice(0, 100) }))
     check('O4: 桌面降级后旧快照失效', c.ok === false && /快照|snapshot_missing/.test(c.result || ''), c.result)
   } finally {
     delete process.env.CUA_THROW_STATE

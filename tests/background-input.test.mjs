@@ -155,11 +155,13 @@ try {
   {
     r = await fresh()
     const c = await r.call('computer_click', { x: 10, y: 20 })
-    check('A1: background click 命中插件通道', bg.state.clickCalls.length === 1
+    check('A1: background click 命中插件通道（坐标/目标/无 foreground）', bg.state.clickCalls.length === 1
       && bg.state.clickCalls[0].tool === 'click'
       && bg.state.clickCalls[0].target.pid === 42
       && bg.state.clickCalls[0].target.windowId === 200
-      && driver.state.deliverCalls.length === 0, c.result)
+      && bg.state.clickCalls[0].target.x === 10 && bg.state.clickCalls[0].target.y === 20
+      && bg.state.clickCalls[0].args?.foreground !== true
+      && driver.state.deliverCalls.length === 0, JSON.stringify({ result: c.result, target: bg.state.clickCalls[0]?.target }))
     check('A2: click 回执含后台消息/未验证，快照已消费', c.ok === true
       && /后台消息/.test(c.result || '') && /未验证/.test(c.result || '')
       && snapMod.isConsumed() === true, c.result)
@@ -188,8 +190,10 @@ try {
     r = await fresh()
     const t = await r.call('computer_type', { text: 'abc' })
     const k = await r.call('computer_key', { key: 'return' })
-    check('D1: type 命中插件通道', bg.state.typeCalls.length === 1
-      && /后台消息/.test(t.result || '') && /输入未验证/.test(t.result || ''), t.result)
+    check('D1: type 命中插件通道（文本/目标透传）', bg.state.typeCalls.length === 1
+      && bg.state.typeCalls[0].args?.text === 'abc'
+      && bg.state.typeCalls[0].target?.pid === 42 && bg.state.typeCalls[0].target?.windowId === 200
+      && /后台消息/.test(t.result || '') && /输入未验证/.test(t.result || ''), JSON.stringify({ result: t.result, call: bg.state.typeCalls[0] }))
     check('D2: key 命中插件通道', bg.state.keyCalls.length === 1
       && /后台消息/.test(k.result || ''), k.result)
     driver.state.deliverCalls.length = 0

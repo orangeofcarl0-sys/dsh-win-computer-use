@@ -36,7 +36,9 @@ const ELEMENTS = [
   { element_index: 0, element_token: 'tok-0', role: 'Edit', label: 'body', value: 'hello', frame: { x: 120, y: 150, w: 300, h: 30 }, enabled: true },
   { element_index: 1, element_token: 'tok-1', role: 'Button', label: 'Save', frame: { x: 120, y: 200, w: 60, h: 24 }, enabled: true },
 ]
+export const calls = []
 export async function cuaCall(tool, args = {}) {
+  calls.push({ tool, args: { ...args } })
   if (tool === 'check_permissions') return { elevated: false, integrity_level: 'Medium', uia: true, postmessage: true }
   if (tool === 'list_windows') return { windows: [WINDOW] }
   if (tool === 'get_window_state') return {
@@ -55,6 +57,7 @@ const plugin = await loadPlugin(work)
 const pluginMod = await import(pathToFileURL(join(work, 'index.js')).href)
 const { check, state } = makeChecks()
 const dispatcher = await import(pathToFileURL(join(work, 'lib', 'dispatcher.js')).href)
+const driverMod = await import(pathToFileURL(join(work, 'lib', 'cua.js')).href)
 
 const cfgOf = (mode) => ({
   ttlMs: 60000, maxElements: 120, observeDedup: 'off', verboseReceipts: false,
@@ -117,8 +120,13 @@ function session(mode) {
   r = await s.call('computer_do', { action: 'call', tool: 'no_such_tool', args: {} })
   check('A10 未知工具给可用清单', r.ok === false && /未知工具/.test(r.result) && /computer_click/.test(r.result), String(r.result).slice(0, 70))
 
+  const clickCallsBefore = driverMod.calls.filter((c) => c.tool === 'click').length
   r = await s.call('computer_do', { action: 'call', tool: 'computer_click', args: {} })
-  check('A11 隐藏工具参数校验生效', r.ok === false && /computer_click/.test(r.result), String(r.result).slice(0, 70))
+  const clickCallsAfter = driverMod.calls.filter((c) => c.tool === 'click').length
+  check('A11 隐藏工具参数校验生效（零驱动派发）',
+    r.ok === false && /computer_click/.test(r.result) && /(必须提供|element|x\/y|参数)/.test(r.result)
+      && clickCallsAfter === clickCallsBefore,
+    JSON.stringify({ result: String(r.result).slice(0, 100), clickCallsBefore, clickCallsAfter }))
 
   r = await s.call('computer_do', { action: 'call', tool: 'computer_stop', args: {} })
   check('A12 dispatcher 调用 stop 成功', r.ok === true && /computer_stop/.test(r.result), String(r.result).slice(0, 70))

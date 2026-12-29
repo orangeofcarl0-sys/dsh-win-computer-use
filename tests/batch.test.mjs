@@ -169,21 +169,21 @@ async function fresh(cfgExtra = {}) {
   const frozen = await call('computer_batch', { snapshot_id: obs.snapshotId, dry_run: true, steps: frozenSteps })
   check('B2b 冻结步骤对象不被改写（真实宿主 schema 冻结）', frozen.ok === true, String(frozen.result).slice(0, 90))
 
-  for (const [label, steps] of [
-    ['禁用工具 screen_observe', [{ tool: 'screen_observe', args: { window_id: 7 } }]],
-    ['禁用工具 computer_do', [{ tool: 'computer_do', args: { action: 'status' } }]],
-    ['不存在元素', [{ tool: 'computer_click', args: { element: 99 } }]],
-    ['越界坐标', [{ tool: 'computer_click', args: { x: 900, y: 5 } }]],
-    ['未知参数', [{ tool: 'computer_click', args: { element: 0, bogus: 1 } }]],
-    ['wait 缺 ms', [{ tool: 'computer_wait', args: {} }]],
-    ['步骤内 snapshot_id 不一致', [{ tool: 'computer_click', args: { element: 0, snapshot_id: 'other' } }]],
-    ['空 steps', []],
+  for (const [label, steps, expectedRe] of [
+    ['禁用工具 screen_observe', [{ tool: 'screen_observe', args: { window_id: 7 } }], /invalid arguments: "steps\[0\]\.tool" must be one of/],
+    ['禁用工具 computer_do', [{ tool: 'computer_do', args: { action: 'status' } }], /invalid arguments: "steps\[0\]\.tool" must be one of/],
+    ['不存在元素', [{ tool: 'computer_click', args: { element: 99 } }], /\[batch_invalid_step\].*不在当前快照/],
+    ['越界坐标', [{ tool: 'computer_click', args: { x: 900, y: 5 } }], /\[batch_invalid_step\].*超出快照截图范围/],
+    ['未知参数', [{ tool: 'computer_click', args: { element: 0, bogus: 1 } }], /\[batch_invalid_step\].*未知参数.*bogus/],
+    ['wait 缺 ms', [{ tool: 'computer_wait', args: {} }], /\[batch_invalid_step\].*computer_wait\.ms 必须是/],
+    ['步骤内 snapshot_id 不一致', [{ tool: 'computer_click', args: { element: 0, snapshot_id: 'other' } }], /\[batch_invalid_step\].*snapshot_id 与批次不一致/],
+    ['空 steps', [], /steps 必须是 1-24 个步骤的数组/],
   ]) {
     let r
     try { r = await call('computer_batch', { snapshot_id: obs.snapshotId, dry_run: true, steps }) } catch (err) {
       r = { ok: false, result: String(err?.message || err) }
     }
-    check(`B3 非法步骤拒绝（${label}）`, r.ok === false && /batch_invalid_step|snapshot_id|steps|must be one of/.test(r.result), String(r.result).slice(0, 110))
+    check(`B3 非法步骤拒绝（${label}）`, r.ok === false && expectedRe.test(String(r.result || '')), String(r.result).slice(0, 110))
   }
   const mismatch = await call('computer_batch', { snapshot_id: 'not-current', dry_run: true, steps: [{ tool: 'computer_wait', args: { ms: 1 } }] })
   check('B4 snapshot_id 不匹配拒绝', mismatch.ok === false && /snapshot_mismatch/.test(mismatch.result), String(mismatch.result).slice(0, 100))

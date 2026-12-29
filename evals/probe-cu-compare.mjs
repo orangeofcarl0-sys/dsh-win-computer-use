@@ -108,6 +108,7 @@ async function withFixture(ctx, kind, fn, opts = {}) {
     const closeRes = await fx.close()
     cleanupLog.fixtures.push({ armFixture: kind, title: fx.title, ...closeRes })
     ctx.fixturesClosed = (ctx.fixturesClosed || 0) + 1
+    if (!closeRes.closed || closeRes.forcedExactPid || closeRes.hwndAlive) ctx.cleanupFailures = (ctx.cleanupFailures || 0) + 1
   }
 }
 
@@ -150,7 +151,9 @@ try { await __win.getScreenshot(); inspect('RESULT:' + JSON.stringify({ ok: true
 catch (__e) { inspect('RESULT:' + JSON.stringify({ ok: false, error: String(__e && __e.message || __e) })); }
 `, 'closed window refusal', 30000)
       const errorText = r.parsed?.error || (r.parsed?.ok === true ? '' : r.error || (r.texts || []).join('\n'))
-      result = { ms: r.ms, refused: r.parsed?.ok === false && Boolean(errorText) || (r.ok === false && Boolean(r.error)), error: String(errorText || '').slice(0, 500) }
+      const structured = /not\s*found|no such window|invalid window|window.*(?:closed|gone|unavailable|not exist|destroyed)|0x80070578|invalid_handle/i.test(String(errorText || ''))
+      const timedOut = /timeout|timed out/i.test(String(errorText || ''))
+      result = { ms: r.ms, refused: Boolean(r.parsed?.ok === false || r.ok === false) && Boolean(errorText) && structured && !timedOut, error: String(errorText || '').slice(0, 500) }
     } else {
       const st = await pObserve(ctx.plugin, fx)
       const handle = pluginHandle(fx)
@@ -159,7 +162,9 @@ catch (__e) { inspect('RESULT:' + JSON.stringify({ ok: false, error: String(__e 
       cleanupLog.fixtures.push({ armFixture: 'wpf', title: fx.title, ...closeRes })
       const r = await ctx.plugin.cua('screenshot', { appHandle: handle, windowId: winId })
       const text = r.ok ? JSON.stringify(r.value).slice(0, 300) : String(r.error?.message || JSON.stringify(r.error || ''))
-      result = { ms: r.ms, refused: !r.ok, error: text.slice(0, 500), observeOk: st.ok }
+      const structured = /WINDOW_NOT_FOUND|window_not_found|not\s*found|不存在|已关闭|closed|invalid.*window|WINDOW/i.test(text)
+      const timedOut = /timeout|timed out/i.test(text)
+      result = { ms: r.ms, refused: !r.ok && structured && !timedOut && r.error?.code !== 'TIMEOUT', error: text.slice(0, 500), observeOk: st.ok }
     }
   } finally {
     try { await fx.close() } catch {}
@@ -306,7 +311,8 @@ inspect('RESULT:' + JSON.stringify({
         const tree = String(v?.tree || '')
         const els = Array.isArray(v?.elements) ? v.elements : []
         const names = ['Input', 'Submit', 'Status', 'ClickMe', 'CUA-ITEM-01']
-        const found = names.map((n) => [n, els.some((e) => e.label === n) || tree.includes(n)])
+        const found = names.map((n) => [n, els.some((e) => String(e.label || '') === n)
+          || new RegExp('(?:automationId|name|Label)="' + n + '"|"label":\s*"' + n + '"').test(tree)])
         const foundAll = found.every((x) => x[1] === true)
         return passFail(r.ok && tree.length > 0 && foundAll, {
           ms: r.ms,
@@ -356,10 +362,10 @@ inspect('RESULT:' + JSON.stringify({
 }));
 `, 'ax diff read')
           const p = diff.parsed
-          const indicated = Boolean(p && (p.hasNewValue || p.hasDiffHeading))
+          const indicated = Boolean(p && p.hasNewValue === true)
           return passFail(mutated && diff.ok && indicated, {
             ms: diff.ms,
-            oracle: { mutated, hasNewValue: p?.hasNewValue, hasDiffHeading: p?.hasDiffHeading },
+            oracle: { mutated, hasNewValue: p?.hasNewValue, hasDiffHeading: p?.hasDiffHeading, requiresNewValue: true },
             details: { setupMs: setup.ms, setValue: setup.parsed?.setValue, diff: p },
             error: diff.error || (!mutated ? 'setValue did not change fixture state' : (!indicated ? 'diff output showed no change marker' : '')),
           })
@@ -399,11 +405,19 @@ inspect('RESULT:' + JSON.stringify({ width: __shot.width, height: __shot.height 
 `, 'screenshot')
           const p = r.parsed
           const img = r.images?.[0]
-          const ok = r.ok && p && p.width > 0 && p.height > 0 && img && img.bytes > 0
+          const info = getWindowInfo(fx.state.hwnd)
+          const rect = info?.rect
+          const rectW = rect ? Math.abs(Number(rect.right) - Number(rect.left)) : 0
+          const rectH = rect ? Math.abs(Number(rect.bottom) - Number(rect.top)) : 0
+          const dimsOk = Boolean(p && p.width > 0 && p.height > 0 && rectW > 0 && rectH > 0)
+            && Math.abs((Number(p.width) / Number(p.height)) - (rectW / rectH)) <= 0.12
+            && Number(p.width) >= rectW * 0.4 && Number(p.width) <= rectW * 2.5
+            && Number(p.height) >= rectH * 0.4 && Number(p.height) <= rectH * 2.5
+          const ok = r.ok && dimsOk && img && img.bytes > 100
           return passFail(ok, {
-            ms: r.ms, oracle: ok,
+            ms: r.ms, oracle: { ok, dimsOk, windowRect: rect ? { width: rectW, height: rectH } : null },
             details: { width: p?.width, height: p?.height, imageBytes: img?.bytes || 0, mimeType: img?.mimeType || null },
-            error: r.error || (!ok ? 'no image content or dimensions' : ''),
+            error: r.error || (!ok ? (!dimsOk ? 'image dimensions do not match fixture window' : 'no image content or dimensions') : ''),
           })
         }
         const r = await ctx.plugin.cua('screenshot', { appHandle: pluginHandle(fx), windowId: fx.state.hwnd })
@@ -411,11 +425,18 @@ inspect('RESULT:' + JSON.stringify({ width: __shot.width, height: __shot.height 
         const bytes = v?.data ? Buffer.from(String(v.data), 'base64').length : (Number(v?.bytes) || 0)
         const w = Number(v?.pixelWidth ?? v?.width) || 0
         const h = Number(v?.pixelHeight ?? v?.height) || 0
-        const ok = r.ok && w > 0 && h > 0 && bytes > 0
+        const info = getWindowInfo(fx.state.hwnd)
+        const rect = info?.rect
+        const rectW = rect ? Math.abs(Number(rect.right) - Number(rect.left)) : 0
+        const rectH = rect ? Math.abs(Number(rect.bottom) - Number(rect.top)) : 0
+        const dimsOk = w > 0 && h > 0 && rectW > 0 && rectH > 0
+          && Math.abs((w / h) - (rectW / rectH)) <= 0.12
+          && w >= rectW * 0.4 && w <= rectW * 2.5 && h >= rectH * 0.4 && h <= rectH * 2.5
+        const ok = r.ok && dimsOk && bytes > 100
         return passFail(ok, {
-          ms: r.ms, oracle: ok,
+          ms: r.ms, oracle: { ok, dimsOk, windowRect: rect ? { width: rectW, height: rectH } : null },
           details: { width: w, height: h, imageBytes: bytes, mimeType: v?.mimeType || null, coordinateSpace: v?.coordinateSpace || null, bounds: v?.bounds || null, hasAttachment: Boolean(v?.attachment) },
-          error: r.error?.message || (!ok ? 'no image data or dimensions' : ''),
+          error: r.error?.message || (!ok ? (!dimsOk ? 'image dimensions do not match fixture window' : 'no image data or dimensions') : ''),
         })
       })
     },
@@ -487,6 +508,7 @@ inspect('RESULT:' + JSON.stringify({ setValue: __sv, invoke: __inv }));
         sub[kind] = await withFixture(ctx, kind, async (fx) => {
           const fgBefore = safe(getForegroundWindow, null)
           if (arm === 'official') {
+            const stBefore = fx.readState()
             const r = await officialSelectAndRun(ctx, fx, `
 const __win = globalThis.__cmpWin;
 const __tree = await __win.getAccessibilityTree({ maxElements: 300 });
@@ -503,19 +525,21 @@ inspect('RESULT:' + JSON.stringify({ click: __click, type: __type, key: __key })
             const st = fx.readState()
             const fgAfter = safe(getForegroundWindow, null)
             const typeOk = String(st?.text || '').includes('BG-OK')
-            const keyOk = Number(st?.keyEvents || 0) >= 1
+            const keyDelta = Number(st?.keyEvents || 0) - Number(stBefore?.keyEvents ?? 0)
+            const keyOk = keyDelta === 1 && /^A$/i.test(String(st?.lastKey || ''))
             const receiptError = r.parsed?.click?.error || r.parsed?.type?.error || r.parsed?.key?.error || r.error
-            return passFail(typeOk && keyOk, {
+            return passFail(r.ok && !receiptError && typeOk && keyOk, {
               ms: r.ms,
-              oracle: { typeOk, keyOk, text: st?.text, keyEvents: st?.keyEvents, lastKey: st?.lastKey, foregroundChanged: fgBefore !== fgAfter },
+              oracle: { typeOk, keyOk, keyDelta, text: st?.text, keyEvents: st?.keyEvents, lastKey: st?.lastKey, foregroundChanged: fgBefore !== fgAfter },
               details: { receipts: r.parsed, receiptError: receiptError || null, foreground: { before: fgBefore, after: fgAfter } },
-              error: (!typeOk ? 'text not observed' : (!keyOk ? 'key event not observed' : '')),
+              error: receiptError || (!typeOk ? 'text not observed' : (!keyOk ? `key event mismatch (delta=${keyDelta}, lastKey=${st?.lastKey})` : '')),
             })
           }
           const t0 = performance.now()
           const st1 = await pObserve(ctx.plugin, fx)
           const inputEl = pluginFindElement(st1.value, 'Input')
           if (!st1.ok || !inputEl) return passFail(false, { ms: performance.now() - t0, details: { stage: 'observe' }, error: st1.error?.message || 'Input not found' })
+          const stBefore = fx.readState()
           const click = await ctx.plugin.cua('click', { appHandle: pluginHandle(fx), ...pluginElementParams(st1.value, inputEl) })
           const type = await ctx.plugin.cua('typeText', { appHandle: pluginHandle(fx), windowId: fx.state.hwnd, text: 'BG-OK' })
           const key = await ctx.plugin.cua('pressKey', { appHandle: pluginHandle(fx), windowId: fx.state.hwnd, key: 'a' })
@@ -525,14 +549,15 @@ inspect('RESULT:' + JSON.stringify({ click: __click, type: __type, key: __key })
           const st = fx.readState()
           const fgAfter = safe(getForegroundWindow, null)
           const typeOk = String(st?.text || '').includes('BG-OK')
-          const keyOk = Number(st?.keyEvents || 0) >= 1
+          const keyDelta = Number(st?.keyEvents || 0) - Number(stBefore?.keyEvents ?? 0)
+          const keyOk = keyDelta === 1 && /^A$/i.test(String(st?.lastKey || ''))
           const keyReceiptOk = key.ok === true && key.value?.dispatched === true
             && key.value?.actionSent === true && key.value?.dispatchStatus === 'possibly_sent'
             && key.value?.effect === 'unverifiable'
           const toolErrors = [click.error?.message, type.error?.message, key.error?.message].filter(Boolean)
           return passFail(typeOk && keyOk && keyReceiptOk, {
             ms,
-            oracle: { typeOk, keyOk, keyReceiptOk, text: st?.text, keyEvents: st?.keyEvents, lastKey: st?.lastKey, foregroundChanged: fgBefore !== fgAfter },
+            oracle: { typeOk, keyOk, keyDelta, keyReceiptOk, text: st?.text, keyEvents: st?.keyEvents, lastKey: st?.lastKey, foregroundChanged: fgBefore !== fgAfter },
             details: {
               click: click.ok ? click.value : click.error?.message,
               type: type.ok ? type.value : type.error?.message,
@@ -541,7 +566,7 @@ inspect('RESULT:' + JSON.stringify({ click: __click, type: __type, key: __key })
               toolErrors,
               foreground: { before: fgBefore, after: fgAfter },
             },
-            error: (!typeOk ? 'text not observed' : (!keyOk ? 'key event not observed' : (!keyReceiptOk ? 'pressKey receipt not success-unverified' : ''))),
+            error: (!typeOk ? 'text not observed' : (!keyOk ? `key event mismatch (delta=${keyDelta}, lastKey=${st?.lastKey})` : (!keyReceiptOk ? 'pressKey receipt not success-unverified' : ''))),
           })
         })
       }
@@ -573,7 +598,7 @@ inspect('RESULT:' + JSON.stringify(__res));
             const st = fx.readState()
             const fgAfter = safe(getForegroundWindow, null)
             const oracleOk = st?.clicks === 1
-            const knownWpf = kind === 'wpf' && !oracleOk && !r.error
+            const knownWpf = kind === 'wpf' && Number(st?.clicks) === 0 && !r.error && !r.parsed?.error
             return passFail(r.ok && oracleOk, {
               verdict: knownWpf ? 'KNOWN_LIMITATION' : null,
               ...(knownWpf ? { envKind: 'official_wpf_background_click' } : {}),
@@ -862,12 +887,16 @@ inspect('RESULT:' + JSON.stringify({ clickAbs: __clickAbs, px: __px, py: __py, w
           await fx.waitState((s) => s.clicks >= 2, 4000)
           await delay(350)
           const st = fx.readState()
-          const ok = r1.ok && r2.ok && st?.clicks === 2
+          const clickPosOk = (x, y) => Number.isFinite(x) && Number.isFinite(y)
+            && Math.abs(x - 60) <= 10 && Math.abs(y - 16) <= 10
+          const positionsOk = Number(st?.clickMeDowns) === 2 && clickPosOk(st?.clickMePos1X, st?.clickMePos1Y)
+            && clickPosOk(st?.clickMePos2X, st?.clickMePos2Y)
+          const ok = r1.ok && r2.ok && st?.clicks === 2 && positionsOk
           return passFail(ok, {
             ms: (r1.ms || 0) + (r2.ms || 0),
-            oracle: { clicks: st?.clicks, expectedClicks: 2, relX, relY },
+            oracle: { clicks: st?.clicks, expectedClicks: 2, relX, relY, positionsOk, clickDowns: st?.clickMeDowns, pos1: [st?.clickMePos1X, st?.clickMePos1Y], pos2: [st?.clickMePos2X, st?.clickMePos2Y] },
             details: { relative: r1.parsed, absolute: r2.parsed, imageBytes: r2.images?.[0]?.bytes || 0, metrics: { centerX: metrics.centerX, centerY: metrics.centerY, window: metrics.window } },
-            error: r1.error || r2.error || (!ok ? `clicks=${st?.clicks}` : ''),
+            error: r1.error || r2.error || (!ok ? (!positionsOk ? `click positions off center (${st?.clickMePos1X},${st?.clickMePos1Y}) (${st?.clickMePos2X},${st?.clickMePos2Y})` : `clicks=${st?.clicks}`) : ''),
           })
         }
         const t0 = performance.now()
@@ -885,10 +914,14 @@ inspect('RESULT:' + JSON.stringify({ clickAbs: __clickAbs, px: __px, py: __py, w
         await fx.waitState((s) => s.clicks >= 2, 4000)
         await delay(350)
         const st = fx.readState()
-        const ok = act.ok && rel.ok && abs.ok && st?.clicks === 2
+        const clickPosOk = (x, y) => Number.isFinite(x) && Number.isFinite(y)
+          && Math.abs(x - 60) <= 10 && Math.abs(y - 16) <= 10
+        const positionsOk = Number(st?.clickMeDowns) === 2 && clickPosOk(st?.clickMePos1X, st?.clickMePos1Y)
+          && clickPosOk(st?.clickMePos2X, st?.clickMePos2Y)
+        const ok = act.ok && rel.ok && abs.ok && st?.clicks === 2 && positionsOk
         return passFail(ok, {
           ms,
-          oracle: { clicks: st?.clicks, expectedClicks: 2, relX, relY },
+          oracle: { clicks: st?.clicks, expectedClicks: 2, relX, relY, positionsOk, clickDowns: st?.clickMeDowns, pos1: [st?.clickMePos1X, st?.clickMePos1Y], pos2: [st?.clickMePos2X, st?.clickMePos2Y] },
           details: {
             activate: act.ok ? act.value : act.error?.message,
             relative: rel.ok ? rel.value : rel.error?.message,
@@ -896,7 +929,7 @@ inspect('RESULT:' + JSON.stringify({ clickAbs: __clickAbs, px: __px, py: __py, w
             px, py, shotWidth: sw, shotHeight: sh,
             metrics: { centerX: metrics.centerX, centerY: metrics.centerY, window: metrics.window },
           },
-          error: firstError(act, rel, abs) || (!ok ? `clicks=${st?.clicks}` : ''),
+          error: firstError(act, rel, abs) || (!ok ? (!positionsOk ? `click positions off center (${st?.clickMePos1X},${st?.clickMePos1Y}) (${st?.clickMePos2X},${st?.clickMePos2Y})` : `clicks=${st?.clicks}`) : ''),
         })
       })
     },
@@ -927,10 +960,13 @@ inspect('RESULT:' + JSON.stringify({ activate: __act, scroll: __scroll, treeLen:
           await fx.waitState((s) => Number(s.scrollOffset) > 0, 4000)
           await delay(350)
           const st = fx.readState()
-          const ok = r.ok && !r.parsed?.scroll?.error && Number(st?.scrollOffset) > 0
+          const offsetOk = Number(st?.scrollOffset) >= 40 && Number(st?.scrollOffset) <= 2000
+            && Number(st?.scrollOffset) <= Number(st?.scrollExtent || 0)
+            && Number(st?.scrollHorizontalOffset ?? 0) === 0
+          const ok = r.ok && !r.parsed?.scroll?.error && offsetOk
           return passFail(ok, {
             ms: r.ms,
-            oracle: { scrollOffset: st?.scrollOffset, extent: st?.scrollExtent, viewport: st?.scrollViewport, relX, relY },
+            oracle: { scrollOffset: st?.scrollOffset, scrollHorizontalOffset: st?.scrollHorizontalOffset, offsetOk, extent: st?.scrollExtent, viewport: st?.scrollViewport, relX, relY },
             details: { activate: r.parsed?.activate, scroll: r.parsed?.scroll, metrics: { centerX: metrics.centerX, centerY: metrics.centerY, window: metrics.window } },
             error: r.error || r.parsed?.scroll?.error || (!ok ? `scrollOffset=${st?.scrollOffset}` : ''),
           })
@@ -944,10 +980,13 @@ inspect('RESULT:' + JSON.stringify({ activate: __act, scroll: __scroll, treeLen:
         await fx.waitState((s) => Number(s.scrollOffset) > 0, 4000)
         await delay(350)
         const st = fx.readState()
-        const ok = act.ok && scroll.ok && Number(st?.scrollOffset) > 0
+        const offsetOk = Number(st?.scrollOffset) >= 40 && Number(st?.scrollOffset) <= 2000
+          && Number(st?.scrollOffset) <= Number(st?.scrollExtent || 0)
+          && Number(st?.scrollHorizontalOffset ?? 0) === 0
+        const ok = act.ok && scroll.ok && offsetOk
         return passFail(ok, {
           ms,
-          oracle: { scrollOffset: st?.scrollOffset, extent: st?.scrollExtent, viewport: st?.scrollViewport, relX, relY },
+          oracle: { scrollOffset: st?.scrollOffset, scrollHorizontalOffset: st?.scrollHorizontalOffset, offsetOk, extent: st?.scrollExtent, viewport: st?.scrollViewport, relX, relY },
           details: { activate: act.ok ? act.value : act.error?.message, scroll: scroll.ok ? scroll.value : scroll.error?.message, metrics: { centerX: metrics.centerX, centerY: metrics.centerY, window: metrics.window } },
           error: firstError(act, scroll) || (!ok ? `scrollOffset=${st?.scrollOffset}` : ''),
         })
@@ -964,7 +1003,9 @@ inspect('RESULT:' + JSON.stringify({ activate: __act, scroll: __scroll, treeLen:
         if (!q.ok) return passFail(false, { verdict: 'ENV', details: { quiet: q }, error: `desktop input not quiet (idleMs=${q.idle})` })
         const metrics = getElementMetrics(fx.state.hwnd, 'Board')
         const stBoard = fx.readState()
-        const useState = !metrics?.found && stBoard?.boardWidth > 0 && stBoard?.boardHeight > 0 && stBoard?.windowWidth > 0
+        // WinForms fixture 记录 dragStartX/Y 为 DPI-unaware 逻辑像素；UIA metrics.rect 在高 DPI 下可能是物理像素。
+        // 优先用 fixture state 的逻辑几何，保证期望坐标与实际见证处于同一坐标空间。
+        const useState = stBoard?.boardWidth > 0 && stBoard?.boardHeight > 0 && stBoard?.windowWidth > 0
         const br = useState
           ? { x: stBoard.boardX, y: stBoard.boardY, width: stBoard.boardWidth, height: stBoard.boardHeight }
           : metrics?.rect
@@ -1132,14 +1173,17 @@ inspect('RESULT:' + JSON.stringify({ activate: __act, click: __click, paste: __p
             await delay(300)
             const st = fx.readState()
             const oracleOk = String(st?.text || '').includes('PASTE-OK')
-            return passFail(r.ok && !r.parsed?.paste?.error && oracleOk, {
+            const clickWitnessOk = Number(st?.inputMouseDowns) === 1
+              && Math.abs(Number(st?.inputPosX) - 290) <= 15 && Math.abs(Number(st?.inputPosY) - 14) <= 15
+            return passFail(r.ok && !r.parsed?.paste?.error && oracleOk && clickWitnessOk, {
               ms: r.ms,
-              oracle: { text: st?.text, containsMarker: oracleOk },
+              oracle: { text: st?.text, containsMarker: oracleOk, focus: st?.focus, inputMouseDowns: st?.inputMouseDowns, clickPos: [st?.inputPosX, st?.inputPosY], clickWitnessOk },
               details: { activate: r.parsed?.activate, click: r.parsed?.click, paste: r.parsed?.paste },
-              error: r.error || r.parsed?.paste?.error || (!oracleOk ? 'pasted text not observed' : ''),
+              error: r.error || r.parsed?.paste?.error || (!oracleOk ? 'pasted text not observed' : (!clickWitnessOk ? 'paste click did not land at Input center' : '')),
             })
           }
           const t0 = performance.now()
+          const focusBefore = String(fx.readState()?.focus || '')
           const st1 = await pObserve(ctx.plugin, fx)
           const inputEl = pluginFindElement(st1.value, 'Input')
           if (!st1.ok || !inputEl) return passFail(false, { ms: performance.now() - t0, details: { stage: 'observe' }, error: st1.error?.message || 'Input not found' })
@@ -1151,11 +1195,13 @@ inspect('RESULT:' + JSON.stringify({ activate: __act, click: __click, paste: __p
           await delay(300)
           const st = fx.readState()
           const oracleOk = String(st?.text || '').includes('PASTE-OK')
-          return passFail(act.ok && click.ok && paste.ok && oracleOk, {
+          const clickWitnessOk = Number(st?.inputMouseDowns) === 1
+            && Math.abs(Number(st?.inputPosX) - 290) <= 15 && Math.abs(Number(st?.inputPosY) - 14) <= 15
+          return passFail(act.ok && click.ok && paste.ok && oracleOk && clickWitnessOk, {
             ms,
-            oracle: { text: st?.text, containsMarker: oracleOk, clipboardOverwritten: paste.value?.clipboardOverwritten === true },
+            oracle: { text: st?.text, containsMarker: oracleOk, focusBefore, focus: st?.focus, inputMouseDowns: st?.inputMouseDowns, clickPos: [st?.inputPosX, st?.inputPosY], clickWitnessOk, clipboardOverwritten: paste.value?.clipboardOverwritten === true },
             details: { activate: act.ok ? act.value : act.error?.message, click: click.ok ? click.value : click.error?.message, paste: paste.ok ? paste.value : paste.error?.message },
-            error: firstError(act, click, paste) || (!oracleOk ? 'pasted text not observed' : ''),
+            error: firstError(act, click, paste) || (!oracleOk ? 'pasted text not observed' : (!clickWitnessOk ? `paste click witness mismatch (downs=${st?.inputMouseDowns}, pos=${st?.inputPosX},${st?.inputPosY})` : '')),
           })
         })
       } finally {
@@ -1329,7 +1375,7 @@ async function main() {
         for (const arm of rRec.order) {
           try {
             const res = await caseDef.run({ arm, round, ctx })
-            if (res.verdict !== 'PASS' && res.verdict !== 'KNOWN_LIMITATION' && isForegroundDenied(res.error, res.details)) {
+            if (res.verdict !== 'PASS' && res.verdict !== 'KNOWN_LIMITATION' && isForegroundDenied(res.error)) {
               res.rawVerdict = res.verdict
               res.verdict = 'ENV'
               res.envKind = res.envKind || 'foreground_lock'

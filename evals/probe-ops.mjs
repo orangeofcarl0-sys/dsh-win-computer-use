@@ -436,8 +436,13 @@ try {
       const baseline = JSON.stringify([{ element: { selector: { role: '按钮', label_contains: 'Click' }, exists: true } }])
       const b = await call('computer_verify', { window_id: hwnd, pid, expect: baseline })
       console.log(`verify baseline: ok=${b?.ok} status=${b?.status} reason=${b?.results?.[0]?.unknownReason || ''}`)
-      await call('computer_click', { element: start.index })
+      const markBase = readMarks().length
+      const clickedStart = await call('computer_click', { element: start.index })
       await delay(6000)
+      const freshMarks = readMarks().slice(markBase)
+      const startIdx = freshMarks.indexOf('start')
+      const readyIdx = freshMarks.lastIndexOf('ready')
+      const freshReady = clickedStart?.ok === true && startIdx >= 0 && readyIdx > startIdx
       await call('computer_activate', { window_id: hwnd, pid })
       let last = null
       for (const [label, exp] of expectVariants) {
@@ -445,7 +450,8 @@ try {
         last = v
         const reason = v?.results?.[0]?.unknownReason || ''
         console.log(`verify ${label}: ok=${v?.ok} status=${v?.status} reason=${reason}`)
-        if (v?.ok === true) { workingExpect = exp; pass('computer_verify satisfied', true, label); break }
+        if (v?.ok === true && freshReady) { workingExpect = exp; pass('computer_verify satisfied', true, `${label}; fresh fixture transition start→ready`); break }
+        if (v?.ok === true && !freshReady) { pass('computer_verify satisfied', false, `${label}: ok but no fresh start→ready fixture witness (marks=${JSON.stringify(freshMarks.slice(-6))})`); break }
         if (v?.status === 'unsatisfied') { pass('computer_verify satisfied', false, `${label}: unsatisfied`); break }
       }
       if (!workingExpect && last?.status === 'unknown') {
@@ -458,10 +464,16 @@ try {
     const start = findByLabel(els, /^(Start|READY|PENDING)$/) || findByLabel(els, /start|ready|pending/i)
     if (!start) pass('wait_for target found', false, 'no Start button')
     else {
-      await call('computer_click', { element: start.index })
+      const markBase = readMarks().length
+      const clicked = await call('computer_click', { element: start.index })
       const exp = workingExpect || expectVariants[1][1]
       const w = await call('computer_wait_for', { window_id: hwnd, pid, expect: JSON.stringify(exp), timeoutMs: 12000, pollMs: 500 })
-      if (w?.ok === true) pass('computer_wait_for converged', true, `attempts=${w?.attempts} waitedMs=${w?.waitedMs}`)
+      const freshMarks = readMarks().slice(markBase)
+      const startIdx = freshMarks.indexOf('start')
+      const readyIdx = freshMarks.lastIndexOf('ready')
+      const freshTransition = clicked?.ok === true && startIdx >= 0 && readyIdx > startIdx
+      if (w?.ok === true && freshTransition) pass('computer_wait_for converged', true, `attempts=${w?.attempts} waitedMs=${w?.waitedMs}; fresh fixture transition`)
+      else if (w?.ok === true && !freshTransition) pass('computer_wait_for converged', false, `wait_for ok but no fresh start→ready witness (clicked=${clicked?.ok} marks=${JSON.stringify(freshMarks.slice(-6))})`)
       else if (w?.status === 'unknown') blocked('computer_wait_for converged', 'driver returned unknown: ' + String(w?.results?.[0]?.unknownReason || w?.result || '').slice(0, 120))
       else pass('computer_wait_for converged', false, String(w?.result || '').slice(0, 120))
     }

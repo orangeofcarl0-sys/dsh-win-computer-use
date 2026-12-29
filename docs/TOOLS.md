@@ -517,7 +517,7 @@
 - `typeText` / `pressKey`：无匹配快照时自动观察绑定窗口；`useSystemInput:true` 映射前台。
 - `selectText`：UIA `TextPattern` 查找并 Select；按 `computer_key` 走同一 `autonomy` 重授权，策略拒绝不调用 helper；拒绝密码元素/候选（`CAPABILITY_UNAVAILABLE`，`details.code=password_protected`）；无 pattern/找不到文本或 helper 不可用时诊断。
 - `paste`：text-only；写剪贴板 + 400ms 有界沉降 + Ctrl+V（规避 Windows 剪贴板争用/WPF `CLIPBRD_E_CANT_OPEN`，EVIDENCE §97/§98），覆盖且不恢复，不自动重试；回执 `clipboardOverwritten:true`。
-- `mouseMove` / `click` / `drag`：默认虚拟覆盖层；`useSystemInput:true` 映射真实指针（mouseMove）或前台（动作），`relative`/modifier/holdMs 透传；官方 `0.4.0-alpha.1` 风格的 `normalized:true` 在 PTC 对象层映射为内部 `relative:true`（`normalized:false`/省略为像素；与 `relative:true`/`elementId` 互斥，坐标须 0–999 整数），`scroll` 同样支持；`mouseMove({moveBy:true})` 返回 `CAPABILITY_OPTION_UNAVAILABLE` 与替代路径，不近似实现。`paste` 的 Ctrl+V 与组合键走同一 `autonomy.systemInput` 策略。
+- `mouseMove` / `click` / `drag`：默认虚拟覆盖层；`useSystemInput:true` 映射真实指针（mouseMove）或前台（动作），`relative`/modifier/holdMs 透传；官方 `0.4.0-alpha.1` 风格的 `normalized:true` 在 PTC 对象层映射为内部 `relative:true`（`normalized:false`/省略为像素；与 `relative:true`/`elementId` 互斥，坐标须 0–999 整数），`scroll` 同样支持；`mouseMove({moveBy:true})` 返回 `CAPABILITY_OPTION_UNAVAILABLE` 与替代路径；不近似实现。`paste` 的 Ctrl+V 与组合键走同一 `autonomy.systemInput` 策略。
 - `screenshot`：返回 `data` base64 + `attachment` + 像素尺寸；render 输出模型图片块。
 - `show`：Win32 `SW_SHOWNOACTIVATE` 非激活恢复；返回 `windowId`/`foregroundChanged`。
 - `scroll`：UIA `ScrollPattern` 点滚动；无 pattern/不可滚返回 `CAPABILITY_UNAVAILABLE` + `computer_scroll`/PageDown 替代。
@@ -528,7 +528,7 @@
 - 成功返回官方 Computer Use 协议形状 JSON（数组或对象；协议来源见 [PTC](PTC.md) §1 与 [CU-COMPARE](CU-COMPARE.md#11-官方-computer-use定义与引用)）；失败抛 `CODE: message`，PTC 中表现为 tool rejection。
 - 动作回执带 `actionSent`、`dispatchStatus`（accepted/possibly_sent/not_sent）、`retry`（reobserve/retry/never）、`effect`/`delivery`；`dispatched:true` 不等于效果发生。
 - 缺口方法：`sendKeyEvent` 返回 `CAPABILITY_UNAVAILABLE`，`details` 带 `method/status/reason/alternatives/probe`。
-- `performAction` 的未映射 action、`scroll` 的无 ScrollPattern 目标、`selectText` 的 `text_pattern_missing` 也返回 `CAPABILITY_UNAVAILABLE`（带 `availableActions`/替代）。
+- 以下缺口也返回 `CAPABILITY_UNAVAILABLE`（带 `availableActions`/替代）。具体包括：`performAction` 的未映射 action、`scroll` 的无 ScrollPattern 目标、`selectText` 的 `text_pattern_missing`。
 - 选项缺口：`CAPABILITY_OPTION_UNAVAILABLE`（middle click、`holdMs`+双击、html paste、`details`、`mouseMove.moveBy:true` 等）。
 - 新错误映射：`normalized`/`elementId`/`relative` 冲突、越界比例坐标、未知键 → `INVALID_ARGUMENT`；`systemInput=deny/ask` 拒绝 → `POLICY_DENIED`；严格前置激活失败 → `SYSTEM_INPUT_ACTIVATION_FAILED`（`details.actionSent:false`/`dispatchStatus:'not_sent'`/`retry:'reobserve'`）；全局输入锁存 → `INPUT_CLEANUP_SUSPECT`。
 - `inputGapMs>0` 且最近键鼠仍活跃，或默认真实输入活动准入检测到外部用户活跃（最近输入 <600ms）：`USER_ACTIVE`，本次未发送；自动升级目标不在前台且外部空闲不足为 `FOREGROUND_CONTENDED`；发送后被用户/外部抢占为 `FOREGROUND_PREEMPTED`（`actionSent:true`/`possibly_sent`，不重试、不抢回）。
@@ -538,6 +538,6 @@
 
 - 不注册 `computerUse` provider，不提供 `cuaAccess`/权限页。
 - 单 Agent 单快照：同一 Agent 内切换应用/窗口后旧元素 ID 失效；不同 Agent 隔离。
-- `show`/`scroll`/`paste`/`selectText` 是 direct native 动作，使用同一 `autonomy` 策略重新授权（`show` 套 `computer_activate`，`scroll` 套 `computer_scroll`，`paste` 与 `selectText` 按 `computer_key`）；`selectText` 还拒绝密码元素/候选（`CAPABILITY_UNAVAILABLE`，`details.code=password_protected`）。`show` 失败/仍最小化时如实报告，`scroll` 无 pattern 时诊断。`show`/UIA `scroll`/`selectText` 不属于 `autonomy.systemInput` 范围（`paste` 的 Ctrl+V 属于）。
+- `show`/`scroll`/`paste`/`selectText` 是 direct native 动作，使用同一 `autonomy` 策略重新授权（`show` 套 `computer_activate`，`scroll` 套 `computer_scroll`，`paste` 与 `selectText` 按 `computer_key`）；`selectText` 还拒绝密码元素/候选（`details.code=password_protected`）；此时返回 `CAPABILITY_UNAVAILABLE`。`show` 失败/仍最小化时如实报告，`scroll` 无 pattern 时诊断。`show`/UIA `scroll`/`selectText` 不属于 `autonomy.systemInput` 范围（`paste` 的 Ctrl+V 属于）。
 - `sendKeyEvent` 不近似；`performAction` 仅窄子集；`paste` 覆盖剪贴板且 text-only（写后 400ms 沉降，长剪贴板锁仍可能失败）。
 - 所有动作仍受 `autonomy`、stop 锁存、重复抑制与 Windows 投递阶梯约束。

@@ -19,7 +19,8 @@ try {
   $m = Read-XlsxManifest $out
   $actual = ''
   if ($m.cells.Contains('A1')) { $actual = [string]$m.cells['A1'] }
-  $expected = [string]$state.sentence
+  $expected = 'S4-T17: The quick brown fox jumps over the lazy dog.'
+  $checks += (Add-Check 'setup sentence matches fixed constant' ([string]$state.sentence -ceq $expected) ("state sentence tampered or unexpected"))
   $checks += (Add-Check 'A1 excerpt exact' ($actual -ceq $expected) ("actual=[$actual] len=$($actual.Length) expectedLen=$($expected.Length)"))
   $sent = Test-TestSentinel -StateFile (Join-Path (Get-TaskDir) 'sentinel.json')
   $checks += (Add-Check 'sentinel window alive' ([bool]$sent.alive) ('hwnd=' + $sent.hwnd))

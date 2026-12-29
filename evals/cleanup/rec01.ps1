@@ -3,7 +3,7 @@ param([string]$TaskId = '')
 $checks = @()
 $dirty = $false
 try {
-  $orphan = Close-OrphanTestNotepads -ExtraAllowedTabs @('draft.txt', 'final.txt') -ExtraSeeds @('draft.txt')
+  $orphan = Close-OrphanTestNotepads -ExtraAllowedTabs @('draft.txt', 'final.txt') -ExtraSeeds @('draft.txt', 'final.txt')
   $left = @($orphan.leftover)
   $checks += (Add-Check 'orphan test notepad cleaned' ($left.Count -eq 0) ("closed=$($orphan.closed) leftover=$($left -join ' | ')"))
   if ($left.Count -gt 0) { $dirty = $true }

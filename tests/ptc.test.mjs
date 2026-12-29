@@ -349,7 +349,7 @@ function errorCode(result) {
 {
   const { AgentToolRegistry } = await import('@deepseek-ai/dsh-tools/pipeline')
   if (typeof AgentToolRegistry !== 'function') {
-    check('B19 0.3 AgentToolRegistry 可用（当前依赖为 0.2.2，跳过）', true)
+    check('B19 0.3 AgentToolRegistry 可用（当前依赖缺少该导出，B19-B24 未覆盖）', false, 'expected @deepseek-ai/dsh-tools >= 0.3')
   } else {
     const std = { id: 'std', ctx: { preset: 'standard' } }
     const ptc = { id: 'ptc', ctx: { preset: 'ptc' } }
