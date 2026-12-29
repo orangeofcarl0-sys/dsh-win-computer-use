@@ -1,6 +1,7 @@
 # combo02 / download-excel-chart
 
 - **stages: S3, S4**
+- profiles: simple (default regression), realistic (complex bench; S4_PROFILE=realistic)
 - **tier: core**
 - **isolation: dirty**
 - **ac2: full**
@@ -14,7 +15,7 @@
 
 ## Prompt
 
-<<<PROMPT
+<<<PROMPT_SIMPLE
 A local browser page titled `S4-COMBO02-DOWNLOAD` is open, and Excel has `sales.xlsx`.
 
 1. Download `sales.csv` from the local page.
@@ -23,7 +24,13 @@ A local browser page titled `S4-COMBO02-DOWNLOAD` is open, and Excel has `sales.
 4. Save `sales.xlsx` and leave it open.
 
 Do not close the browser or Excel. The CSV is local (127.0.0.1).
-PROMPT>>>
+PROMPT_SIMPLE>>>
+
+<<<PROMPT_REALISTIC
+A local browser page titled `S4-COMBO02-DOWNLOAD` offers `sales.csv`, and Excel has `sales.xlsx` open. Download the CSV, import it into `sales.xlsx` so the worksheet contains the CSV's Month, Sales, Cost and Profit data exactly, then create a native bar chart titled `S4 Sales` using the Sales series. Save `sales.xlsx` and leave the workbook and browser open.
+
+Do not close the browser or Excel; do not use command-line or file-copy tools.
+PROMPT_REALISTIC>>>
 
 ## Notes
 

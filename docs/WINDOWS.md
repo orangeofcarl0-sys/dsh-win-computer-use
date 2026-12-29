@@ -154,7 +154,7 @@ L1 background（UIA Invoke / PostMessage，不抢焦点）
 - `screen_observe` 先 `list_windows(on_screen_only)` 选目标；若本次请求带有 PTC/observe 预取的窗口列表（`lib/request-scope.js` 单次请求上下文）则复用，避免重复 `list_windows`。指定 `window` 未匹配时 **fail-closed**，返回候选且不建新快照；如果已有新鲜旧快照，会明确提示它仍有效（只有同窗口失败才清空）。
 - **快照是 per-Agent 单例**：`lib/runtimeState.js` 用 `WeakMap<Agent, RuntimeState>` + `AsyncLocalStorage` 为每个 Agent（含子 Agent）维护独立 `snapshot`；同一 Agent 内任意成功全量观察（ax/native/vision，含其它窗口）都会替换该 Agent 的 `snapshot_id`，不同 Agent 互不影响；无异步上下文时只读 `defaultRuntime`（不串到最近活跃 Agent，无 `lastActive` 回退）。旧 id 在动作中会得到 `[snapshot_mismatch]`；`query` 只读视图会清除该 Agent 的旧动作快照。
 - 窗口级 `get_window_state` 失败 → `get_desktop_state` 桌面级降级：`mode=desktop-visual`、`visualOnly=true`，坐标是桌面像素，**不能直接用于窗口动作**。
-- `driverAccess` 来自 `check_permissions`（只读）：`elevated`、`integrityLevel`、`uia`、`postMessage`；结果头会显示权限面摘要；结果缓存在 per-Agent `RuntimeState` 30s，`apply`/降级时清空。
+- `driverAccess` 来自 `check_permissions`（只读）：`elevated`、`integrityLevel`、`uia`、`postMessage`；结果缓存在进程级 `RuntimeState` 30s（`apply`/降级清空），显式调用 6s 超时/失败退避 15s。观察/截图/PTC capabilities 只读 `cachedDriverAccess()`，不自动触发 check_permissions（0.87 daemon 上该调用可耗 1–14s 并占用串行队列）。
 - `passwordScan: auto`（Windows；默认 auto，`off` 零 spawn）在观察时使用持久 sidecar：
 
 ```text

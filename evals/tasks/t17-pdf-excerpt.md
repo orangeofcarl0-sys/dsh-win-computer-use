@@ -1,6 +1,7 @@
 # t17 / pdf-excerpt
 
 - **stages: S3, S4**
+- profiles: simple (default regression), realistic (complex bench; S4_PROFILE=realistic)
 - **tier: core**
 - **isolation: dirty**
 - **ac2: full**
@@ -14,7 +15,7 @@
 
 ## Prompt
 
-<<<PROMPT
+<<<PROMPT_SIMPLE
 The desktop may contain other user browser/Excel windows; never close them.
 
 A browser window titled `s4-t17-doc` is open to a 3-page PDF. Use only that setup-opened window. Never open the PDF in Firefox or any other browser/window/tab, and never navigate the user's browser. On page 3, find the complete sentence starting with `S4-T17:` (it is the only such sentence).
@@ -26,7 +27,15 @@ Make sure page 3 is visible. Select the sentence by triple-clicking it (`compute
 Activate the Excel window opened by setup. Use Save As to save it as `{task_dir}\out\excerpt.xlsx` before pasting (do not overwrite the seed). If F12 does not open a dialog, use File > Save As > Browse; enter the file name with `computer_set_value`, and wait for the dialog to close. Click cell A1 (use `screen_zoom` + `from_zoom=true` if direct coordinates are uncertain), click the Home ribbon Paste button (or Ctrl+V after activation), and press Ctrl+S. A1 must contain the complete sentence exactly, with no extra line breaks or workbook title. Verify the formula bar before finishing.
 
 Do not type the sentence manually if it is already selectable; do not use command-line/file-copy tools.
-PROMPT>>>
+PROMPT_SIMPLE>>>
+
+<<<PROMPT_REALISTIC
+The desktop may contain other user browser or Excel windows; never close them.
+
+A browser window titled `s4-t17-doc` is open to a 3-page PDF, and an Excel window is open from setup. On page 3 of the PDF, find the complete sentence starting with `S4-T17:` and copy it into cell A1 of the Excel workbook. Save the workbook as `{task_dir}\out\excerpt.xlsx` with the sentence complete and exact, without extra line breaks or titles.
+
+Do not type the sentence manually if it is already selectable; do not use command-line or file-copy tools.
+PROMPT_REALISTIC>>>
 
 ## Notes
 

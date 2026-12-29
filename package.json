@@ -65,7 +65,9 @@
     "gate:pr": "node evals/gate.mjs --tier pr",
     "gate:merge": "node evals/gate.mjs --tier merge",
     "gate:nightly": "node evals/gate.mjs --tier nightly",
-    "gate:release": "node evals/gate.mjs --tier release"
+    "gate:release": "node evals/gate.mjs --tier release",
+    "oracle:realistic": "node evals/verify-oracles.mjs --stage S4 --profile realistic --strict-env",
+    "bench:realistic": "node evals/headless-run.mjs --stage S4 --profile realistic"
   },
   "peerDependencies": {
     "@deepseek-ai/dsh-tools": ">=0.2.2-rc.1 <0.4.0-0 || >=0.4.0-alpha.1 <0.5.0-0",

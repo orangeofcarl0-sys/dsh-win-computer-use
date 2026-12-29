@@ -427,10 +427,10 @@ function errorCode(result) {
   globalThis.__ptcCalls = []
   const state = await cuaCall(s, 'getState', { appHandle: 'pid:4242', windowId: 77 })
   const tools = globalThis.__ptcCalls.map((c) => c.tool)
-  check('C19 getState 仅一次 list_windows/list_apps（预取复用）',
+  check('C19 getState 仅一次 list_windows（不调用 list_apps；预取复用）',
     state.snapshotId === 's00000001'
       && tools.filter((t) => t === 'list_windows').length === 1
-      && tools.filter((t) => t === 'list_apps').length === 1,
+      && tools.filter((t) => t === 'list_apps').length === 0,
     JSON.stringify(tools))
   snapshotMod.clearSnapshot()
   const sEmpty = session({ ptcBridge: 'on' })
@@ -472,44 +472,20 @@ function errorCode(result) {
   await cuaCall(s2, 'getState', { appHandle: 'pid:4242', windowId: 77 })
   await cuaCall(s2, 'getState', { appHandle: 'pid:4242', windowId: 77 })
   const twice = globalThis.__ptcCalls.map((c) => c.tool)
-  check('C22 连续两次 getState 各自重新取 app/window（无跨调用缓存）',
-    twice.filter((t) => t === 'list_apps').length === 2 && twice.filter((t) => t === 'list_windows').length === 2,
+  check('C22 连续两次 getState 各自重新取窗口（无跨调用缓存，不调用 list_apps）',
+    twice.filter((t) => t === 'list_apps').length === 0 && twice.filter((t) => t === 'list_windows').length === 2,
     JSON.stringify(twice))
 
-  // list_apps 与 list_windows 并行启动：用门控 hook 证明二者在任一完成前都已发起
+  // listWindows 同样走只读窗口解析，不为窗口列表调用 list_apps
   const s3 = session({ ptcBridge: 'on' })
-  delete globalThis.__ptcHooks
-  let release
-  const gate = new Promise((resolve) => { release = resolve })
-  const started = []
-  let active = 0
-  let maxActive = 0
-  globalThis.__ptcHooks = {
-    before: async (tool) => {
-      if (tool !== 'list_apps' && tool !== 'list_windows') return
-      started.push(tool)
-      active++
-      maxActive = Math.max(maxActive, active)
-      if (started.length === 2) release()
-      await gate
-      active--
-    },
-  }
-  try {
-    const pending = cuaCall(s3, 'getState', { appHandle: 'pid:4242', windowId: 77 })
-    const first = await Promise.race([
-      pending.then(() => 'done'),
-      new Promise((resolve) => setTimeout(() => resolve('timeout'), 800)),
-    ])
-    if (first === 'timeout') release()
-    const st = await pending
-    check('C23 getState 并行发起 list_apps + list_windows',
-      first === 'done' && maxActive === 2 && started.includes('list_apps') && started.includes('list_windows')
-        && st.snapshotId === 's00000001',
-      JSON.stringify({ first, started, maxActive }))
-  } finally {
-    delete globalThis.__ptcHooks
-  }
+  globalThis.__ptcCalls = []
+  const listed = await cuaCall(s3, 'listWindows', { appHandle: 'pid:4242' })
+  const tools3 = globalThis.__ptcCalls.map((c) => c.tool)
+  check('C23 listWindows 只拉 list_windows（不调用 list_apps）',
+    Array.isArray(listed) && listed.length === 2
+      && tools3.filter((t) => t === 'list_windows').length === 1
+      && tools3.filter((t) => t === 'list_apps').length === 0,
+    JSON.stringify(tools3))
 
   // path:/aumid: 名单触发 observe 身份补齐时仍复用请求内 apps 结果
   const s4 = session({

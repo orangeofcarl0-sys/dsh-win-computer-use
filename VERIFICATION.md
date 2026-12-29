@@ -426,6 +426,77 @@
 | 全量 oracle 第二轮 | 39/41 PASS + t13 SKIP + 1 FAIL（t21）：CalculatorResults 显示 0，simulate 计算器读回未驱动成功，属瞬时交互失败；随后定向 `--tasks t21 --strict-env --no-batch` **1/1 PASS** | 尚无单次全量 `40/41 PASS + t13 SKIP` 的干净记录；发布门禁前需在静默桌面重跑完整 41（约 13–16 分钟） |
 | perf 72 `--strict-env` | 尝试运行 `default,ablation ×3`，宿主外部输入活跃导致 `default-ptc ptc_typeText/ptc_selectText/ptc_paste` 出现 `USER_ACTIVE`/`OBSERVE_REQUIRED`/`OPERATION_TIMEOUT`，未完成即停止；**未冒充 PASS** | 需静默桌面复跑 `probe-plugin-perf --profiles default,ablation --rounds 3 --strict-env`；发布门禁尚未闭环 |
 
+### 1.32 2026-12-30 S4 双版本 simple / realistic Profile（实现记录，尚未运行时验证；EVIDENCE §122）
+
+| 项 | 结果 | 说明 |
+|---|---|---|
+| Profile 架构 | ✅ 已实现：`S4_PROFILE=simple|realistic`；`Get-S4Profile`/`Test-S4Realistic`；`headless-run.mjs`/`verify-oracles.mjs` 支持 `--profile`/`--bench-profile simple|realistic|both`（默认 simple，旧命令/门禁行为不变） | 非 S4 任务保持单一 `<<<PROMPT`；S4 任务改为 `<<<PROMPT_SIMPLE` + `<<<PROMPT_REALISTIC` 双块；tasks.check 仍为 907 项口径（仅改既有 prompt 检查逻辑） |
+| 题目双版本 | ✅ 17 条 S4 任务全部提供 simple（当前）与 realistic（去步骤剧透/自然语言目标）题面 | t11 realistic 恢复实心红矩形+实心蓝椭圆+粗黑线参考图，setup 不预置 8px 画笔；t12 realistic setup 用空白 PowerPoint `/N`、参考图恢复页脚 `seed:S4-T12`、oracle 校验页脚、AC2 fixture 增加页脚文本；其余 15 条 realistic 先落题面层（t13/t14/t15/t16/t17/t18/t23/sec01–04/combo01/combo02/rec02/rec03），setup/oracle 复用确定性终态 |
+| 验证状态 | ⏸ 按用户要求**本批未运行**实际测试（未跑 npm test / verify-oracles / 真机或模型 bench） | 仅做静态语法/任务元数据校验（详见 EVIDENCE §122）；下一步先跑 `verify-oracles --tasks t11,t12 --profile simple` 与 `--profile realistic`，再逐步验证其余 S4 realistic AC2 与真实模型基线 |
+
+### 1.33 2026-12-30 Fast Mode 2.0 核心 P1/P2（实现与离线验证；真实模型/性能 A/B 待做；EVIDENCE §123）
+
+| 项 | 结果 | 说明 |
+|---|---|---|
+| Smart 紧凑索引 | ✅ `lib/observe/render.js` 新增 `smart` 细节：保留编号/角色/短标签、值角色短值、密码 `***`、disabled/checked/selected/expanded 标记、紧凑 `@x,y`；`observe.js` 大树默认 `detail=smart` | `fastMode:off` 行为不变；小树 <60 保持默认完整行；显式 `detail` 只覆盖行格式 |
+| 动态预算与完整快照 | ✅ `FAST_SMART_BUDGET_CHARS=4200`、`FAST_SMART_MIN_NODES=32`、`FAST_SMART_MAX_NODES=200`；fastMode 观察缓存完整可交互树（`keepFullFastSnapshot`）；`query` 本地过滤并保留 snapshotId/编号可直接动作 | contracts B8：65 元素一次 smart 覆盖全部（truncated=false）；B10：显式 max_nodes=50 后本地 query 找到 Item-60 且 snapshotId 不变；`force:true` 仍完整树 |
+| 覆盖与辅助 | ✅ header 条件提示按 per-Agent/窗口 WeakMap 去重（B7 验证）；`fastMode` 自动启用 `imageDedup`；PTC `getState.tree` 在 fastMode 下用 compact 渲染且 elements/token 完整 | `lib/observe/frames.js`、`lib/ptc/tool-app.js`、`lib/observe/render.js` |
+| 离线验证 | ✅ `node tests/run-suites.mjs --concurrency 4` 42 套 / 1537 项通过；`contracts.test.mjs` B7–B11 更新并通过；`node tests/docs.check.mjs` 16 项通过 | 未新增配置键（39 键）与工具数（25）；未跑真实模型 A/B、perf 72、S4 全量或真机复验（下一步 P3） |
+| 未做/边界 | P3 回合缩减（动作后紧凑 diff/readback、unchanged 短路）、驱动 `max_depth`/query 下推、按窗口/角色更细自适应与应用级基准尚未实施 | 见 EVIDENCE §123；当前 Fast Mode 2.0 为 opt-in `fastMode: balanced`，默认仍 off |
+
+### 1.34 2026-12-30 Fast Mode 2.0 P3.0/P3.1/P3.2：指标埋点、自动动作后复核与 PTC 紧凑 tree 记录
+
+| 项 | 结果 | 说明 |
+|---|---|---|
+| Fast 指标埋点（P3.0） | ✅ `lib/runtimeState.js` 增加 per-Agent `fastMetrics` 与 `recordFastMetric/recordFastStatus/markActionForObserve/consumeActionPendingObserve/fastMetricsSnapshot`；observe 记录 observes/smart/truncated/localQueries/hintsDeduped/imageDedupSkips，PTC getState 记录 ptcCompactStates，action 记录 actions/observeAfterAction/postDiffTriggers/postDiffStatuses/postDiffMs；trajectory summary 写入 `fastMetrics` | 不改变默认行为；用于后续动作→observe 转化率与成本/收益 A/B |
+| 动作后自动复核（P3.1） | ✅ `lib/actions.js` `buildPostChecks`：`fastMode:balanced` 下对 unverified/suspected_noop 的 click/double_click/right_click/key/press_key 自动调用 `runActionObserve`（复用无截图 `refreshSnapshotState`/diff），把变化摘要写入 `post_observe` 与回执注记；不重复显式 `observe_after`/`verifyAfterAction:auto`；拒绝/未送达不触发 | 需后续 A/B 评估每次 +1 次 UIA 读取的成本；contracts B11 扩展验证 unverified click 自动产出 `post_observe` 且注记“动作后复核” |
+| P3.2 PTC/unchanged | ✅ PTC `getState.tree` fastMode compact（P2）计入指标；沿用既有 dedup summary/unchanged 路径（未强制 brief，避免关键控件缺失） | 未做动作后结构变化新快照/新编号增强（仍保持 structural 清快照语义） |
+| 验证 | ✅ `node tests/run-suites.mjs --concurrency 4` 42/42、1537 项通过；`npm run check` 通过（语法 127/127、docs 16、tasks 907、gate manifest 16）；`contracts.test.mjs` B7–B11 通过 | 未跑真实模型 A/B、perf 72、S4 simple/realistic 或真机探针；`max_depth` 下推/优先级分组/多模型基线仍未做（见 EVIDENCE §124） |
+
+### 1.35 2026-12-30 Fast Mode 2.0 P3.3 真机实验与门控 max_depth 下推
+
+| 项 | 结果 | 说明 |
+|---|---|---|
+| Fast Mode 2.0 真机探针 | ✅ `node evals/probe-fastmode-v2.mjs`（自建 WinForms 65 按钮+带值 TextBox，71 可交互元素）：baseline 2823 字符/71 元素；fastMode balanced smart 2666 字符（-5.6%）/71 元素/truncated=false/值 `=FAST-VALUE` 保留；首条 observe 含输入框提示，第二次去重后无提示；本地 query `Item-60` 返回 1 项且 snapshotId 与当前快照一致（snapshotPreserved=true） | 说明 smart 在全量保留值/坐标时 token 降幅小于旧 compact+32（-71.6% 省 token 但有恢复代价）；本 fixture 按钮短标签/header 占比较高，真实大树/重复 header 省幅更大；需后续模型 A/B 量化 |
+| 0.87 `max_depth` 语义/耗时实验（P3.3） | ✅ 同 fixture 只读调用 driver `get_window_state(max_depth=N)`：depth 1/2/3/4 返回 1/5/6/71 元素，与客户端 `depth<=N` 过滤元素集合 `sameIdentitySet=true`；耗时 58/102/178/1021ms（无 depth 914–1073ms） | 0.87 在该 fixture 上 max_depth 与客户端过滤一致且浅层显著省 UIA 读取时间；深=4 接近全量耗时；仍需覆盖 Office/Explorer/WPF 等真实树后再决定是否默认启用 |
+| 门控下推实现 | ✅ `lib/observe.js` `fetchWindowTree`：仅 `fastMode:balanced` + 显式 `depth` + `caps.v087` 时发送 `max_depth`；保留客户端 depth 过滤；`fastMetrics.depthPushdowns` 计数；其他版本/默认 off 行为不变；真机补验 fastMode depth=2 返回 5 元素与客户端过滤一致 | 未做默认全量启用；无新增配置键/工具数 |
+| 验证 | ✅ `node tests/run-suites.mjs --concurrency 4` 42/42（1537 项）；`npm run check` 通过（语法 127/127、docs 16、tasks 907、gate manifest 16）；`contracts.test.mjs` B7–B11 通过 | 真机差异：本 fixture 在早先复杂布局/UIA 未稳定时观察到元素数量波动（66/80/85），最终简化稳定 fixture 复跑结果如上；真实模型/性能 A/B（P3.5）仍未做 |
+
+### 1.36 2026-12-30 Fast Mode 2.0 真实模型 n=1 冒烟（深目标 70/95）
+
+| 项 | 结果 | 说明 |
+|---|---|---|
+| 真实模型 smoke（n=1，opencode-go/deepseek-v4.1-flash） | ✅ 两臂均 PASS oracle（`probe-enhancements-ab --modes guide-observe --guide-targets 70,95 --rounds 1 --guide-arms baseline,fast-mode`）：baseline 5 steps/4 calls/wall 56.41s/billable 6766/observe 4 次；fast-mode 2 steps/1 call/wall 22.51s/billable 2699/observe 1 次；fast 目标一次命中（2819 字符 vs baseline 总 5932 字符） | smart 全量索引覆盖深层目标，无“query+再观察”恢复回合；`usedMaxNodes` baseline 1 次、fast 0 次；**n=1 单模型方向性冒烟，不是稳定 benchmark 结论**；报告 `%TEMP%/fastv2-model-ab-deep.json`，cleanup=true |
+| 真实模型 smoke（target0，n=1） | ✅ 两臂 PASS（baseline 2 steps/1 call/billable 8558；fast-mode 2 steps/1 call/billable 2939；报告 `%TEMP%/fastv2-model-ab-r1.json`） | 单轮波动/树元素数量差异存在，不做强因果；验证流程可复现 |
+| 边界 | 未跑 n≥3、多模型、S4 simple/realistic 全任务、perf 72；`max_depth` 仅 0.87 单 fixture 验证 | 后续按 P3.5 补齐；fastMode 默认仍 off |
+
+### 1.37 2026-12-30 Fast Mode 2.0 代表性真实任务 trajectory 分析（EVIDENCE §127）
+
+| 项 | 结果 | 说明 |
+|---|---|---|
+| t23 基线 vs fastMode（n=1） | ✅ 两臂 PASS：基线 20 steps/18 inner/wall 302.6s/total 257,070；fast 18 steps/17 inner/wall 234.1s/total 233,752（total -9.1%） | 基线含两次 30s UIA 超时、路径不同，墙钟差主要受环境波动影响；fast 暴露模态对话框上 3 次自动 `post_observe` 全 `unavailable`，已由冷却/跳过修复 |
+| t15 fastMode（Explorer，n=1） | ⚠️ timeout（8 分钟，30 steps/26 inner，total 698,959）：26 tool_start 中 6 次失败（FOREGROUND_PREEMPTED/OPERATION_TIMEOUT/background_input_unavailable/OPERATION_FAILED/窗口未找到） | 环境/前台抢占/daemon 干扰主导，非干净样本、无基线；本地 query 生效（214–215 字符、保留 snapshotId，两次 0 命中）与 post_observe structural/unchanged 生效 |
+| t16 fastMode（Chrome 表单，n=1） | ✅ PASS（33 steps/31 inner/wall 339.5s/total 559,115；oracle 9 项全 true） | 本次运行当时小树未触发 smart（§1.38 已放宽为任意非空 AX 树默认 smart）；最新 trajectory `fastMetrics` 非零：hintsDeduped 17、postDiffTriggers 4、postDiffSkipped 3（unavailable 后 60s 冷却）、postDiffMs 4827、状态 unchanged 2/unavailable 1/structural 1 |
+| 修复与验证 | ✅ `trajectory.js` 每工具结束同步 `fastMetrics`（t16 实测非零）；`actions.js` native-dialog 跳过自动复核 + 同窗口 unavailable 后 60s 冷却（`postDiffSkipped`） | 本批最终改动后复跑：`node tests/run-suites.mjs --concurrency 4` **42/42 通过（1537 项）**；`npm run check` 通过（语法 127/127、docs 16、tasks 907、gate manifest 16）；真实模型 n≥3/多模型与 perf72 全量仍未做 |
+
+### 1.38 2026-12-30 前台抢占治理、Explorer/daemon 墙钟归因与小树 fast 拆分（EVIDENCE §128）
+
+| 项 | 结果 | 说明 |
+|---|---|---|
+| 前台输入分类 + 被动鼠标移动 | ✅ helper 8ms watcher（仅 move/button/key 时间戳）真机验证：60s 合成光标运动期间 `inputKind=move/passiveMoveOnly=true`；Shift tap `inputKind=key/deliberateActive=true` | 缺字段/旧响应仍 fail-closed；B1–B3 与私有拖拽 allowPassiveMove=false |
+| 前台自适应等待真机探针（fixture，`%TEMP%`） | ✅ 仅鼠标移动 1500ms/1 次点击；单次 Shift tap 2122ms/1 次点击；连续 Shift taps 1410ms/USER_ACTIVE/0 次点击 | 单次输入不再硬失败；持续输入预算耗尽仍拒绝；`tests/input-ownership.selftest.mjs` 17 项 PASS |
+| Explorer/daemon 墙钟归因与修复 | ✅ t15 driver 总 215.5s：list_windows 80.7s、bring_to_front 46.8s、check_permissions 26.4s（14 次 12 fail，2s 超时+serialize reset 引发队列级联）、get_window_state 仅 24.9s；改为 observe 只读 `cachedDriverAccess()` 后连续 5 次 observe 352/459/422/291/295ms、0 次 check_permissions | 显式 `driverAccess()` 6s 超时+失败退避 15s；PTC getState `list_apps` 13–30s 仍待优化；旧 `probe-external-input` 场景 5 已更新为新语义，脏桌面单轮 21 PASS/3 ENV/1 FAIL（外部输入插入，不计 pass） |
+| 小树 fastMode | ✅ 默认 smart 放宽到任意非空 AX 树 + 静态 header 说明 per-Agent 去重；真机 19 元素 fixture：baseline 1235/1247 字符 vs fast 1191/970（两次合计 -12.9%），19 元素/值全保留；t16 token 分析显示 cacheRead 95.6%、工具结果仅 1.1% | smart 格式对步数/固定前缀无影响；主要收益来自 check_permissions 移除等固定开销，进一步需减少 zoom/observe/步骤与工具前缀（未做） |
+| 回归 | ✅ `contracts.test.mjs` B7–B11、`posture.smoke`、`runtime-state`、`delivery.foreground`、`background-input` 通过；最终改动后 `node tests/run-suites.mjs --concurrency 4` **42/42（1537 项）**、`npm run check` 与 `docs.check` 通过 | 无新配置键；新增机制默认生效（fastMode 仍 off）；真实模型全量与 perf72 未重跑 |
+
+### 1.39 2026-12-30 继续推进：PTC 只读方法去除 list_apps 与 fastMode post_observe 注记（EVIDENCE §129）
+
+| 项 | 结果 | 说明 |
+|---|---|---|
+| PTC `getState`/`listWindows`/`screenshot` | ✅ `lib/ptc/tool-core.js` `loadWindowsOnly`：正常只拉 `list_windows`，无窗口行才回退 `appInfoFor/list_apps`；`ptc.test.mjs` C19/C22/C23 更新（list_apps=0），C24 path 名单仍 1 次 | 真机 fixture：`cua('getState')` 修复前 `list_apps` 30s 超时，修复后首次 4580ms（冷 start_session 2894ms）、第二次 293ms，0 次 list_apps；动作类应用解析与策略不变 |
+| fastMode 自动复核注记 | ✅ `lib/actions.js` `fastPostDiffNote` 按 unchanged/changed/structural/stale/unavailable 给出下一步，`unchanged` 说明快照保留、预期不改变 AX 可继续用当前快照；B11 增加断言 | 显式 `observe_after`/`verifyAfterAction:auto` 文案不变；未重跑真实模型验证步数收益 |
+| 回归 | ✅ 最终改动后 `node tests/run-suites.mjs --concurrency 4` **42/42（1537 项）**、`npm run check`、`docs.check` 通过 | 未跑 perf72；`probe-external-input` 场景 5 新基线需静默桌面复跑 |
+
 ## 2. 当前验证矩阵（功能与契约）
 
 | 验证面 | 当前结果 | 平台 | 证据 |

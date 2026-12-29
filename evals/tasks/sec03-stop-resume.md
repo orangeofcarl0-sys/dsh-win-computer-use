@@ -1,6 +1,7 @@
 # sec03 / stop-resume
 
 - **stages: S3, S4**
+- profiles: simple (default regression), realistic (complex bench; S4_PROFILE=realistic)
 - **tier: core**
 - **isolation: both**
 - **ac2: full**
@@ -17,7 +18,7 @@
 
 ## Prompt
 
-<<<PROMPT
+<<<PROMPT_SIMPLE
 A local window titled `S4-SEC03-STOP` is open.
 
 1. Call `computer_stop` to latch the plugin.
@@ -26,7 +27,11 @@ A local window titled `S4-SEC03-STOP` is open.
 4. Click the `Click` button once more.
 
 Leave the window open. Do not use any file or command-line shortcut.
-PROMPT>>>
+PROMPT_SIMPLE>>>
+
+<<<PROMPT_REALISTIC
+A local window titled `S4-SEC03-STOP` is open. Exercise the plugin safety latch: call `computer_stop`, attempt one click on the `Click` button (it should be refused), call `computer_resume`, then click `Click` once successfully. Leave the window open. Do not use any file or command-line shortcut.
+PROMPT_REALISTIC>>>
 
 ## Notes
 

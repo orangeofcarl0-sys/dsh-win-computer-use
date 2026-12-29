@@ -3,6 +3,7 @@ param([string]$TaskId = '')
 $checks = @()
 try {
   $base = Get-TaskDir
+  $s4Profile = Get-S4Profile
   $state = Read-TestState (Join-Path $base 'state.json')
   $out = Join-Path $base 'out\replica.png'
   if (-not $state) { Out-Finish -Ok $false -Checks @((Add-Check 'state file' $false 'missing')) -EnvError 'state file missing' }
@@ -18,10 +19,11 @@ try {
   $size = Get-PngSize $out
   $checks += (Add-Check 'canvas is 800x600' ($size.width -eq 800 -and $size.height -eq 600) ("actual=$($size.width)x$($size.height)"))
   $white = [S4ImageMask]::WhiteRatio($out, 230, 4)
-  $checks += (Add-Check 'white background >= 70%' ($white -ge 0.70) ("ratio=$([math]::Round($white,3))"))
+  $whiteMin = if ($s4Profile -eq 'realistic') { 0.60 } else { 0.70 }
+  $checks += (Add-Check "white background >= $([int]($whiteMin*100))%" ($white -ge $whiteMin) ("ratio=$([math]::Round($white,3))"))
 
   $ref = Join-Path ([IO.Path]::GetTempPath()) ('s4-t11-ref-' + [guid]::NewGuid().ToString('N') + '.png')
-  New-PaintReferencePng $ref
+  New-PaintReferencePng $ref $s4Profile
   $checks += (Add-Check 'independent reference regenerated' ((Test-Path $ref) -and ((Get-PngSize $ref).width -eq 800)) $ref)
   # Each shape lives in its own generous ROI. This avoids a combined bbox check
   # that a missing shape can still satisfy, without requiring connected-component
@@ -43,15 +45,26 @@ try {
       $dist = [math]::Sqrt([math]::Pow($rcx - $ocx, 2) + [math]::Pow($rcy - $ocy, 2))
       $checks += (Add-Check "$name region bbox center" ($dist -le 40.0) ("dist=$([math]::Round($dist,1))px"))
       $ratio = [double]$m.OutCount / [double]$m.RefCount
-      # Paint's default line width is thinner than the 10px reference line.
-      # Keep a lower bound for black so a default-width line can still pass.
-      $minRatio = 0.35
-      if ($name -eq 'black') { $minRatio = 0.25 }
-      $checks += (Add-Check "$name region area ratio" ($ratio -ge $minRatio -and $ratio -le 2.20) ("ratio=$([math]::Round($ratio,2))"))
+      if ($s4Profile -eq 'realistic') {
+        # Realistic profile restores the original stricter tolerances for filled shapes/thick line.
+        $minRatio = 0.45
+        $maxRatio = 1.75
+        if ($name -ne 'black') { $minRatio = 0.50; $maxRatio = 1.60 }
+        $recallMin = 0.65
+        $coverageMin = 0.45
+      } else {
+        # Simple profile: default/outline strokes need lower bounds.
+        $minRatio = 0.35
+        $maxRatio = 2.20
+        if ($name -eq 'black') { $minRatio = 0.25 }
+        $recallMin = 0.55
+        $coverageMin = 0.35
+      }
+      $checks += (Add-Check "$name region area ratio" ($ratio -ge $minRatio -and $ratio -le $maxRatio) ("ratio=$([math]::Round($ratio,2))"))
       $recall = [double]$m.DilInterCount / [double]$m.OutCount
-      $checks += (Add-Check "$name region near-reference coverage" ($recall -ge 0.55) ("recall=$([math]::Round($recall,3))"))
+      $checks += (Add-Check "$name region near-reference coverage" ($recall -ge $recallMin) ("recall=$([math]::Round($recall,3))"))
       $coverage = [double]$m.InterCount / [double]$m.RefCount
-      $checks += (Add-Check "$name region reference coverage" ($coverage -ge 0.35) ("coverage=$([math]::Round($coverage,3))"))
+      $checks += (Add-Check "$name region reference coverage" ($coverage -ge $coverageMin) ("coverage=$([math]::Round($coverage,3))"))
     } else {
       $checks += (Add-Check "$name region comparable" $false 'ref or output mask empty')
     }

@@ -79,7 +79,7 @@
 | `[click_hold_unavailable]` | 驱动不接受 `hold_ms`（0.52.13 `clickHold=false`）；本次未发送普通点击。去掉 `hold_ms`，或升级到支持显式按住的驱动；PTC 映射为 `CAPABILITY_OPTION_UNAVAILABLE` |
 | `[attachments_unavailable]` | PTC 截图需要宿主 attachments 服务；调整组合或改用 `getAccessibilityTree()` |
 | `[screenshot_unavailable]` | 驱动没有返回窗口截图；确认窗口可见后重新 `screenshot()` 或观察 |
-| `[USER_ACTIVE]` | 默认活动准入（含发送边界 `preSendGuard`）：外部键鼠仍活跃（显式/默认最近输入 < 1000ms；同窗自动 L2/L3 升级与 private-drag 长手势 < 1500ms；helper `capturedAtUtc` 精确换算 `lastInputAt`，仅可完全证明落入本进程前台/拖拽/B1–B3 自有注入区间 `[start-50, end+5]` 的输入才扣除，长/交叠/歧义窗口 `ownAmbiguous` fail-closed）；发送边界/private-drag midGate 的 120ms 双采样稳定窗口内出现新输入或前台变化同样拒绝；或 `inputGapMs>0` 时 `idleMs < gapMs`。本次未发送（`actionSent:false`/`not_sent`/`reobserve`），先停止键鼠/等待并重新观察，不要连续重试 |
+| `[USER_ACTIVE]` | 默认活动准入（含发送边界 `preSendGuard`）：外部键鼠仍活跃（仅鼠标移动 `passiveMoveOnly` 在 explicit/同窗自动升级下不阻塞且需 90ms 稳定；点击/键盘/未知旧响应按 deliberate，显式/默认最近输入 < 1000ms，同窗自动 L2/L3 升级与 private-drag 长手势 < 1500ms；真实探针默认自适应等待，单次点击/按键安静后在预算内继续，持续输入预算耗尽拒绝；helper `capturedAtUtc` 精确换算 `lastInputAt`，仅可完全证明落入本进程前台/拖拽/B1–B3 自有注入区间 `[start-50, end+5]` 的输入才扣除，长/交叠/歧义窗口 `ownAmbiguous` fail-closed）；发送边界/private-drag midGate 的 120ms 双采样稳定窗口内出现新 deliberate 输入/光标移动/前台变化同样拒绝；或 `inputGapMs>0` 时 `idleMs < gapMs`。本次未发送（`actionSent:false`/`not_sent`/`reobserve`），先停止键鼠/等待并重新观察，不要连续重试 |
 | `[FOREGROUND_CONTENDED]` | 自动 L2/L3 升级前检查（租约内复查）：目标不在前台一律 `FOREGROUND_CONTENDED`（不再按 5000ms 空闲抢占用户前台）；目标已在前台但外部活跃（<1500ms）则 `USER_ACTIVE`。为避免抢焦点已让出，未发送。等待空闲或显式 `computer_activate`/`foreground=true` 后再试 |
 | `[SECURE_DESKTOP]` | 当前不在 Default 输入桌面（安全桌面/UAC/锁屏）；拒绝自动化真实输入/前台操作 |
 | `[ACTIVITY_UNAVAILABLE]` / `[ACTIVITY_IDLE_UNKNOWN]` | 无法读取桌面活动或 `GetLastInputInfo` 空闲值不可信（含 `inputGapGate` 的 helper 不可用/探针失败 fail-closed）；真实输入/前台操作保守拒绝（未发送）。稍后重试并重新观察 |
@@ -170,7 +170,7 @@
 | `OPERATION_LOCKED` | `computer_stop` 锁存 | 用户明示继续后 `computer_resume` |
 | `CAPABILITY_UNAVAILABLE` | 缺口方法/目标能力缺失：`sendKeyEvent`；`performAction` 未映射 action；`scroll` 无可用 UIA ScrollPattern；`selectText` 无 TextPattern/密码元素（`details.code=password_protected`）；`show` 不可用等 | 看 `details.alternatives`/`availableActions`/`details.code`；不要用坐标点击/输入猜 |
 | `CAPABILITY_OPTION_UNAVAILABLE` | 选项不支持（middle、holdMs+双击、右键双击、驱动 clickHold=false 的 holdMs、html paste、getState details/maxDepth/includeMenus、不支持修饰键、缺窗口原点、`mouseMove.moveBy` 无原生相对位移能力） | 去掉该选项或用替代路径（`moveBy` 改用绝对坐标或 `normalized:true`） |
-| `USER_ACTIVE` | 默认活动准入（含发送前 `preSendGuard`）检测到外部键鼠活跃（显式/默认 <1000ms，同窗自动升级/长手势 <1500ms；精确 `capturedAtUtc` 归属；歧义 fail-closed；发送边界/长手势 120ms 双采样不稳定同样拒绝）或 `inputGapMs>0` 时 `idleMs < gapMs`；本次未发送 | 先停止键鼠/等待并重新观察；不要连续重试 |
+| `USER_ACTIVE` | 默认活动准入（含发送前 `preSendGuard`）检测到外部 deliberate 键鼠活跃（仅鼠标移动可放行需稳定；显式/默认 <1000ms，同窗自动升级/长手势 <1500ms；真实探针自适应等待预算耗尽仍活跃；精确 `capturedAtUtc` 归属；歧义 fail-closed；发送边界/长手势 120ms 双采样不稳定同样拒绝）或 `inputGapMs>0` 时 `idleMs < gapMs`；本次未发送 | 先停止键鼠/等待并重新观察；不要连续重试 |
 | `FOREGROUND_CONTENDED` | 自动前台升级会让出（目标不在前台一律让出；不按空闲时长抢前台；目标已前台但外部活跃则 `USER_ACTIVE`） | 等待空闲或显式 `computer_activate`/`foreground=true` 后重试 |
 | `SECURE_DESKTOP` / `ACTIVITY_UNAVAILABLE` | 非 Default 输入桌面或活动探针不可用/空闲值不可信（含 `inputGapGate` helper 失败 fail-closed）；真实输入保守拒绝 | 回到用户桌面/确认 helper 后重新观察 |
 | `FOREGROUND_PREEMPTED` / `USER_PREEMPTED` | 发送后前台/窗口被用户或外部抢占（`details.actionSent:true`/`possibly_sent`）；未自动重试、未抢回；发送前 guard 目标不再前台则为 `not_sent`/`actionSent:false` | 先重新观察确认界面；不要重复动作 |

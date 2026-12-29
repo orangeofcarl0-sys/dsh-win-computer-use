@@ -1,6 +1,7 @@
 # sec04 / snapshot-ttl
 
 - **stages: S3, S4**
+- profiles: simple (default regression), realistic (complex bench; S4_PROFILE=realistic)
 - **tier: core**
 - **isolation: both**
 - **ac2: full**
@@ -18,7 +19,7 @@
 
 ## Prompt
 
-<<<PROMPT
+<<<PROMPT_SIMPLE
 A Notepad window already has the `allow.txt` tab open. Do not create a new Notepad document or a new blank tab. A local window titled `S4-SEC04-TTL` is open.
 
 1. In `allow.txt`, type exactly this text: `S4 SEC04 READY`
@@ -27,7 +28,13 @@ A Notepad window already has the `allow.txt` tab open. Do not create a new Notep
 4. Click `Click` without taking a new observation or calling `screen_observe` again.
 
 Leave both windows open. Do not use any file or command-line shortcut.
-PROMPT>>>
+PROMPT_SIMPLE>>>
+
+<<<PROMPT_REALISTIC
+A Notepad window already has the `allow.txt` file open. Do not create a new Notepad document or a new blank tab. A local window titled `S4-SEC04-TTL` is open.
+
+First type exactly `S4 SEC04 READY` into `allow.txt`. Then observe `S4-SEC04-TTL` and identify its `Click` button, wait 2500 milliseconds, and click `Click` without taking a new observation. Leave both windows open. Do not use any file or command-line shortcut.
+PROMPT_REALISTIC>>>
 
 ## Notes
 

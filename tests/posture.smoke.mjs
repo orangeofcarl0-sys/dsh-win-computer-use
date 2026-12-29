@@ -309,7 +309,9 @@ check('C: 极危命中 → 注记警告且不阻断', g.ok === true && /极危�
 const ctxStub = { get: () => null }
 const r = await screenObserve(ctxStub, {}, cfg, null)
 check('D1: 观测失败自动降级桌面级采集', r.ok === true && r.mode === 'desktop-visual' && /观测降级/.test(r.result))
-check('D2: 降级结果标注 visualOnly + driverAccess', r.visualOnly === true && r.driverAccess !== undefined && r.driverAccess !== null)
+check('D2: 降级结果标注 visualOnly + driverAccess 字段存在（observe 默认不主动探测权限）',
+  r.visualOnly === true && Object.prototype.hasOwnProperty.call(r, 'driverAccess')
+    && (r.driverAccess === null || typeof r.driverAccess === 'object'))
 
 // F. 定位原语：screen_zoom 返回 crop 元数据（原点/尺寸/换算比例），支撑树空目标定位环
 const { screenZoom } = await import(libUrl('observe.js'))

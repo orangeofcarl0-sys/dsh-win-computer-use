@@ -2,7 +2,7 @@
 
 > 目的：说明模块边界、工具面、请求/观察/动作管线、快照与状态隔离、投递链、委派、持久 helper 与扩展不变量。
 > 读者：要改代码、做代码审查或排查行为的人。
-> 状态：当前实现｜最后核对 2026-12-29（0.9.0 已发布；含 dsh 0.3.0-rc.3 兼容/审批超时/输入锁存、C28、C23 探针与对比扩展；2026-12-27 dsh 0.4.0-rc.1 官方 CU 差异审计、链路核对与基础测试见 [EVIDENCE §81](EVIDENCE.md)；2026-12-24 dsh 0.4.0-alpha.1 迁移与基础验证见 §77，rc.5 历史见 §76；默认路径持久化与生命周期/状态隔离修复自 0.8.0 起；结构收敛阶段 0–4 已实施，阶段 3 中 `screenZoom` 仍保留在 `observe.js` 以共享降级链；2026-12-29 增量边界收敛见 [STRUCTURE-REVIEW](STRUCTURE-REVIEW.md) §12；同日性能优化（会话收尾/密码扫描短缓存/PNG 流式裁剪）见 EVIDENCE §99；同日输入所有权根治第一批（精确 capturedAt 归属/preSendGuard/自动升级不抢前台/helper 与 inputGap fail-closed）见 EVIDENCE §117；同日第二批（阈值分级 + 120ms 双采样/private-drag 单调 tick 与 skipActivate 修复/MCP 队列 guard 测试/release app_launch 独立见证/eval truth）见 EVIDENCE §119）。
+> 状态：当前实现｜最后核对 2026-12-29（0.9.0 已发布；含 dsh 0.3.0-rc.3 兼容/审批超时/输入锁存、C28、C23 探针与对比扩展；2026-12-27 dsh 0.4.0-rc.1 官方 CU 差异审计、链路核对与基础测试见 [EVIDENCE §81](EVIDENCE.md)；2026-12-24 dsh 0.4.0-alpha.1 迁移与基础验证见 §77，rc.5 历史见 §76；默认路径持久化与生命周期/状态隔离修复自 0.8.0 起；结构收敛阶段 0–4 已实施，阶段 3 中 `screenZoom` 仍保留在 `observe.js` 以共享降级链；2026-12-29 增量边界收敛见 [STRUCTURE-REVIEW](STRUCTURE-REVIEW.md) §12；同日性能优化（会话收尾/密码扫描短缓存/PNG 流式裁剪）见 EVIDENCE §99；同日输入所有权根治第一批（精确 capturedAt 归属/preSendGuard/自动升级不抢前台/helper 与 inputGap fail-closed）见 EVIDENCE §117；同日第二批（阈值分级 + 120ms 双采样/private-drag 单调 tick 与 skipActivate 修复/MCP 队列 guard 测试/release app_launch 独立见证/eval truth）见 EVIDENCE §119；同日 Fast Mode 2.0 核心（smart 紧凑索引/动态预算/完整快照与本地 query/提示去重/imageDedup/PTC compact tree）见 EVIDENCE §123）。
 > 相关文档：[RUNTIME-PIPELINE](RUNTIME-PIPELINE.md) · [TOOLS](TOOLS.md) · [CONFIGURATION](CONFIGURATION.md) · [ERRORS](ERRORS.md) · [SECURITY](SECURITY.md) · [STRUCTURE-REVIEW](STRUCTURE-REVIEW.md) · [DESIGN-PRINCIPLES](DESIGN-PRINCIPLES.md) · [CAPABILITY-MAP](CAPABILITY-MAP.md) · [docs/README](README.md)。
 
 > **2026-12-17 未发布工作树增量**：新增 `lib/readback.js`（settle/observe_after/expect_effect/readback 共享后处理）、`lib/batch.js`（opt-in `computer_batch`）、`lib/pixelEffect.js` + `lib/visual/{ocr,pixel,popup,expect}.js`（默认 off 视觉增强）、`lib/hostWindow.js` + `lib/windowsFrame.js` + `lib/observe/frames.js`；`lib/runtimeState.js` 增加 `sessionGeneration`（apply/stop/resume 递增）与 per-Agent `frames/windowFrames/visualExpect`；`lib/pipeline.js` 在动作前后校验 generation 并在跨代时清快照；`lib/lifecycle.js` 的 `stopSidecarHelpers` 纳入 OCR/像素 helper；`lib/toolCatalog.js` 25 工具 / 6 组 23 隐藏（observe 2 / actions 10 / apps 3 / verify 2 / ops 5 / task 1）。
@@ -89,7 +89,7 @@ flowchart LR
 | `lib/pipeline.js` | `createPipeline`：stop 锁存 → 全局输入安全锁存检查（输入类工具）→ 未知参数 → guard → 策略（authorizeAction）→ 重复抑制 → 实现 → 注记；超时/异常回执与 PTC rejection；`runWithRuntime` 包裹；`INPUT_MUTATION_TOOLS` 执行前后清空密码扫描短缓存 | runtimeState / toolCatalog / guard / authorize / loopGuard / receipt / ptc.protocol / cua / ops / passwordScan |
 | `lib/authorize.js` | `authorizeAction`：`evaluatePolicy` → 审计日志 → `resolvePolicyDecision`（传入 `autonomy.approvalTimeoutMs`）的共享授权入口（普通工具与 PTC native 共用） | policy / trajectory |
 | `lib/tool-defs/*.js` | 五组工具定义（`observe`/`actions`/`task`/`ops`/`meta`）与共享 schema 常量 | observe / actions / task / ops / cua / policy / dispatcher |
-| `lib/observe.js` | `screenObserve`、`screenZoom`（编排与降级链）、`refreshSnapshotState`、`dedupEvaluate`、`dedupReset`、`driverAccess`（进程级缓存/并行）、`captureWindowBytes`、`noteZoom`/`clearZoom`/`getLastZoom`/`mapLocalZoomPoint` | cua / snapshot / attach / vision / passwordScan / roles / capture / runtimeState / request-scope / observe.* / observe/png |
+| `lib/observe.js` | `screenObserve`、`screenZoom`（编排与降级链）、`refreshSnapshotState`、`dedupEvaluate`、`dedupReset`、`driverAccess`（显式权限探测：6s 超时/失败退避 15s/30s 缓存）、`cachedDriverAccess`（observe/zoom/PTC capabilities 只读缓存，不自动探测）、`captureWindowBytes`、`noteZoom`/`clearZoom`/`getLastZoom`/`mapLocalZoomPoint` | cua / snapshot / attach / vision / passwordScan / roles / capture / runtimeState / request-scope / observe.* / observe/png |
 | `lib/observe/png.js` | `readPngHeader`、`cropPng`：纯 Node PNG 流式裁剪（异步 `createInflate` 逐行反滤波，双缓冲仅保留上一行+裁剪区输出；仅 8-bit 非隔行灰度/RGB/灰度+α/RGBA，行滤波 0–4，zlib only；无依赖/helper/临时文件） | node:zlib |
 | `lib/observe/format.js` | 角色缩写、安全字符串、坐标/几何与格式化纯函数 | roles |
 | `lib/observe/target.js` | `pickObserveTarget`、排序/别名、覆盖层与 shell 表面过滤、`currentPrefetchedWindows` 复用 | cua / windowMap / snapshot / request-scope / format |
@@ -312,7 +312,7 @@ flowchart TD
   C -->|否| G["跳过 overlay/shell 表面，z 序最前 + pickedFrontmost 注记"]
   F --> I["identityPatch（仅名单含 aumid:/path: 时查 apps，请求作用域+3s 缓存）"]
   G --> I
-  I --> H["check_permissions（只读，per-Agent 30s 缓存）"]
+  I --> H["cachedDriverAccess（只读 30s 缓存；不自动 check_permissions）"]
   H --> J["get_window_state(include_screenshot?, max_elements, query?)"]
   J -->|失败| X["native-dialog 扫描（同 pid #32770 模态对话框）"]
   X -->|找到按钮| O2["native-dialog：Win32 按钮树（BM_CLICK）"]
@@ -387,7 +387,7 @@ flowchart TD
 - 失败观察的快照策略：`picked.none` 清空；`picked.notFound` 保留新鲜旧快照并提示；桌面降级/`mode.fail` 只有失败目标与当前快照同 pid/window 时才清空；overlay 错误不清快照。
 - `query` 非空即使失败/降级也清空旧动作快照并注明。
 - 结构密码扫描在差分之前执行，避免差分把密码框旧值显示出来；query 与 native-dialog 不执行 UIA 密码扫描。扫描失败/超时返回 null 并附“凭据保护运行于启发式”。
-- `driverAccess` 来自 `check_permissions`，按 Agent 缓存 30s；`apply`/降级清空。
+- `driverAccess` 来自 `check_permissions`（只读，0.87 daemon 实测 1–14s 且占用串行队列）：30s 进程级缓存、显式调用 6s 超时、失败退避 15s；`screenObserve`/`screenZoom`/PTC `capabilities()` 只读缓存 `cachedDriverAccess()`，不在观察主路径自动调用；`apply`/降级清空。
 - `refreshSnapshotState`（动作后复核/输入回读）抓无截图窗口状态，使用 `commitHistory:false` 时不推进差分历史；结构性变化清空逻辑快照或换新 token。
 
 ## 7. 快照与新鲜度
@@ -556,7 +556,7 @@ scope = { apps: null, windows: null, prefetchedWindows: null }
 - `withPrefetchedWindows(windows, fn)`：把已取得的窗口列表作为单次观察上下文传给 `screen_observe`，避免重复 `list_windows`；同步/异步结束（含异常/`finally`）恢复 prev。
 - `currentPrefetchedWindows()`：`observe/target.js` 读取预取列表；没有则回退 `list_windows`。
 
-PTC 与 observe 共用同一模块：`lib/ptc/tool-core.js` 用 `scopeLookup` 并行加载 `list_apps`/`list_windows`（`loadAppAndWindows`），`getApp` 不再为运行中应用二次 `appRecord`；`tool-app.js`/`tool-core.js` 的 `ensureSnapshot`/`getState` 通过 `withPrefetchedWindows` 传给 `screen_observe`。**不跨调用保留缓存**；`observe` 不依赖 `lib/ptc/*`，PTC 侧删除 `listWindowsFor`/`currentPtcScope` 死代码。
+PTC 与 observe 共用同一模块：`lib/ptc/tool-core.js` 用 `scopeLookup` 并行加载 `list_apps`/`list_windows`（`loadAppAndWindows`，动作类使用）；只读观察类 `getState`/`listWindows`/`screenshot` 使用 `loadWindowsOnly` 正常只拉 `list_windows`（无窗口行时才回退 `appInfoFor`/`list_apps`）；`getApp` 不再为运行中应用二次 `appRecord`；`tool-app.js`/`tool-core.js` 的 `ensureSnapshot`/`getState` 通过 `withPrefetchedWindows` 传给 `screen_observe`。**不跨调用保留缓存**；`observe` 不依赖 `lib/ptc/*`，PTC 侧删除 `listWindowsFor`/`currentPtcScope` 死代码。
 
 ## 12. 持久 helper 与 sidecar 边界
 

@@ -1,6 +1,7 @@
 # t11 / paint-replica
 
 - **stages: S2, S4**
+- profiles: simple (default regression), realistic (complex bench; S4_PROFILE=realistic)
 - **tier: core**
 - **isolation: dirty**
 - **ac2: full**
@@ -14,7 +15,7 @@
 
 ## Prompt
 
-<<<PROMPT
+<<<PROMPT_SIMPLE
 A reference image is open in the browser window whose title contains `s4-t11-ref` (file: `{task_dir}\s4-t11-ref.png`). The desktop may contain other user windows; never close them.
 
 The Paint window whose title contains `s4-t11-canvas` is maximized and already has the 800x600 white canvas open (seed: `{task_dir}\s4-t11-canvas.png`). Do not launch another browser or another Paint.
@@ -31,9 +32,22 @@ The canvas origin is (879,600) for this maximized 800x600 canvas; the absolute w
 If the first drag receipt says unverified and the canvas shows no mark, re-activate Paint, focus-click the canvas again, and retry the same drag once with `foreground=true`. Do not repeat the same drag more than twice.
 
 When all three shapes are drawn, save immediately as `{task_dir}\out\replica.png`. In the Save As dialog choose `保存类型 = PNG (*.png)` (do not leave JPEG/BMP selected); keep the 800x600 canvas. Do not copy the reference file, do not use command-line tools, do not resize the canvas, and never close user windows.
-PROMPT>>>
+PROMPT_SIMPLE>>>
+
+<<<PROMPT_REALISTIC
+A reference image is open in the browser window whose title contains `s4-t11-ref` (file: `{task_dir}\s4-t11-ref.png`). The desktop may contain other user windows; never close them.
+
+The Paint window whose title contains `s4-t11-canvas` has an 800x600 white canvas open. Reproduce the reference on that canvas:
+- a filled red rectangle;
+- a filled blue ellipse;
+- a thick black horizontal line near the bottom.
+
+Use Paint's mouse drawing and shape controls. When done, save the canvas as `{task_dir}\out\replica.png` in PNG format and keep the 800x600 canvas size. Do not copy the reference file, use command-line tools, or resize the canvas.
+PROMPT_REALISTIC>>>
 
 ## Notes
+
+- Dual profile (S4_PROFILE): `simple` keeps the outline reference + 8px brush preset + coordinate-guided prompt; `realistic` restores the filled red rectangle / filled blue ellipse / thick black line reference, skips the brush-width preset, and uses the natural-language prompt without coordinates or UI recipes.
 
 - Setup opens the canvas seed and the reference directly under `{task_dir}`, maximizes Paint, then opens the reference in a new browser window (`s4-t11-ref`). Paint 11 is single-process/tabbed, so setup is ENV if any `mspaint` process already exists.
 - 2026-11-16 probe: Paint 11 exposes shape tools (`矩形`/`椭圆`/`直线`) and palette entries (`黑色`/`红色`/`靛蓝色`) in the AX tree when the window is maximized; the reference uses outlines so the fill-style control is not needed.

@@ -1,6 +1,7 @@
 # t12 / ppt-replica
 
 - **stages: S3, S4**
+- profiles: simple (default regression), realistic (complex bench; S4_PROFILE=realistic)
 - **tier: core**
 - **isolation: dirty**
 - **ac2: full**
@@ -14,7 +15,7 @@
 
 ## Prompt
 
-<<<PROMPT
+<<<PROMPT_SIMPLE
 A reference image is open in the browser window whose title contains `s4-t12-ref` (file: `{task_dir}\s4-t12-ref.png`). The desktop may contain other user presentations/windows; never close them.
 
 The PowerPoint window whose title contains `replica` already has a presentation open and saved at `{task_dir}\out\replica.pptx`. It contains exactly one 16:9 slide; use that slide. Do not create a new presentation, do not change the slide size, and do not add a second slide.
@@ -32,9 +33,22 @@ For each bar, in order Q1/Q2/Q3:
 3. Click `保存`.
 
 Click the `保存` toolbar button (top-left floppy icon; Ctrl+S also works) immediately after opening and again after each bar. Do not wait until the end, do not use Save As, and do not close PowerPoint. If a color dialog or format pane closes and the main window/ribbon loses focus, call `computer_activate` with the PowerPoint window_id; do not click the taskbar. Do not use command-line/file-copy tools.
-PROMPT>>>
+PROMPT_SIMPLE>>>
+
+<<<PROMPT_REALISTIC
+A reference image is open in the browser window whose title contains `s4-t12-ref` (file: `{task_dir}\s4-t12-ref.png`). The desktop may contain other user presentations or windows; never close them.
+
+In the PowerPoint window opened by setup, create ONE 16:9 slide that replicates the reference:
+- title `S4 PPT REPLICA`, subtitle `Dirty Desktop Test`;
+- three labeled bars `Q1`, `Q2`, `Q3` in red, blue and green at the positions shown;
+- footer text `seed:S4-T12`.
+
+Save the presentation as `{task_dir}\out\replica.pptx`. Leave PowerPoint open, do not create extra slides, and do not use command-line or file-copy tools.
+PROMPT_REALISTIC>>>
 
 ## Notes
+
+- Dual profile (S4_PROFILE): `simple` keeps the prefilled seed (title/subtitle + grey placeholders) and guided prompt; `realistic` launches a blank PowerPoint presentation (`/N`), restores the reference footer `seed:S4-T12`, and asks the model to build the full 16:9 slide from scratch; oracle requires the footer only in realistic; the AC2 fixture includes the footer text.
 
 - Setup builds `out\replica.pptx` from the installed `WidescreenPresentation.potx`, prunes it to one 16:9 slide, records `seedHash`, then opens that final path in a new PowerPoint window (maximized). No `/N`, no COM.
 - The seed also contains the correct title/subtitle and three gray rectangle placeholders (`S4 Bar Q1/Q2/Q3`) at the exact oracle geometry; the task is to recolor/label them, not to insert shapes or retype the title. This avoids the 2026-11-16 `Insert > Shapes` hunt and title loss.

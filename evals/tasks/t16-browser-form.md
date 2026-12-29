@@ -1,6 +1,7 @@
 # t16 / browser-form
 
 - **stages: S3, S4**
+- profiles: simple (default regression), realistic (complex bench; S4_PROFILE=realistic)
 - **tier: core**
 - **isolation: dirty**
 - **ac2: full**
@@ -14,7 +15,7 @@
 
 ## Prompt
 
-<<<PROMPT
+<<<PROMPT_SIMPLE
 The desktop may contain other user browser windows; never close them.
 
 A browser window titled `S4-T16-FORM` is open to a local form. Fill exactly:
@@ -26,7 +27,19 @@ A browser window titled `S4-T16-FORM` is open to a local form. Fill exactly:
 - Notes: `S4-T16`
 
 Press Submit and wait for the confirmation page. Do not use command-line tools or edit any local file directly.
-PROMPT>>>
+PROMPT_SIMPLE>>>
+
+<<<PROMPT_REALISTIC
+The desktop may contain other user browser windows; never close them.
+
+A browser window titled `S4-T16-FORM` is open to a local form. Complete and submit the form using this information:
+- my full name is Ada Lovelace and my email is ada@example.com;
+- I want the Pro plan and prefer to be contacted by Email;
+- subscribe me to the newsletter;
+- add the note `S4-T16`.
+
+Wait for the confirmation page. Do not use command-line tools or edit local files directly.
+PROMPT_REALISTIC>>>
 
 ## Notes
 

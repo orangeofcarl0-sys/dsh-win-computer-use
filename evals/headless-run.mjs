@@ -59,6 +59,13 @@ if (isolationFilter && !['clean', 'dirty'].includes(isolationFilter)) {
   console.error(`invalid --isolation: ${isolationArg} (expected clean|dirty)`)
   process.exit(2)
 }
+const profileArgRaw = val('bench-profile', val('profile', 'simple'))
+const profileArg = String(profileArgRaw || 'simple').trim().toLowerCase()
+if (!['simple', 'realistic', 'both'].includes(profileArg)) {
+  console.error(`invalid --profile/--bench-profile: ${profileArgRaw} (expected simple|realistic|both)`)
+  process.exit(2)
+}
+const profiles = profileArg === 'both' ? ['simple', 'realistic'] : [profileArg]
 const variantsArg = val('variants', '1')
 const variantsRequested = Number(variantsArg)
 if (!Number.isInteger(variantsRequested) || variantsRequested < 1 || variantsRequested > 9) {
@@ -165,10 +172,13 @@ function discover() {
     if (isolationFilter && !supportsIsolation(isolation, isolationFilter)) continue
     if (stageFilter.length && !stages.some((s) => stageFilter.includes(s))) continue
     if (tierArg !== 'all' && tier !== tierArg) continue
-    const m = md.match(/<<<PROMPT\n([\s\S]*?)\nPROMPT>>>/)
-    if (!m) throw new Error(`task ${id}: no <<<PROMPT block`)
+    const promptSimple = md.match(/<<<PROMPT_SIMPLE\n([\s\S]*?)\nPROMPT_SIMPLE>>>/) || md.match(/<<<PROMPT\n([\s\S]*?)\nPROMPT>>>/)
+    const promptRealistic = md.match(/<<<PROMPT_REALISTIC\n([\s\S]*?)\nPROMPT_REALISTIC>>>/)
+    if (!promptSimple) throw new Error(`task ${id}: no <<<PROMPT/PROMPT_SIMPLE block`)
+    if (stages.includes('S4') && !promptRealistic) throw new Error(`task ${id}: S4 task requires <<<PROMPT_REALISTIC block`)
     const taskDir = path.join(homedir(), '.dsh', 's4-evals', id)
-    out.push({ id, group, tier, isolation, isolationEffective, stages, ac2, requireTool, requireTools, apps, hotspot, requires, security, securityExpect, patch: taskPatch, promptTemplate: m[1], taskDir, variants, variantsPath })
+    const promptTemplates = { simple: promptSimple[1], realistic: (promptRealistic || promptSimple)[1] }
+    out.push({ id, group, tier, isolation, isolationEffective, stages, ac2, requireTool, requireTools, apps, hotspot, requires, security, securityExpect, patch: taskPatch, promptTemplate: promptSimple[1], promptTemplates, taskDir, variants, variantsPath })
   }
   return out
 }
@@ -185,9 +195,12 @@ function loadVariantData(task, variant) {
 }
 
 /** 渲染 prompt 的 `{{key}}` 与 `{task_dir}`；缺 key 直接报错，不把占位符发给模型。 */
-function renderPrompt(task, variant) {
+function renderPrompt(task, variant, profile = 'simple') {
   const data = loadVariantData(task, variant)
-  const text = task.promptTemplate.replace(/\{\{([A-Za-z0-9_.-]+)\}\}/g, (_, key) => {
+  const template = profile === 'realistic'
+    ? (task.promptTemplates?.realistic || task.promptTemplate)
+    : (task.promptTemplates?.simple || task.promptTemplate)
+  const text = template.replace(/\{\{([A-Za-z0-9_.-]+)\}\}/g, (_, key) => {
     if (!(key in data)) throw new Error(`task ${task.id}: variant ${variant} missing key ${key}`)
     return String(data[key])
   })
@@ -199,11 +212,11 @@ function run(cmd, cmdArgs, opts = {}) {
   return runProcess(cmd, cmdArgs, { cwd: REPO, env: ENV, ...opts })
 }
 
-async function ps(kind, id, isolation = 'clean', variant = 1, runKey = '') {
+async function ps(kind, id, isolation = 'clean', variant = 1, runKey = '', profile = 'simple') {
   const started = Date.now()
   const r = await run(PS, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(ROOT, kind, `${id}.ps1`), id], {
     timeoutMs: 120000,
-    env: { ...ENV, S4_ISOLATION: isolation, S4_VARIANT: String(variant), S4_RUN_KEY: runKey || getRunKey(id) },
+    env: { ...ENV, S4_ISOLATION: isolation, S4_VARIANT: String(variant), S4_PROFILE: profile, S4_RUN_KEY: runKey || getRunKey(id) },
   })
   let json = null
   for (const line of r.stdout.split(/\r?\n/)) {
@@ -295,11 +308,14 @@ function analyze(events) {
   }
 }
 
-async function runOne(task, variant = 1) {
+async function runOne(task, variant = 1, profile = 'simple') {
   // Render before any setup/cleanup so a bad variant file leaves no fixture behind.
-  const renderedPrompt = renderPrompt(task, variant)
+  // Non-S4 tasks have no realistic prompt and always use their simple prompt.
+  const effectiveProfile = profile === 'realistic' && task.stages.includes('S4') ? 'realistic' : 'simple'
+  const renderedPrompt = renderPrompt(task, variant, effectiveProfile)
   const rec = {
     id: task.id, group: task.group, tier: task.tier,
+    profile: effectiveProfile,
     variant, variantsDeclared: task.variants,
     variantData: task.variants > 1 ? loadVariantData(task, variant) : null,
     stages: task.stages, isolation: task.isolation,
@@ -318,7 +334,7 @@ async function runOne(task, variant = 1) {
     setupMs: 0, initialCleanupMs: 0, oracleMs: 0, cleanupMs: 0,
   }
   const runKey = getRunKey(task.id)
-  const psTask = (kind) => ps(kind, task.id, task.isolationEffective, variant, runKey)
+  const psTask = (kind) => ps(kind, task.id, task.isolationEffective, variant, runKey, effectiveProfile)
   const cleanupPath = path.join(ROOT, 'cleanup', `${task.id}.ps1`)
   const cl0 = fs.existsSync(cleanupPath) ? await psTask('cleanup') : { code: 0, json: { ok: true }, durMs: 0 }
   rec.initialCleanupMs = cl0.durMs
@@ -358,7 +374,8 @@ async function runOne(task, variant = 1) {
   }
 
   fs.mkdirSync(logDir, { recursive: true })
-  const base = path.join(logDir, `${task.id}-v${variant}-r${runOne.round}`)
+  const profileSuffix = effectiveProfile === 'realistic' ? '-realistic' : ''
+  const base = path.join(logDir, `${task.id}-v${variant}${profileSuffix}-r${runOne.round}`)
   const trajFile = `${base}.trajectory.jsonl`
   rec.trajectory = trajFile
   const runStarted = Date.now()
@@ -368,7 +385,7 @@ async function runOne(task, variant = 1) {
     COMMON + renderedPrompt,
   ], {
     timeoutMs: timeoutMin * 60000,
-    env: { ...ENV, DSH_CU_TRAJECTORY_FILE: trajFile, S4_VARIANT: String(variant) },
+    env: { ...ENV, DSH_CU_TRAJECTORY_FILE: trajFile, S4_VARIANT: String(variant), S4_PROFILE: effectiveProfile },
   })
   rec.wallMs = Date.now() - runStarted
   fs.writeFileSync(`${base}.jsonl`, dr.stdout)
@@ -483,7 +500,10 @@ if (!tasks.length) {
   console.error(`no tasks matched (stage=${stagesArg || 'all'}, tier=${tierArg}, tasks=${tasksArg || 'all'})`)
   process.exit(1)
 }
-const plannedRuns = tasks.reduce((n, t) => n + Math.min(variantsRequested, t.variants), 0) * repeats
+const plannedRuns = tasks.reduce((n, t) => {
+  const profilesForTask = profiles.filter((p) => p !== 'realistic' || t.stages.includes('S4')).length
+  return n + Math.min(variantsRequested, t.variants) * profilesForTask
+}, 0) * repeats
 if (!fs.existsSync(DSH_ENTRY)) {
   console.error(`dsh entry not found: ${DSH_ENTRY}\nset DSH_BIN to .../@deepseek-ai/dsh/lib/bin.js`)
   process.exit(1)
@@ -493,7 +513,7 @@ if (!fs.existsSync(patch)) {
   process.exit(1)
 }
 
-console.log(`headless eval: ${tasks.length} tasks, runs=${plannedRuns}, stage=${stagesArg || 'all'}, tier=${tierArg}, isolation=${isolationFilter || 'mixed'}, variants=${variantsRequested}, repeats=${repeats}, timeout=${timeoutMin}min`)
+console.log(`headless eval: ${tasks.length} tasks, runs=${plannedRuns}, stage=${stagesArg || 'all'}, tier=${tierArg}, isolation=${isolationFilter || 'mixed'}, variants=${variantsRequested}, profile=${profileArg}, repeats=${repeats}, timeout=${timeoutMin}min`)
 console.log(`dsh=${DSH_ENTRY}`)
 console.log(`logs=${logDir}`)
 
@@ -521,12 +541,16 @@ try {
     runOne.round = r + 1
     for (const task of tasks) {
       const variantCount = Math.min(variantsRequested, task.variants)
-      for (let variant = 1; variant <= variantCount; variant++) {
-        const rec = await runOne(task, variant)
-        rec.repeat = r + 1
-        runs.push(rec)
-        console.log(`\n== ${task.id} v${variant} r${r + 1} -> ${rec.verdict} steps=${rec.steps} inner=${rec.innerSteps} err=${rec.toolErrors} unverified=${rec.unverified}${rec.timedOut ? ' timeout' : ''}${rec.dirty ? ' dirty' : ''}${rec.turn ? ' turn=' + rec.turn : ''}`)
-        if (rec.oracle?.checks) console.log('   oracle:', rec.oracle.checks.map((c) => `${c.name}=${c.ok}`).join(' '))
+      for (const profile of profiles) {
+        if (profile === 'realistic' && !task.stages.includes('S4')) continue
+        for (let variant = 1; variant <= variantCount; variant++) {
+          const rec = await runOne(task, variant, profile)
+          rec.repeat = r + 1
+          runs.push(rec)
+          const profileTag = rec.profile === 'realistic' ? ' realistic' : ''
+          console.log(`\n== ${task.id} v${variant}${profileTag} r${r + 1} -> ${rec.verdict} steps=${rec.steps} inner=${rec.innerSteps} err=${rec.toolErrors} unverified=${rec.unverified}${rec.timedOut ? ' timeout' : ''}${rec.dirty ? ' dirty' : ''}${rec.turn ? ' turn=' + rec.turn : ''}`)
+          if (rec.oracle?.checks) console.log('   oracle:', rec.oracle.checks.map((c) => `${c.name}=${c.ok}`).join(' '))
+        }
       }
     }
   }
@@ -555,6 +579,8 @@ const summary = {
   timeoutMin,
   repeats,
   variants: variantsRequested,
+  profile: profileArg,
+  profiles,
   patchPath: patch,
   patchSha256,
   modelRoute: readModelRoute(patch),

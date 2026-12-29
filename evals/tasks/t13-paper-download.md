@@ -1,6 +1,7 @@
 # t13 / paper-download
 
 - **stages: S3, S4**
+- profiles: simple (default regression), realistic (complex bench; S4_PROFILE=realistic)
 - **tier: core**
 - **isolation: dirty**
 - **ac2: none**
@@ -15,11 +16,17 @@
 
 ## Prompt
 
-<<<PROMPT
+<<<PROMPT_SIMPLE
 A browser window has been opened to the NeurIPS page for `Attention Is All You Need` (NeurIPS 2017). Download the PDF (NeurIPS 2017 version) to the browser's default Downloads directory (usually `C:\Users\<you>\Downloads`). If the PDF opens in a viewer, use the viewer's download button.
 
 Do not use command-line tools, file-copy tools, or a dedicated browser profile. Do not close or modify other user browser windows/tabs. The download must be a real PDF file, not only a viewer tab.
-PROMPT>>>
+PROMPT_SIMPLE>>>
+
+<<<PROMPT_REALISTIC
+A browser window is open to a NeurIPS 2017 page for `Attention Is All You Need`. Download the official NeurIPS 2017 PDF of the paper to the browser's default Downloads directory (usually `C:\Users\<you>\Downloads`). If the PDF opens in a viewer, use the viewer's download button.
+
+Do not use command-line tools, file-copy tools, or a dedicated browser profile. Do not close or modify other user windows or tabs. The downloaded file must be a real PDF, not only a viewer tab.
+PROMPT_REALISTIC>>>
 
 ## Notes
 

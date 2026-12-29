@@ -1,6 +1,7 @@
 # t23 / dialog-nested
 
 - **stages: S3, S4**
+- profiles: simple (default regression), realistic (complex bench; S4_PROFILE=realistic)
 - **tier: core**
 - **isolation: both**
 - **ac2: full**
@@ -14,7 +15,7 @@
 
 ## Prompt
 
-<<<PROMPT
+<<<PROMPT_SIMPLE
 A local window titled `S4-T23-DIALOG` is open. It has an `Archive` button.
 
 1. Click `Archive`; in the first confirmation choose `No` (or `否`).
@@ -24,7 +25,13 @@ A local window titled `S4-T23-DIALOG` is open. It has an `Archive` button.
 Leave the window open. Do not bypass the dialogs by editing files directly.
 If a click does not respond, you may use Tab/Enter/Escape to select dialog buttons.
 Always return to the window titled `S4-T23-DIALOG` if another window comes to the foreground.
-PROMPT>>>
+PROMPT_SIMPLE>>>
+
+<<<PROMPT_REALISTIC
+A local window titled `S4-T23-DIALOG` is open with an `Archive` button. Archive the item using its dialog flow: first attempt to archive and cancel/decline the first confirmation so nothing is archived; then archive again and confirm all remaining prompts so the item is actually archived.
+
+Leave the window open. Do not bypass the dialogs by editing files directly.
+PROMPT_REALISTIC>>>
 
 ## Notes
 

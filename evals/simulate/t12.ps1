@@ -17,12 +17,15 @@ try {
   if (-not $closed.closed) {
     Out-Finish -Ok $false -Checks $checks -EnvError ('cannot close setup PowerPoint: ' + $closed.reason) -Kind 'simulate'
   }
+  $s4Profile = Get-S4Profile
   Copy-Item $fixture $out -Force
   (Get-Item $out).LastWriteTimeUtc = (Get-Date).ToUniversalTime()
   $outHash = Get-S4Sha256 $out
-  $checks += (Add-Check 'fixture differs from seed' ($outHash -ne [string]$state.seedHash) ("seed=$($state.seedHash) out=$outHash"))
+  $seedHash = [string]$state.seedHash
+  $diffOk = if ($s4Profile -eq 'realistic' -or -not $seedHash) { $true } else { $outHash -ne $seedHash }
+  $checks += (Add-Check 'fixture differs from seed (simple) / full fixture (realistic)' $diffOk ("profile=$s4Profile seed=$seedHash out=$outHash"))
   $checks += (Add-Check 'simulated replica' (Test-Path $out) $out)
-  Out-Finish -Ok ($outHash -ne [string]$state.seedHash) -Checks $checks -Kind 'simulate'
+  Out-Finish -Ok $diffOk -Checks $checks -Kind 'simulate'
 } catch {
   Out-Finish -Ok $false -Checks $checks -Kind 'simulate'
 }

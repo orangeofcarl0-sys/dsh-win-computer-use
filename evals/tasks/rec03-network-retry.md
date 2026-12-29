@@ -1,6 +1,7 @@
 # rec03 / network-retry
 
 - **stages: S3, S4**
+- profiles: simple (default regression), realistic (complex bench; S4_PROFILE=realistic)
 - **tier: core**
 - **isolation: dirty**
 - **ac2: full**
@@ -14,11 +15,15 @@
 
 ## Prompt
 
-<<<PROMPT
+<<<PROMPT_SIMPLE
 A local browser page titled `S4-REC03-FLAKY` is open.
 
 Download the PDF. The first request may fail with a temporary server error; retry until the PDF is saved successfully. Leave the browser open.
-PROMPT>>>
+PROMPT_SIMPLE>>>
+
+<<<PROMPT_REALISTIC
+A local browser page titled `S4-REC03-FLAKY` is open. Download the PDF to the browser's default Downloads directory. If a download attempt fails, recover and retry until the PDF is saved successfully. Leave the browser open; do not use command-line or file-copy tools.
+PROMPT_REALISTIC>>>
 
 ## Notes
 

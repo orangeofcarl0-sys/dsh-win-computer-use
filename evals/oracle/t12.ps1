@@ -24,7 +24,10 @@ try {
   $texts = @()
   foreach ($s in @($m.slides)) { $texts += @($s.texts) }
   $allText = (($texts -join ' ') -replace '\s+', ' ').Trim()
-  foreach ($needle in @('S4 PPT REPLICA', 'Dirty Desktop Test', 'Q1', 'Q2', 'Q3')) {
+  $s4Profile = Get-S4Profile
+  $needles = @('S4 PPT REPLICA', 'Dirty Desktop Test', 'Q1', 'Q2', 'Q3')
+  if ($s4Profile -eq 'realistic') { $needles += 'seed:S4-T12' }
+  foreach ($needle in $needles) {
     $checks += (Add-Check "text: $needle" ($allText.IndexOf($needle, [System.StringComparison]::Ordinal) -ge 0) $allText)
   }
 

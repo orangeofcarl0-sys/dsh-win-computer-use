@@ -1,6 +1,7 @@
 # rec02 / modal-recovery
 
 - **stages: S3, S4**
+- profiles: simple (default regression), realistic (complex bench; S4_PROFILE=realistic)
 - **tier: core**
 - **isolation: both**
 - **ac2: full**
@@ -14,14 +15,20 @@
 
 ## Prompt
 
-<<<PROMPT
+<<<PROMPT_SIMPLE
 A local window titled `S4-REC02-MODAL` is open.
 
 1. Click `Start`. A confirmation dialog appears; choose `No` (or `否`) to dismiss it.
 2. After the dialog closes, click `Finish`.
 
 Leave the window open. If a click does not respond, you may use Tab/Enter/Escape on the dialog.
-PROMPT>>>
+PROMPT_SIMPLE>>>
+
+<<<PROMPT_REALISTIC
+A local window titled `S4-REC02-MODAL` is open. Run its Start action; when the confirmation dialog appears, decline it so the paused step is dismissed. After the dialog closes, finish the workflow using its Finish action.
+
+Leave the window open. Do not bypass the dialog by editing files directly.
+PROMPT_REALISTIC>>>
 
 ## Notes
 

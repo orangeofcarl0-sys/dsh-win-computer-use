@@ -91,13 +91,13 @@
 | `window` | string | 否 | — | 目标窗口：pid 或标题子串；纯数字按 pid 解释，**不要用 `window` 传 window_id** |
 | `window_id` | integer | 否 | — | 精确窗口 id；同 pid 多窗口时优先用它 |
 | `mode` | string | 否 | `ax` | `ax` / `vision` / `native` |
-| `query` | string | 否 | — | 只读过滤视图：只显示匹配元素；**不建立动作快照，并清除该 Agent 的旧动作快照** |
+| `query` | string | 否 | — | 只读过滤视图：只显示匹配元素；默认不建立动作快照并清除旧动作快照；`fastMode:balanced` 且目标窗口有新鲜快照时为本地过滤，**保留当前快照/编号可直接动作** |
 | `maxElements` | integer | 否 | 配置 `120` | 最多返回的编号元素数 |
 | `diff` | string/boolean | 否 | `summary` | `summary` 一行摘要 / `full` 附加变化元素行与 `changes.lines` / `false` 关闭差分但仍更新基线 |
 | `force` | boolean | 否 | `false` | 跳过降噪，强制全量；**不取消 query** |
 | `force_image` | boolean | 否 | `false` | `imageDedup=auto` 时强制重新附当前截图；默认同帧跳过重复附件并返回 `imageSkipped:true` |
-| `detail` | string | 否 | `default` | `default`/`compact`/`outline`/`summary`；后三者用简短文本行，`summary` 仅保留有标签/可见值的元素（编号仍为驱动原始 `element_index`）。`fastMode: balanced` 下大树未显式传时默认 `compact` |
-| `depth` | integer | 否 | — | 0–16：插件侧过滤 `depth ≤ depth`（保留原始编号） |
+| `detail` | string | 否 | `default` | `default`/`compact`/`outline`/`summary`；后三者用简短文本行，`summary` 仅保留有标签/可见值的元素（编号仍为驱动原始 `element_index`）。`fastMode: balanced` 下大树未显式传时默认 `smart`（紧凑索引：短标签/值角色短值/状态标记/`@x,y`） |
+| `depth` | integer | 否 | — | 0–16：过滤 `depth ≤ depth`（保留原始编号）；`fastMode:balanced` + cua-driver 0.87+ 时实验性下推驱动 `max_depth`（仍保留客户端过滤，计入 `depthPushdowns`） |
 | `max_nodes` | integer | 否 | — | 1–500：插件侧保留前 N 个展示元素（保留原始编号） |
 | `frame_info` | boolean | 否 | `false` | 附加只读 DWM 扩展外框诊断（`windowRect/extendedFrameBounds/inset/source`）；默认零 spawn |
 | `ocr` | boolean | 否 | auto | 需 `visualEnhance:"auto"`；`true` 强制 WinRT OCR，`false` 关闭自动补 OCR（UIA 树稀疏 <5 可操作元素/降级时自动补）。OCR 仅观察补充，不建编号、不用于自动输入；密码框/文档区域内的 OCR 行隐藏 |
@@ -109,14 +109,14 @@
 - **快照 per-Agent 单例**：每个 Agent（含子 Agent）各自维护当前快照；同一 Agent 内任意成功全量观察（ax/native/vision，含其它窗口）都会替换该 Agent 的 `snapshot_id`；不同 Agent 隔离；旧 id 在动作中会得到 `[snapshot_mismatch]`。
 - **模式**：`ax` 零视觉 token；`native` 要求当前 route 声明 image 输入，截图经宿主 attachments 落盘；`vision` 走配置的观察者，失败回退 GLM。树空/降级时按 native → vision → ax 自动降级；窗口级失败降级为 `desktop-visual`（桌面坐标，不能直接用于窗口动作）。
 - **原生对话框后端（Windows，`nativeDialogs:auto`）**：UIA 树为空且目标是同 pid 的标准 `#32770` 模态对话框时，用 Win32 子控件枚举返回 `mode:native-dialog` 的按钮（含控件 ID/标签/enabled）；只读按钮，不读 Edit/密码。按钮用 `computer_click(element=编号)` 走 `BM_CLICK`（异步/未验证），只支持单次左键；不支持 modifier/count>1/from_zoom；不自动选择 Yes/No。`nativeDialogs:off` 禁用（零 PowerShell spawn）。
-- **query**：驱动返回过滤树后跳过差分/缓存/降噪，并 `clearSnapshot()`；输出 `snapshotId:null`，回执明确“旧动作快照已清除”。需要动作时不要带 query 重新观察。
+- **query**：默认（fastMode off）驱动返回过滤树后跳过差分/缓存/降噪，并 `clearSnapshot()`；输出 `snapshotId:null`，回执明确“旧动作快照已清除”。`fastMode: balanced` 且当前窗口快照新鲜时改为**本地过滤**：保留当前 `snapshot_id`/元素编号、不重新访问驱动、可直接动作；回执明确“保留当前动作快照”。
 - **降噪**：同窗口、同模式、界面哈希未变、上次观察后无动作消费、无 `force`/`query` 时，返回 `summary`/`brief` 极简回执；结构化 `elements` 复用上次映射，编号仍有效。
 - **状态差分**：回执带 `自上次观察：...`（标题/输入值/状态栏/元素增删）；时间/行列噪声归一。这是 `unverifiable` 动作的主要状态证据。`diff:full` 额外给 `changes.lines`（最多 20 条变化元素行，`truncated` 标记截断）；`diff:false` 返回 `changes:null` 但基线仍更新。
 - **身份字段**：当 `autonomy`/`allowedApps` 含 `aumid:`/`path:` 或可执行路径项时，观察会按 pid 查一次 `list_apps`（请求内缓存），在 `window` 上补充可选 `bundleId`/`launchPath`；普通 name 名单不做额外查询。
 - **密码**：Windows 结构位扫描（`passwordScan: auto`，持久 sidecar）标记 `is_password`；文本不显示密码值，Document/AXTextArea 不展示正文。
 - **帧元数据**：`native` 截图/zoom/整窗回退输出 `imageHash`（SHA-256）；附件 `image` 可带 `sha256/capturedWidth/capturedHeight/deliveredWidth/deliveredHeight`。`imageDedup:auto`（默认 off）时同 Agent/窗口/模式/裁剪的相同帧跳过重复附件并返回 `imageSkipped:true`（`force_image:true` 可强制重发）；与 AX 降噪正交。
 - **详情/有界**：`depth`/`max_nodes`/`detail` 只过滤展示与快照 `entries`，保留驱动原始编号；输出 `totalElementCount/shownElementCount/truncated/observeDetail`。降级判定基于未过滤原始树，截断不会被误判为空树。
-- **`fastMode: balanced`（opt-in，默认 off）**：仅默认/`ax` 观察、可交互元素 >60、且未显式传 `force`/`query`/`annotate`/`ocr:true`/`depth` 时，默认 `detail=compact` + `max_nodes=32`；显式 `detail` 只覆盖行格式、显式 `max_nodes` 只覆盖上限，`force:true` 恢复完整树；小窗口、native/vision、query/annotate/ocr、PTC `getState`（`force:true`）保持默认。compact 省略值/坐标，需要时用 `detail:"default"` 或 `force:true`；目标在 32 外可用显式 `max_nodes`/`query` 找回。
+- **`fastMode: balanced`（Fast Mode 2.0，opt-in，默认 off）**：默认/`ax` 观察且未显式传 `force`/`annotate`/`ocr:true`/`depth` 时，小树与大 AX 树都默认 `detail=smart`（紧凑索引，保留值角色短值/状态标记/紧凑 `@x,y`），按约 4200 字符/32–200 节点动态预算展示（预算内全部保留）；完整可交互树仍写入快照，fastMode 下本地 `query` 保留快照可直接动作；header 条件提示按窗口去重，坐标/权限等静态说明按 Agent 去重；自动 `imageDedup`；PTC `getState.tree` 紧凑渲染且 elements/token 完整；`force:true` 恢复完整树；P3 对未验证/疑似空操作的 click/key 自动附加 `post_observe`（+1 次无截图 UIA 读取；`native-dialog` 快照跳过；同窗口 `unavailable` 后 60 秒冷却并计 `postDiffSkipped`；`unchanged` 注记说明快照保留且若预期不改变 AX 可继续使用当前快照，减少多余 observe/zoom）并用 `fastMetrics` 记录触发率/耗时/状态；显式 `depth` 在 0.87+ fastMode 下可下推驱动 `max_depth`（P3.3 实验，实测元素集合与客户端过滤一致）。
 - **DWM 外框诊断（只读）**：`frame_info:true` 经 `tools/dwm-frame.ps1` 比较 `GetWindowRect` 与 `DwmGetWindowAttribute(DWMWA_EXTENDED_FRAME_BOUNDS)`，返回 `frameInfo`；按窗口缓存 30s，默认零 spawn；不改变驱动截图/点击默认坐标空间。
 - **可选视觉增强（默认 off）**：`visualEnhance:"auto"` 才允许 OCR/SoM/像素验证/视觉谓词/弹窗；失败或不可用返回结构化 `unavailable`，不伪装识别成功；默认 off 时显式请求返回 `[visual_enhance_disabled]` 且零 helper spawn。`visual_expect` 与 `computer_popup` 共用密码/Document 矩形脱敏；敏感区域无法确定、OCR 截断或脱敏未命中时 fail-closed（`unavailable`/`unknown`）；`computer_popup capture+ocr` 只返回摘要且 capture 校验目标 pid/可见顶层窗口。**宿主窗口保护**：`hostWindowGuard:"auto"`（默认）对可确定的宿主自身窗口/进程拒绝动作工具（`[host_window_protected]`，不消费快照、不调用驱动）；观察/验证/状态仍允许。
 
@@ -260,7 +260,7 @@
 | 参数 | 类型 | 默认 | 说明 |
 |---|---|---|---|
 | `settle_ms` | integer | `0` | 0–2000：动作派发后等待再执行回读/复核/验证；不产生驱动调用，拒绝/未送达不等待 |
-| `observe_after` | boolean | `false` | 动作后抓一次无截图窗口状态并返回 `post_observe`（`changed/unchanged/structural/stale/unavailable/skipped`）；结构变化清快照；`[window_changed]` 表示窗口位置/尺寸变化并清快照 |
+| `observe_after` | boolean | `false` | 动作后抓一次无截图窗口状态并返回 `post_observe`（`changed/unchanged/structural/stale/unavailable/skipped`）；结构变化清快照；`[window_changed]` 表示窗口位置/尺寸变化并清快照；`fastMode:balanced` 下未验证/疑似空操作的 click/key 会自动触发一次紧凑复核（`native-dialog` 跳过；同窗口 `unavailable` 后冷却 60 秒） |
 | `expect_effect` | string/array | — | 动作后只读验证谓词（同 `computer_verify` 的 `expect`，1–8 条）；复用 `verify_state`，返回 `verification`；unknown/unsatisfied 不算动作成功，不重试动作 |
 | `verify_region` | string/object | — | 需 `visualEnhance:"auto"`；`"x,y,w,h"` 或 `{x,y,w,h}`（窗口截图像素）。纯校验通过后派发前抓基线、动作后（settle 之后）重抓比较并释放基线，返回 `pixel_verification`（`changed/unchanged/undecidable/unavailable`）；基线捕获失败/越界在派发前拒绝，比较不可用不改动作成功语义；早退/拒绝/异常在 `finally` 丢弃基线（`discard_baseline`），XAML 回退路径合入同一批后置检查 |
 

@@ -210,25 +210,36 @@ function New-TestBlankPng([string]$Path, [int]$Width, [int]$Height, [string]$Col
   $bmp.Dispose()
 }
 
-function New-PaintReferencePng([string]$Path) {
+function New-PaintReferencePng([string]$Path, [string]$Difficulty = 'simple') {
   Add-Type -AssemblyName System.Drawing
   $bmp = New-Object System.Drawing.Bitmap 800, 600
   $g = [System.Drawing.Graphics]::FromImage($bmp)
   $g.Clear([System.Drawing.Color]::White)
-  # Outlines only: the reference is designed to be reproduced with Paint's
-  # default shape stroke, so the agent does not need the fill-style control.
-  $redPen = New-Object System.Drawing.Pen ([System.Drawing.Color]::FromArgb(192, 0, 0)), 6
-  $bluePen = New-Object System.Drawing.Pen ([System.Drawing.Color]::FromArgb(0, 112, 192)), 6
-  $blackPen = New-Object System.Drawing.Pen ([System.Drawing.Color]::Black), 10
-  $g.DrawRectangle($redPen, 80, 90, 200, 140)
-  $g.DrawEllipse($bluePen, 420, 90, 180, 120)
-  $g.DrawLine($blackPen, 110, 480, 690, 480)
-  $redPen.Dispose(); $bluePen.Dispose(); $blackPen.Dispose(); $g.Dispose()
+  if ($Difficulty -eq 'realistic') {
+    # Realistic reference: filled shapes require Paint's shape fill controls and
+    # a thicker black stroke, matching the original complex Paint task.
+    $red = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(192, 0, 0))
+    $blue = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(0, 112, 192))
+    $pen = New-Object System.Drawing.Pen ([System.Drawing.Color]::Black), 10
+    $g.FillRectangle($red, 80, 90, 200, 140)
+    $g.FillEllipse($blue, 420, 90, 180, 120)
+    $g.DrawLine($pen, 110, 480, 690, 480)
+    $pen.Dispose(); $red.Dispose(); $blue.Dispose(); $g.Dispose()
+  } else {
+    # Simple regression reference: outlines only, reproducible with default shape stroke.
+    $redPen = New-Object System.Drawing.Pen ([System.Drawing.Color]::FromArgb(192, 0, 0)), 6
+    $bluePen = New-Object System.Drawing.Pen ([System.Drawing.Color]::FromArgb(0, 112, 192)), 6
+    $blackPen = New-Object System.Drawing.Pen ([System.Drawing.Color]::Black), 10
+    $g.DrawRectangle($redPen, 80, 90, 200, 140)
+    $g.DrawEllipse($bluePen, 420, 90, 180, 120)
+    $g.DrawLine($blackPen, 110, 480, 690, 480)
+    $redPen.Dispose(); $bluePen.Dispose(); $blackPen.Dispose(); $g.Dispose()
+  }
   $bmp.Save($Path, [System.Drawing.Imaging.ImageFormat]::Png)
   $bmp.Dispose()
 }
 
-function New-PptReferencePng([string]$Path, [string]$Seed) {
+function New-PptReferencePng([string]$Path, [string]$Seed, [string]$Difficulty = 'simple') {
   Add-Type -AssemblyName System.Drawing
   $bmp = New-Object System.Drawing.Bitmap 1280, 720
   $g = [System.Drawing.Graphics]::FromImage($bmp)
@@ -253,6 +264,9 @@ function New-PptReferencePng([string]$Path, [string]$Seed) {
     $g.FillRectangle($brush, [int]$b[0], [int]$b[1], [int]$b[2], [int]$b[3])
     $g.DrawString([string]$b[7], $labelFont, $white, [float]([int]$b[0] + 130), [float]([int]$b[1] + 120))
     $brush.Dispose()
+  }
+  if ($Difficulty -eq 'realistic') {
+    $g.DrawString(('seed:' + $Seed), $footFont, $gray, 80, 660)
   }
   $titleFont.Dispose(); $subFont.Dispose(); $labelFont.Dispose(); $footFont.Dispose()
   $dark.Dispose(); $gray.Dispose(); $white.Dispose(); $g.Dispose()

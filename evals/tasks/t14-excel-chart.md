@@ -1,6 +1,7 @@
 # t14 / excel-chart
 
 - **stages: S3, S4**
+- profiles: simple (default regression), realistic (complex bench; S4_PROFILE=realistic)
 - **tier: core**
 - **isolation: dirty**
 - **ac2: full**
@@ -14,7 +15,7 @@
 
 ## Prompt
 
-<<<PROMPT
+<<<PROMPT_SIMPLE
 The desktop may contain other user Excel windows; never close them.
 
 First `screen_observe` the Excel window opened by setup, then activate it with `computer_activate` (pid + window_id; under dispatcher route it through `computer_do`). Do not use Alt+Tab or the taskbar. Wait 800-1200 ms after activation.
@@ -30,7 +31,22 @@ A6 May, B6 21000, C6 12000, D6 9000
 Use one clipboard paste for the whole block: write this TSV to the clipboard with `computer_clipboard(action="write", text="Month\tSales\tCost\tProfit\nJan\t12000\t7000\t5000\nFeb\t15000\t8000\t7000\nMar\t9000\t6000\t3000\nApr\t18000\t10000\t8000\nMay\t21000\t12000\t9000")`, click cell A1, then click the Home ribbon `Paste` button. Prefer the ribbon Paste button over Ctrl+V. If the result is partial or single-column, rewrite the clipboard and click Paste again; do not type the table cell by cell.
 
 After the table appears, verify A1:D6 once with a native/zoom observation; do not observe after every cell. Then click cell A1 (use `screen_zoom` + `from_zoom=true` if direct coordinates are uncertain), press `Ctrl+Shift+End` to select A1:D6, and press `Alt+F1` to insert a native column chart. Do not use the Name Box, do not `screen_observe(query="名称框")` (a query observe clears the action snapshot), and do not open the Select Data Source dialog. The chart may show Sales/Cost/Profit series; it must use Month (A2:A6) as categories and include the Sales series (B2:B6). Set the chart title to `S4 Sales` (double-click the title, Ctrl+A, type). Save the workbook as `{task_dir}\out\sales.xlsx` (Save As; do not overwrite the seed). If F12 does not open a dialog, use File > Save As > Browse; enter the file name with `computer_set_value`. After the dialog closes, activate Excel again and press Ctrl+S. Do not use command-line/file-copy tools.
-PROMPT>>>
+PROMPT_SIMPLE>>>
+
+<<<PROMPT_REALISTIC
+The desktop may contain other user Excel windows; never close them.
+
+In the Excel window opened by setup, enter this table on Sheet1:
+
+A1 Month, B1 Sales, C1 Cost, D1 Profit
+A2 Jan, B2 12000, C2 7000, D2 5000
+A3 Feb, B3 15000, C3 8000, D3 7000
+A4 Mar, B4 9000, C4 6000, D4 3000
+A5 Apr, B5 18000, C5 10000, D5 8000
+A6 May, B6 21000, C6 12000, D6 9000
+
+Then insert a native column chart of Sales by Month on Sheet1 with the title `S4 Sales` and save the workbook as `{task_dir}\out\sales.xlsx`. Do not use command-line or file-copy tools.
+PROMPT_REALISTIC>>>
 
 ## Notes
 

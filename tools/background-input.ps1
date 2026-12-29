@@ -207,6 +207,7 @@ public static class DshInput
     [DllImport("user32.dll", SetLastError = true)] static extern bool SetCursorPos(int x, int y);
     [DllImport("user32.dll", SetLastError = true)] static extern bool GetCursorPos(out POINT pt);
     [DllImport("user32.dll", SetLastError = true)] static extern bool GetLastInputInfo(ref LASTINPUTINFO plii);
+    [DllImport("user32.dll")] static extern short GetAsyncKeyState(int vKey);
     [DllImport("kernel32.dll")] static extern uint GetTickCount();
     [DllImport("user32.dll", SetLastError = true)] static extern bool GetClipCursor(out RECT rect);
     [DllImport("user32.dll", SetLastError = true)] static extern bool ClipCursor(ref RECT rect);
@@ -474,8 +475,113 @@ public static class DshInput
         return InputIdleMs(out nowTick);
     }
 
+    // ---- passive-move vs deliberate-input watcher ----
+    // Sample GetLastInputInfo + cursor delta + mouse button state.
+    // Record only event kind/timestamps, never key content or cursor history.
+    static readonly object inputWatchSync = new object();
+    static bool inputWatchStarted = false;
+    static bool inputWatchReady = false;
+    static uint inputWatchLastRawTick = 0;
+    static uint watchLastMoveTick = 0;
+    static uint watchLastButtonTick = 0;
+    static uint watchLastKeyTick = 0;
+    static bool watchHasCursor = false;
+    static int watchLastCursorX = 0;
+    static int watchLastCursorY = 0;
+    static bool watchButtonDown = false;
+    const int INPUT_WATCH_POLL_MS = 8;
+
+    static bool AnyMouseButtonDown()
+    {
+        int[] vks = new int[] { 0x01, 0x02, 0x04, 0x05, 0x06 };
+        for (int i = 0; i < vks.Length; i++)
+        {
+            if ((GetAsyncKeyState(vks[i]) & 0x8000) != 0) return true;
+        }
+        return false;
+    }
+
+    static void EnsureInputWatch()
+    {
+        lock (inputWatchSync)
+        {
+            if (inputWatchStarted) return;
+            inputWatchStarted = true;
+            Thread t = new Thread(InputWatchLoop);
+            t.IsBackground = true;
+            t.Name = "dsh-input-watch";
+            t.Start();
+        }
+    }
+
+    static void InputWatchLoop()
+    {
+        try
+        {
+            LASTINPUTINFO li = new LASTINPUTINFO();
+            li.cbSize = (uint)Marshal.SizeOf(typeof(LASTINPUTINFO));
+            uint initialTick = 0;
+            if (GetLastInputInfo(ref li)) initialTick = li.dwTime;
+            POINT p0;
+            bool has0 = GetCursorPos(out p0);
+            lock (inputWatchSync)
+            {
+                inputWatchLastRawTick = initialTick;
+                watchHasCursor = has0;
+                if (has0) { watchLastCursorX = p0.X; watchLastCursorY = p0.Y; }
+                inputWatchReady = true;
+            }
+            while (true)
+            {
+                Thread.Sleep(INPUT_WATCH_POLL_MS);
+                if (!GetLastInputInfo(ref li)) continue;
+                uint tick = GetTickCount();
+                POINT cur;
+                bool has = GetCursorPos(out cur);
+                bool down = AnyMouseButtonDown();
+                lock (inputWatchSync)
+                {
+                    uint last = li.dwTime;
+                    bool changed = last != inputWatchLastRawTick;
+                    if (changed)
+                    {
+                        inputWatchLastRawTick = last;
+                        int dx = (has && watchHasCursor) ? Math.Abs(cur.X - watchLastCursorX) : 0;
+                        int dy = (has && watchHasCursor) ? Math.Abs(cur.Y - watchLastCursorY) : 0;
+                        bool moved = dx + dy >= 1;
+                        if (down || watchButtonDown) watchLastButtonTick = last;
+                        if (moved) watchLastMoveTick = last;
+                        // No cursor movement and no mouse button: keyboard, wheel, or unknown -> deliberate (conservative).
+                        if (!down && !watchButtonDown && !moved) watchLastKeyTick = last;
+                    }
+                    else if (down && !watchButtonDown)
+                    {
+                        watchLastButtonTick = tick;
+                    }
+                    watchButtonDown = down;
+                    watchHasCursor = has;
+                    if (has) { watchLastCursorX = cur.X; watchLastCursorY = cur.Y; }
+                    inputWatchReady = true;
+                }
+            }
+        }
+        catch
+        {
+            // Watcher failure must not break the activity path; fields fall back to unknown (caller fail-closed).
+        }
+    }
+
+    static int TickAge(uint capturedTick, uint eventTick)
+    {
+        if (eventTick == 0) return -1;
+        uint diff = unchecked(capturedTick - eventTick);
+        if (diff > 0x7FFFFFFFu) return 0;
+        return (int)diff;
+    }
+
     public static Dictionary<string, object> Activity()
     {
+        EnsureInputWatch();
         Dictionary<string, object> d = Ok();
         IntPtr fg = GetForegroundWindow();
         uint fgPid = 0;
@@ -488,6 +594,25 @@ public static class DshInput
         DateTime capturedUtc = DateTime.UtcNow;
         uint capturedTick = 0;
         int idle = InputIdleMs(out capturedTick);
+        uint moveTick = 0, buttonTick = 0, keyTick = 0;
+        bool watchReady = false;
+        lock (inputWatchSync)
+        {
+            watchReady = inputWatchReady;
+            moveTick = watchLastMoveTick;
+            buttonTick = watchLastButtonTick;
+            keyTick = watchLastKeyTick;
+        }
+        string kind = "none";
+        uint latest = 0;
+        if (moveTick != 0 && moveTick > latest) { latest = moveTick; kind = "move"; }
+        if (buttonTick != 0 && buttonTick > latest) { latest = buttonTick; kind = "button"; }
+        if (keyTick != 0 && keyTick > latest) { latest = keyTick; kind = "key"; }
+        d["inputWatch"] = watchReady;
+        d["inputKind"] = kind;
+        d["lastMoveAgeMs"] = TickAge(capturedTick, moveTick);
+        d["lastButtonAgeMs"] = TickAge(capturedTick, buttonTick);
+        d["lastKeyAgeMs"] = TickAge(capturedTick, keyTick);
         d["capturedAtUtc"] = capturedUtc.ToString("o");
         d["capturedTickMs"] = (long)capturedTick;
         d["lastInputTickMs"] = idle >= 0 ? (long)unchecked(capturedTick - (uint)idle) : -1;

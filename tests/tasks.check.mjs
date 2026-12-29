@@ -106,8 +106,15 @@ for (const f of files) {
     check(`${id}: security 任务声明 require_tools`, requireTools.length > 0, requireTools.join(',') || '(missing)')
   }
 
-  const prompt = (md.match(/<<<PROMPT\n([\s\S]*?)\nPROMPT>>>/) || [null, ''])[1]
-  check(`${id}: prompt 块存在`, /<<<PROMPT\n[\s\S]*?\nPROMPT>>>/.test(md))
+  const dualSimple = md.match(/<<<PROMPT_SIMPLE\n([\s\S]*?)\nPROMPT_SIMPLE>>>/)
+  const dualRealistic = md.match(/<<<PROMPT_REALISTIC\n([\s\S]*?)\nPROMPT_REALISTIC>>>/)
+  const legacyPrompt = md.match(/<<<PROMPT\n([\s\S]*?)\nPROMPT>>>/)
+  const prompt = (dualSimple || legacyPrompt || [null, ''])[1]
+  const isS4Task = stages.includes('S4')
+  const promptOk = isS4Task
+    ? Boolean(dualSimple && dualSimple[1].trim()) && Boolean(dualRealistic && dualRealistic[1].trim())
+    : Boolean(legacyPrompt || dualSimple)
+  check(`${id}: prompt 块存在`, promptOk, isS4Task ? 'requires PROMPT_SIMPLE + PROMPT_REALISTIC' : '')
   if (id === 't19') {
     check('t19: prompt 明确允许 Notepad 另存为', /Save As|Notepad/i.test(prompt), prompt.slice(0, 120))
     check('t19: prompt 禁止 Win+R 并指向 app_launch/开始菜单',

@@ -100,7 +100,7 @@ runWithRequestScope(() => dispatch(method, params, exec))
 - `scopeLookup('apps' | 'windows', loader)` 在当前作用域内缓存 Promise；并发 `list_apps`/`list_windows` 只发起一次；loader 失败自动清空该 key；作用域外直接执行 loader（普通工具不改变行为）。
 - `invalidateRequestScope()` 在 `launchApp`/`app_launch` 后清理 apps/windows，避免读到启动前缓存。
 - `withPrefetchedWindows(windows, fn)` 把已取得的窗口列表传给同一次 `screen_observe`（`observe/target.js` 的 `currentPrefetchedWindows()` 优先复用），结束/异常后恢复 prev。
-- `lib/ptc/tool-core.js` 用 `scopeLookup` 并行 `loadAppAndWindows(pid)`；`getApp` 运行中应用直接复用 `resolveApp` 结果，不再二次 `appRecord`；`getState`/`ensureSnapshot`/`typeText`/`click` 等通过 `withPrefetchedWindows` 避免重复 `list_windows`。
+- `lib/ptc/tool-core.js` 动作类用 `scopeLookup` 并行 `loadAppAndWindows(pid)`；只读观察类 `getState`/`listWindows`/`screenshot` 用 `loadWindowsOnly(pid)` 正常只拉 `list_windows`（无窗口行回退 `appInfoFor`/`list_apps`）；`getApp` 运行中应用直接复用 `resolveApp` 结果，不再二次 `appRecord`；`getState`/`ensureSnapshot`/`typeText`/`click` 等通过 `withPrefetchedWindows` 避免重复 `list_windows`。
 - **不跨调用保留缓存**：PTC 每次 `computer_cua` execute 新建作用域；普通 observe/actions 不在模块级缓存 apps/windows（`appIdentityCache` 是 per-Agent 3s 身份解析缓存，仅用于 `aumid:`/`path:` 名单）。
 
 ### 3.3 PTC 请求路径
@@ -128,7 +128,7 @@ screenObserve(ctx, args, cfg, exec)
   -> pickObserveTarget：复用 request-scope 预取窗口，否则 list_windows(on_screen_only)
   -> 目标选择/排序/别名/过滤 overlay/shell；未匹配 fail-closed
   -> identityPatch（名单含 aumid:/path:/路径项时，scopeLookup('apps') + per-Agent appIdentityCache 3s）
-  -> driverAccess（check_permissions，进程级 30s TTL + 在途合并；2s 有界超时且非 serialize 用软超时/不重置 child、0.79+ serialize 超时重置后由队列重启；入口提前发起，与窗口列表/取树并行）
+  -> cachedDriverAccess（只读 30s 权限缓存；observe/zoom 不自动 check_permissions：0.87 该调用 1–14s 且占串行队列；显式 driverAccess() 6s 超时+失败退避 15s）
   -> fetchWindowTree：
        get_window_state(include_screenshot?, max_elements, query?)（总带 tree_format:"elements" + session）
        失败/空树且 nativeDialogs:auto：同 pid 标准 #32770 模态对话框 -> scanNativeDialog
@@ -163,7 +163,7 @@ screenObserve(ctx, args, cfg, exec)
 - 模式自动降级：`ax` 树空/degraded → 当前 route 支持 image 则 `native`，否则 GLM key 已配置则 `vision`，否则留在 `ax` 标 `visualOnly`；`native` 要求 image 能力，截图经 attachments 落盘；窗口级失败降级 `desktop-visual`（桌面坐标，不能直接用于窗口动作）。
 - 原生对话框：UIA 树空且目标为同 pid 标准 `#32770` 模态对话框（`nativeDialogs:auto`）→ 只读子控件扫描，返回 `mode:native-dialog` 按钮；不降级截图/视觉，不做 UIA 密码扫描。`nativeDialogs:off` 零 spawn。
 - **快照是 per-Agent 单例**（`lib/runtimeState.js` + `lib/snapshot.js`）：同一 Agent 内任意成功全量观察（ax/vision/native，含其它窗口）都会替换该 Agent 的 `snapshot_id`；不同 Agent/子 Agent 的快照/降噪/loopGuard/委派预算隔离；无异步上下文只读 `defaultRuntime`，无 `lastActive` 回退。native/vision 文本回显当前 id；旧 id 在动作中会得到 `[snapshot_mismatch]`。
-- 密码标记在差分之前完成；结构密码扫描失败/超时返回 null 并附“凭据保护运行于启发式”。`driverAccess` 30s 缓存 per-Agent；`apply`/降级清空。
+- 密码标记在差分之前完成；结构密码扫描失败/超时返回 null 并附“凭据保护运行于启发式”。`driverAccess` 为进程级 30s 缓存（observe/zoom 只读缓存）；`apply`/降级清空。
 
 ### 4.3 差分、快照与降噪
 
@@ -315,7 +315,7 @@ ensureDriverInfo（--version/status，进程级缓存 + generation guard）
 - 0.52+ 的**像素** click/drag/scroll 与 `zoom` 需要截图上下文：快照无 capture 时先发 `get_window_state(include_accessibility_tree:false, include_screenshot:true)` 的 capture-only 读。它只截图、不 walk UIA，**保留 snapshot/token**；0.23.2 没有该参数，退回 `max_elements:1`（会替换 index map，`markTokensStale`）。native 观察的截图只用于模型展示，不算 click capture；`pointerCaptureReady` 只由显式 capture-only/旧预取/zoom 置 true。
 - 非零退出 + JSON（如 `background_unavailable`）解析成 `DriverCallError.value`；动作类当回执值继续升级，观察类仍抛错走降级。
 - 持久 MCP 与 sidecar 子进程/stdio 在空闲时 unref、启动握手或有请求在途时 ref：dsh 0.3.0-rc.3 起 headless 等宿主在回合结束后自然退出，不会被空闲持久进程挂住，同时等待驱动响应期间事件循环保持存活（EVIDENCE §63）。
-- 观察侧进程级 `driverAccess` 缓存（30s TTL/在途合并，apply/reset 清除）与密码 sidecar ready 预热（`ensurePasswordScanReady`，不提前扫描 hwnd；`passwordScan:off` 零 spawn；若当前窗口在 5s 密码扫描短缓存内则跳过预热；输入动作前后由 pipeline 清缓存）用于隐藏首次权限探测/Add-Type 冷启动；PTC 显式 windowId+新鲜快照时直接复用快照应用/窗口身份，不引入跨调用缓存（EVIDENCE §64/§99）。
+- 观察侧取消自动 `check_permissions`（`cachedDriverAccess` 只读 30s 缓存；避免 0.87 daemon 上每次观察 1–14s 排队/重置，EVIDENCE §128）与密码 sidecar ready 预热（`ensurePasswordScanReady`，不提前扫描 hwnd；`passwordScan:off` 零 spawn；若当前窗口在 5s 密码扫描短缓存内则跳过预热；输入动作前后由 pipeline 清缓存）用于隐藏 Add-Type 冷启动；PTC 显式 windowId+新鲜快照时直接复用快照应用/窗口身份，不引入跨调用缓存（EVIDENCE §64/§99）。
 - `cuaCall` 的异常处理：`session_ended`（非 start_session）→ 重新 `start_session` 自愈一次并重发；`get_window_state` 的 `tree_format` 不识别 → 学习后去掉字段重试一次；结构化值工具 → 把 `err.value` 归一化返回；其余学习错误后抛出。
 - 完整能力矩阵与错误分类见 [DRIVER-SDK](DRIVER-SDK.md)。
 

@@ -22,6 +22,17 @@ function Get-TaskDir {
   return (Join-Path $env:USERPROFILE (Join-Path '.dsh\s4-evals' $Script:S4TaskId))
 }
 
+function Get-S4Profile {
+  # Difficulty profile for S4 tasks: simple (default fast regression) or realistic (complex bench).
+  $p = ([string]$env:S4_PROFILE).Trim().ToLowerInvariant()
+  if ($p -eq 'realistic') { return 'realistic' }
+  return 'simple'
+}
+
+function Test-S4Realistic {
+  return ((Get-S4Profile) -eq 'realistic')
+}
+
 function Get-S4VariantNumber {
   # S4_VARIANT is set by the runner per run; default 1 keeps old scripts unchanged.
   $raw = ([string]$env:S4_VARIANT).Trim()

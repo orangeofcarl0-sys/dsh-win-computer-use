@@ -36,7 +36,7 @@
 | `ttlMs` | number | `60000` | 任意毫秒 | 每个 Agent 当前观察快照的有效期；过期动作 `[snapshot_expired]`。过大增加陈旧风险；`0` 会立即使快照过期 |
 | `maxElements` | number | `120` | 任意正整数 | 单次观察最多编号元素数；调用级 `maxElements` 可覆盖。过大增加上下文成本 |
 | `observeDedup` | string | `summary` | `brief`/`summary`/`off` | 同窗口未变时的降噪：`summary` 带关键控件与编号摘要，`brief` 只回一行，`off` 每次全量 |
-| `fastMode` | string | `off` | `off`/`balanced` | **opt-in 快速模式**：`balanced` 时，仅默认/`ax` 观察且可交互元素 >60、非 `force`/`query`/`annotate`/`ocr`/`depth` 时，默认 `detail=compact` + `max_nodes=32`；显式 `detail`/`max_nodes` 独立覆盖，`force:true` 恢复完整树；小窗口与其他模式保持默认。PTC `getState` 带 `force:true` 不受影响 |
+| `fastMode` | string | `off` | `off`/`balanced` | **opt-in 快速模式（Fast Mode 2.0）**：`balanced` 时，默认/`ax` 观察且非 `force`/`query`/`annotate`/`ocr`/`depth` 时，小树与大 AX 树都默认 `detail=smart`（紧凑索引：编号/角色/短标签、值角色短值、状态标记、紧凑坐标 `@x,y`），按估算文本预算（约 4200 字符 / 32–200 节点）展示（预算内全部保留）；完整可交互树仍写入快照；fastMode 下 `query` 本地过滤并保留快照/编号可直接动作；header 条件提示按窗口去重，坐标空间/权限面等静态说明按 Agent 去重；native/vision 自动 `imageDedup`；PTC `getState` 的 `tree` 用 compact 渲染且 elements/token 完整。显式 `detail` 只覆盖行格式，显式 `max_nodes` 覆盖展示上限，`force:true` 恢复完整树；其他模式保持默认。 |
 | `imageDedup` | string | `off` | `off`/`auto` | 截图去重（默认 off）：`auto` 时同 Agent/窗口/模式/裁剪/尺寸且上一帧字节相同跳过重复附件并返回 `imageSkipped:true`；`force_image:true` 强制重发；不替代 AX 降噪/快照语义 |
 | `surfaceMode` | string | `dispatcher` | `dispatcher`/`hybrid`/`expand` | 工具面：`dispatcher` 2 可见/23 隐藏；`hybrid` 2+5 热工具/18 隐藏；`expand`（实验性，dsh 0.3+）初始 2 可见/23 隐藏，经 `computer_do({action:"expand", groups?})` 按 Agent 追加隐藏工具（只增不减、幂等、下一条模型请求生效；0.2.2 降级为 `dispatcher`） |
 | `verboseReceipts` | boolean | `false` | 只有 `true` 生效 | 动作回执附原始 JSON，排障用；字符串 `"true"` 不生效 |
@@ -175,7 +175,7 @@
 | `anchoredInput: cursor-clip` × `ClipCursor` 被拒 | `background_input_clip_anchor_failed`；未移动光标、未发送。改用 `cursor` 或前台 |
 | `backgroundInput: auto` × 组合键/modifier/foreground | 一律跳过插件通道；组合键继续前台，modifier 继续前台 |
 | `passwordScan: off` × `computer_type` | 结构位扫描关闭，只剩角色/标签/掩码启发式；经典 Win32 `ES_PASSWORD` 可能漏标 |
-| 默认活动准入（无新配置键）× 真实输入/前台入口 | 显式前台/组合键/modifier/私有拖拽/hover(real)/B1–B3/activate/`app_launch` 真实驱动路径前读取桌面活动（helper `activity` 返回 `capturedAtUtc` 精确换算 `lastInputAt`；仅可完全证明在本进程短自有注入窗口内的输入才扣除，长/交叠/歧义 fail-closed）；外部键鼠活跃（默认显式/前台 <1000ms；同窗自动 L2/L3 升级与长手势 private-drag <1500ms）、安全桌面或活动不可信 → `USER_ACTIVE`/`SECURE_DESKTOP`/`ACTIVITY_*` 且本次未发送；发送前 transport 发送边界另有 `preSendGuard` 复查（队列出队/child ready 或 CLI spawn 前，拒绝→`not_sent`），并做 120ms 双采样稳定确认（二次 idle 必须单调增长且前台不变，否则 `USER_ACTIVE`）；私有拖拽 midGate 同样双采样、helper 注入前/恢复前独立复查（单调 tick）；自动 L2/L3 目标不在前台一律 `FOREGROUND_CONTENDED`；前台恢复采用 CAS，`restoreForeground` 用户活跃时跳过、不抢回；`app_launch` 持 `app-launch` 租约。仅需真实输入时才懒启动 helper，纯后台路径零 spawn |
+| 默认活动准入（无新配置键）× 真实输入/前台入口 | 显式前台/组合键/modifier/私有拖拽/hover(real)/B1–B3/activate/`app_launch` 真实驱动路径前读取桌面活动（helper `activity` 返回 `capturedAtUtc` 精确换算 `lastInputAt`；仅可完全证明在本进程短自有注入窗口内的输入才扣除，长/交叠/歧义 fail-closed；helper 8ms watcher 记录最近输入类别 `inputKind` move/button/key，仅存类别/时间戳不存按键内容）；仅外部鼠标移动（`passiveMoveOnly`，无近期按键/键盘）在 explicit/同窗自动升级下不阻塞，但需 90ms 光标稳定确认；点击/键盘/未知旧响应按 deliberate，阈值显式/前台 <1000ms、同窗自动 L2/L3 与长手势 <1500ms；真实探针默认自适应等待（显式约 max(1200, 阈值+400)ms、上限 2200ms；持续输入预算耗尽仍 `USER_ACTIVE`；单次点击/按键安静后自动继续）；发送前 transport `preSendGuard` 复查（队列出队/child ready 或 CLI spawn 前，拒绝→`not_sent`）并做 120ms 双采样稳定确认（新 deliberate 输入/光标移动/前台变化拒绝）；B1–B3 与私有拖拽对鼠标移动仍让出（`allowPassiveMove:false`）；自动 L2/L3 目标不在前台一律 `FOREGROUND_CONTENDED`；前台恢复采用 CAS，`restoreForeground` 仅 deliberate 活跃时跳过、不抢回；`app_launch` 持 `app-launch` 租约。仅需真实输入时才懒启动 helper，纯后台路径零 spawn |
 | 自动 L2/L3 升级（`deliveryMode=auto`）× 用户活动 | 策略通过后再做活动/前台复查：用户活跃 → `USER_ACTIVE`；目标不在前台时自动升级一律 `FOREGROUND_CONTENDED`（不按空闲时长抢前台，需显式 `computer_activate`/`foreground=true`）；L1 未验证（可能已发送）被拦截时保留 `possibly_sent`/`userActive`，不冒充 not_sent |
 | 进程内真实输入租约（无新配置键） | 同进程多 Agent/PTC/batch 的前台流程、私有拖拽、真实指针悬停、B1–B3、activate/前置与 PTC paste 整段串行；等待超时 `INPUT_LEASE_BUSY`，stop/resume/apply 取消等待者 `INPUT_LEASE_ABORTED`；后台 L1/读不占租约。只覆盖本进程，不宣称跨进程互斥 |
 | `inputGapMs: >0` × 前台/系统输入入口 | 在 click/type/key/scroll/drag、activate、hover(real)、app_launch bring_to_front 之前等待最近输入空闲；不满足返回 `✗ [USER_ACTIVE]` 且本次未发送。`inputGapMs=0` 时不做等待式轮询（仍有上面的默认活动准入）；输入空隙 helper 不可用/探针失败时 fail-closed 返回 `ACTIVITY_UNAVAILABLE`，不静默放行 |
@@ -260,13 +260,16 @@
     fastMode: balanced   # 仅大 AX 树自动有界观察；默认 off
 ```
 
-`fastMode: balanced` 的实际语义（2026-12-28 实现，基于 [EVIDENCE §86–§88](EVIDENCE.md) 的 eval 结论）：
+`fastMode: balanced` 的实际语义（Fast Mode 2.0，2026-12-30 实现；基于 [EVIDENCE §86–§88](EVIDENCE.md) 与 §123）：
 
-- 仅对 **`mode` 为默认/`ax`、可交互元素 >60、且未显式传 `force`/`query`/`annotate`/`ocr:true`/`depth`** 的观察生效；
-- 未显式传 `detail` → 默认 `compact`；未显式传 `max_nodes` → 默认 `32`；两者**独立覆盖**（显式 `detail` 只改行格式，显式 `max_nodes` 只改上限）；
-- `force:true` 完全恢复完整树（PTC `getState` 已带 `force:true`，不受影响）；小窗口保持默认完整观察，避免读值/坐标丢失；
-- 结果仍返回 `totalElementCount/shownElementCount/truncated/observeDetail`；调用方需要完整行格式或更多节点时显式传 `detail:"default"` / `max_nodes` / `force:true`；
-- 不自动启用 `batchMode`、`imageDedup`、`ptcBridge` 或工具可见性变更；这些仍按下述手动候选单独配置。
+- 对 **`mode` 为默认/`ax`、存在可交互元素且未显式传 `force`/`annotate`/`ocr:true`/`depth`** 的观察统一启用 smart 紧凑索引（小树也默认 smart）；`force:true` 完全恢复完整树；
+- 未显式传 `detail` → 默认 `smart`（保留所有可交互元素的紧凑行：短角色/标签、值角色的短值、密码 `***`、disabled/checked/selected/expanded 标记、紧凑 `@x,y`）；未显式传 `max_nodes` → 按估算文本预算（约 4200 字符；最少 32、最多 200 节点）动态决定展示数量；
+- **展示可以截断，能力层不截断**：fastMode 观察仍把完整可交互树写入快照；`screen_observe({query})` 在 fastMode 下优先在本地快照内过滤并保留当前快照/编号（可直接动作、不清快照）；只有无匹配快照时才回退驱动 query（旧语义清除快照）；
+- header 条件提示（输入/另存为/文档/地址栏等）按 per-Agent/窗口指纹去重；坐标空间/权限面等静态说明按 per-Agent 全局去重（文本变化时重新发送）；fastMode 自动启用 `imageDedup`（同帧跳过附件，`force_image:true` 仍可强制）；
+- PTC `getState` 保持完整 `elements`/token，但 `tree` 在 fastMode 下使用 compact 文本渲染；
+- 显式 `detail` 只覆盖行格式（仍受动态预算），显式 `max_nodes` 只覆盖展示上限；结果返回 `totalElementCount/shownElementCount/truncated/observeDetail`；
+- P3 自动复核：fastMode 下对未验证/疑似空操作的 click 家族/key/press_key 动作自动附加 `post_observe`（复用 `runActionObserve`，+1 次无截图 UIA 读取，返回 changed/unchanged/structural/摘要，不改变默认 off 行为）；`unchanged` 注记明确快照保留且若本动作预期不改变 AX 可继续使用当前快照（减少多余 observe/zoom），`structural`/`stale`/`unavailable` 明确需重新观察；`native-dialog` 快照跳过自动复核（模态对话框 AX 常不可用）；同一窗口 `unavailable` 后进入 60 秒冷却（冷却期内跳过并计 `postDiffSkipped`，避免模态/无响应 UIA 连续追加超时）。`fastMode:balanced` + 显式 `depth` + cua-driver 0.87+ 时把 `max_depth` 下推给驱动（客户端仍保留 depth 过滤；0.87 实测与客户端过滤元素集合一致；其他版本/默认 off 仅客户端过滤）；每 Agent 统计 `fastMetrics`（observe/smart/truncated/localQueries/hintsDeduped/imageDedupSkips/ptcCompactStates/actions/observeAfterAction/postDiffTriggers/postDiffSkipped/postDiffStatuses/postDiffMs/depthPushdowns 等），每工具结束同步写入 trajectory summary 供 A/B 分析；
+- 不自动启用 `batchMode`、`ptcBridge` 或工具可见性变更；这些仍按下述手动候选单独配置。
 
 下面的手动候选预设用于 `imageDedup: auto`/`batchMode: on` 等独立能力（非默认；真实收益需按 [FAST-MODE-PLAN](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/FAST-MODE-PLAN.md) 的 E1–E3 测量确认，确定性测量与结果见 [EVIDENCE](EVIDENCE.md) §82–§88）：
 
@@ -326,7 +329,7 @@
 28. **`verify_region` 的坐标是窗口截图像素**：动作派发前抓基线；基线失败/越界在派发前拒绝（零发送）；动作后比较不可用只标记 `pixel_verification.status=unavailable`，不改动作成功语义；不要把它当作动作成功的唯一证据。
 29. **`hostWindowGuard` 只做确定性身份**：无法确定宿主窗口时放行；`auto` 不按标题“DSH”猜测，默认 Node/测试进程仅 process-only；Electron 或 `DSH_HOST_WINDOW_SCAN=1` 才扫描同族进程窗口；宿主可通过 `hostWindowInfo` 服务提供显式身份。
 30. **`imageDedup:auto` 只比较上一帧同 key 的字节**：不改变快照 TTL/编号/token，不替代 AX 差分；需要当前画面/标注/OCR 时传 `force_image:true` 或 `force:true`。
-31. **`fastMode: balanced` 不是全局强制 compact**：仅大 AX 树（可交互元素 >60、默认/`ax` 模式、且未显式传 `force`/`query`/`annotate`/`ocr`/`depth`）默认 `detail=compact`+`max_nodes=32`；显式 `detail` 只覆盖行格式、显式 `max_nodes` 只覆盖上限，`force:true` 恢复完整树；小窗口、native/vision、query/annotate/ocr、PTC `getState` 不受影响。`compact` 省略 `值=`/`@(x,y)`，需要值或坐标时用显式 `detail:"default"` 或 `force:true`；目标在 32 外时可用显式 `max_nodes`/`query` 找回。`fastMode` 不自动启用 `batchMode`/`imageDedup`/`ptcBridge`；`nativeImage: compact` 当前驱动必失败，不应写入快速预设；`batchMode:on` 不会自动让模型使用 `computer_batch`，需用户/任务提示，收益以 [ENHANCEMENTS-AB](ENHANCEMENTS-AB.md) 与 [FAST-MODE-PLAN](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/FAST-MODE-PLAN.md) 为准，不承诺未测的默认提速。
+31. **`fastMode: balanced` 是 Fast Mode 2.0（不是全局强制截断）**：默认/`ax` 模式（非显式 `force`/`annotate`/`ocr`/`depth`）的小树与大 AX 树都默认 `detail=smart` 并按约 4200 字符/32–200 节点动态预算展示；完整可交互树上仍缓存进快照，fastMode 下本地 `query` 保留快照/编号可直接动作；header 提示/静态坐标权限说明去重；自动 `imageDedup`；PTC `getState.tree` 紧凑渲染（elements/token 完整）；显式 `detail` 只覆盖行格式、显式 `max_nodes` 只覆盖展示上限、`force:true` 恢复完整树；native/vision、annotate/ocr、PTC elements 数组不受截断。小树 token 收益有限（固定 prompt/cacheRead 主导，见 EVIDENCE §128），主要靠减少 observe/重试步数。`fastMode` 不自动启用 `batchMode`/`ptcBridge`；`nativeImage: compact` 当前驱动必失败；`batchMode:on` 不会自动让模型使用 `computer_batch`，收益以 [ENHANCEMENTS-AB](ENHANCEMENTS-AB.md) 与 [FAST-MODE-PLAN](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/FAST-MODE-PLAN.md) 为准。
 
 ## 7. 配置变更检查
 

@@ -14,6 +14,8 @@
  * 参数化：`--variants N` 对声明 `variants: N` 的任务逐个跑 1..N；
  * 每个 variant 独立执行 cleanup → setup → oracle-empty → simulate → oracle×2，
  * 并通过 `S4_VARIANT` 传给 PowerShell。
+ * 难度 profile：`--profile simple|realistic|both`（别名 `--bench-profile`，默认 simple）；
+ * S4 任务支持两套题面/setup/oracle 语义，通过 `S4_PROFILE` 传给 PowerShell。
  */
 import { spawn } from 'node:child_process'
 import { readdirSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -47,6 +49,16 @@ if (isolationFilter && !['clean', 'dirty'].includes(isolationFilter)) {
   console.error(`invalid --isolation: ${isolationArg} (expected clean|dirty)`)
   process.exit(2)
 }
+const profileArg = (() => {
+  const i = args.findIndex((a) => a === '--profile' || a === '--bench-profile')
+  return i >= 0 && args[i + 1] && !args[i + 1].startsWith('--') ? args[i + 1] : 'simple'
+})()
+const profile = String(profileArg || 'simple').trim().toLowerCase()
+if (!['simple', 'realistic', 'both'].includes(profile)) {
+  console.error(`invalid --profile: ${profileArg} (expected simple|realistic|both)`)
+  process.exit(2)
+}
+const profiles = profile === 'both' ? ['simple', 'realistic'] : [profile]
 const variantsArg = (() => {
   const i = args.indexOf('--variants')
   return i >= 0 && args[i + 1] && !args[i + 1].startsWith('--') ? args[i + 1] : '1'
@@ -153,9 +165,9 @@ function runPsArgs(script, args, timeoutMs = 120000, extraEnv = {}) {
   })
 }
 
-function runPs(script, id, timeoutMs = 120000, variant = 1, runKey = '') {
+function runPs(script, id, timeoutMs = 120000, variant = 1, runKey = '', profileName = 'simple') {
   const mode = effectiveIsolation(taskMeta.get(id)?.isolation)
-  return runPsArgs(script, [id], timeoutMs, { S4_ISOLATION: mode, S4_VARIANT: String(variant), S4_RUN_KEY: runKey || getRunKey(id) })
+  return runPsArgs(script, [id], timeoutMs, { S4_ISOLATION: mode, S4_VARIANT: String(variant), S4_PROFILE: profileName, S4_RUN_KEY: runKey || getRunKey(id) })
 }
 
 /** 解析 verify-batch-host.ps1 的 stdout：__STEP_BEGIN__/__STEP_END__ 标记 + 每步 child JSON。 */
@@ -190,9 +202,10 @@ function parseBatchOutput(out, errText, timedOut) {
  * 为 41 任务 × 284 步降低冷启动地板；显式 exit 2 仍由宿主记录并停止后续步骤。
  * 失败/超时/脚本缺失语义与原逐进程调用保持一致（外层 taskkill /T /F）。
  */
-function runPsBatch(stepDefs, id, timeoutMs = 480000, variant = 1, runKey = '') {
+function runPsBatch(stepDefs, id, timeoutMs = 480000, variant = 1, runKey = '', profileName = 'simple') {
   return new Promise((resolve) => {
-    const manifestPath = join(LOG_DIR, `${id}-v${variant}-batch-${Date.now()}-${Math.random().toString(36).slice(2, 6)}.json`)
+    const pSuffix = profileName === 'realistic' ? '-realistic' : ''
+    const manifestPath = join(LOG_DIR, `${id}-v${variant}${pSuffix}-batch-${Date.now()}-${Math.random().toString(36).slice(2, 6)}.json`)
     try {
       writeFileSync(manifestPath, JSON.stringify({
         steps: stepDefs.map((d) => ({ name: d.name, kind: d.kind, stopOnEnv: d.stopOnEnv !== false })),
@@ -205,7 +218,7 @@ function runPsBatch(stepDefs, id, timeoutMs = 480000, variant = 1, runKey = '') 
     const mode = effectiveIsolation(taskMeta.get(id)?.isolation)
     const p = spawn(POWERSHELL, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', BATCH_HOST, id, manifestPath], {
       cwd: root,
-      env: { ...ENV, S4_ISOLATION: mode, S4_VARIANT: String(variant), S4_RUN_KEY: runKey || getRunKey(id) },
+      env: { ...ENV, S4_ISOLATION: mode, S4_VARIANT: String(variant), S4_PROFILE: profileName, S4_RUN_KEY: runKey || getRunKey(id) },
       windowsHide: true,
     })
     let out = ''
@@ -245,9 +258,10 @@ function parseJson(out) {
   try { return JSON.parse(lines[lines.length - 1]) } catch { return null }
 }
 
-function writeStep(id, name, r, variant = 1, attempt = 1) {
+function writeStep(id, name, r, variant = 1, attempt = 1, profileName = 'simple') {
   const suffix = attempt > 1 ? `-a${attempt}` : ''
-  const base = join(LOG_DIR, `${id}-v${variant}-${name}${suffix}`)
+  const pSuffix = profileName === 'realistic' ? '-realistic' : ''
+  const base = join(LOG_DIR, `${id}-v${variant}${pSuffix}-${name}${suffix}`)
   try {
     writeFileSync(`${base}.stdout.txt`, r.out || '')
     writeFileSync(`${base}.stderr.txt`, r.err || '')
@@ -317,7 +331,8 @@ if (resumeSummary && Array.isArray(resumeSummary.results)) {
   for (const r of resumeSummary.results) {
     if (!r || !r.id) continue
     if (resumeSummary.globalFingerprint !== GLOBAL_FINGERPRINT) break
-    const key = `${r.id}-v${r.variant || 1}`
+    const rProfile = r.profile === 'realistic' ? 'realistic' : 'simple'
+    const key = `${r.id}-v${r.variant || 1}-${rProfile}`
     if (!resumeSummary.taskFingerprints || resumeSummary.taskFingerprints[key] !== taskFingerprint(r.id)) continue
     if (r.status === 'PASS' && r.cleanupOk !== false && !r.cleanupDirty && !r.envError) resumeResults.set(key, r)
   }
@@ -345,15 +360,19 @@ let envRetries = 0
 const work = []
 for (const id of ORACLE_IDS) {
   const declared = Math.max(1, Number(taskMeta.get(id)?.variants) || 1)
-  for (let variant = 1; variant <= Math.min(variantsRequested, declared); variant++) work.push({ id, variant })
+  const isS4 = (taskMeta.get(id)?.stages || []).includes('S4')
+  for (const profileName of profiles) {
+    if (profileName === 'realistic' && !isS4) continue
+    for (let variant = 1; variant <= Math.min(variantsRequested, declared); variant++) work.push({ id, variant, profile: profileName })
+  }
 }
 const taskFingerprints = {}
-for (const { id, variant } of work) taskFingerprints[`${id}-v${variant}`] = taskFingerprint(id)
+for (const { id, variant, profile: profileName } of work) taskFingerprints[`${id}-v${variant}-${profileName}`] = taskFingerprint(id)
 
-async function runTaskOnce(id, variant, attempt) {
+async function runTaskOnce(id, variant, profileName, attempt) {
   const s = (k) => join(root, k, `${id}.ps1`)
   const rec = {
-    id, variant, stages: taskMeta.get(id)?.stages || [], setupOk: false, emptyFail: false, simPass: false, simRepeat: false,
+    id, variant, profile: profileName, stages: taskMeta.get(id)?.stages || [], setupOk: false, emptyFail: false, simPass: false, simRepeat: false,
     pass2Skipped: false,
     cleanupOk: true, cleanupDirty: false, envError: null, envBlocked: false, envKind: null, ac2Skip: taskMeta.get(id)?.ac2 === 'none', notes: [],
     attempts: attempt,
@@ -363,8 +382,8 @@ async function runTaskOnce(id, variant, attempt) {
 
   async function cleanupStep(phase) {
     if (!existsSync(s('cleanup'))) return
-    const r = await runPs(s('cleanup'), id, 60000, variant, runKey)
-    writeStep(id, `cleanup-${phase}`, r, variant, attempt)
+    const r = await runPs(s('cleanup'), id, 60000, variant, runKey, profileName)
+    writeStep(id, `cleanup-${phase}`, r, variant, attempt, profileName)
     const j = parseJson(r.out)
     if (r.code === 'TIMEOUT' || r.code === 'SPAWN_ERR') {
       if (!rec.envError) {
@@ -427,8 +446,8 @@ async function runTaskOnce(id, variant, attempt) {
     }
     let stopped = false
     if (st && existsSync(s('setup'))) {
-      const r = await runPs(s('setup'), id, 120000, variant, runKey)
-      writeStep(id, 'setup', r, variant, attempt)
+      const r = await runPs(s('setup'), id, 120000, variant, runKey, profileName)
+      writeStep(id, 'setup', r, variant, attempt, profileName)
       stopped = handleResult('setup', r) === 'break'
     }
     if (!stopped) {
@@ -447,18 +466,18 @@ async function runTaskOnce(id, variant, attempt) {
       }
       if (!noBatch && present.length > 1) {
         const timeoutMs = present.reduce((sum, x) => sum + x.to * 1000, 0)
-        const batch = await runPsBatch(present, id, timeoutMs, variant, runKey)
+        const batch = await runPsBatch(present, id, timeoutMs, variant, runKey, profileName)
         for (let i = 0; i < present.length; i++) {
           const x = present[i]
           const r = batch.steps[i]
           if (!r || r.code === 'NOT_RUN') continue
-          writeStep(id, x.name, r, variant, attempt)
+          writeStep(id, x.name, r, variant, attempt, profileName)
           if (handleResult(x.name, r) === 'break') break
         }
       } else {
         for (const x of present) {
-          const r = await runPs(x.script, id, x.to * 1000, variant, runKey)
-          writeStep(id, x.name, r, variant, attempt)
+          const r = await runPs(x.script, id, x.to * 1000, variant, runKey, profileName)
+          writeStep(id, x.name, r, variant, attempt, profileName)
           if (handleResult(x.name, r) === 'break') break
         }
       }
@@ -479,22 +498,23 @@ async function runTaskOnce(id, variant, attempt) {
   return rec
 }
 
-for (const { id, variant } of work) {
-  const key = `${id}-v${variant}`
+for (const { id, variant, profile: profileName } of work) {
+  const key = `${id}-v${variant}-${profileName}`
+  const pTag = profileName === 'realistic' ? ' realistic' : ''
   if (resumeResults.has(key)) {
     const prior = resumeResults.get(key)
-    const resumed = { ...prior, resumed: true, attempts: prior.attempts || 1 }
+    const resumed = { ...prior, profile: profileName, resumed: true, attempts: prior.attempts || 1 }
     results.push(resumed)
-    console.log(`PASS ${id} v${variant} (resumed; cleanup=${resumed.cleanupOk}${resumed.cleanupDirty ? ' dirty' : ''})`)
+    console.log(`PASS ${id} v${variant}${pTag} (resumed; cleanup=${resumed.cleanupOk}${resumed.cleanupDirty ? ' dirty' : ''})`)
     continue
   }
-  let rec = await runTaskOnce(id, variant, 1)
+  let rec = await runTaskOnce(id, variant, profileName, 1)
   rec.attempts = 1
   if (rec.status === 'ENV' && !noEnvRetry && rec.cleanupOk && !rec.cleanupDirty) {
     rec.firstFailure = { status: rec.status, envKind: rec.envKind, envError: rec.envError, attempts: 1 }
     envRetries++
-    console.log(`ENV ${id} v${variant} envKind=${rec.envKind || 'unknown'} — cleanup clean; retrying once`)
-    const retry = await runTaskOnce(id, variant, 2)
+    console.log(`ENV ${id} v${variant}${pTag} envKind=${rec.envKind || 'unknown'} — cleanup clean; retrying once`)
+    const retry = await runTaskOnce(id, variant, profileName, 2)
     retry.attempts = 2
     retry.firstFailure = rec.firstFailure
     retry.envRetry = true
@@ -504,7 +524,7 @@ for (const { id, variant } of work) {
   rec.status = rec.status || (rec.envBlocked ? 'ENV' : 'FAIL')
   if (rec.status === 'FAIL') failed++
   if (rec.status === 'ENV') envs++
-  console.log(`${rec.status} ${id} v${variant} setup=${rec.setupOk} emptyFail=${rec.emptyFail} simPass=${rec.simPass} repeat=${rec.pass2Skipped ? 'skip' : rec.simRepeat} cleanup=${rec.cleanupOk}${rec.cleanupDirty ? ' dirty' : ''} attempts=${rec.attempts}${rec.envKind ? ` envKind=${rec.envKind}` : ''}${rec.envError ? ' envError=' + rec.envError : ''}${rec.notes.length ? ' notes=' + rec.notes.join(' ; ') : ''}`)
+  console.log(`${rec.status} ${id} v${variant}${pTag} setup=${rec.setupOk} emptyFail=${rec.emptyFail} simPass=${rec.simPass} repeat=${rec.pass2Skipped ? 'skip' : rec.simRepeat} cleanup=${rec.cleanupOk}${rec.cleanupDirty ? ' dirty' : ''} attempts=${rec.attempts}${rec.envKind ? ` envKind=${rec.envKind}` : ''}${rec.envError ? ' envError=' + rec.envError : ''}${rec.notes.length ? ' notes=' + rec.notes.join(' ; ') : ''}`)
   results.push(rec)
 }
 if (envRetries) console.log(`envRetries=${envRetries}`)
@@ -538,6 +558,7 @@ try {
     startedAt: STAMP, stage: stageArg || null, stageFilter,
     isolation: isolationFilter || 'mixed',
     variants: variantsRequested,
+    profile, profiles,
     strictEnv, resume: resumeArg || null, envRetries,
     globalFingerprint: GLOBAL_FINGERPRINT, taskFingerprints,
     tabState: { backup: tbJson, restore: trJson }, stageSummary, results,
@@ -545,7 +566,7 @@ try {
 } catch { /* 忽略 */ }
 
 const pass = results.filter((r) => r.status === 'PASS').length
-console.log(`\nverify-oracles: ${pass}/${work.length} PASS${envs ? ` + ${envs} ENV` : ''}${failed ? ` (${failed} FAIL)` : ''}${envRetries ? ` (envRetries=${envRetries})` : ''}${resumeArg ? ' resume=on' : ''} tasks=${ORACLE_IDS.length} variants=${variantsRequested} stage=${stageArg || 'all'}`)
+console.log(`\nverify-oracles: ${pass}/${work.length} PASS${envs ? ` + ${envs} ENV` : ''}${failed ? ` (${failed} FAIL)` : ''}${envRetries ? ` (envRetries=${envRetries})` : ''}${resumeArg ? ' resume=on' : ''} tasks=${ORACLE_IDS.length} variants=${variantsRequested} profile=${profile} stage=${stageArg || 'all'}`)
 const stageParts = Object.entries(stageSummary).map(([stage, c]) => {
   const bits = [`${c.pass}/${c.total} PASS`]
   if (c.skip) bits.push(`+ ${c.skip} SKIP`)

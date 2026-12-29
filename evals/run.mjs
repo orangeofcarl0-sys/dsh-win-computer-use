@@ -73,7 +73,7 @@ function discoverTasks() {
     const md = readFileSync(join(ROOT, 'tasks', f), 'utf8').replace(/\r\n/g, '\n')
     const group = /^wa/.test(id) ? 'waa' : 'authored'
     if (groupArg !== 'all' && group !== groupArg) continue
-    const m = md.match(/<<<PROMPT\n([\s\S]*?)\nPROMPT>>>/)
+    const m = md.match(/<<<PROMPT_SIMPLE\n([\s\S]*?)\nPROMPT_SIMPLE>>>/) || md.match(/<<<PROMPT\n([\s\S]*?)\nPROMPT>>>/)
     if (!m) throw new Error(`task ${id}: no <<<PROMPT block`)
     const waaId = (md.match(/waaId:\s*`([^`]+)`/) || [])[1] || null
     const tier = (md.match(/\*\*tier:\s*(\w+)\*\*/) || [])[1] || 'core'

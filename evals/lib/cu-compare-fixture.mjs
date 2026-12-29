@@ -798,8 +798,9 @@ public static class CuaCmpInput {
   }
 }
 "@
-$n1 = [CuaCmpInput]::Move(1, 0)
-$n2 = [CuaCmpInput]::Move(-1, 0)
+$n1 = [CuaCmpInput]::Move(8, 0)
+Start-Sleep -Milliseconds 80
+$n2 = [CuaCmpInput]::Move(-8, 0)
 Write-Output ("{0},{1}" -f $n1, $n2)
 `
   const r = psCommand(script)

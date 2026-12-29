@@ -233,46 +233,67 @@ async function fresh(cfgExtra = {}, { imageCapable = true } = {}) {
   check('B6 max_nodes 越界拒绝', invalidNodes.ok === false && /max_nodes/.test(invalidNodes.result), String(invalidNodes.result).slice(0, 100))
 }
 
-// ── B7 fastMode=balanced：大树默认有界，独立覆盖/恢复 ─────────────
+// ── B7 fastMode=balanced：Fast Mode 2.0 smart 预算、完整快照与本地 query ──
 {
   const { call } = await fresh({ fastMode: 'balanced' })
   const small = await call('screen_observe', { window_id: 7, mode: 'ax', force: true })
-  check('B7 fastMode=balanced 小树保持默认', small.ok === true
+  const hint1 = await call('screen_observe', { window_id: 7, mode: 'ax' })
+  const hint2 = await call('screen_observe', { window_id: 7, mode: 'ax' })
+  const hintLine = hint1.result.split('\n').find((l) => l.startsWith('[0]')) || ''
+  const hint2Line = hint2.result.split('\n').find((l) => l.startsWith('[0]')) || ''
+  check('B7 fastMode=balanced 小树默认 smart（force 恢复默认）；重复 header 提示/静态说明去重', small.ok === true
     && small.observeDetail === undefined && small.elements.length === 6
-    && /@\(/.test(small.result.split('\n').find((l) => l.startsWith('[0]')) || ''),
-    JSON.stringify({ detail: small.observeDetail, n: small.elements.length }))
+    && /@\(/.test(small.result.split('\n').find((l) => l.startsWith('[0]')) || '')
+    && hint1.ok === true && hint1.observeDetail === 'smart' && hint1.elements.length === 6 && hint1.truncated === false
+    && /@\d+,\d+/.test(hintLine) && !/@\(/.test(hintLine)
+    && /文档窗口提示/.test(hint1.result) && /坐标=窗口截图/.test(hint1.result)
+    && hint2.ok === true && hint2.observeDetail === 'smart' && hint2.elements.length === 6
+    && !/文档窗口提示/.test(hint2.result) && !/坐标=窗口截图/.test(hint2.result),
+    JSON.stringify({ detail: small.observeDetail, n: small.elements.length, hintDetail: hint1.observeDetail, hintLine,
+      hint1: /文档窗口提示/.test(hint1.result), hint2: /文档窗口提示/.test(hint2.result),
+      coord1: /坐标=窗口截图/.test(hint1.result), coord2: /坐标=窗口截图/.test(hint2.result) }))
 
   stub.elements = Array.from({ length: 65 }, (_, i) => ({
     element_index: i, element_token: `tok-${i}`, role: 'Button', label: `Item-${i}`,
     frame: { x: 100 + (i % 10) * 50, y: 100 + Math.floor(i / 10) * 30, w: 40, h: 20 },
     depth: 2, enabled: true,
   }))
+  stub.elements[0] = { ...stub.elements[0], role: 'Edit', label: 'Name', value: 'Alice' }
   const big = await call('screen_observe', { window_id: 7, mode: 'ax' })
-  check('B8 fastMode=balanced 大树默认 compact+max_nodes=32', big.ok === true
-    && big.observeDetail === 'compact' && big.elements.length === 32
-    && big.totalElementCount === 65 && big.shownElementCount === 32 && big.truncated === true
-    && /\[0\] 按钮 "Item-0"/.test(big.result)
-    && !/@\(/.test(big.result.split('\n').find((l) => l.startsWith('[0]')) || ''),
-    JSON.stringify({ detail: big.observeDetail, n: big.elements.length, total: big.totalElementCount, truncated: big.truncated }))
+  check('B8 fastMode=balanced 大树默认 smart 索引一次覆盖全部元素并保留值/坐标', big.ok === true
+    && big.observeDetail === 'smart' && big.elements.length === 65
+    && big.totalElementCount === 65 && big.shownElementCount === 65 && big.truncated === false
+    && /\[0\] 输入框 "Name" =Alice/.test(big.result)
+    && /@\d+,\d+/.test(big.result.split('\n').find((l) => l.startsWith('[0]')) || ''),
+    JSON.stringify({ detail: big.observeDetail, n: big.elements.length, total: big.totalElementCount, truncated: big.truncated, line0: (big.result || '').split('\n').find((l) => l.startsWith('[0]')) }))
 
   const detailDefault = await call('screen_observe', { window_id: 7, mode: 'ax', detail: 'default' })
-  check('B9 fastMode=balanced 显式 detail 仍受独立上限', detailDefault.ok === true
-    && detailDefault.observeDetail === 'default' && detailDefault.elements.length === 32
-    && detailDefault.truncated === true
+  check('B9 fastMode=balanced 显式 detail 只覆盖行格式，仍按动态预算展示', detailDefault.ok === true
+    && detailDefault.observeDetail === 'default' && detailDefault.elements.length === 65
+    && detailDefault.truncated === false
     && /@\(/.test(detailDefault.result.split('\n').find((l) => l.startsWith('[0]')) || ''),
     JSON.stringify({ detail: detailDefault.observeDetail, n: detailDefault.elements.length, truncated: detailDefault.truncated }))
 
   const explicitNodes = await call('screen_observe', { window_id: 7, mode: 'ax', max_nodes: 50 })
-  check('B10 fastMode=balanced 显式 max_nodes 覆盖上限', explicitNodes.ok === true
-    && explicitNodes.observeDetail === 'compact' && explicitNodes.elements.length === 50
-    && explicitNodes.truncated === true,
-    JSON.stringify({ detail: explicitNodes.observeDetail, n: explicitNodes.elements.length }))
+  const localQuery = await call('screen_observe', { window_id: 7, mode: 'ax', query: 'Item-60' })
+  check('B10 fastMode=balanced 显式 max_nodes 覆盖展示上限；本地 query 保留快照', explicitNodes.ok === true
+    && explicitNodes.observeDetail === 'smart' && explicitNodes.elements.length === 50
+    && explicitNodes.truncated === true
+    && localQuery.ok === true && localQuery.snapshotId === explicitNodes.snapshotId
+    && localQuery.elementCount === 1 && /Item-60/.test(localQuery.result)
+    && /保留当前动作快照/.test(localQuery.result),
+    JSON.stringify({ detail: explicitNodes.observeDetail, n: explicitNodes.elements.length, qSnap: localQuery.snapshotId, shownSnap: explicitNodes.snapshotId, qn: localQuery.elementCount }))
 
   const forced = await call('screen_observe', { window_id: 7, mode: 'ax', force: true })
-  check('B11 fastMode=balanced force=true 恢复完整树', forced.ok === true
+  stub.clickMode = 'unverified'
+  const autoPost = await call('computer_click', { element: 0, snapshot_id: forced.snapshotId })
+  stub.clickMode = 'ok'
+  check('B11 fastMode=balanced force=true 恢复完整树；unverified click 自动附加 post_observe', forced.ok === true
     && forced.observeDetail === undefined && forced.elements.length === 65
-    && !forced.truncated,
-    JSON.stringify({ detail: forced.observeDetail, n: forced.elements.length }))
+    && !forced.truncated
+    && autoPost.ok === true && autoPost.post_observe && autoPost.post_observe.status === 'unchanged'
+    && /动作后复核/.test(autoPost.result) && /窗口 AX 未变化/.test(autoPost.result) && /可继续使用当前快照/.test(autoPost.result),
+    JSON.stringify({ detail: forced.observeDetail, n: forced.elements.length, post: autoPost.post_observe || null }))
 }
 
 // ── C. settle_ms / observe_after / expect_effect / readback ────────

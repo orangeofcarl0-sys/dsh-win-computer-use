@@ -108,5 +108,84 @@ check('auto escalation allowed when target already foreground and no external ac
   check('dual-sample settle rejects foreground change', fgChanged.ok === false && /前台发生变化/.test(fgChanged.result), fgChanged.result)
 }
 
+{
+  // 输入分类：仅鼠标移动（无按键/键盘）passive；点击/键盘 deliberate；旧响应无分类 fail-closed。
+  const mk = (extra = {}) => classifyActivity({
+    ok: true, foregroundHwnd: 7, inputIdleMs: 120, inputIdleValid: true,
+    inputDesktop: 'Default', secureDesktop: false,
+    capturedAtUtc: new Date(now).toISOString(),
+    inputKind: 'move', lastMoveAgeMs: 120, lastButtonAgeMs: -1, lastKeyAgeMs: -1,
+    cursor: { x: 10, y: 20 }, ...extra,
+  }, { now })
+  const moveAct = mk()
+  const clickAct = mk({ inputKind: 'button', lastMoveAgeMs: 500, lastButtonAgeMs: 120 })
+  const keyAct = mk({ inputKind: 'key', lastMoveAgeMs: -1, lastKeyAgeMs: 120, lastButtonAgeMs: -1 })
+  check('passive move classification: move-only passive; button/key deliberate',
+    moveAct.passiveMoveOnly === true && moveAct.deliberateActive === false
+      && clickAct.passiveMoveOnly === false && clickAct.deliberateActive === true
+      && keyAct.passiveMoveOnly === false && keyAct.deliberateActive === true,
+    JSON.stringify({ move: moveAct.passiveMoveOnly, click: clickAct.deliberateActive, key: keyAct.deliberateActive }))
+  check('passive move gate: explicit/same-target auto allow; auto non-foreground still contended; allowPassiveMove=false blocks',
+    decideForegroundGate(moveAct, { mode: 'explicit' }).ok === true
+      && decideForegroundGate(moveAct, { mode: 'auto-escalation', targetHwnd: 7 }).ok === true
+      && decideForegroundGate(moveAct, { mode: 'auto-escalation', targetHwnd: 99 }).code === 'FOREGROUND_CONTENDED'
+      && decideForegroundGate(moveAct, { mode: 'explicit', allowPassiveMove: false }).code === 'USER_ACTIVE'
+      && decideForegroundGate(clickAct, { mode: 'explicit' }).code === 'USER_ACTIVE',
+    JSON.stringify({ explicit: decideForegroundGate(moveAct, { mode: 'explicit' }), click: decideForegroundGate(clickAct, { mode: 'explicit' }) }))
+}
+
+{
+  // 自动等待：单次故意输入在预算内安静后放行；预算不足仍拒绝。
+  const rawAct = (idle, extra = {}) => ({
+    ok: true, secureDesktop: false, inputDesktop: 'Default', foregroundHwnd: 7,
+    inputIdleMs: idle, externalIdleMs: idle, ownInput: false, userActive: idle < 1000, userActiveMs: 1000,
+    capturedAtUtc: new Date(now).toISOString(), cursor: { x: 10, y: 10 },
+    inputKind: 'button', lastMoveAgeMs: -1, lastButtonAgeMs: idle, lastKeyAgeMs: -1, ...extra,
+  })
+  let clock = 0
+  let calls = 0
+  const seq = async () => {
+    calls++
+    const idle = calls === 1 ? 100 : 1200
+    return rawAct(idle)
+  }
+  const waited = await foregroundActivityAdmission({
+    probe: seq, label: '测试', waitMs: 800, now: () => clock, sleep: async (ms) => { clock += ms },
+  })
+  check('adaptive wait: single deliberate input proceeds after quiet within budget',
+    waited.ok === true && calls >= 2 && clock > 0, JSON.stringify({ ok: waited.ok, calls, clock }))
+  let calls2 = 0
+  const busy = async () => { calls2++; return rawAct(50) }
+  let clock2 = 0
+  const refused = await foregroundActivityAdmission({
+    probe: busy, label: '测试', waitMs: 300, now: () => clock2, sleep: async (ms) => { clock2 += ms },
+  })
+  check('adaptive wait: continuous deliberate input still refuses after budget',
+    refused.ok === false && refused.code === 'USER_ACTIVE' && calls2 >= 2 && clock2 >= 300,
+    JSON.stringify({ ok: refused.ok, code: refused.code, calls2, clock2 }))
+}
+
+{
+  // 仅鼠标移动需要短窗口光标稳定；移动中拒绝，稳定后放行。
+  const rawMove = (x) => ({
+    ok: true, secureDesktop: false, inputDesktop: 'Default', foregroundHwnd: 7,
+    inputIdleMs: 80, externalIdleMs: 80, ownInput: false, userActive: true, userActiveMs: 1000,
+    capturedAtUtc: new Date(now).toISOString(), cursor: { x, y: 10 },
+    inputKind: 'move', lastMoveAgeMs: 80, lastButtonAgeMs: -1, lastKeyAgeMs: -1,
+  })
+  let k = 0
+  const stable = await foregroundActivityAdmission({
+    probe: async () => classifyActivity(rawMove(10), { now }), label: '测试', sleep: async () => {},
+  })
+  const movingSeq = [10, 40, 70]
+  const moving = await foregroundActivityAdmission({
+    probe: async () => classifyActivity(rawMove(movingSeq[Math.min(k++, movingSeq.length - 1)]), { now }), label: '测试',
+    sleep: async () => {}, waitMs: 0,
+  })
+  check('passive move admission requires stable cursor',
+    stable.ok === true && moving.ok === false && moving.code === 'USER_ACTIVE' && /鼠标/.test(moving.result),
+    JSON.stringify({ stable: stable.ok, movingCode: moving.code }))
+}
+
 console.log(failed ? `input-ownership-selftest: FAIL (${failed})` : 'input-ownership-selftest: PASS')
 process.exit(failed ? 1 : 0)

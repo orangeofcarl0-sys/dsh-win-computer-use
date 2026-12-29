@@ -74,7 +74,7 @@ var shot = await win.getScreenshot({ emit: false });
 | `getApp` | `cua.getApp(selector)` | 精确 name/pid/bundle/path；stopped 可 `app_launch` |
 | `launchApp` | `app.launch(opts)` | 显式启动/重启；同时传 `name`/`bundle_id`/`launch_path`，autonomy 的 name/aumid/path 名单均可拦截 |
 | `listWindows` | `app.getWindows()` | bounds / isOnScreen / appName |
-| `getState` | `app/window.getAccessibilityTree()` | 树文本 + snapshotId + windows + elements + changes；支持 `maxElements`、`showDiff`、`disableDiffing`；`maxDepth`/`includeMenus`/`details` 为选项缺口 |
+| `getState` | `app/window.getAccessibilityTree()` | 树文本 + snapshotId + windows + elements + changes；支持 `maxElements`、`showDiff`、`disableDiffing`；`fastMode:balanced` 时 `tree` 文本使用 compact 渲染（elements/token 仍完整）；`maxDepth`/`includeMenus`/`details` 为选项缺口 |
 | `activate` | `app.activate()` | 明确前置 |
 | `listActions` | `surface.listActions(id)` | 返回快照中保存的 actions（最多 64 个） |
 | `getActionSchema` | `surface.getActionSchema(action)` | `Invoke.Invoke` / `ValuePattern.SetValue` 静态 schema；其他 action 返回缺口诊断与 `availableActions` |
@@ -138,7 +138,7 @@ var shot = await win.getScreenshot({ emit: false });
 - 元素中心坐标来自当前观察；没有 frame/bounds 时不能可靠坐标操作。
 - 应用级 AX 不支持：`app.getAccessibilityTree()` 会选择该应用的一个窗口（可见窗口按 z 序优先，否则第一个窗口）。
 - `getScreenshot()` 使用 capture-only 读取，不替换 AX token；会更新 relative 的截图尺寸基准。
-- PTC 的 `getState`/自动观察在单次请求内复用 `list_apps`/`list_windows` 结果（经中性 `lib/request-scope.js` 的请求作用域与 `withPrefetchedWindows` 传给 `screen_observe`），不跨调用缓存，launch 后失效。
+- PTC 只读观察方法（`getState`/`listWindows`/`screenshot`）正常路径只调用 `list_windows`（窗口行自带 `app_name`/`pid`/`window_id`），不再为每次调用 `list_apps`（0.87 实测 4–30s 且占用串行 daemon 队列）；仅当该 pid 没有任何窗口行时回退 `appInfoFor`/`list_apps` 保留 `APP_NOT_FOUND`/无窗口应用语义；窗口列表经 `lib/request-scope.js` 与 `withPrefetchedWindows` 传给 `screen_observe`，不跨调用缓存，launch 后失效；动作类方法仍按策略需要解析应用身份（`aumid:`/`path:` 名单观察时由 `identityPatch` 触发一次 `list_apps` 并在请求内复用）。
 
 ## 7. 错误码
 

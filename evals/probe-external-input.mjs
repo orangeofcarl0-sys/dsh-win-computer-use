@@ -10,7 +10,8 @@
  *     目标已关闭时严格前置失败 → SYSTEM_INPUT_ACTIVATION_FAILED / not_sent；
  *  4. 多实例/会话隔离：两插件实例各自快照不串扰；stop 锁存不能被路由绕过；
  *     全局 inputCleanupSuspect 对两实例生效，stop→resume 后解除。
- *  5. 默认活动准入：外部活跃时前台点击/激活让出；静默后前台点击成功且只点一次。
+ *  5. 默认活动准入：仅鼠标移动不再阻塞（短稳定后放行并只点一次）；单次键盘输入在自适应
+ *     等待预算内安静后放行；连续键盘输入仍 USER_ACTIVE 零派发。
  *  6. 自动 L2/L3 不抢非前台：目标非前台且已长期空闲，空白坐标点击触发自动升级路径仍
  *     FOREGROUND_CONTENDED、零副作用、前台不变。
  *
@@ -731,7 +732,52 @@ async function waitActivityIdle(minMs, timeoutMs = 10000) {
   return { ok: false, idle }
 }
 
-// ── 场景 5：默认活动准入（无 inputGapMs）：用户活跃让出 + 静默后恢复 ────
+// 合成无害按键：只按 Shift（不输入字符、不触发菜单）；仅用于验证 deliberate 分类与自适应等待。
+function shiftTapScript(kind, durationMs = 0) {
+  const dir = mkdtempSync(join(tmpdir(), 'dsh-ext-key-'))
+  const script = join(dir, 'shift.ps1')
+  const ready = join(dir, 'ready.txt')
+  const body = kind === 'single'
+    ? `[DshExtKey]::Tap()`
+    : `[IO.File]::WriteAllText('${ready.replace(/\\/g, '\\\\')}', 'ready')\n$sw = [System.Diagnostics.Stopwatch]::StartNew()\nwhile ($sw.ElapsedMilliseconds -lt ${Number(durationMs)}) { [DshExtKey]::Tap(); Start-Sleep -Milliseconds 80 }`
+  writeFileSync(script, `
+Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+public static class DshExtKey {
+  [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
+  public static void Tap() { keybd_event(0x10, 0, 0, UIntPtr.Zero); System.Threading.Thread.Sleep(25); keybd_event(0x10, 0, 2, UIntPtr.Zero); }
+}
+"@
+${body}
+`, 'utf8')
+  return { dir, script, ready }
+}
+function runSingleShiftTap() {
+  const t = shiftTapScript('single')
+  try {
+    const r = spawnSync(PS, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', t.script], {
+      encoding: 'utf8', timeout: 8000, windowsHide: true,
+    })
+    return r.status === 0
+  } finally { try { rmSync(t.dir, { recursive: true, force: true }) } catch { /* ignore */ } }
+}
+function startShiftTapLoop(durationMs = 6000) {
+  const t = shiftTapScript('loop', durationMs)
+  const child = spawn(PS, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', t.script], {
+    stdio: 'ignore', windowsHide: true,
+  })
+  return {
+    readyFile: t.ready,
+    async stop() {
+      try { spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true, timeout: 4000 }) } catch { /* ignore */ }
+      try { rmSync(t.dir, { recursive: true, force: true }) } catch { /* ignore */ }
+      await delay(80)
+    },
+  }
+}
+
+// ── 场景 5：默认活动准入（无 inputGapMs）：鼠标晃动放行 + 单次按键自适应等待 + 连续输入让出 ──
 async function runDefaultGate(round) {
   const tag = `r${round}`
   const fx = await startReleaseFixture()
@@ -744,60 +790,77 @@ async function runDefaultGate(round) {
     observeDedup: 'off',
     cursorMotion: 'off',
   }, { rootDir: ROOT, label: `ext-default-gate-${round}` })
+  let tapLoop = null
   try {
     await fx.reset()
-    // 预热只读活动 helper（冷启动约 1.5s）；否则冷启动耗时会让刚注入的输入“变老”，无法验证即时让出。
     await probeDesktopActivity()
-    const { target } = await observeClickTarget(plugin, fx)
-    const inj = injectHarmlessInput()
-    const idleAfter = await readActivityIdle()
-    if (!inj.ok || idleAfter === null || idleAfter >= 400) {
-      record(`${tag}/default-activity 活跃时前台点击/激活让出`, 'ENV',
-        `inject 后空闲不足（inj=${inj.ok} idle=${idleAfter}）`)
+    const quiet0 = await waitActivityIdle(1300, 12000)
+    if (!quiet0.ok) {
+      record(`${tag}/default-activity 仅鼠标移动前台点击放行一次`, 'ENV', `quiet timeout idle=${quiet0.idle}`)
     } else {
-      // 注意：getForegroundWindow/getInputIdleMs 是一次性 PowerShell（~0.7-1s），
-      // 放在注入与前台动作之间会把刚注入的输入“等老”到 1000ms 阈值外；这里只用热探针。
-      const beforeAct = await probeDesktopActivity()
-      const beforeFg = beforeAct.ok ? beforeAct.foregroundHwnd : null
-      const act = await plugin.callTool('computer_activate', { window_id: fx.state.hwnd, pid: fx.state.pid })
-      const actText = resText(act)
-      const afterProbe = await probeDesktopActivity()
-      const afterFg = afterProbe.ok ? afterProbe.foregroundHwnd : null
-      const actRejected = act.ok === false && (act.error?.code === 'USER_ACTIVE' || /USER_ACTIVE/.test(actText))
-      const fgUnchanged = beforeFg !== null && afterFg !== null && Number(beforeFg) === Number(afterFg)
-      record(`${tag}/default-activity 活跃时 computer_activate 让出（不抢前台）`, actRejected && fgUnchanged ? 'PASS' : 'FAIL',
-        JSON.stringify({ inj: inj.ok, idleAfter, code: act.error?.code, beforeFg, afterFg, fgUnchanged, text: actText.slice(0, 160) }),
-        { error: act.error || null })
-      const r = await clickTarget(plugin, fx, target, { foreground: true })
-      const st = fx.readState()
+      // A. 仅鼠标移动：不阻塞，短稳定后前台点击成功一次。
+      let { target } = await observeClickTarget(plugin, fx)
+      const inj = injectHarmlessInput()
+      await delay(60)
+      const moveAct = await probeDesktopActivity()
+      const t0 = Date.now()
+      let r = await clickTarget(plugin, fx, target, { foreground: true })
+      let st = fx.readState()
+      let elapsed = Date.now() - t0
+      let envActive = /USER_ACTIVE/.test(resText(r)) && r.ok === false
+      let pass = r.ok === true && Number(st?.safetyClicks) === 1 && !envActive
+      // 若注入瞬间被 watcher 归类为其他类别，按 ENV 记录，不伪装 PASS。
+      const kindOk = moveAct.ok && moveAct.passiveMoveOnly === true && moveAct.deliberateActive === false
+      record(`${tag}/default-activity 仅鼠标移动前台点击放行一次`,
+        envActive && !kindOk ? 'ENV' : (pass && kindOk ? 'PASS' : 'FAIL'),
+        JSON.stringify({ inj: inj.ok, kind: moveAct.inputKind, passive: moveAct.passiveMoveOnly, deliberate: moveAct.deliberateActive,
+          idleAfterInj: moveAct.inputIdleMs, ms: elapsed, ok: r.ok, clicks: st?.safetyClicks, text: resText(r).slice(0, 160) }),
+        { kind: moveAct.inputKind, ms: elapsed, clicks: st?.safetyClicks, error: r.error || null })
+
+      // B. 单次故意输入（Shift tap）：自适应等待安静后在预算内放行一次。
+      await waitActivityIdle(1300, 12000)
+      await fx.reset();
+      ({ target } = await observeClickTarget(plugin, fx))
+      const tapOk = runSingleShiftTap()
+      const tapAct = await probeDesktopActivity()
+      const t1 = Date.now()
+      r = await clickTarget(plugin, fx, target, { foreground: true })
+      st = fx.readState()
+      elapsed = Date.now() - t1
+      const rejected = r.ok === false && (r.error?.code === 'USER_ACTIVE' || /USER_ACTIVE/.test(resText(r)))
+      pass = r.ok === true && Number(st?.safetyClicks) === 1
+      record(`${tag}/default-activity 单次按键自适应等待后前台点击放行一次`,
+        tapOk && tapAct.deliberateActive === true ? (pass ? 'PASS' : 'FAIL') : 'ENV',
+        JSON.stringify({ tapOk, kind: tapAct.inputKind, deliberate: tapAct.deliberateActive, idleAfterTap: tapAct.inputIdleMs,
+          ms: elapsed, ok: r.ok, rejected, clicks: st?.safetyClicks, text: resText(r).slice(0, 160) }),
+        { kind: tapAct.inputKind, ms: elapsed, clicks: st?.safetyClicks, error: r.error || null })
+
+      // C. 连续故意输入：等待预算耗尽后仍 USER_ACTIVE 零派发。
+      await waitActivityIdle(1300, 12000)
+      await fx.reset();
+      ({ target } = await observeClickTarget(plugin, fx))
+      tapLoop = startShiftTapLoop(6000)
+      for (let i = 0; i < 100 && !existsSync(tapLoop.readyFile); i++) await delay(100)
+      await delay(120)
+      const loopAct = await probeDesktopActivity()
+      const t2 = Date.now()
+      r = await clickTarget(plugin, fx, target, { foreground: true })
+      st = fx.readState()
+      elapsed = Date.now() - t2
       const text = resText(r)
-      const rejected = r.ok === false && (r.error?.code === 'USER_ACTIVE' || /USER_ACTIVE/.test(text))
-        && r.error?.details?.actionSent === false && r.error?.details?.dispatchStatus === 'not_sent'
-      const ok = rejected && Number(st?.safetyClicks) === 0
-      record(`${tag}/default-activity 活跃时前台点击 → USER_ACTIVE 零派发/not_sent`, ok ? 'PASS' : 'FAIL',
-        JSON.stringify({ idleAfter, code: r.error?.code, actionSent: r.error?.details?.actionSent, clicks: st?.safetyClicks, text: text.slice(0, 160) }),
-        { error: r.error || null, safetyClicks: st?.safetyClicks })
-    }
-    const obs = await observeClickTarget(plugin, fx)
-    const quiet = await waitActivityIdle(1700, 12000)
-    const idleBeforeClick = await readActivityIdle()
-    if (!quiet.ok) {
-      record(`${tag}/default-activity 静默后前台点击成功且只点一次`, 'ENV', `quiet timeout (idle=${quiet.idle})`)
-    } else if (idleBeforeClick === null || idleBeforeClick < 1000) {
-      record(`${tag}/default-activity 静默后前台点击成功且只点一次`, 'ENV',
-        `外部输入在静默后插入（quietIdle=${quiet.idle} idleBeforeClick=${idleBeforeClick}）`)
-    } else {
-      const r = await clickTarget(plugin, fx, obs.target, { foreground: true })
-      const st = fx.readState()
-      const idleAfter = await readActivityIdle()
-      const interrupted = r.ok === false && (r.error?.code === 'USER_ACTIVE' || /USER_ACTIVE/.test(resText(r)))
-        && (idleAfter === null || idleAfter < 550)
-      const ok = r.ok === true && Number(st?.safetyClicks) === 1
-      record(`${tag}/default-activity 静默后前台点击成功且只点一次`, interrupted ? 'ENV' : (ok ? 'PASS' : 'FAIL'),
-        JSON.stringify({ quietIdle: quiet.idle, idleBeforeClick, idleAfter, ok: r.ok, code: r.error?.code, clicks: st?.safetyClicks, interrupted, result: String(r.value?.result || '').slice(0, 160) }),
-        { safetyClicks: st?.safetyClicks, error: r.error || null })
+      const rejectedLoop = r.ok === false && (/USER_ACTIVE/.test(text) || r.error?.code === 'USER_ACTIVE')
+        && (r.error?.details?.actionSent === false || /not_sent/i.test(JSON.stringify(r.error?.details || {})))
+      pass = rejectedLoop && Number(st?.safetyClicks) === 0
+      record(`${tag}/default-activity 连续按键仍 USER_ACTIVE 零派发`,
+        loopAct.deliberateActive === true ? (pass ? 'PASS' : 'FAIL') : 'ENV',
+        JSON.stringify({ kind: loopAct.inputKind, deliberate: loopAct.deliberateActive, idle: loopAct.inputIdleMs,
+          ms: elapsed, ok: r.ok, rejected: rejectedLoop, clicks: st?.safetyClicks, text: text.slice(0, 160) }),
+        { kind: loopAct.inputKind, ms: elapsed, clicks: st?.safetyClicks, error: r.error || null })
+      await tapLoop.stop()
+      tapLoop = null
     }
   } finally {
+    if (tapLoop) await tapLoop.stop()
     await closeFixture(fx, `default-gate-${tag}`)
   }
 }
@@ -887,7 +950,7 @@ for (let round = 1; round <= ROUNDS; round += 1) {
   try { await runInputGap(round) } catch (err) { record(`r${round}/input_gap 场景异常`, 'ENV', String(err?.message || err).slice(0, 240)) }
   try { await runBackgroundInput(round) } catch (err) { record(`r${round}/background-input 场景异常`, 'ENV', String(err?.message || err).slice(0, 240)) }
   try { await runForeground(round) } catch (err) { record(`r${round}/foreground 场景异常`, 'ENV', String(err?.message || err).slice(0, 240)) }
-  try { await runDefaultGate(round) } catch (err) { record(`r${round}/default-activity 场景异常`, 'ENV', String(err?.message || err).slice(0, 240)) }
+  try { await runDefaultGate(round) } catch (err) { record(`r${round}/default-activity 场景异常`, 'ENV', String(err?.stack || err?.message || err).slice(0, 700)) }
   try { await runAutoNoSteal(round) } catch (err) { record(`r${round}/auto-escalation 场景异常`, 'ENV', String(err?.message || err).slice(0, 240)) }
   try { await runIsolation(round) } catch (err) { record(`r${round}/isolation 场景异常`, 'ENV', String(err?.message || err).slice(0, 240)) }
   // 轮间清理持久 helper/transport，避免跨轮残留

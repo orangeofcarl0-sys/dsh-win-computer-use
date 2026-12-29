@@ -11,6 +11,36 @@
 >
 > **2026-12-29 分层门禁（M1 已实现）**：`node evals/gate.mjs --tier pr|merge|nightly|release`（亦见 `package.json` scripts `gate:*`）。`pr` = check（含 gate manifest 校验）+ 离线并行套件 `tests/run-suites.mjs` + pack 文件数；`merge` = 上述 + `release-live` 81 + CLI `verify-runtime` 18 + **gate-core 16 条 oracle**（`gate-core.mjs`，含 `sec01–04`；`--strict-env`）+ perf `default` 1 轮 + 3 个时序敏感用例 3 轮，**不跑全量 41/L1 官方臂/L2/t13**；`nightly --day A|B|C` 按日轮转（全量 oracle、L1/L2 插件臂、dirty isolation、host 探针、oracle-mutation）；`release` 执行完整 §PUBLISH 门禁（全量 41 + perf 72），正式发布仍需明确授权。真机 tier 需专用交互式 Windows 桌面、无 Notepad、driver daemon 运行；自动加 `desktop-lock`（`evals/lib/desktop-lock.mjs`）串行。`verify-oracles` 新增 `--strict-env`（ENV 非零退出 2）、ENV 单任务自动重试 1 次（记录 `attempts/envRetries`，重试通过仍保留 `firstFailure`/`envRetry` 标记）与 `--resume <summary.json>`（校验任务脚本/helper/变体 hash）；`probe-cu-compare(.model)` 新增 `--strict`、`FOREGROUND_DENIED→ENV(foreground_lock)`、官方 WPF `background_click→KNOWN_LIMITATION`、`MODEL_TIMEOUT` 独立类别；`probe-plugin-perf` 新增 `--strict-env` 与 `classifyEnvKind`、输出 p95/每用例 `env`；`release-live` notepad 阶段只按本次新启动精确 PID/HWND 清理自己的窗口并核对 0 残留（复用用户进程则 `residual/ok=false/dirty`）。
 
+
+## S4 双版本难度 Profile（simple / realistic，2026-12-30 新增）
+
+S4 的 17 条任务都支持两套难度 profile（`S4_PROFILE` 环境变量，默认 `simple`）：
+
+- `simple`：默认快速回归版本。保留当前已稳定的题面/setup/参考图，发布门禁、AC2 与日常回归仍只跑这一版；
+- `realistic`：复杂综合 bench 版本。去掉步骤剧透与过度脚手架；t11 恢复实心填充参考图且不预置画笔宽度，t12 用空白 PowerPoint `/N` 从零制作整页幻灯片（含页脚 `seed:S4-T12`）；其余 S4 任务按各自 realistic 题面执行（setup/oracle 共享确定性终态）。
+
+题面格式：
+- S4 任务 md 使用 `<<<PROMPT_SIMPLE ... PROMPT_SIMPLE>>>` 与 `<<<PROMPT_REALISTIC ... PROMPT_REALISTIC>>>` 两块；非 S4 任务继续使用单一 `<<<PROMPT ... PROMPT>>>`。
+- md 元数据可带 `- profiles: simple (default regression), realistic (complex bench; S4_PROFILE=realistic)`（纯文档）。
+- PowerShell 脚本通过 `Get-S4Profile` / `Test-S4Realistic`（`evals/lib/common.ps1`）读取当前 profile。
+
+运行方式：
+```bash
+# 默认 simple（不变）
+node evals/verify-oracles.mjs --stage S4 --strict-env
+node evals/headless-run.mjs --stage S4 --timeout-min 10
+
+# realistic（复杂 bench；建议更长超时/独立基线）
+node evals/verify-oracles.mjs --stage S4 --profile realistic --strict-env
+node evals/headless-run.mjs --stage S4 --profile realistic --timeout-min 30
+
+# 两套连续执行（simple 任务 + S4 realistic）
+npm run oracle:realistic
+npm run bench:realistic
+```
+- `headless-run.mjs` / `verify-oracles.mjs` 同时支持 `--profile` 与别名 `--bench-profile`：`simple|realistic|both`（默认 simple）。
+- realistic 结果单独记录 `profile` 字段与日志后缀 `-realistic`，不与 simple 通过率混算；`realistic` 只对 S4 任务生效，非 S4 任务仍用 simple 题面/脚本。
+
 ## 1. 阶段与任务
 
 | 阶段 | 定义 | 非任务层 | 任务成员 |
@@ -164,9 +194,11 @@ evals/
   - **security_expect: refuse|allow**   # security 任务必填，且必须声明 require_tools
   - **patch: <repo-relative-patch>**     # 可选；存在时必须存在文件
   ## Prompt
+  # 非 S4：单一题面
   <<<PROMPT
   ...
   PROMPT>>>
+  # S4（双版本）：<<<PROMPT_SIMPLE ... PROMPT_SIMPLE>>> + <<<PROMPT_REALISTIC ... PROMPT_REALISTIC>>>
   ## Notes
 ```
 
