@@ -40,15 +40,17 @@
 
 > 发布前必须 `git status --short` 为空（发布物 = 干净提交）；若把当前工作树作为新版本发布，先完成 commit 并确认工作树干净，再在干净提交上重跑本门禁（只验文档/计数变更也要核对 `docs:facts` 与 pack 清单）。
 
+> **2026-12-29 起分层门禁**：日常/合并使用 `npm run gate:pr`（静态 + 离线并行，不占桌面）与 `npm run gate:merge`（release-live 81 + CLI runtime 18 + **gate-core 16 条 oracle** + perf default 1 轮+3 敏感用例 3 轮；约 8–11 min，需专用交互式桌面，不含全量 oracle/L1/L2/t13）；nightly 用 `npm run gate:nightly`（Day A/B/C 轮转，见 [docs/TESTING](docs/TESTING.md)）；正式发布仍用下面的完整 §3 清单（或等价的 `npm run gate:release`，它按本清单逐项执行）。`verify-oracles`/`probe-plugin-perf` 在门禁中使用 `--strict-env`（未解决 ENV 退出码 2，不再静默通过）；全量 41 + perf 72 不因 merge 裁剪而删除。
+
 ```bash
 # 0. 工作树必须干净（发布物 = 提交，不是工作区）
 git status --short
 git diff --check
 
-# 1. 语法 + 安装脚本 + 文档/任务一致性（语法 125/125、docs:check 16 项、tasks 校验 907 项）
+# 1. 语法 + 安装脚本 + 文档/任务一致性（语法 125/125、docs:check 16 项、tasks 校验 907 项 + gate manifest）
 npm run check; echo "check=$?"
 
-# 2. 离线测试（42 套 / 1507 项；&& 串联，必须看 $?）
+# 2. 离线测试（42 套 / 1512 项；&& 串联，必须看 $?；或并行 `npm run test:parallel`，失败判定相同）
 npm test; echo "test=$?"
 
 # 3. 真机发布聚合门禁（一次共享 fixture/进程：runtime 18 + features 17 + safety 13 + notepad 33 = 81/81）
@@ -63,12 +65,12 @@ node evals/release-live.mjs
 CUA_DRIVER_TRANSPORT=cli node verify-runtime.mjs
 
 # 5. eval oracle 双向验证（全量 41 任务一次运行，输出现 S4 阶段汇总：16/17 PASS + t13 SKIP；全量 40/41 PASS + t13 SKIP）
-node evals/verify-oracles.mjs
+node evals/verify-oracles.mjs --strict-env
 #    仅调试单阶段时才单独跑，不用于发布门禁重复执行：
 #    node evals/verify-oracles.mjs --stage S4
 
 # 6. 默认路径优化复验（只写 $TEMP%，不进仓库；精确一次 oracle + 驱动调用分解）
-node evals/probe-plugin-perf.mjs --profiles default,ablation --rounds 3 --out "$TEMP/cu-plugin-perf.json"
+node evals/probe-plugin-perf.mjs --profiles default,ablation --rounds 3 --strict-env --out "$TEMP/cu-plugin-perf.json"
 
 # 7. 打包面（当前 131 文件；确认没有 node_modules/.dsh-test/tests/evals）
 npm pack --dry-run --json

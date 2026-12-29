@@ -128,7 +128,7 @@ screenObserve(ctx, args, cfg, exec)
   -> pickObserveTarget：复用 request-scope 预取窗口，否则 list_windows(on_screen_only)
   -> 目标选择/排序/别名/过滤 overlay/shell；未匹配 fail-closed
   -> identityPatch（名单含 aumid:/path:/路径项时，scopeLookup('apps') + per-Agent appIdentityCache 3s）
-  -> driverAccess（check_permissions，进程级 30s TTL + 在途合并；入口提前发起，与窗口列表/取树并行）
+  -> driverAccess（check_permissions，进程级 30s TTL + 在途合并；2s 有界超时且非 serialize 用软超时/不重置 child、0.79+ serialize 超时重置后由队列重启；入口提前发起，与窗口列表/取树并行）
   -> fetchWindowTree：
        get_window_state(include_screenshot?, max_elements, query?)（总带 tree_format:"elements" + session）
        失败/空树且 nativeDialogs:auto：同 pid 标准 #32770 模态对话框 -> scanNativeDialog
@@ -269,7 +269,8 @@ verifyOnce(ctx, { pid?, window_id, expect, include_screenshot? }, cfg, runtime)
          -> 驱动返回 predicates[{index,status,unknown_reason,observed_json}] + status/stable
        verifyStateTool === false（0.87+）：
          -> lib/verifyLocal.js verifyStateLocal：
-              list_windows({})（窗口存在/bounds 以窗口外框为准）
+              pid 已知且仅 element 谓词 → 直接 get_window_state 快路径（省一次 list_windows；失败回退）
+              否则 list_windows({})（窗口存在/bounds 以窗口外框为准）
               -> 有元素谓词或 include_screenshot 时，用独立 session `${CUA_SESSION}-verify` 调 get_window_state
                  （stop/dispose 后首次使用先按需 start_session 重建验证会话；end_session 不触碰主会话）
                  （tree_format:"elements" 或 capture-only PNG；不替换主动作 session 的 element token）
@@ -286,7 +287,7 @@ verifyOnce(ctx, { pid?, window_id, expect, include_screenshot? }, cfg, runtime)
   -> waitFor 按 timeoutMs/pollMs 循环 verifyOnce；超时返回最后一次状态且 ok:false
 ```
 
-- 本地 verify 为单次只读采样（不模拟驱动 stable_samples/timeout_ms 等待），元素上限 2000；`unknown` 永不视为成功。
+- 本地 verify 为单次只读采样（不模拟驱动 stable_samples/timeout_ms 等待），元素上限 2000；`unknown` 永不视为成功；`wait_for` 每轮间隔 `max(pollMs, 上次验证耗时)`，避免 0.87 串行队列积压。
 - 角色匹配经 `lib/roles.js` 的 `roleKey` 统一规范（英文大小写不敏感 + 中文本地化别名），`roleDisplay` 用于回执 observed 的规范英文显示。
 - 验证不消费/不替换主动作快照 token；include_screenshot 证据图仍经 `lib/attach.js` 保存。
 

@@ -353,6 +353,26 @@
 | 默认安装切换与安装后验证 | ✅ `releases/0.87.0-x86_64-pc-windows-msvc` 就位；`packages/current` junction 重指；旧 daemon 43988 停止；新默认 daemon **PID 79056**（`\\.\pipe\cua-driver`）；`--version` 0.87.0、`doctor` exit 0；MCP `verify-runtime` **18/18**、CLI **18/18**、perf 3 轮 **72/72**（`cleanupFailures=0`） | 回退：junction 指回 0.52.13 + `autostart kick`；doctor 提示上游 0.88.0 可用但未升级；未改用户 `~/.dsh`/web profile |
 | 离线与文档 | ✅ `npm test` 42 套 / 1512 项 / 0 失败；`npm run check`（语法 125/125、docs 16、tasks 907）；pack 131；`git diff --check` 通过 | 默认基线与 0.52.13 兼容基线同步到 README/INSTALL/COMPATIBILITY/DRIVER-SDK/MAINTAINING/WINDOWS/STRUCTURE-REVIEW/TOOLS/RUNTIME-PIPELINE/TESTING；未 commit/push/tag/publish |
 
+### 1.25 2026-12-29 M1 测试真值与分层门禁（EVIDENCE §106）
+
+| 项 | 结果 | 说明 |
+|---|---|---|
+| Notepad 自清理（§106） | ✅ `release-live --phases notepad --rounds 1` **13/13 PASS**；全量 `release-live` **81/81 PASS**（runtime 18/18、features 17 项全过、safety 13/13、notepad 33/33），退出后无 Notepad 残留 | 只关闭本次新启动的精确 PID/HWND；复用用户进程则 `residual/ok=false/dirty`；支持 `DSH_POWERSHELL/S4_POWERSHELL` 与英文 `Document` |
+| ENV/FAIL/退出码真值 | ✅ 131 个顶层 catch 不再伪装 ENV；`verify-oracles --strict-env`/`--resume`/ENV 单任务重试；L1 `--strict`/FOREGROUND_DENIED→ENV/KNOWN_LIMITATION；L2 `MODEL_TIMEOUT`/env 数组/passWithToolErrors；perf `--strict-env`+`classifyEnvKind`+p95；`host-probe` tree kill | 定向 `verify-oracles --tasks sec01 --strict-env` PASS；同 summary `--resume` PASS（resumed）；`eval-safety` ES54 静态守门通过 |
+| PR 门禁 | ✅ `node evals/gate.mjs --tier pr` **PASS** 5 步、**26.9s**；离线 42/42（11.5s 并发 4）、pack 131 | check（语法 125/125 + docs 16/16 + tasks 907 + gate manifest）/ 离线并行 / pack |
+| Merge 门禁 | ✅ `node evals/gate.mjs --tier merge` **PASS** 10 步、**664.0s（11.07 min）**、0 FAIL/0 ENV；release-live 81/81、CLI runtime 18/18、gate-core oracle **16/16 PASS**（433.6s、attempts=1）、perf default 12/12 + sensitive 9/9、pack 131 | 真机预检（无 Notepad/daemon/版本）+ desktop lock；当前略高于 8–11 min 目标（oracle 占 7.2 min），M2 批处理/惰性加载待做 |
+| 定向 smoke / 静态 | ✅ L1 capabilities plugin 1/1 PASS exit 0；perf ax_full 1/1 PASS exit 0（p95 输出）；`eval-safety`、`docs.check` 16/16、全部 `evals/**/*.ps1` PowerShell parser 通过 | 未重跑全量 41 oracle、L1 官方对比、L2 真实模型（M1 范围外；见 §105/后续 nightly） |
+| 范围/边界 | ✅ 产品 `lib/`/25 工具/39 键/默认驱动 0.87.0 未改；`docs/research/` 不进入 npm 包（pack 仍 131）；未 commit/push/tag/publish | 详单见 [EVIDENCE §106](docs/EVIDENCE.md) 与 [07 实施规划](docs/research/07-implementation-plan.md) |
+
+### 1.26 2026-12-29 M2（部分）测试提速与 CU 快赢（EVIDENCE §107）
+
+| 项 | 结果 | 说明 |
+|---|---|---|
+| oracle 提速（B1） | ✅ gate-core **16/16 PASS**、约 **317s（5.3 min）**（较 M1 433.6s 减少约 116s / −27%）；0 FAIL/0 ENV/0 dirty；14 敏感任务 `repeat=true`，其余 `repeat=skip` | `common.ps1` 按 task 惰性加载 helpers；`verify-batch-host.ps1` 单宿主执行内层 oracle 步骤（`--no-batch` 回退）；`oracle-pass-2` 抽样（`--full-pass2` 全量）；`taskFingerprint` 含 batch host |
+| CU 快赢（C1/C2） | ✅ `check_permissions` 2s 有界超时（非 serialize 软超时不重置 child；serialize 0.79+ 超时 reset 后队首重启 child）；`verifyLocal` 元素谓词快路径（省 1 次 `list_windows`，失败回退）；`wait_for` 自适应 poll | `tests/runtime-state`、`tools.smoke`、`driver.transport`（含 serialize 超时恢复 T16c）通过；`release-live` 修复后 **81/81 PASS** |
+| Merge 门禁（M2 复跑） | ⚠️ **ENV**（0 FAIL/1 ENV）、10 步、**707s（11.8 min）**：check/offline 42/42/release-live 81/81/CLI runtime 18/18/batched oracle 16/16/perf default 12/12/pack 131 全 PASS；`perf:sensitive-3` 因 `background_text` r2 `text_delivery_stalled` 记 ENV（strict-env exit 2，分类生效未隐藏） | 同期桌面高负载（logioptionsplus_agent/ProcessLasso/多 webview），另见 `list_apps timeout 30000ms`；M1 同门禁曾 perf:sensitive 9/9 PASS/664s（§106）；不把环境超时写成 PASS |
+| 范围/边界 | ✅ 25 工具/39 顶层键/默认驱动 0.87.0/产品安全默认不变；未改用户 profile；未 commit/push/tag/publish | M2 剩余 B2/B3/C3/C4/D1a 与 M3–M4 未做；`npm run check` 最终复核见交付摘要 |
+
 ## 2. 当前验证矩阵（功能与契约）
 
 | 验证面 | 当前结果 | 平台 | 证据 |

@@ -8,7 +8,7 @@
 ## 1. 原则
 
 1. **按层测试**：纯逻辑用离线桩；驱动契约直接执行真实 `cuaDeliver` 并注入假 `call`；GUI 行为用真机探针/闭环；任务级能力用 eval oracle（S1-S4）。真机只验证“离线测不出来”的部分。
-2. **看退出码**：`npm test` 用 `&&` 串联，某一套中途抛异常时，前面几套的输出仍然全绿。判据一律是 `npm test; echo $?`、`npm run check; echo $?` 或 `set -e`，不能只 grep 输出。
+2. **看退出码**：`npm test` 用 `&&` 串联，某一套中途抛异常时，前面几套的输出仍然全绿。判据一律是 `npm test; echo $?`、`npm run check; echo $?`、`npm run gate:*` 的退出码或 `set -e`，不能只 grep 输出；`--strict-env` / `--strict` 下 0=通过、1=FAIL、2=ENV。
 3. **拒绝“测复刻”**：投递链测试直接执行真实 `lib/cua.js`，通过 `opts.call` 注入假驱动；不复制一份实现来测。
 4. **schema 严格校验**：宿主会对工具输出做 `additionalProperties: false` 校验；离线用与宿主语义对齐的校验器覆盖每种返回形态，新字段/新工具必须同时加场景。
 5. **动作语义 fail-closed**：`unknown` 不是成功；结构化拒绝不能上报为成功；`suspected_noop` 为终态失败；`SKIP`/`BLOCKED`/`ENV` 都不计入 pass。
@@ -95,6 +95,21 @@
 | `probe-expand-host` | 2026-12-27 | restart 12/12、fork 10/10、ptc 8/8、rc3 13/13、task 6/6（0.4.0-rc.1）；2026-12-24 alpha.1 同组；rc.5 同组无 task；downgrade 8/8（0.2.2-rc.5） | 临时 `DSH_HOME` + mock provider；不触碰用户会话（EVIDENCE §47/§63/§76/§77/§81） |
 | `probe-cache-ab` | 2026-12-16 | opencode 3×3 = 9/9（2026-12-15）；official smoke ENV（QUOTA） | 探针支持 `--provider deepseek-official`、多模型、`--tasks light,heavy`、wire 捕获与脱敏/安全 junction 清理；2026-12-27 新增 `--plugin-config <file>` 覆盖插件配置；2026-12-28 E1/E2 真实模型 light/heavy n=3 已跑（两臂全 PASS，但无 batch/dedup 命中，见 EVIDENCE §83）；官方 `deepseek-flash` 1 轮 light smoke 在首个模型请求处因 `QUOTA: Insufficient Balance` ENV（EVIDENCE §65）；opencode 回退路由历史结果见 EVIDENCE §49；expand 仍 opt-in/默认 dispatcher |
 | `probe-cu-compare` / `probe-cu-compare-model` | 2026-12-27 | rc.1 冒烟：插件 coordinate_click/scroll/drag 3/3 PASS；官方只读/后台（capabilities/ax_full/background_text）3/3 PASS，前台系统输入 3 例 `FOREGROUND_DENIED`（T3 Code 前台锁环境，EVIDENCE §81）；完整对比最近为 2026-12-24 dsh 0.4.0-alpha.1：插件 L1 17/17、官方 15/17（WPF `background_click` 已知限制 + `show_activate` 前台环境；L1 `input_gap` 1 次真实输入 ENV）；L2 默认三任务插件 9/9、官方 8/9+1 ENV(timeout)（PASS-only 总 wall 1,238.7s→658.7s、总 token 2,867,262→665,359）；综合任务官方 5/9 PASS+4 FAIL、插件 8/9 PASS+1 FAIL（总 wall 1,499.7s→660.1s、总 token 4,285,588→1,795,728；官方 workflow 0/3、dualwin r3 submits=2；插件 workflow r1 clicks=2） | 同一台 Windows 11/同一 fixture/同一模型（opencode-go/deepseek-v4.1-flash）；L1 探针加固 `waitQuiet`/input_gap setup 静默与 ENV 分类；官方 `background_click` WPF 已知限制（EVIDENCE §79/§81，详见 [CU-COMPARE](CU-COMPARE.md) §0）；官方 rc.1 `progressiveDisclosure` 默认 true 会影响后续 L2 口径 |
+
+### 2.4 分层门禁与测试真值（2026-12-29 M1）
+
+| 入口 | 层级 | 命令/内容 | 目标/约束 |
+|---|---|---|---|
+| `npm run gate:pr` | PR/本地快检 | `node evals/gate.mjs --tier pr`：语法+docs+tasks（含 gate manifest 校验，`check` 脚本已串接 `gate:validate`）+ `tests/run-suites.mjs` 并行离线套件（默认并发 4，每套 120s 超时，42 套/1512 项断言不变）+ `npm pack --dry-run --json` 文件数校验 | 不占桌面；并行离线约 10–15s（旧串行约数十秒）；不缓存结果 |
+| `npm run gate:merge` | merge/pre-release 真机 | 上述 + `release-live` 81 + CLI `verify-runtime` 18 + **gate-core 16 条 oracle**（`evals/lib/gate-core.mjs`：`sec01,sec02,sec03,sec04,t01,t05,t11,t14,t15,t16,t18,t20,p01,combo01,w01,a11y01`，`--strict-env`）+ perf `default` 1 轮 + 敏感用例（`background_text,ptc_typeText,ptc_paste`）3 轮（`--strict-env`） | 专用交互式桌面：预检无 Notepad/driver daemon/版本；`desktop-lock` 串行；不含全量 41/L1 官方臂/L2/t13；目标 8–11 min |
+| `npm run gate:nightly -- --day A\|B\|C` | 夜间分日轮转 | Day A 全量 oracle 41 + release-live + perf default 3 轮 + external-input 1 轮；Day B gate-core + dirty isolation 6 条 + L1 插件臂 1 轮 + host restart/ptc + perf ablation 1 轮；Day C L1 插件臂 3 轮 + L2 插件臂 form/scroll/visual 1 轮 + oracle-mutation | 仍串行 + 桌面锁；ENV/FAIL 分列 |
+| `npm run gate:release` | 正式发布 | `git diff --check` + check/test（并行）+ release-live + CLI runtime + **全量 oracle 41 (`--strict-env`)** + **perf 72 (`--strict-env`)** + pack | 等价于 `PUBLISH.md` §3 全量清单；正式发布仍需用户明确授权与干净 bump 提交 |
+
+**错误真值/退出码**：`verify-oracles --strict-env` 中脚本 `exit 2`（或结构化 `envError/envKind`）与 runner 超时/启动失败为 ENV，普通非零/断言失败为 FAIL（外层 PowerShell catch 已不再把未预期异常写成 ENV）；仅 ENV 时自动单任务重试 1 次（先确认 cleanup 干净，记录 `attempts/envRetries/firstFailure`，重试通过仍保留标记，不隐藏），FAIL 不重试；`--resume <summary.json>` 仅复用任务脚本/helper/变体 hash 一致且原状态 PASS 的任务。`probe-cu-compare --strict`（FAIL→1、仅 ENV→2；`FOREGROUND_DENIED→ENV(foreground_lock)`，官方 WPF `background_click→KNOWN_LIMITATION` 不计 FAIL，`combineVerdicts` 混合 PASS+ENV 返回 ENV）；`probe-cu-compare-model --strict`（`MODEL_TIMEOUT` 独立于 ENV；正则只在无 finalText 且无 tool 结果时判模型/凭据 ENV；`env` 数组、`passWithToolErrors` 计数）；`probe-plugin-perf --strict-env`（已知白名单 `classifyEnvKind` → ENV，仍非零；p95 与每用例 `env` 输出；默认模式保持非 PASS 退出 1 兼容）；`release-live notepad` 只关闭本次新启动的精确 PID/HWND 窗口（`cleanup` 记录实际结果；复用用户进程时 `residual/ok=false/dirty`，不按进程名杀）；`host-probe` 超时 `taskkill /T /F` 回收进程树。
+
+**测试产物**：报告写 `%TEMP%` / `evals/verify-runs/`（gitignored）；门禁只读退出码 + summary JSON，不读 `tail/grep` 判绿；研究文档 `docs/research/` 不进入 npm 包（`package.json` `files` 含 `!docs/research/`，pack 仍 131）。
+
+**M2 提速/快赢（2026-12-29 已实现，详见 EVIDENCE §107）**：`evals/lib/common.ps1` 按 task id 惰性加载 `image.ps1`/`office.ps1`/`sentinel.ps1`/`security-fixture.ps1`（未知 task id 回退全载，避免每个 PowerShell 步骤编译 S4ImageMask/加载 office 程序集）；`verify-oracles` 默认把单任务内 oracle 步骤（`oracle-empty → simulate → oracle-pass → oracle-pass-2`）交给单个 `evals/lib/verify-batch-host.ps1` 顺序执行（`&` 调用保持每个脚本自己的 `exit`/JSON 回执；exit 2 停止后续；外层超时 `taskkill /T/F`；`--no-batch` 回退逐进程）；`oracle-pass-2` 默认仅对产物/状态敏感任务与 `sec01–04` 执行（14 条；其余记录 `repeat=skip` + `pass2Skipped`；`--full-pass2` 强制全量，`taskFingerprint` 含 batch host 与 common）；插件快赢：`check_permissions` 2s 有界超时（不写缓存；非 serialize 软超时不重置 child；0.79+ serialize 超时 reset 后由队列队首重新 `startChild` 并重启 MCP，避免 `mcp not ready`/`A turn is in progress`）；`verifyLocal` 元素谓词 pid 已知时直接 `get_window_state` 快路径（失败回退 `list_windows`，`tools.smoke` stub 断言调用次数与回退）；`wait_for` 自适应 `max(pollMs, lastVerifyMs)`。
 
 ## 3. 离线套件（`npm test`）
 
