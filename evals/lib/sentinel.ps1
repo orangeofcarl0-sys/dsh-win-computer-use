@@ -142,7 +142,7 @@ function Close-TestSentinel {
   Start-Sleep -Milliseconds 700
   if (Test-WindowAlive ([int]$s.hwnd)) {
     if (Test-ProcessIdentity ([int]$s.pid) ([string]$s.processStart)) {
-      try { Stop-Process -Id ([int]$s.pid) -Force -ErrorAction Stop } catch {}
+      try { Stop-Process -Id ([int]$s.pid) -Force -ErrorAction Stop; $Script:S4ForcedClose = $true } catch {}
       Start-Sleep -Milliseconds 500
     }
   }

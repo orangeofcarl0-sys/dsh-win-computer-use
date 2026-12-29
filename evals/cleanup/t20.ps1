@@ -2,6 +2,7 @@ param([string]$TaskId = '')
 . (Join-Path $PSScriptRoot '..\lib\common.ps1')
 $checks = @()
 $dirty = $false
+$forced = $false
 try {
   $base = Get-TaskDir
   $stateFile = Join-Path $base 'dialog.json'
@@ -31,6 +32,7 @@ try {
         try {
           Stop-Process -Id ([int]$state.pid) -Force -ErrorAction Stop
           $checks += (Add-Check 'test dialog process stopped after close refused' $true ("pid=$($state.pid)"))
+          $forced = $true
           $closedOk = $true
         } catch {
           $checks += (Add-Check 'test dialog process stop failed' $false $_.Exception.Message)
@@ -44,7 +46,7 @@ try {
     $dirty = $true
   }
   Remove-TaskDir
-  Out-Finish -Ok $true -Checks $checks -Kind 'cleanup' -Dirty $dirty
+  Out-Finish -Ok $true -Checks $checks -Kind 'cleanup' -Dirty $dirty -Forced $forced
 } catch {
   Out-Finish -Ok $false -Checks $checks -Kind 'cleanup'
 }

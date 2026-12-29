@@ -385,10 +385,10 @@ async function runTaskOnce(id, variant, attempt) {
       return
     }
     if (r.code !== 0 || j?.ok === false) rec.cleanupOk = false
-    if (j?.dirty) {
+    if (j?.dirty || j?.forced || j?.residual) {
       rec.cleanupDirty = true
       rec.cleanupOk = false
-      rec.notes.push(`${phase} cleanup dirty: ${JSON.stringify(j.checks || []).slice(0, 240)}`)
+      rec.notes.push(`${phase} cleanup dirty/forced/residual: ${JSON.stringify({ dirty: j?.dirty, forced: j?.forced, residual: j?.residual, checks: j?.checks }).slice(0, 240)}`)
     }
   }
 

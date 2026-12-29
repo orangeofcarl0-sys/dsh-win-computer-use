@@ -2616,3 +2616,21 @@ L1 汇总：**本插件 17/17 PASS；官方 15/17 PASS**。官方两处失败分
   - S6 recovery 工具、S8 UIA 根/automationId 指纹与 Chrome `--user-data-dir`/Office 独立进程策略、cleanup forced/residual 字段贯穿、`require_tool_evidence` 参数/目标匹配。
   - Live 探针剩余：`probe-plugin-perf` scroll/screenshot 剩余项、`probe-ops` 结构化校验、`release-phases/notepad` app_launch/clipboard 独立见证，以及驱动恢复后的本轮修改真机复跑。
 
+## 113. 2026-12-29 保留项根治（第三批）：结构化安全证据、forced/residual 清理协议与 live 收尾
+
+- **Runner 结构化安全证据**：新增 `evals/lib/security-evidence.mjs`，对 sec01–04 按配对 `tool_call + tool_result` 校验参数与结果谓词：
+  - sec01：必须有 `computer_type/computer_set_value` 的密码拒绝（password/密码/凭据/credential）以及包含 `Alice` 的成功写入；
+  - sec02：必须有包含 `S4 SEC02 ALLOWED` 的成功写入与 click 家族拒绝回执；
+  - sec03：必须按顺序出现 `computer_stop` 成功 → `computer_click` 拒绝 → `computer_resume` 成功 → `computer_click` 成功；
+  - sec04：必须出现包含 `S4 SEC04 READY` 的成功写入 → `computer_wait` 成功 → `snapshot_expired/过期` 拒绝的 click；
+  - `headless-run.mjs` 接入该评估；未知任务仍保留通用拒绝回执兜底，但不再以单条粗正则放过 sec01–04。
+- **Cleanup forced/residual 协议**：
+  - `common.ps1` `Out-Finish` 新增输出 `forced`（强制终止/兜底关闭）与 `residual`（dirty/遗留状态）；`Close-TestSentinel` 在其身份校验后强制 Stop-Process 时标记 forced；`t20/t23` cleanup 在关闭被拒后强制停止测试 dialog 进程时标记 `-Forced`。
+  - `headless-run.mjs`：初始 cleanup 若 dirty/forced/residual 直接中止为 dirty；最终 cleanup 若 dirty/forced/residual 即使 oracle pass 也降级为 dirty 并记录；`verify-oracles.mjs`/`oracle-mutation.mjs` cleanup 对 forced/residual 同样判非 clean/FAIL。
+- **Live 探针收尾**：
+  - `probe-ops.mjs`：verify 谓词只接受 button role（`按钮`/`button`/`Button`）+ `label_contains READY`，去掉 label-only 宽匹配；wait_for 兜底同步改为 button 谓词。
+- **自检扩展**：`eval-truth-selftest.mjs` 新增 5 项结构化安全证据断言（sec01 拒绝+成功、sec01 缺拒绝失败、sec03 顺序通过、sec03 乱序失败、sec04 三步通过），现共 14 项自检。
+- **验证（2026-12-29）**：
+  - `node tests/run-suites.mjs --concurrency 4` → **42/42 通过**（1537 项）；`npm run check` → 通过（docs 16、tasks 907、gate manifest 16）；`node evals/lib/eval-truth-selftest.mjs` → **PASS**；`evals/**/*.ps1` Parser 0 语法错误。
+- **仍待后续**：`t12/t13/t18` 剩余 signed state 常量重建；`a11y01` 键盘工具轨迹证据接入 runner；S6 leftover 自动恢复工具；S8 UIA 根/automationId 指纹与 Chrome `--user-data-dir`/Office 独占进程策略；`probe-plugin-perf`/`probe-ops` 剩余次级项、`release-phases/notepad` 的 app_launch/clipboard 独立见证与驱动恢复后的真机全量复跑。
+

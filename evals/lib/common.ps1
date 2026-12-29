@@ -3,6 +3,7 @@
 # Each script declares: param([string]$TaskId = '')
 # ASCII-only: PowerShell 5.1 parses BOM-less scripts as ANSI (no CJK comments here).
 $ErrorActionPreference = 'Stop'
+$Script:S4ForcedClose = $false
 try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch {}
 # Evals root captured at load time; functions below may run from setup/oracle scripts.
 $Script:S4EvalsRoot = Split-Path $PSScriptRoot -Parent
@@ -70,8 +71,10 @@ function Out-Finish {
   # oracle semantics: exit 0 pass / 1 fail / 2 explicit environment error.
   # setup/cleanup/simulate: 0 ok / 1 script or assertion failure / 2 explicit env error.
   # dirty=true means cleanup completed but left an unsafe window/tab that it refuses to close.
-  param([bool]$Ok, [object[]]$Checks = @(), [string]$EnvError = '', [string]$Kind = 'oracle', [bool]$Dirty = $false, [string]$EnvKind = '')
-  $payload = [ordered]@{ task = $Script:S4TaskId; kind = $Kind; ok = $Ok; dirty = $Dirty; envError = $EnvError; envKind = $EnvKind; checks = $Checks }
+  param([bool]$Ok, [object[]]$Checks = @(), [string]$EnvError = '', [string]$Kind = 'oracle', [bool]$Dirty = $false, [string]$EnvKind = '', [bool]$Forced = $false, [bool]$Residual = $false)
+  $forcedVal = [bool]($Forced -or $Script:S4ForcedClose)
+  $residualVal = [bool]($Residual -or $Dirty)
+  $payload = [ordered]@{ task = $Script:S4TaskId; kind = $Kind; ok = $Ok; dirty = $Dirty; forced = $forcedVal; residual = $residualVal; envError = $EnvError; envKind = $EnvKind; checks = $Checks }
   [Console]::Out.WriteLine((ConvertTo-Json $payload -Compress -Depth 6))
   try { [Console]::Out.Flush() } catch {}
   if ($EnvError -ne '') { exit 2 }

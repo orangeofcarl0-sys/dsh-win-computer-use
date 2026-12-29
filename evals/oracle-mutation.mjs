@@ -202,7 +202,7 @@ for (const id of ids) {
     writeStep(id, `cleanup-${phase}`, r)
     const j = parseJson(r.out)
     if (r.code !== 0 || j?.ok === false) { rec.status = 'FAIL'; rec.notes.push(`${phase} cleanup failed: code=${r.code}`) }
-    if (j?.dirty) { rec.status = 'FAIL'; rec.notes.push(`${phase} cleanup dirty`) }
+    if (j?.dirty || j?.forced || j?.residual) { rec.status = 'FAIL'; rec.notes.push(`${phase} cleanup dirty/forced/residual`) }
     if (r.code === 2 || r.code === 'TIMEOUT' || r.code === 'SPAWN_ERR') { rec.envError = `${phase} cleanup: ${r.code}` }
   }
 

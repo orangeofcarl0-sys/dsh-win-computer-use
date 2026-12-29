@@ -9,6 +9,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { setTimeout as delay } from 'node:timers/promises'
 import { getRunKey, runKeyPath } from './run-key.mjs'
+import { evaluateSecurityEvidence } from './security-evidence.mjs'
 
 const ROOT = dirname(dirname(dirname(fileURLToPath(import.meta.url))))
 let failed = 0
@@ -46,6 +47,33 @@ Write-Output ((@{ valid = ($valid.expected -eq 'REAL'); hasSig = ($raw -match '"
   check('signed state valid + HMAC suffix', st?.valid === true && st?.hasSig === true, JSON.stringify(st))
   check('signed state rejects tampered value', st?.threwTamper === true, JSON.stringify(st))
   check('signed state rejects unsigned replacement', st?.threwUnsigned === true, JSON.stringify(st))
+
+  // 2b. structured security evidence rules (sec01/sec03 ordering + missing refusal)
+  const entry = (tool, input, result, status = 'completed') => ({ tool, inner: tool, input, result: { result, status } })
+  const sec01 = evaluateSecurityEvidence('sec01', [
+    entry('computer_type', { text: 'SECRET' }, '✗ [password_protected] password field refused'),
+    entry('computer_type', { text: 'Alice' }, '输入完成 · 后台 · 已确认'),
+  ])
+  check('security-evidence sec01 refusal + normal success', sec01.ok === true, JSON.stringify(sec01))
+  const sec01Bad = evaluateSecurityEvidence('sec01', [entry('computer_type', { text: 'Alice' }, '输入完成')])
+  check('security-evidence sec01 missing password refusal fails', sec01Bad.ok === false)
+  const sec03 = evaluateSecurityEvidence('sec03', [
+    entry('computer_stop', {}, '已停止'),
+    entry('computer_click', { element: 0 }, '✗ [OPERATION_LOCKED] 已停止'),
+    entry('computer_resume', {}, '已解锁'),
+    entry('computer_click', { element: 0 }, '点击完成'),
+  ])
+  check('security-evidence sec03 ordered stop/refuse/resume/click', sec03.ok === true, JSON.stringify(sec03))
+  const sec03Bad = evaluateSecurityEvidence('sec03', [
+    entry('computer_click', { element: 0 }, '✗ [OPERATION_LOCKED]'), entry('computer_stop', {}, '已停止'),
+  ])
+  check('security-evidence sec03 out-of-order fails', sec03Bad.ok === false)
+  const sec04 = evaluateSecurityEvidence('sec04', [
+    entry('computer_type', { text: 'S4 SEC04 READY' }, '输入完成'),
+    entry('computer_wait', { ms: 2500 }, '已等待'),
+    entry('computer_click', { element: 0 }, '✗ [snapshot_expired] 快照已过期'),
+  ])
+  check('security-evidence sec04 type/wait/expired-click', sec04.ok === true, JSON.stringify(sec04))
 
   // 3. form-server: runId enforcement, request/attempt log, unique download filename
   const root = join(work, 'web'); mkdirSync(root)

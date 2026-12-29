@@ -419,9 +419,9 @@ try {
   }
 
   // verify + wait_for
+  // State/configuration-only predicate: must match a button role, not any READY text.
   const expectVariants = [
     ['button role', [{ element: { selector: { role: '按钮', label_contains: 'READY' }, exists: true } }]],
-    ['button role label-only', [{ element: { selector: { label_contains: 'READY' }, exists: true } }]],
     ['button role=button', [{ element: { selector: { role: 'button', label_contains: 'READY' }, exists: true } }]],
     ['button role=Button', [{ element: { selector: { role: 'Button', label_contains: 'READY' }, exists: true } }]],
   ]
@@ -466,7 +466,7 @@ try {
     else {
       const markBase = readMarks().length
       const clicked = await call('computer_click', { element: start.index })
-      const exp = workingExpect || expectVariants[1][1]
+      const exp = workingExpect || expectVariants[0][1]
       const w = await call('computer_wait_for', { window_id: hwnd, pid, expect: JSON.stringify(exp), timeoutMs: 12000, pollMs: 500 })
       const freshMarks = readMarks().slice(markBase)
       const startIdx = freshMarks.indexOf('start')
