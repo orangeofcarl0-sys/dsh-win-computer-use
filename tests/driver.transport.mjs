@@ -365,7 +365,7 @@ const main = async () => {
     assert.equal(fb.calls.filter((c) => c.tool === 'list_windows').length, 2)
   })
 
-  await check('T16 MCP 请求超时 → kind=timeout 并清理子进程', async () => {
+  await check('T16 MCP 请求超时 → kind=timeout 并清理子进程；soft timeout 不清理', async () => {
     const fb = cliFallbackSpy()
     let childRef = null
     const child = mcpChild({ onTool: () => { /* 不响应 */ } })
@@ -379,6 +379,41 @@ const main = async () => {
     })
     assert.equal(childRef.killed, true)
     assert.equal(t.isRunning(), false)
+    // 信息性只读探测（如 check_permissions）：noResetOnTimeout 只放弃本次等待，保留 MCP 子进程/队列。
+    const softChild = mcpChild({ onTool: () => { /* 不响应 */ } })
+    const t2 = createMcpTransport({
+      bin: 'fake-cua', enabled: true, spawnImpl: () => softChild, log: noLog, fallback: fb.transport,
+    })
+    await assert.rejects(t2.rawCall('check_permissions', {}, { timeoutMs: 20, noResetOnTimeout: true }), (e) => {
+      assert.equal(e.kind, 'timeout')
+      return true
+    })
+    assert.equal(softChild.killed, false)
+    assert.equal(t2.isRunning(), true)
+    t2.stop('test done')
+
+    // T16c: serialize=true（0.79+ 单队列 daemon）下软超时也必须重置 child，且排队请求由队首重启 child。
+    let spawns = 0
+    const slowChild = mcpChild({ onTool: () => { /* 不响应，模拟慢 check_permissions */ } })
+    const fastChild = mcpChild({
+      onTool: (msg, _child, respond) => respond({
+        jsonrpc: '2.0', id: msg.id,
+        result: { content: [{ type: 'text', text: '{"ok":true,"recovered":true}' }] },
+      }),
+    })
+    const t3 = createMcpTransport({
+      bin: 'fake-cua', enabled: true, serialize: true, log: noLog, fallback: fb.transport,
+      spawnImpl: () => (++spawns === 1 ? slowChild : fastChild),
+    })
+    const slowP = t3.rawCall('check_permissions', {}, { timeoutMs: 20, noResetOnTimeout: true })
+    const queuedP = t3.rawCall('list_windows', {})
+    await assert.rejects(slowP, (e) => { assert.equal(e.kind, 'timeout'); return true })
+    assert.equal(slowChild.killed, true)
+    const recovered = await queuedP
+    assert.equal(recovered?.ok, true)
+    assert.equal(recovered?.recovered, true)
+    assert.equal(spawns, 2)
+    t3.stop('test done')
   })
 
   await check('T17 MCP runOnce 委托 CLI / stop 后可按需重启', async () => {

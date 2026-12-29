@@ -55,6 +55,7 @@ export async function cuaCall(tool, args = {}) {
     return { windows: [{ window_id: 2, pid: 1, title: 'Stub', bounds: { x: 10, y: 20, width: 300, height: 200 } }] }
   }
   if (tool === 'get_window_state') {
+    if (mode === 'local-get-fail') throw new Error('get_window_state failed (stub)')
     const elements = [
       { element_index: 5, role: 'Edit', label: 'Input', value: 'SEED', enabled: true, frame: { x: 20, y: 30, w: 100, h: 24 } },
       { element_index: 9, role: 'Button', label: 'ClickMe', value: '', enabled: true, frame: { x: 20, y: 70, w: 80, h: 30 } },
@@ -178,6 +179,14 @@ delete process.env.CUA_OPS_MODE
 process.env.CUA_OPS_MODE = 'local-list-fail'
 const lvListFail = await lv([{ window: { exists: true } }])
 delete process.env.CUA_OPS_MODE
+history.length = 0
+const lvFast = await lv([{ element: { selector: { label_contains: 'ClickMe' }, exists: true } }])
+const lvFastCalls = history.map((h) => h.tool)
+process.env.CUA_OPS_MODE = 'local-get-fail'
+history.length = 0
+const lvGetFail = await lv([{ element: { selector: { label_contains: 'ClickMe' }, exists: true } }])
+const lvGetFailCalls = history.map((h) => h.tool)
+delete process.env.CUA_OPS_MODE
 // 会话生命周期：stop 尽力 end_session 本地 verify 会话；下次本地 verify 前按需 start_session
 history.length = 0
 await stop(state)
@@ -205,8 +214,11 @@ check('B1/B4: 驱动 verify satisfied + 0.87 本地 verify 三态/窗口/截图/
   && lvBadWin.ok === false && lvBadWin.status === 'unsatisfied'
   && lvShot.ok === true && lvShot.image?.bytes === 8 && lvShot.image?.mediaType === 'image/png'
   && lvListFail.ok === false && lvListFail.status === 'unknown' && lvListFail.results[0].unknownReason === 'observation_unavailable'
+  && lvFast.ok === true && lvFast.status === 'satisfied' && lvFastCalls.includes('get_window_state') && !lvFastCalls.includes('list_windows')
+  && lvGetFail.ok === false && lvGetFail.status === 'unknown' && lvGetFail.results[0].unknownReason === 'observation_unavailable'
+  && lvGetFailCalls.includes('list_windows') && lvGetFailCalls.filter((t) => t === 'get_window_state').length === 2
   && lvStopEnded && lvRestartStarted && lvAfterRestart.ok === true && lvAfterRestart.status === 'satisfied',
-  JSON.stringify({ sat: lvSat.status, zh: lvZh.status, nullOpts: lvNullOpts.status, untrustedDoc: lvUntrustedDoc.results?.[0]?.unknownReason, untrustedRole: lvUntrustedRole.results?.[0]?.unknownReason, untrustedMiss: lvUntrustedMiss.results?.[0]?.unknownReason, trustedWithDoc: lvTrustedWithDoc.status, unsat: lvUnsat.status, nomatch: lvNoMatch.results?.[0]?.unknownReason, unsupported: lvUnsupported.results?.[0]?.unknownReason, invalid: lvInvalid.results?.[0]?.unknownReason, mixed: lvMixed.status, winOk: lvWinOk.status, badWin: lvBadWin.status, shot: lvShot.image?.bytes, listFail: lvListFail.results?.[0]?.unknownReason, lvStopEnded, lvRestartStarted, lvAfterRestart: lvAfterRestart.status }))
+  JSON.stringify({ sat: lvSat.status, zh: lvZh.status, nullOpts: lvNullOpts.status, untrustedDoc: lvUntrustedDoc.results?.[0]?.unknownReason, untrustedRole: lvUntrustedRole.results?.[0]?.unknownReason, untrustedMiss: lvUntrustedMiss.results?.[0]?.unknownReason, trustedWithDoc: lvTrustedWithDoc.status, unsat: lvUnsat.status, nomatch: lvNoMatch.results?.[0]?.unknownReason, unsupported: lvUnsupported.results?.[0]?.unknownReason, invalid: lvInvalid.results?.[0]?.unknownReason, mixed: lvMixed.status, winOk: lvWinOk.status, badWin: lvBadWin.status, shot: lvShot.image?.bytes, listFail: lvListFail.results?.[0]?.unknownReason, fastCalls: lvFastCalls, getFail: lvGetFail.results?.[0]?.unknownReason, getFailCalls: lvGetFailCalls, lvStopEnded, lvRestartStarted, lvAfterRestart: lvAfterRestart.status }))
 let threw = ''
 try { await verifyOnce(ctxNull, { ...base, expect: '不是json' }) } catch (e) { threw = e.message }
 check('B3: expect 非法 JSON → 结构化报错', /expect 不是合法 JSON/.test(threw))
