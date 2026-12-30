@@ -74,7 +74,7 @@ Write-Output ((@{ valid = ($valid.expected -eq 'REAL'); hasSig = ($raw -match '"
   check('tool-evidence a11y01 wrong text fails', a11yBad.ok === false)
   const sec04 = evaluateSecurityEvidence('sec04', [
     entry('computer_type', { text: 'S4 SEC04 READY' }, '输入完成'),
-    entry('computer_wait', { ms: 2500 }, '已等待'),
+    entry('computer_wait', { ms: 13000 }, '已等待'),
     entry('computer_click', { element: 0 }, '✗ [snapshot_expired] 快照已过期'),
   ])
   check('security-evidence sec04 type/wait/expired-click', sec04.ok === true, JSON.stringify(sec04))

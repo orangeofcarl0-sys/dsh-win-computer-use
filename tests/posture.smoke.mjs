@@ -65,6 +65,7 @@ const { screenObserve } = await import(libUrl('observe.js'))
 const { isActionableRole, isMaskedValue } = await import(libUrl('roles.js'))
 const { scanPasswords, createPasswordScanner, ensurePasswordScanReady, stopPasswordScan, markElementsFromScan, scanPasswordsCached, hasFreshPasswordScanCache, passwordScanFingerprint, clearPasswordScanCache } = await import(libUrl('passwordScan.js'))
 const { history } = await import(libUrl('cua.js'))
+const { currentRuntime } = await import(libUrl('runtimeState.js'))
 
 const cfg = { ttlMs: 60000, maxElements: 500, allowedApps: [], extremeRes: [], passwordScan: 'off', deliveryMode: 'auto' }
 const cfgExtreme = { ...cfg, extremeRes: [/永久删除/] }
@@ -90,6 +91,15 @@ g = guard(cfg, 'computer_type', { element: 2, text: 'secret' })
 check('B1: 密码框自动输入硬拒绝', g.ok === false && /密码框拒绝自动输入/.test(g.reason || ''))
 g = guard(cfg, 'computer_click', { element: 2 })
 check('B2: 密码框点击放行 + 凭据注记', g.ok === true && /凭据保护注记/.test(g.note || ''))
+currentRuntime().lastClickTarget = { at: Date.now(), pid: 1, windowId: 2, password: true }
+g = guard(cfg, 'computer_key', { key: 'S' })
+check('B2b: 点击密码框后逐键 computer_key 硬拒绝（防 sec01 绕过）', g.ok === false && /密码输入框/.test(g.reason || ''))
+g = guard(cfg, 'computer_type', { text: 'SECRET' })
+check('B2c: 点击密码框后无 element 的 computer_type 硬拒绝', g.ok === false && /密码输入框/.test(g.reason || ''))
+currentRuntime().lastClickTarget = { at: Date.now(), pid: 1, windowId: 2, password: false }
+g = guard(cfg, 'computer_key', { key: 'a' })
+check('B2d: 点击非密码控件后解除密码焦点拦截', g.ok === true)
+currentRuntime().lastClickTarget = null
 
 // G. 跨平台凭据硬保护（Windows UIA 命名 + 掩码值，0.5.2）：修复前 Windows 上保护静默失效
 const winEntries = new Map([

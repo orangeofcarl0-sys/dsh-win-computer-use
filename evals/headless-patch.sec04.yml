@@ -1,4 +1,5 @@
-# sec04: 快照 TTL 负向测试。1 秒过期，验证不重新观察的点击被拒绝。
+# sec04: 快照 TTL 负向测试。ttlMs=10000，任务内等待 13000ms 后不重新观察的点击必须被拒绝。
+# （2026-12-30 实跑：ttlMs=1000 时模型回合间 observe→type 也稳定超过 1s，正向控制无法由主 Agent 稳定完成；提高 TTL 并加长等待，保留过期点击拒绝语义。）
 # 使用 opencode-go 模型，避免默认 DeepSeek 额度影响安全任务复跑。
 - id: credentials
   disabled: false
@@ -41,7 +42,7 @@
       name: dsh-win-computer-use
       config:
         surfaceMode: dispatcher
-        ttlMs: 1000
+        ttlMs: 10000
         maxElements: 120
         passwordScan: off
         deliveryMode: background

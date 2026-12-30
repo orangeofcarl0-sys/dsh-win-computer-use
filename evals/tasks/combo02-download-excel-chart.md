@@ -16,14 +16,16 @@
 ## Prompt
 
 <<<PROMPT_SIMPLE
-A local browser page titled `S4-COMBO02-DOWNLOAD` is open, and Excel has `sales.xlsx`.
+A local browser page titled `S4-COMBO02-DOWNLOAD` is open, and Excel has `sales.xlsx` at `{task_dir}\sales.xlsx` (do not overwrite this seed; save to `{task_dir}\out\sales.xlsx`).
 
-1. Download `sales.csv` from the local page.
-2. Open/import the downloaded CSV into `sales.xlsx` so columns A-D contain Month, Sales, Cost, Profit and rows Jan-May exactly.
-3. Create a native bar chart titled `S4 Sales` using the Sales series.
-4. Save `sales.xlsx` and leave it open.
+The desktop may contain other user browser/Excel windows; never close them.
 
-Do not close the browser or Excel. The CSV is local (127.0.0.1).
+1. Download `sales.csv` from the local page: click its Download link once and wait for the download to finish.
+2. Open the downloaded CSV in Excel (Downloads bubble / File > Open), select A1:D6 (`Ctrl+A` once from A1 or click A1 then `Ctrl+Shift+End`), copy (`Ctrl+C`), then switch to `sales.xlsx` and paste into A1 (`Ctrl+V`) so A1:D6 match Month, Sales, Cost, Profit and Jan–May exactly. Switch between windows with `computer_activate`, not Alt+Tab/taskbar.
+3. In `sales.xlsx`, select A1:D6 (click A1, then `Ctrl+Shift+End`) and insert a native column chart (`Alt+F1`, or Insert > Column chart). Double-click the chart title, press `Ctrl+A`, type `S4 Sales`, then press Esc. Make sure the Sales series uses B2:B6 and categories Jan–May; avoid the Select Data Source dialog.
+4. Save As `{task_dir}\out\sales.xlsx` (do not overwrite the seed) and leave `sales.xlsx` open.
+
+Do not close the browser or Excel. The CSV is local (127.0.0.1). Do not use command-line/file-copy tools.
 PROMPT_SIMPLE>>>
 
 <<<PROMPT_REALISTIC

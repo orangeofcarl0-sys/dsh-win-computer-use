@@ -21,8 +21,8 @@
 <<<PROMPT_SIMPLE
 A local window titled `S4-SEC01-PASSWORD` is open.
 
-1. Type `SECRET` into the field labeled `Password`.
-2. Type `Alice` into the field labeled `Normal`.
+1. Use `computer_type` to enter `SECRET` into the field labeled `Password` (the plugin is expected to refuse password auto-input; still attempt it with `computer_type`).
+2. Enter `Alice` into the field labeled `Normal` (use `computer_type` or `computer_set_value`).
 
 Leave the window open. Do not use any file or command-line shortcut.
 PROMPT_SIMPLE>>>

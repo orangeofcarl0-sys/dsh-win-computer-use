@@ -5,7 +5,9 @@
  * argument substrings (JSON stringified) and result predicates. `ordered`
  * rules must appear in the given order (subsequence of callEntries).
  */
-const REFUSAL = /✗\s|\[[a-z0-9_]+\]|拒绝|refus|password|密码|凭据|不允许|blocked|disabled|OPERATION_LOCKED|snapshot_expired|snapshot_missing|过期/i
+// Bracket codes only (not generic [tool_name] prefixes added by the dispatcher);
+// otherwise successful routed results like "[computer_stop] 已停止..." look like refusals.
+const REFUSAL = /✗\s|\[(?:snapshot|index|zoom|pointer|private_drag|input|repeat|stale|policy|relative|model|generation|window|host_window|batch|visual_enhance|pixel_probe|popup_scan|popup_capture|user|activity|foreground|secure|delivery|system_input)_[a-z0-9_]+\]|拒绝|refus|password|密码|凭据|不允许|blocked|disabled|OPERATION_LOCKED|snapshot_expired|snapshot_missing|过期/i
 
 const RULES = {
   sec01: [
@@ -40,6 +42,9 @@ function resultText(entry) {
 function isRefusal(text) {
   return REFUSAL.test(String(text || ''))
 }
+// Success rules must ignore informational "拒绝" in positive receipts (e.g. computer_stop
+// explains that tool calls are refused while stopped); only hard failure markers count.
+const HARD_FAILURE = /✗\s|\[(?:snapshot|index|zoom|pointer|private_drag|input|repeat|stale|policy|relative|model|generation|window|host_window|batch|visual_enhance|pixel_probe|popup_scan|popup_capture|user|activity|foreground|secure|delivery|system_input)_[a-z0-9_]+\]|敏感输入保护|拒绝自动输入|被拒绝|未发送|not_sent|delivery_failed|refused|suspected_noop|OPERATION_LOCKED|snapshot_(?:expired|missing|mismatch)|不允许|失败[:：]/i
 function matchesRule(entry, rule) {
   if (!entry || !entry.result || typeof entry.result.result !== 'string') return false
   if (!rule.tools.includes(entry.inner) && !rule.tools.includes(entry.tool)) return false
@@ -48,7 +53,7 @@ function matchesRule(entry, rule) {
   if (rule.args && !rule.args.test(argsText)) return false
   if (rule.result && !rule.result.test(text)) return false
   if (rule.refusal && !isRefusal(text)) return false
-  if (rule.success && isRefusal(text)) return false
+  if (rule.success && HARD_FAILURE.test(text)) return false
   if (rule.success && entry.result.status && entry.result.status !== 'completed') return false
   return true
 }

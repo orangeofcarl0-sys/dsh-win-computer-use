@@ -167,6 +167,7 @@ using System.Runtime.InteropServices;
 public static class S4W32 {
   public delegate bool EnumProc(IntPtr h, IntPtr lp);
   [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc cb, IntPtr lp);
+  [DllImport("user32.dll")] public static extern bool EnumChildWindows(IntPtr parent, EnumProc cb, IntPtr lp);
   [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowText(IntPtr h, StringBuilder sb, int max);
@@ -241,28 +242,95 @@ function Test-WindowAlive([int]$Hwnd) {
 }
 
 function Get-OwnedWindows([int]$Hwnd) {
-  # Top-level windows whose GW_OWNER is the given HWND (Save As / confirm dialogs).
-  # UIA root children avoid a managed callback closure over script state.
-  Add-Type -AssemblyName UIAutomationClient
-  $root = [System.Windows.Automation.AutomationElement]::RootElement
-  $cond = New-Object System.Windows.Automation.PropertyCondition(
-    [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
-    [System.Windows.Automation.ControlType]::Window)
-  $wins = $root.FindAll([System.Windows.Automation.TreeScope]::Children, $cond)
-  $out = @()
-  foreach ($w in $wins) {
-    $h = 0
-    try { $h = [int]$w.Current.NativeWindowHandle } catch {}
-    if ($h -eq 0) { continue }
-    $owner = [IntPtr]::Zero
-    try { $owner = [S4W32]::GetWindow([IntPtr]$h, 4) } catch {}
-    if ([int]$owner -eq [int]$Hwnd) {
-      $name = ''
-      try { $name = [string]$w.Current.Name } catch {}
-      $out += [PSCustomObject]@{ hwnd = $h; title = $name }
+  # Top-level windows whose GW_OWNER is the given HWND (Save As / confirm/color dialogs).
+  # Win32 EnumWindows sees classic #32770 / Office Mso dialogs that UIA root children miss.
+  $list = New-Object System.Collections.ArrayList
+  $target = [IntPtr][int]$Hwnd
+  $cb = [S4W32+EnumProc]{
+    param([IntPtr]$h, [IntPtr]$lp)
+    try {
+      $owner = [S4W32]::GetWindow($h, 4)
+      if ($owner -eq $target -and [S4W32]::IsWindowVisible($h)) {
+        $sb = New-Object System.Text.StringBuilder 512
+        [void][S4W32]::GetWindowText($h, $sb, 512)
+        [void]$list.Add([PSCustomObject]@{ hwnd = [int]$h; title = $sb.ToString() })
+      }
+    } catch {}
+    return $true
+  }
+  try { [void][S4W32]::EnumWindows($cb, [IntPtr]::Zero) } catch {}
+  return @($list.ToArray())
+}
+
+function Get-ChildWindowTexts([int]$Hwnd) {
+  $list = New-Object System.Collections.ArrayList
+  $target = [IntPtr][int]$Hwnd
+  $cb = [S4W32+EnumProc]{
+    param([IntPtr]$h, [IntPtr]$lp)
+    try {
+      $sb = New-Object System.Text.StringBuilder 512
+      [void][S4W32]::GetWindowText($h, $sb, 512)
+      if ($sb.Length -gt 0) { [void]$list.Add($sb.ToString()) }
+    } catch {}
+    return $true
+  }
+  try { [void][S4W32]::EnumChildWindows($target, $cb, [IntPtr]::Zero) } catch {}
+  return @($list.ToArray())
+}
+
+function Get-ProcessTopWindows([int]$TargetPid) {
+  # Visible top-level windows of one exact PID (caller must already have proven process ownership).
+  $list = New-Object System.Collections.ArrayList
+  $cb = [S4W32+EnumProc]{
+    param([IntPtr]$h, [IntPtr]$lp)
+    try {
+      $p = 0
+      [void][S4W32]::GetWindowThreadProcessId($h, [ref]$p)
+      if ([int]$p -eq [int]$TargetPid -and [S4W32]::IsWindowVisible($h)) {
+        $sb = New-Object System.Text.StringBuilder 512
+        [void][S4W32]::GetWindowText($h, $sb, 512)
+        $cb2 = New-Object System.Text.StringBuilder 256
+        [void][S4W32]::GetClassName($h, $cb2, 256)
+        [void]$list.Add([PSCustomObject]@{ hwnd = [int]$h; title = $sb.ToString(); className = $cb2.ToString() })
+      }
+    } catch {}
+    return $true
+  }
+  try { [void][S4W32]::EnumWindows($cb, [IntPtr]::Zero) } catch {}
+  return @($list.ToArray())
+}
+
+function Close-OwnedModalTree([int]$Hwnd, [int]$TargetPid) {
+  # Close proven owned modal dialogs recursively (children first) using WindowPattern/WM_CLOSE.
+  $any = $false
+  foreach ($d in @(Get-OwnedWindows $Hwnd)) {
+    $dh = [int]$d.hwnd
+    if ($dh -le 0 -or $dh -eq $Hwnd) { continue }
+    if (-not (Test-WindowAlive $dh)) { continue }
+    if (Close-OwnedModalTree $dh $TargetPid) { $any = $true; Start-Sleep -Milliseconds 150 }
+    if (Test-WindowAlive $dh) {
+      if (-not (Close-WindowUia $dh)) { [void][S4W32]::PostMessage([IntPtr]$dh, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) }
+      $any = $true
+      Start-Sleep -Milliseconds 250
+      # UIA WindowPattern.Close can report success without closing Office custom dialogs.
+      if (Test-WindowAlive $dh) { [void][S4W32]::PostMessage([IntPtr]$dh, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero); Start-Sleep -Milliseconds 250 }
+    }
+    if (Test-WindowAlive $dh) {
+      # Classic #32770 dialogs (message box warning / Save As) may ignore UIA Close/WM_CLOSE
+      # while disabled behind another modal. Try standard IDCANCEL then IDOK on proven owned dialogs.
+      $cls = ''
+      try { $cls = Get-WindowClass $dh } catch {}
+      if ($cls -eq '#32770') {
+        [void][S4W32]::PostMessage([IntPtr]$dh, 0x0111, [IntPtr]2, [IntPtr]::Zero)
+        Start-Sleep -Milliseconds 250
+        if (Test-WindowAlive $dh) {
+          [void][S4W32]::PostMessage([IntPtr]$dh, 0x0111, [IntPtr]1, [IntPtr]::Zero)
+          Start-Sleep -Milliseconds 250
+        }
+      }
     }
   }
-  return @($out)
+  return $any
 }
 
 function Get-ModalTestWindows([int]$Hwnd, [int]$TargetPid) {
@@ -311,6 +379,20 @@ function Close-WindowUia([int]$Hwnd) {
     $wp.Close()
     return $true
   } catch { return $false }
+}
+
+function Close-ProvenModalDialogs([int]$Hwnd, [int]$TargetPid) {
+  # Close only modal dialogs whose ownership/modal relation is proven (never by title).
+  $closedAny = $false
+  foreach ($d in @(Get-ModalTestWindows $Hwnd $TargetPid)) {
+    $dh = [int]$d.hwnd
+    if ($dh -le 0 -or $dh -eq [int]$Hwnd) { continue }
+    if (-not (Test-WindowAlive $dh)) { continue }
+    if (-not (Close-WindowUia $dh)) { [void][S4W32]::PostMessage([IntPtr]$dh, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) }
+    $closedAny = $true
+    Start-Sleep -Milliseconds 200
+  }
+  return $closedAny
 }
 
 function ConvertFrom-NotepadTabName([string]$Name) {
@@ -1304,6 +1386,33 @@ function Open-TestAppWindow {
   $deadline = (Get-Date).AddSeconds($TimeoutSec)
   $hit = $null
   while ((Get-Date) -lt $deadline) {
+    # If the newly launched app (Office) shows a file crash-recovery prompt ("last time
+    # you opened X it caused a serious error; open anyway?"), answer Yes for this exact
+    # new process's owned #32770 dialog. Static text is checked; never title-only.
+    $candPids = New-Object System.Collections.ArrayList
+    foreach ($cw in @(Get-TopLevelWindows)) {
+      if ($before -contains [int]$cw.hwnd) { continue }
+      $cp = Get-WindowPid ([int]$cw.hwnd)
+      if (-not $cp) { continue }
+      try {
+        $cproc = Get-Process -Id $cp -ErrorAction Stop
+        if ($ProcessName -and $cproc.ProcessName -and $cproc.ProcessName -ine $ProcessName) { continue }
+        if ($cproc.StartTime.ToUniversalTime() -lt $launchedAtUtc.AddSeconds(-2)) { continue }
+        if (-not $candPids.Contains($cp)) { [void]$candPids.Add($cp) }
+      } catch { continue }
+    }
+    foreach ($cpid in @($candPids.ToArray())) {
+      foreach ($dw in @(Get-ProcessTopWindows ([int]$cpid))) {
+        if ([string]$dw.className -ne '#32770') { continue }
+        $joined = (@(Get-ChildWindowTexts ([int]$dw.hwnd)) -join ' ')
+        $openLast = -join @([char]0x4E0A, [char]0x6B21, [char]0x6253, [char]0x5F00)
+        $stillOpen = -join @([char]0x4ECD, [char]0x8981, [char]0x6253, [char]0x5F00)
+        if (($joined.Contains($openLast) -or $joined -match 'serious error') -and ($joined.Contains($stillOpen) -or $joined -match 'still want|still open')) {
+          [void][S4W32]::PostMessage([IntPtr][int]$dw.hwnd, 0x0111, [IntPtr]6, [IntPtr]::Zero)
+          Start-Sleep -Milliseconds 350
+        }
+      }
+    }
     foreach ($w in @(Get-TopLevelWindows)) {
       if ($before -contains [int]$w.hwnd) { continue }
       $wpid = Get-WindowPid ([int]$w.hwnd)
@@ -1408,13 +1517,24 @@ function Close-TestAppWindow {
   $wpid = Get-WindowPid ([int]$s.hwnd)
   if ($s.pid -and ([int]$s.pid -ne [int]$wpid)) { $res.reason = "hwnd pid mismatch ($($s.pid) -> $wpid)"; return $res }
   $w = Find-WindowByHwnd ([int]$s.hwnd)
-  if ($s.titleNeedle -and $w) {
+  # Strong identity first: same hwnd belongs to the recorded pid (processStart verified above)
+  # and same window class. Task actions legitimately change titles (Save As, PDF navigation,
+  # downloaded file title, Paint rename); with strong identity the title check is unnecessary.
+  $classOk = $false
+  if ($s.className -and $w) {
+    try {
+      $cls = Get-WindowClass ([int]$s.hwnd)
+      if ($cls -and ([string]$s.className)) {
+        if ($cls -ne [string]$s.className) { $res.reason = 'window class fingerprint mismatch (refusing to close)'; return $res }
+        $classOk = $true
+      }
+    } catch {}
+  }
+  $strongOwned = [bool]($s.owned -and $s.pid -and $s.processStart -and $classOk)
+  if ($s.titleNeedle -and $w -and -not $strongOwned) {
     $needleOk = $false
     foreach ($n in @($s.titleNeedle)) { if ([string]$w.title -and ([string]$w.title).IndexOf([string]$n, [System.StringComparison]::OrdinalIgnoreCase) -ge 0) { $needleOk = $true; break } }
     if (-not $needleOk) { $res.reason = 'window title fingerprint mismatch (refusing to close)'; return $res }
-  }
-  if ($s.className -and $w) {
-    try { $cls = Get-WindowClass ([int]$s.hwnd); if ($cls -and ([string]$s.className) -and ($cls -ne [string]$s.className)) { $res.reason = 'window class fingerprint mismatch (refusing to close)'; return $res } } catch {}
   }
   if ($s.uiaFrameworkId -or $s.uiaControlType -or $s.uiaAutomationId) {
     try {
@@ -1428,10 +1548,58 @@ function Close-TestAppWindow {
     [void][S4W32]::PostMessage([IntPtr]$s.hwnd, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero)
   }
   Start-Sleep -Milliseconds 800
-  for ($i = 0; $i -lt 4; $i++) {
+  $modalRetryCount = 0
+  for ($i = 0; $i -lt 10; $i++) {
     if (-not (Test-WindowAlive ([int]$s.hwnd))) { break }
-    if (-not (Dismiss-TestSavePrompt ([int]$s.hwnd) ([int]$s.pid))) { break }
-    Start-Sleep -Milliseconds 800
+    if (Dismiss-TestSavePrompt ([int]$s.hwnd) ([int]$s.pid)) {
+      Start-Sleep -Milliseconds 800
+      continue
+    }
+    # Proven owned modal dialogs (Office color picker / cascaded "cannot close" warning /
+    # Save As opened during the task) can block the main window's close. Close the modal
+    # tree children-first, then retry the main close.
+    if ($modalRetryCount -lt 3) {
+      $modalRetryCount++
+      if (Close-OwnedModalTree ([int]$s.hwnd) ([int]$s.pid)) {
+        Start-Sleep -Milliseconds 300
+        if (Test-WindowAlive ([int]$s.hwnd)) {
+          if (-not (Close-WindowUia ([int]$s.hwnd))) {
+            [void][S4W32]::PostMessage([IntPtr]$s.hwnd, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero)
+          }
+        }
+        Start-Sleep -Milliseconds 800
+        continue
+      }
+    }
+    break
+  }
+  # Same owned process may have opened extra top-level windows during the task (e.g. Excel
+  # opened the downloaded CSV in another workbook window). Close them only after pid/start
+  # time were verified above, and never touch other processes.
+  if (-not (Test-WindowAlive ([int]$s.hwnd)) -and $s.pid) {
+    $extraClosed = $true
+    foreach ($ew in @(Get-ProcessTopWindows ([int]$s.pid))) {
+      $eh = [int]$ew.hwnd
+      if (-not (Test-WindowAlive $eh)) { continue }
+      if (Dismiss-TestSavePrompt $eh ([int]$s.pid)) { Start-Sleep -Milliseconds 400 }
+      if (Test-WindowAlive $eh) {
+        [void](Close-OwnedModalTree $eh ([int]$s.pid))
+        if (-not (Close-WindowUia $eh)) { [void][S4W32]::PostMessage([IntPtr]$eh, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) }
+        Start-Sleep -Milliseconds 500
+        for ($j = 0; $j -lt 3; $j++) {
+          if (-not (Test-WindowAlive $eh)) { break }
+          if ((Test-WindowAlive $eh) -and (Dismiss-TestSavePrompt $eh ([int]$s.pid))) { Start-Sleep -Milliseconds 500; continue }
+          if ((Test-WindowAlive $eh) -and (Close-OwnedModalTree $eh ([int]$s.pid))) { Start-Sleep -Milliseconds 300; continue }
+          break
+        }
+      }
+      if (Test-WindowAlive $eh) { $extraClosed = $false; if (-not $res.title) { $res.title = [string]$ew.title } }
+    }
+    if (-not $extraClosed) {
+      $res.reason = 'additional owned window left open'
+      $res.closed = $false
+      return $res
+    }
   }
   if (Test-WindowAlive ([int]$s.hwnd)) {
     $res.reason = 'close not confirmed'; $res.title = if ($w) { [string]$w.title } else { '' }
@@ -1621,13 +1789,9 @@ if ($s4LoadAllHelpers -or ($s4SentinelTasks -contains $s4TaskIdLower)) { try { .
 if ($s4LoadAllHelpers -or ($s4SecurityTasks -contains $s4TaskIdLower)) { try { . (Join-Path $PSScriptRoot 'security-fixture.ps1') } catch { } }
 
 function Get-S4Sha256([string]$Path) {
-  if (-not (Test-Path $Path)) { return '' }
-  return (Get-FileHash -Algorithm SHA256 -Path $Path).Hash.ToLowerInvariant()
-}
-
-function Get-S4Sha256Shared([string]$Path) {
-  # Excel keeps seed.xlsx open while the oracle runs; Get-FileHash opens without
-  # FileShare.ReadWrite and fails. Hash through a shared read stream instead.
+  # Use a shared read stream: Office keeps saved seed/output files open, and
+  # Get-FileHash's FileShare.Read conflicts with the app's write handle.
+  # Missing/unreadable files keep the historical empty-string result.
   if (-not (Test-Path $Path)) { return '' }
   try {
     $fs = [IO.File]::Open($Path, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite)
@@ -1637,6 +1801,11 @@ function Get-S4Sha256Shared([string]$Path) {
       return ([BitConverter]::ToString($hash) -replace '-', '').ToLowerInvariant()
     } finally { $fs.Dispose() }
   } catch { return '' }
+}
+
+function Get-S4Sha256Shared([string]$Path) {
+  # Compatibility alias; both helpers now use a shared read stream.
+  return Get-S4Sha256 $Path
 }
 
 function Get-S4DownloadsDir {
