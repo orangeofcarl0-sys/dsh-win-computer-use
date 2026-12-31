@@ -2,8 +2,10 @@
 
 > 目的：说明模块边界、工具面、请求/观察/动作管线、快照与状态隔离、投递链、委派、持久 helper 与扩展不变量。
 > 读者：要改代码、做代码审查或排查行为的人。
-> 状态：当前实现｜最后核对 2026-12-29（0.9.0 已发布；含 dsh 0.3.0-rc.3 兼容/审批超时/输入锁存、C28、C23 探针与对比扩展；2026-12-27 dsh 0.4.0-rc.1 官方 CU 差异审计、链路核对与基础测试见 [EVIDENCE §81](EVIDENCE.md)；2026-12-24 dsh 0.4.0-alpha.1 迁移与基础验证见 §77，rc.5 历史见 §76；默认路径持久化与生命周期/状态隔离修复自 0.8.0 起；结构收敛阶段 0–4 已实施，阶段 3 中 `screenZoom` 仍保留在 `observe.js` 以共享降级链；2026-12-29 增量边界收敛见 [STRUCTURE-REVIEW](STRUCTURE-REVIEW.md) §12；同日性能优化（会话收尾/密码扫描短缓存/PNG 流式裁剪）见 EVIDENCE §99；同日输入所有权根治第一批（精确 capturedAt 归属/preSendGuard/自动升级不抢前台/helper 与 inputGap fail-closed）见 EVIDENCE §117；同日第二批（阈值分级 + 120ms 双采样/private-drag 单调 tick 与 skipActivate 修复/MCP 队列 guard 测试/release app_launch 独立见证/eval truth）见 EVIDENCE §119；同日 Fast Mode 2.0 核心（smart 紧凑索引/动态预算/完整快照与本地 query/提示去重/imageDedup/PTC compact tree）见 EVIDENCE §123）。
+> 状态：当前实现｜最后核对 2027-01-01（2027-01-01 框架/Runtime/Pipeline 复审见 [STRUCTURE-REVIEW](STRUCTURE-REVIEW.md) §14 与 [EVIDENCE](EVIDENCE.md) §135；当前基线 25 工具 / 41 配置键 / 45 离线套件 1589 项 / 语法 130/130 / pack 137 文件；以下保留历史增量记录。2026-12-29：0.9.0 已发布；含 dsh 0.3.0-rc.3 兼容/审批超时/输入锁存、C28、C23 探针与对比扩展；2026-12-27 dsh 0.4.0-rc.1 官方 CU 差异审计、链路核对与基础测试见 [EVIDENCE §81](EVIDENCE.md)；2026-12-24 dsh 0.4.0-alpha.1 迁移与基础验证见 §77，rc.5 历史见 §76；默认路径持久化与生命周期/状态隔离修复自 0.8.0 起；结构收敛阶段 0–4 已实施，阶段 3 中 `screenZoom` 仍保留在 `observe.js` 以共享降级链；2026-12-29 增量边界收敛见 [STRUCTURE-REVIEW](STRUCTURE-REVIEW.md) §12；同日性能优化（会话收尾/密码扫描短缓存/PNG 流式裁剪）见 EVIDENCE §99；同日输入所有权根治第一批（精确 capturedAt 归属/preSendGuard/自动升级不抢前台/helper 与 inputGap fail-closed）见 EVIDENCE §117；同日第二批（阈值分级 + 120ms 双采样/private-drag 单调 tick 与 skipActivate 修复/MCP 队列 guard 测试/release app_launch 独立见证/eval truth）见 EVIDENCE §119；同日 Fast Mode 2.0 核心（smart 紧凑索引/动态预算/完整快照与本地 query/提示去重/imageDedup/PTC compact tree）见 EVIDENCE §123）。
 > 相关文档：[RUNTIME-PIPELINE](RUNTIME-PIPELINE.md) · [TOOLS](TOOLS.md) · [CONFIGURATION](CONFIGURATION.md) · [ERRORS](ERRORS.md) · [SECURITY](SECURITY.md) · [STRUCTURE-REVIEW](STRUCTURE-REVIEW.md) · [DESIGN-PRINCIPLES](DESIGN-PRINCIPLES.md) · [CAPABILITY-MAP](CAPABILITY-MAP.md) · [docs/README](README.md)。
+
+> **2027-01-01 框架/Runtime/Pipeline 复审（STRUCTURE-REVIEW §14）**：应用身份名单判定提取为叶子模块 `lib/appIdentity.js`（`observe.js` 与 `ptc/tool-core.js` 共用，消除重复正则）；`lib/lifecycle.js`（apply/dispose）与 `lib/ops.js`（stop）重置 `activity.resetOwnInjections()` 自有注入账本；PTC sidecar 预热 `runner.warm` 发送只读 `{"cmd":"warm"}` 并在 `warm.js`/`runner.warm` 跨 await 与 ensureReady 校验 `currentGeneration()`（stop/resume/apply/dispose 后取消）；新增 `tests/architecture.test.mjs` 结构守门（import 图无环、child_process 仅 transport/sidecar、叶子模块无内部依赖、observe 不依赖 ptc、driver 不依赖上层、ptc 不依赖 actions/tool-defs/ops/pipeline、顶层可变状态白名单、大模块预算、appIdentity 单一出口）。当前基线：25 工具 / 41 配置键 / 45 离线套件（1589 项）/ 语法 130/130 / pack 137 文件；`lib/**/*.js` 84 个模块 / ~23.8k 行 / 0 循环依赖。
 
 > **2026-12-17 未发布工作树增量**：新增 `lib/readback.js`（settle/observe_after/expect_effect/readback 共享后处理）、`lib/batch.js`（opt-in `computer_batch`）、`lib/pixelEffect.js` + `lib/visual/{ocr,pixel,popup,expect}.js`（默认 off 视觉增强）、`lib/hostWindow.js` + `lib/windowsFrame.js` + `lib/observe/frames.js`；`lib/runtimeState.js` 增加 `sessionGeneration`（apply/stop/resume 递增）与 per-Agent `frames/windowFrames/visualExpect`；`lib/pipeline.js` 在动作前后校验 generation 并在跨代时清快照；`lib/lifecycle.js` 的 `stopSidecarHelpers` 纳入 OCR/像素 helper；`lib/toolCatalog.js` 25 工具 / 6 组 23 隐藏（observe 2 / actions 10 / apps 3 / verify 2 / ops 5 / task 1）。
 
@@ -149,7 +151,7 @@ flowchart LR
 
 ### 4.1 工具面即数据
 
-`index.js` 把五组定义编译为 **25 个静态工具**（配置 39 个键；`ptcBridge:on` 时另追加 PTC 专用 `computer_cua`，默认不改变 25 工具面）：
+`index.js` 把五组定义编译为 **25 个静态工具**（配置 41 个键；`ptcBridge:on` 时另追加 PTC 专用 `computer_cua`，默认不改变 25 工具面）：
 
 | 组 | 工具 | 数量 |
 |---|---|---:|
@@ -490,18 +492,27 @@ stateDiagram-v2
 
 ```js
 RuntimeState = {
-  snapshot: null,          // per-Agent 单快照
-  inputGuards: new Map(),  // pid:windowId → 输入未确认门禁（TTL 10min）
-  dedup: new Map(),        // 降噪缓存
-  observeHistory: new Map(), // 差分历史
-  lastZoom: new Map(),     // pid → 最近 zoom 元数据
-  appIdentityCache: new Map(), // pid → bundleId/launchPath（3s）
-  accessCache: null,       // driverAccess 30s 缓存
-  loopGuard: new Map(),    // 重复点击抑制
-  taskCalls: 0,            // 委派预算
-  lastClickTarget: null,   // 最近点击目标/时间（typing 焦点 settle）
+  snapshot: null,               // per-Agent 单快照
+  inputGuards: new Map(),       // pid:windowId → 输入未确认门禁（TTL 10min）
+  dedup: new Map(),             // 降噪缓存
+  observeHistory: new Map(),    // 差分历史
+  frames: new Map(),            // 观察帧 hash/尺寸元数据
+  windowFrames: new Map(),      // 窗口 DWM 外框缓存
+  visualExpect: {},             // 视觉谓词区域基线
+  hostWindowInfo: null,         // 宿主窗口保护解析缓存
+  lastZoom: new Map(),          // pid → 最近 zoom 元数据
+  appIdentityCache: new Map(),  // pid → bundleId/launchPath（3s）
+  passwordScanCache: new Map(), // 结构密码扫描短缓存（5s / 16 条）
+  loopGuard: new Map(),         // 重复点击抑制
+  taskCalls: 0,                 // 委派预算
+  lastClickTarget: null,        // 最近点击目标/时间（typing 焦点 settle）
+  actionPendingObserve: false,  // 动作后待观察标记
+  postDiffCooldown: new Map(),  // 动作后自动复核冷却
+  fastMetrics: { /* observes/smartObserves/smartTruncated/localQueries/hintsDeduped/imageDedupSkips/ptcCompactStates/actions/observeAfterAction/postDiff*/ uiaPattern*/deliveryLayers/foregroundActions/foregroundMs */ },
 }
 ```
+
+说明：`runtimeState.js` 模块级还持有**进程级**代次（`sessionGeneration`）、`driverAccess` 30s 缓存与全局输入安全锁存（`inputCleanupState`），见 §11.2；其余会话态均按 Agent 隔离。`lib/appIdentity.js` 是名单身份判定的纯函数叶子模块（observe 身份补全与 PTC `loadTargetWindows` 共用，避免两处正则漂移）。
 
 - `runtimeFor(exec)` 按 `exec.agent` 从 `WeakMap` 取/建；无 Agent 使用 `defaultRuntime`。
 - `runWithRuntime(exec, fn)` 在 `wrap`/`wrapPtc` 入口调用 `storage.run(runtime, fn)`，深层模块（snapshot/observe/loopGuard/task/actions）无需显式传 exec 即可读到当前 Agent 状态。
@@ -515,6 +526,9 @@ RuntimeState = {
 | 状态 | 位置 | 重置/清理 |
 |---|---|---|
 | `windowMap`（window_id→pid） | `lib/windowMap.js` | `resetWindowMap()`（apply/dispose） |
+| 自有注入账本 `ownInjections/ownSeq`（桌面级进程账本：真实输入由 `inputCoordinator` 租约串行，跨 Agent 共享避免协作动作互判 `USER_ACTIVE`；只存时间标量） | `lib/activity.js` | `resetOwnInjections()`（apply/stop/dispose；`lib/lifecycle.js`、`lib/ops.js`） |
+| PTC sidecar 预热与只读 `warm` | `lib/ptc/warm.js` + `native.js` + `tool-app.js getState` | 仅真实 driver/Windows；`warm.js` 跨 `await import`、`runner.warm` 在 `ensureReady` 后校验 `currentGeneration()`；stop/resume/apply/dispose 后放弃且不发请求；`warmNativeUia()` 仅在 sidecar 未运行时触发；空闲退出后下次观察可重新预热 |
+| `backgroundInput.profileCache`（3s 目标契约缓存） | `lib/backgroundInput.js` | `clearProfileCache()` / `stopBackgroundInput()` / `resetBackgroundInput()` |
 | 光标滑行 `lastGlide` | `lib/human.js` | `resetCursorMotion()`（apply/dispose） |
 | 原生按钮 latch（10s） | `lib/nativeButtonTrigger.js` | `resetNativeButtonTrigger()`（apply/stop/dispose） |
 | guarded 策略批准缓存 | `lib/policy.js`（按 Agent WeakMap + 匿名表） | `resetPolicySession()`（apply/stop/dispose） |
@@ -531,13 +545,13 @@ RuntimeState = {
 
 | 入口 | 行为 |
 |---|---|
-| `resetSessionForApply(reason)` | `resetRuntimeState()` → `resetWindowMap()` → `resetCursorMotion()` → `resetBackgroundInput()` → `stopPersistentHelpers(reason)`（sidecar + MCP transport）→ `resetNativeButtonTrigger()` → `resetPolicySession()` |
-| `disposePluginResources(reason)` | 启动 `stopBackgroundInput()`（失败忽略）→ `waitBounded` 有界结束主会话（≤1000ms；主会话及时收尾后再用剩余预算 ≤约 500ms 结束本地验证会话，总预算约 1.5s，失败忽略）→ 重置 runtime/windowMap/cursor/原生按钮/策略 → `stopPersistentHelpers(reason)` → `await background` |
-| `stopSidecarHelpers()` | `stopPrivateDrag()`、`stopNativeUia()`、`stopPasswordScan()`（各自 try/catch） |
+| `resetSessionForApply(reason)` | `resetRuntimeState()` → `resetOwnInjections()` → `resetWindowMap()` → `resetCursorMotion()` → `resetBackgroundInput()` → `stopPersistentHelpers(reason)`（sidecar + MCP transport）→ `resetNativeButtonTrigger()` → `resetPolicySession()` |
+| `disposePluginResources(reason)` | 启动 `stopBackgroundInput()`（失败忽略）→ `waitBounded` 有界结束主会话（≤1000ms；主会话及时收尾后再用剩余预算 ≤约 500ms 结束本地验证会话，总预算约 1.5s，失败忽略）→ `resetRuntimeState()` → `resetOwnInjections()` → 重置 windowMap/cursor/原生按钮/策略 → `stopPersistentHelpers(reason)` → `await background` |
+| `stopSidecarHelpers()` | `stopPrivateDrag()`、`stopNativeUia()`、`stopUiaPatterns()`、`stopPasswordScan()`、`stopOcr()`、`stopPixelProbe()`（各自 try/catch） |
 | `stopDriverTransport(reason)` | `stopDefaultTransport(reason)` |
 | `stopPersistentHelpers(reason)` | `stopSidecarHelpers()` + `stopDriverTransport(reason)` |
 | `index.js apply` | 先 `resetSessionForApply('plugin apply')`；若宿主提供 `ctx.effect`，注册卸载清理 `disposePluginResources('plugin dispose')`（0.2.2/测试 fake ctx 无 `effect` 时跳过）；随后归一化 Config、配置 driver profile/warmup、发起 `start_session` 与光标主题、建立 pipeline、编译并注册工具 |
-| `computer_stop`（`lib/ops.js stop`） | `resetNativeButtonTrigger()`、`resetPolicySession()`、await `stopBackgroundInput()`、`stopSidecarHelpers()`；经当前 transport 以 `waitBounded(1000ms)` 等待 `cuaCall('end_session', { session: CUA_SESSION }, { timeoutMs: 1000 })`（超时记 `end_session timeout`），再 `waitBounded(1000ms)` 等待 `endLocalVerifySession(1000)` 与 `clearPasswordScanCache()`；`stopDriverTransport('computer_stop')`；`clearSnapshot()`、`clearInputUnconfirmed()`、`currentRuntime().lastClickTarget = null`；最后 `state.stopped = true`（即使 `end_session` 未确认/超时也锁存并注明） |
+| `computer_stop`（`lib/ops.js stop`） | `bumpSessionGeneration('computer_stop')`、`resetOwnInjections()`、`resetNativeButtonTrigger()`、`resetPolicySession()`、await `stopBackgroundInput()`、`stopSidecarHelpers()`；经当前 transport 以 `waitBounded(1000ms)` 等待 `cuaCall('end_session', { session: CUA_SESSION }, { timeoutMs: 1000 })`（超时记 `end_session timeout`），再 `waitBounded(1000ms)` 等待 `endLocalVerifySession(1000)` 与 `clearPasswordScanCache()`；`stopDriverTransport('computer_stop')`；`clearSnapshot()`、`clearInputUnconfirmed()`、`currentRuntime().lastClickTarget = null`；最后 `state.stopped = true`（即使 `end_session` 未确认/超时也锁存并注明） |
 | `computer_resume` | `cuaCall('start_session')`（若 MCP 已停，则先重新初始化握手）；若驱动拒绝/异常则保持锁存并返回 `ok:false`；成功则清锁存、`clearPasswordScanCache()`、清快照/输入未确认，要求先观察再操作 |
 
 `computer_stop` 在 `end_session` 后停止 MCP transport，因此下一次 `computer_resume` 会重建 MCP/CLI 会话；`apply` 与 dispose 停止旧持久进程，避免重载后残留。
@@ -651,8 +665,8 @@ PTC 与 observe 共用同一模块：`lib/ptc/tool-core.js` 用 `scopeLookup` �
 
 ## 16. 测试与证据
 
-- 离线：44 套、1565 项检查（2026-12-30 工作树：新增 `uia-patterns.test.mjs` 13 项 + `preemption-policy.test.mjs` 13 项；2026-12-28 为 42 套/1537 项：较 2026-12-24 的 1507 新增 fastMode contracts 5 项；含 task T11 3 项与 systemInput/PTC normalized/键名规范化新增 64 项；历史 2026-12-17/18 为 1440；schema 52 场景；PTC 232 项；capability-catalog 10 项；dynamic-surface 71 项；sidecar 20、runtime-state 17、driver.transport 21、posture 45、tools 29、policy 72、action-bounds 45、human.click 27、config.plumbing 41、background-input 72、native-dialogs 21、system-input 23、key.xaml 43；结构收敛与复审修复见 [STRUCTURE-REVIEW](STRUCTURE-REVIEW.md)）。分层、失败模式与新增测试方法见 [TESTING](TESTING.md)；驱动版本兼容层见 [DRIVER-SDK](DRIVER-SDK.md)；完整运行时链路见 [RUNTIME-PIPELINE](RUNTIME-PIPELINE.md)。
-- 语法/文档/打包：`npm run check` 通过（语法 128/128、docs:check 16、tasks 907）；`npm pack --dry-run --json` 135 文件（无 `tests/`、`evals/`）；`git diff --check` 通过。
+- 离线：45 套、1589 项检查（2027-01-01 工作树：新增 `architecture.test.mjs` 9 项结构守门 + runtime-state RS16/RS16b 2 项；2027-01-01 早先新增 ptc +7、background-input +3；2026-12-30 为 44 套/1568 项，新增 `uia-patterns` 13 + `preemption-policy` 13 + posture 3；schema 52 场景；PTC 239 项；capability-catalog 10；dynamic-surface 71；sidecar 20、runtime-state 19、driver.transport 21、posture 48、tools 30、policy 72、action-bounds 45、human.click 27、config.plumbing 41、background-input 77、native-dialogs 21、system-input 23、key.xaml 43；结构收敛、复审修复与防回流守门见 [STRUCTURE-REVIEW](STRUCTURE-REVIEW.md) §14）。分层、失败模式与新增测试方法见 [TESTING](TESTING.md)；驱动版本兼容层见 [DRIVER-SDK](DRIVER-SDK.md)；完整运行时链路见 [RUNTIME-PIPELINE](RUNTIME-PIPELINE.md)。
+- 语法/文档/打包：`npm run check` 通过（语法 130/130、docs:check 16、tasks 907）；`npm pack --dry-run --json` 137 文件（无 `tests/`、`evals/`）；`git diff --check` 通过。
 - 真机与发布门禁：2026-12-17 在 dsh 0.3.0-rc.3 上完成 0.9.0 发布前门禁（bump 提交 `99d4351`，EVIDENCE §69）：`verify-runtime` 18/18（MCP 与 CLI 各一次）、`live-action.e2e 3` 33/33、`probe-safety-runtime` 13/13、全量 oracle 40/41 + t13 SKIP、S4 16/17 + t13 SKIP、perf 72/72（default/ablation ×3）、离线 37 套/1273 项、pack 108 文件；此前 2026-12-16 rc.3 兼容与 C28 验证见 EVIDENCE §63/§64/§68；前序 rc.2 记录见 §51/§56/§57。
 - 对比基准（官方 CUA 来源与引用见 [CU-COMPARE](CU-COMPARE.md#11-官方-computer-use定义与引用)）：2026-12-17 dsh 0.3.0-rc.3 复跑插件 L1 17/17（51/51 轮）、官方 15/17（`background_click` WPF 已知限制 + `show_activate` 环境；45/51 轮），L2 双臂各 9/9，总 wall 701.4s→295.9s、总 token 1,999,793→684,179、steps 97→59、工具调用 88→50（EVIDENCE §66）；历史 2026-12-15 rc.2 二次复跑官方 15/17（用户 Notepad 前台）与 2026-12-15 前序干净环境官方 16/17 见 EVIDENCE §59/§53；历史 0.2.2-rc.1 headless 5 步（2 可见 / 21 隐藏，2026-11-12 当时为 20）。
 - 评测：`evals/` 41 条任务，S1 10 / S2 5 / S3 26 / S4 17（成员 58，可重叠）；oracle 双向验证；未覆盖项见 [evals/BLOCKED](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/evals/BLOCKED.md)。

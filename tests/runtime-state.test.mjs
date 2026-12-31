@@ -61,6 +61,7 @@ export async function cuaDeliver(tool, payload) {
 const plugin = await loadPlugin(work)
 const snapshotMod = await import(pathToFileURL(join(work, 'lib', 'snapshot.js')).href)
 const runtimeMod = await import(pathToFileURL(join(work, 'lib', 'runtimeState.js')).href)
+const activityMod = await import(pathToFileURL(join(work, 'lib', 'activity.js')).href)
 const passwordScanMod = await import(pathToFileURL(join(work, 'lib', 'passwordScan.js')).href)
 const observeMod = await import(pathToFileURL(join(work, 'lib', 'observe.js')).href)
 const driver = await import(pathToFileURL(join(work, 'lib', 'cua.js')).href)
@@ -170,8 +171,10 @@ const pressKey = async (agent, snapshotId) => {
 {
   const { reg: reg2, ctx: ctx2 } = makeCtx()
   runtimeMod.markInputCleanupSuspect({ source: 'unit', code: 'stuck', reason: 'apply-clear' })
+  activityMod.beginOwnInjection(Date.now() - 100)
   plugin.apply(ctx2, cfg)
   check('RS13 apply 重载清除全局输入安全锁存', runtimeMod.inputCleanupSuspect() === null)
+  check('RS16 apply 重载重置自有注入账本', activityMod.ownInjectionsSnapshot().length === 0)
   driver.state.calls.length = 0
   const r = await reg2.get('computer_do').execute(
     { action: 'call', tool: 'computer_key', args: { key: 'return' } },
@@ -211,6 +214,7 @@ const pressKey = async (agent, snapshotId) => {
     return cacheRt.passwordScanCache.size === 1
   })
   driver.state.calls.length = 0
+  activityMod.beginOwnInjection(Date.now() - 100)
   process.env.CUA_STUB_SLOW_END = '1'
   const disposeStart = Date.now()
   const disposed = lifecycle?.dispose()
@@ -224,6 +228,8 @@ const pressKey = async (agent, snapshotId) => {
       && cacheSeeded && actionRes.ok === true && actionCleared && observeOnlyKeeps
       && runtimeMod.runtimeFor({ agent: exec3.agent }).snapshot === null,
     `disposedEndedSession=${disposedEndedSession} disposeElapsed=${disposeElapsed} cacheSeeded=${cacheSeeded} actionCleared=${actionCleared} observeOnlyKeeps=${observeOnlyKeeps}`)
+  check('RS16b dispose 清理自有注入账本', activityMod.ownInjectionsSnapshot().length === 0,
+    JSON.stringify(activityMod.ownInjectionsSnapshot()))
 }
 
 if (!state.failures) cleanupWork(work)

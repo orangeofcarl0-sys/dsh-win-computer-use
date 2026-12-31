@@ -555,6 +555,17 @@
 | 全量复跑 | ⚠️ `cu-compare-l1-n1-plugin-warmcmd2-2027-01-01.json`：`select_text` 878.2ms（预热前 1,085.2ms）、`scroll` 1,972.2ms（预热前 2,102.1ms）、`show_activate` 483ms；13 项 PASS，`background_click` 因 driver `list_windows timeout after 30000ms` FAIL（单独重测 `cu-compare-l1-plugin-bgclick-retest-2027-01-01.json` PASS 695.7ms，瞬时驱动超时）；另一轮 `…warmcmd-2027-01-01.json` 受用户活动/窗口遮挡污染（background_text ENV、select_text point belongs to another top-level window） | 两次全量均受环境噪声影响，不作聚合口径；18/21 fixture 均 `closed=true forced=0`；未 commit/push |
 | 离线验证 | ✅ `node tests/run-suites.mjs --concurrency 4` **44/44（1578 项）**；`node tests/ptc.test.mjs`、`node tests/background-input.test.mjs` 通过；`npm run check` 通过（语法 129/129、docs 16、tasks 907、gate manifest 16） | EVIDENCE §134；offlineChecks 1577→1578（新增 K2d），包文件数不变 136 |
 
+### 1.45 2027-01-01 全仓框架 / Runtime / Pipeline 复审与架构守门（EVIDENCE §135）
+
+| 项 | 结果 | 说明 |
+|---|---|---|
+| 应用身份单一出口 | ✅ 新增叶子模块 `lib/appIdentity.js`；`observe.js` 与 `ptc/tool-core.js` 移除重复正则/列表拼装并共用 | `tests/architecture.test.mjs` 断言单一出口与纯函数语义（Notepad/exe/path:/aumid:/斜杠/空名单/仅名称名单）；ptc C20–C28、policy 全过 |
+| Runtime 清理补口 | ✅ `lib/lifecycle.js`（apply/dispose）与 `lib/ops.js stop` 调用 `resetOwnInjections()`；`tests/runtime-state.test.mjs` 新增 RS16/RS16b | `ownInjections` 明确为进程级桌面账本（`inputCoordinator` 租约跨 Agent 串行；只存时间标量，60s 修剪），ARCHITECTURE §11.2 登记理由与重置入口 |
+| 预热 runtime 守卫 | ✅ 已在 `add4aa1` 实现并复审确认：`warm.js` 跨 await、`runner.warm` 在 ensureReady 后校验 `currentGeneration()`；`warmNativeUia` 仅 `!isRunning()`；warm 超时 4000ms；K2c/K2d 覆盖 | stop/resume/apply/dispose 后不向 sidecar 发 warm 请求、不拉起新进程；见 EVIDENCE §134 |
+| 架构守门套件 | ✅ 新增 `tests/architecture.test.mjs` **9 项** 并加入 `npm test`：import 图无环；`child_process` 仅 transport/sidecar；12 叶子模块无内部依赖；observe 不依赖 ptc；driver 不依赖上层；ptc 不依赖 actions/tool-defs/ops/pipeline；顶层可变状态白名单（20 文件/41 变量）；模块预算（既有编排上限 + lib 通用 1000 行）；appIdentity 单一出口 | 78→84 模块 / 0 循环；最大 `observe.js` 1648、`actions.js` 1540；STRUCTURE-REVIEW §14 记录护栏规则 9–14 |
+| 文档事实校正 | ✅ ARCHITECTURE 配置键 39→41、RuntimeState/进程级状态/生命周期/§16 基线；RUNTIME-PIPELINE §3.3/§11；TESTING 套件表逐项计数校正 + architecture 行 + config.plumbing 41 键；facts `offlineSuites 45`/`offlineChecks 1589`/`syntaxFiles 130`/`packFiles 137`；store-evidence 清单加 `lib/appIdentity.js` | 当前基线以 `tests/docs.facts.json` 为事实源；docs.check 16 项通过 |
+| 验证 | ✅ `node tests/run-suites.mjs --concurrency 4` **45/45 通过（1589 项）**；`node tests/input-ownership.selftest.mjs` PASS；`npm run check` 通过（语法 **130/130**、docs 16、tasks 907、gate manifest 16）；`npm pack --dry-run --json` **137 文件** | 未改 25 工具/41 配置键/schema/默认值/安全语义；未重跑真机 runtime/live/oracle/perf/L1/L2；未 commit/push |
+
 ## 2. 当前验证矩阵（功能与契约）
 
 | 验证面 | 当前结果 | 平台 | 证据 |

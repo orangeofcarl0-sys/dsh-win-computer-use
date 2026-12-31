@@ -312,3 +312,55 @@ index.js（组合根：配置、宿主注册、PTC 桥接、生命周期 hook）
 - **Phase 3 调用链**：`serializeMcp` 为 0.87 协议必需，保持不变；`lazy start_session` 因默认 `cursorTheme:'cua.default'` 与 apply 即下发主题/首动作零延迟契约耦合，且未测出明确收益，暂不实施；observe 的 `driverAccess` 30s 进程级缓存/调用顺序保持不动（见 EVIDENCE §101 测量结论）。
 - **Phase 5 sidecar 合并与轨迹异步**：默认仅 `passwordScan` 一个常驻 sidecar，其余 helper 默认 off/按需；合并会耦合生命周期/超时/失败隔离，收益不足。轨迹默认关闭时零开销，开启时同步追加保持顺序/崩溃可见性。两者暂不实施；重新评估门槛：同时常驻 ≥2 个 sidecar 或轨迹单次 append 阻塞可测。
 - **0.87 晋级结果（2026-12-29）**：0.87.0 已完成升默认门禁并成为默认驱动（隔离门禁 `release-live` 81/81、CLI `verify-runtime` 18/18、oracle 40/41 + t13 SKIP、L1 插件 17/17（51/51）、L2 真实模型 form/scroll/visual ×3 见 EVIDENCE §105；本地 verify 增加 `untrusted_source`/可选 `null` 字段语义，EVIDENCE §104）；`packages/current` 已切到 0.87.0，0.52.13 保留为兼容/回退基线；不自动 tag/publish/部署。
+
+## 14. 2027-01-01 全仓框架 / Runtime / Pipeline 复审与架构守门（Fast Mode 2.0 / 抢占策略 / UIA 语义模式 / PTC 延迟优化之后）
+
+### 14.1 触发与复审基线
+
+- 2026-12-29 之后陆续加入 Fast Mode 2.0 P3（`fastMode:balanced` smart 索引/本地 query/imageDedup）、`preemptionPolicy`（stealth/decisive/takeover）、`uiaPatterns` 语义模式、S4 实跑修复、PTC 延迟优化（`loadWindowsOnly` 快路径、`getInputGap` 早退、sidecar `warm`）等；`lib/observe.js` 1648 行（+115）、`lib/actions.js` 1540 行（+232）、`lib/backgroundInput.js` 907 行、`lib/ptc/protocol.js` 703 行、`lib/cua.js` 677 行，出现新的局部堆叠信号（身份名单正则两处重复、模块级状态清单未登记项、预热门控缺代次守卫、测试/架构文档计数漂移）。
+- 复审基线（2027-01-01，本轮重构前）：`lib/**/*.js` 82 文件 / ~23.3k 行 + `index.js` 317 行，共 83 个模块；**import 图 0 个循环依赖**；离线套件 44 套 / 1578 项；语法 129/129；`npm pack` 136 文件。
+- 复审方法：静态扫描全仓顶层 `let/var` 与空 `Map/WeakMap/Set` 状态、import 图与 fan-in、`child_process`/`spawn` 出现点、`void` 火发即忘、`ctx.observer`/sidecar 生命周期的代次校验；逐层核对 `index.js → tool-defs/pipeline → actions/observe/ops/task/ptc → domain helpers → runtimeState/snapshot/cua/driver`；对照 ARCHITECTURE §11/§12 与 RUNTIME-PIPELINE §3/§10 的实际代码。
+
+### 14.2 当前框架 / Runtime / Pipeline 单一职责地图
+
+| 层 | 单一职责与入口 | 当前不变量 / 细节 |
+|---|---|---|
+| 组合根 | `index.js`（316 行：`apply` / `toolDefinitions` / `Config`） | 只装配配置、创建 pipeline、编译并注册 25 工具 + opt-in `computer_cua`、expand/dispatcher 注册面与生命周期；不承载动作语义；`lastToolDefs` 为有界的诊断快照 |
+| 请求管线 | `lib/pipeline.js`（`createPipeline`/`wrap`/`wrapPtc`/`runGuarded`） | 顺序固定：stop 锁存 → 全局输入安全锁存 → 未知参数 → guard → 策略/审批 → 重复抑制 → 实现 → 回执；PTC 经 `wrapPtc` 走同一路径（错误映射 `PtcError`）；`computer_stop/resume/do/batch` 为代次边界；`generation_stale` 清快照 |
+| 工具契约 | `lib/toolCatalog.js`、`lib/tool-defs/*`、`lib/config.js`、`lib/capabilityCatalog.js` | 25 工具 / 41 配置键 / 24 能力—应用面数据单一来源；schema 必须来自 `defineTool()` 投影；tool-defs 只依赖定义与实现 API，不反向被实现依赖 |
+| 运行时状态 | `lib/runtimeState.js` + `lib/request-scope.js` + `lib/inputCoordinator.js` + `lib/activity.js` | per-Agent `RuntimeState`（WeakMap+ALS）承载快照/门禁/降噪/观察历史/视觉基线/loopGuard/任务预算/fastMetrics；进程级：`sessionGeneration`、`driverAccess` 30s 缓存、全局输入安全锁存、真实输入租约（`InputLeaseCoordinator`）、自有注入账本 `ownInjections`（桌面级共享，只存时间标量）；生命週期 apply/stop/dispose 重置账本与代次 |
+| 观察/快照 | `lib/observe.js` + `lib/observe/{format,target,diff,frames,render,png}.js`、`lib/snapshot.js`、`lib/appIdentity.js` | `observe.js` 仅编排 `screenObserve`/`screenZoom`、降级链与 fastMode smart/本地 query；目标选择/格式/差分/渲染/PNG 编解码在子模块；名单身份判定单一出口 `appIdentity.js`（`observe` 身份补全与 PTC `loadTargetWindows` 共用） |
+| 动作/投递 | `lib/actions.js` + `lib/human.js` + `lib/cua.js` + `lib/driver/{transport,normalize,capabilities,info}.js` + `lib/foreground.js` + `lib/backgroundInput.js` + `lib/inputGap.js` + `lib/uiaPatterns.js` | 动作只构造目标/payload；L1/L2/L3、代次、重试豁免、活动准入与抢占策略在 `cua.js`/`foreground.js`/`inputGap.js`/`backgroundInput.js`；投递层故障归 `classify.js`/`engine.js`；物理 I/O 唯一在 `transport.js`/`sidecar.js`；默认 `backgroundInput:off`、`uiaPatterns:off`、`preemptionPolicy:stealth` |
+| 验证/运营 | `lib/ops.js` + `lib/verifyLocal.js` + `lib/readback.js` + `lib/task.js` + `lib/batch.js` + `lib/trajectory.js` + `lib/roles.js` | `ops.js` 只编排 verify/wait/clipboard/menu/hover/stop/resume；本地三态求值独立在 `verifyLocal.js`；角色语义只在 `roles.js`；轨迹默认关闭时零开销 |
+| PTC 兼容层 | `lib/ptc/{tool,protocol,tool-core,tool-app,tool-interact,tool-support,native,warm,facade}.js` | 协议校验（protocol）→ 解析/授权（tool-core：`appIdentity` 判定身份需求、`loadWindowsOnly` 快路径、`section` app 记录）→ 应用/交互方法 → 原生桥（`native`：UIA scroll/text + background helper show）；`warm.js` 仅 PTC 真实 driver/Windows 预热，跨 await/ensureReady 校验代次；`ptc` 不依赖 actions/tool-defs/ops/pipeline（经 `callInner` 继承管线） |
+| 持久进程边界 | `lib/sidecar.js`、`lib/driver/transport.js`、`lib/lifecycle.js`、`lib/ptc/native.js`、`lib/backgroundInput.js`、`lib/passwordScan.js`、`lib/privateDrag.js`、`lib/uiaPatterns.js`、`lib/visual/{ocr,pixel}.js` | 唯一 PowerShell 边界 `sidecar.js`（持久/one-shot、ready 状态机、空闲 unref、超时/代次）；唯一驱动进程边界 `transport.js`（MCP 持久 + CLI 回退、serialize、preSendGuard）；停止统一由 `lifecycle.js`（apply/dispose）与 `ops.stop` 调用；sidecar 只由对应模块持有并在 stop/apply 停止 |
+| 元数据/守门 | `tests/architecture.test.mjs`、`tests/docs.check.mjs`、`tests/tasks.check.mjs`、`tests/docs.facts.json`、`evals/gate.mjs` | 架构守门（本轮新增）：import 无环、child_process 边界、叶子模块、依赖方向、顶层状态白名单、模块预算、appIdentity 单一出口；docs.check 校验工具/配置/文档/计数/标题/链接；tasks.check 校验 41 任务（S1 10/S2 5/S3 26/S4 17，成员 58） |
+
+### 14.3 本轮重构与修复（行为不变、边界更清晰）
+
+1. **应用身份名单判定单一出口 `lib/appIdentity.js`**：抽出 `identityEntryNeeded` / `appIdentityLists` / `identityListsNeed`（兼容别名 `policyNeedsIdentity`）/ `policyUsesAppLists` 到叶子模块；`lib/observe.js` 身份补全与 `lib/ptc/tool-core.js` `loadTargetWindows` 共用，删除两份重复正则与列表拼装，避免 `aumid:`/`path:`/`.exe` 规则漂移。无行为变化（ptc C20/C25/C26/C26b/C27/C28 与 policy 全部通过）。
+2. **Runtime 清理补口：自有注入账本随 apply/stop/dispose 重置**：`lib/lifecycle.js`（`resetSessionForApply`、`disposePluginResources`）与 `lib/ops.js stop` 调用 `activity.resetOwnInjections()`；`tests/runtime-state.test.mjs` 新增 RS16（apply）/RS16b（dispose）断言。`ownInjections` 保持进程级桌面账本（真实输入由 `inputCoordinator` 租约串行，跨 Agent 协作需共享自有归属；只存时间标量、60s 修剪），已在 ARCHITECTURE §11.2 明确标注为非 per-Agent 的理由。
+3. **异步预热的 runtime 管理补强（延续 `add4aa1`）**：`lib/ptc/warm.js` 在每个 `await import` 前后校验 `currentGeneration()`；`runner.warm` 在 `ensureReady()` 后再次校验代次且 warm 超时 4000ms；`warmNativeUia()` 仅在 `!isRunning()` 时触发；`ptc.test` K2c/K2d 覆盖 warm 命令顺序与跨代取消（ensureReady 期间 bump 代次 → warm=false、spawn 1 次但 0 请求）。
+4. **架构守门套件 `tests/architecture.test.mjs`（9 项，新增到 `npm test` 的第 27 套）**：① import 图无循环依赖；② `child_process` 仅 `lib/driver/transport.js` 与 `lib/sidecar.js`；③ 叶子模块无内部依赖（`runtimeState/roles/classify/engine/toolCatalog/actionMeta/request-scope/sidecar/observe/png/ptc/protocol/ptc/facade/appIdentity`）；④ `observe` 不依赖 `ptc`；⑤ `driver` 不依赖上层 actions/observe/ptc/tool-defs/pipeline/ops；⑥ `ptc` 不依赖 actions/tool-defs/ops/pipeline；⑦ 模块级可变状态白名单（20 文件 / 41 个变量，新增顶层状态必须显式审查登记）；⑧ 模块预算（既有编排大文件上限 + `lib/**/*.js` 通用 ≤1000 行，`capabilityCatalog.js` 数据表 ≤1100）；⑨ `appIdentity` 单一出口与纯函数语义。
+5. **文档事实与基线同步**：修正 `docs/ARCHITECTURE.md` 当前配置键 **39→41**、§11.1 RuntimeState 字段列表与 §11.2 进程级状态清单（补 `ownInjections`、PTC warm、background `profileCache`、`stopSidecarHelpers` 全清单）、§16 基线；`docs/RUNTIME-PIPELINE.md` 补 §3.3 PTC 快路径/预热/早退与 §11 当前基线；`docs/TESTING.md` 套件断言数按实际输出校正并新增 `architecture.test.mjs` 行、修正 `config.plumbing` 41 键说明；`tests/docs.facts.json` 更新 `offlineSuites 44→45`、`offlineChecks 1578→1589`、`syntaxFiles 129→130`、`packFiles 136→137`、`lastVerified 2027-01-01`；`docs/store-evidence.md` 打包清单补 `lib/appIdentity.js`。
+
+### 14.4 复审后基线与守门
+
+- 模块：`lib/**/*.js` **83 个文件 / 23,366 行** + `index.js` 316 行 = **84 个模块**；import 图 **0 个循环依赖**；最大文件 `lib/observe.js` 1648、`lib/actions.js` 1540；`lib/capabilityCatalog.js` 数据表 982（预算 1100）。
+- 测试：`npm test` / `node tests/run-suites.mjs --concurrency 4` **45/45 通过（1589 项）**；`tests/input-ownership.selftest.mjs` PASS；`npm run check` 通过（语法 **130/130**、docs 16、tasks 907、gate manifest 16）；`npm pack --dry-run --json` **137 文件**；`git status` 仅本轮修改（未 commit/push）。
+- 行为/契约：未改任何配置键（41）、工具 schema、默认值、安全/审批/抢占语义、驱动行为或投递链；新增仅 1 个叶子模块 `lib/appIdentity.js` 与 1 个守门测试。
+
+### 14.5 防回流规则（在 §12.4 八条基础上补充）
+
+9. 应用名单“是否需要身份”的判定只能引用 `lib/appIdentity.js`，禁止在 observe/PTC 或其他模块复制 `aumid:/path:` 正则；
+10. 新增模块级可变状态（顶层 `let/var` 或空 `Map/WeakMap/Set`）必须优先放入 `runtimeState.js`（per-Agent）或进程级清单并在 `tests/architecture.test.mjs` 白名单登记原因与清理路径；
+11. 物理 I/O 只能进 `lib/driver/transport.js`（驱动进程）或 `lib/sidecar.js`（PowerShell）；其他模块只做协议/映射/路由；
+12. 既有大编排文件不得超过 `tests/architecture.test.mjs` 的模块预算；需要增长时在复审中显式上调并说明正交职责是否应拆出；
+13. 任何异步预热/后台 helper 必须捕获 `currentGeneration()` 并在每个 `await`（含 `ensureReady`）后复核；生命周期 stop/resume/apply/dispose 后不得再向 sidecar 发请求或拉起新进程；审批/代次/全局锁存清理统一走 `lib/lifecycle.js`/`lib/ops.js`；
+14. 进程级账本（自有注入、输入清理锁存、真实输入租约、driverAccess 缓存）必须在 ARCHITECTURE §11.2 有位置/理由/重置入口；新增进程级状态同步登记。
+
+### 14.6 未做与边界
+
+- 不机械拆分仍属“编排边界”的大文件（`observe.js` 1648 / `actions.js` 1540 / `backgroundInput.js` 907 / `ptc/protocol.js` 703）；本轮仅设预算与方向守门，触发拆分条件为出现新的正交职责或超过预算。
+- 未改 `policy.sessionDecisions`（按 Agent WeakMap 语义需跨实例重置）、`verifyLocal` 会话标志、`trajectory` 运行态等既有进程级状态；它们已登记在白名单并在既有生命周期测试覆盖中。
+- 本轮为离线静态/单测与架构守门，未重跑真机 runtime/live/oracle/perf/L1/L2；最近真机证据保留在 EVIDENCE §132/§133/§134，不把未跑写成通过。未 commit/push（等待用户指示）。

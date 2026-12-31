@@ -2,10 +2,12 @@
 
 > 目的：把 dsh 宿主、插件工具面、观察/动作管线、cua-driver 传输、PowerShell sidecar、会话日志与 eval 串成一张可诊断的图。
 > 读者：排障者、集成者、维护者。
-> 状态：当前实现｜最后核对 2026-12-29（适用 dsh 0.2.2-rc.1 与 0.3/0.4 路径；Windows 优先；0.4.0-rc.1 官方 CU 差异审计、链路核对与基础测试见 EVIDENCE §81；0.4.0-alpha.1 迁移与基础验证见 §77；rc.5 历史见 §76；rc.3 兼容、C28 与 C23 已提交推送 `4b87562`（未发版）；2026-12-17 对比重跑见 EVIDENCE §66）。
+> 状态：当前实现｜最后核对 2027-01-01（2027-01-01 框架/Runtime/Pipeline 复审见 [STRUCTURE-REVIEW](STRUCTURE-REVIEW.md) §14；当前基线 45 离线套件/1589 项、语法 130/130、pack 137 文件；以下保留历史增量记录。2026-12-29：适用 dsh 0.2.2-rc.1 与 0.3/0.4 路径；Windows 优先；0.4.0-rc.1 官方 CU 差异审计、链路核对与基础测试见 EVIDENCE §81；0.4.0-alpha.1 迁移与基础验证见 §77；rc.5 历史见 §76；rc.3 兼容、C28 与 C23 已提交推送 `4b87562`（未发版）；2026-12-17 对比重跑见 EVIDENCE §66）。
 > 相关文档：[ARCHITECTURE](ARCHITECTURE.md) · [WINDOWS](WINDOWS.md) · [DRIVER-SDK](DRIVER-SDK.md) · [TESTING](TESTING.md) · [ERRORS](ERRORS.md) · [VERIFICATION](../VERIFICATION.md) · [EVIDENCE](EVIDENCE.md)。
 
 > **2026-12-17 未发布工作树增量**：`apply`/`computer_stop`/`computer_resume` 递增会话 generation，`runGuarded`/`cuaCall`/`cuaDeliver`/`foreground`/`snapshot` 在派发与状态提交前校验，跨代返回 `[generation_stale]` 并清快照；动作后可选 `settle_ms`/`observe_after`/`expect_effect`/`verify_region` 经 `lib/readback.js` 顺序执行；`computer_batch`（`batchMode:on`）逐步骤调用包装后的隐藏工具并检查快照/generation；`visualEnhance:auto` 时 OCR/像素/弹窗 helper 懒启动并在 `lib/lifecycle.js` 清理；默认 off/auto 路径下新增 helper 零 spawn。
+
+> **2027-01-01 框架/Runtime/Pipeline 复审增量**：PTC 只读解析统一走 `lib/appIdentity.js` 判定（无身份名单/窗口行有 app_name 时 `loadWindowsOnly`，不重复 `list_apps`；`getApp(pid)` 窗口行快路径）；`waitForInputGap` 对不可达 gap 立即返回 `USER_ACTIVE(early)`（判定结果不变）；PTC UIA sidecar `runner.warm` 发送只读 `{"cmd":"warm"}` 预热首业务请求，`warm.js`/`runner.warm` 跨 await 与 ensureReady 校验 `currentGeneration()`（stop/resume/apply/dispose 后取消且不发请求）；`lib/lifecycle.js`（apply/dispose）与 `lib/ops.js`（stop）重置 `activity.resetOwnInjections()` 自有注入账本；新增 `tests/architecture.test.mjs` 结构守门（详见 [STRUCTURE-REVIEW](STRUCTURE-REVIEW.md) §14 与 [EVIDENCE](EVIDENCE.md) §135）。
 
 > **2026-12-29 增量**：0.87 观察/验证/PTC 路径——`screenZoom` 本地裁剪走 `lib/observe/png.js`（失败回退整窗；`cropPng` 异步流式 `createInflate` 逐行裁剪，仅保留上一行+裁剪区）；`verifyOnce` 在 `caps.verifyStateTool===false` 时调用 `lib/verifyLocal.js` 的本地只读三态等价（独立 session，不替换主快照 token；stop/dispose 尽力 `end_session`，下次验证按需 `start_session`）；PTC `paste` 在 `clipboard_write` 后等待 400ms 再 `Ctrl+V`（规避 Windows 剪贴板争用/WPF `CLIPBRD_E_CANT_OPEN`，不自动重试）；`fastMode:balanced` 仅在默认/ax、大树上自动有界观察（详见 CONFIGURATION §5.6）；密码扫描 5s 结构指纹短缓存（同窗口重复观察命中时跳过 sidecar 预热/扫描，任意 `INPUT_MUTATION_TOOLS` 动作前后与 stop/resume/apply 清空，失败不缓存；EVIDENCE §99/§100）；`stop`/`dispose` 的会话收尾由 `waitBounded` 限制总等待。
 
@@ -120,6 +122,7 @@ computer_cua({method, params})
 - 输入类方法通过 `callInner` 调现有工具（`screen_observe`/`computer_click`/`computer_type`/`computer_key`/`computer_scroll`/`computer_clipboard` 等），继承 guard/policy/stop/repeat/Windows 投递链与密码保护。
 - `show`/`scroll`/`paste`/`selectText` 是 direct native 动作：先 `authorizeNative` 用同一 `evaluatePolicy` 重新授权（`show` 按 `computer_activate`、`scroll` 按 `computer_scroll`、`paste` 与 `selectText` 按 `computer_key`；`selectText` 在 helper 前授权，策略拒绝不产生选区副作用）。 `paste` 的 `computer_clipboard(write)` 与 `Ctrl+V` 之间有 `PASTE_CLIPBOARD_SETTLE_MS=400` 的固定有界等待（不自动重试；根因/证据见 [EVIDENCE](EVIDENCE.md) §97/§98）。`selectText` 还拒绝 `is_password`/密码候选（`CAPABILITY_UNAVAILABLE`，`details.code=password_protected`），`tools/uia-text.ps1` 跳过 `IsPassword` 候选。`show` 复用 `tools/background-input.ps1` 的 `SW_SHOWNOACTIVATE`，`scroll`/`selectText` 通过持久 sidecar 调 `tools/uia-scroll.ps1`/`tools/uia-text.ps1`。
 - 元素 ID 必须带 `<snapshotId>:<index>` 前缀；快照是 per-Agent 单例，切换窗口/应用后旧 ID → `STALE_SNAPSHOT`；无快照 → `OBSERVE_REQUIRED`。动作结果带 `actionSent`/`dispatchStatus`/`retry`/`effect`/`delivery`。
+- PTC 解析快路径：`resolveWindowIdOnly` 直接 `loadWindowsOnly`；`resolveWindowTarget/AppWindowTarget/ShowTarget` 在 `lib/appIdentity.js` 判定名单不需要稳定身份且窗口行有 `app_name` 时走 `list_windows`（`loadTargetWindows`），身份名单（`aumid:/path:/*.exe`）或缺名且有应用名单回退 `loadAppAndWindows`；`getApp(pid)` 数值 selector 走窗口行快路径（dead pid/无窗口/缺名回退 `list_apps`）。`getState` 成功后异步预热 PTC UIA sidecar（`warmNativeUia` 仅未运行时触发；warm 只读 root UIA，不触碰目标窗口；跨代取消由 `currentGeneration()` 守卫）。
 
 ## 4. 观察 pipeline
 
@@ -425,11 +428,11 @@ cleanup -> setup -> dsh headless -> oracle -> cleanup
 
 ## 11. 当前验证基线与复现
 
-| 检查 | 当前结果（2026-12-18 工作树） | 命令/证据 |
+| 检查 | 当前结果（2027-01-01 工作树） | 命令/证据 |
 |---|---|---|
-| 离线测试 | 41 套 / 1443 项（2026-12-24 工作树；历史 1440） | `npm test; echo $?`；[EVIDENCE §77](EVIDENCE.md) |
-| 语法/文档/任务一致性 | `npm run check` 通过（语法 127/127、docs:check 16、tasks 907） | `npm run check` |
-| 打包面 | 131 文件（无 `tests/`/`evals/`） | `npm pack --dry-run --json`；[store-evidence](store-evidence.md) |
+| 离线测试 | 45 套 / 1589 项（2027-01-01 工作树；历史 1568/44、1537/42、1507/42、1440/41） | `npm test; echo $?`；[EVIDENCE §135](EVIDENCE.md) |
+| 语法/文档/任务一致性 | `npm run check` 通过（语法 130/130、docs:check 16、tasks 907） | `npm run check` |
+| 打包面 | 137 文件（无 `tests/`/`evals/`） | `npm pack --dry-run --json`；[store-evidence](store-evidence.md) |
 | 真驱动运行时 | 18/18（MCP 与 `CUA_DRIVER_TRANSPORT=cli` 各 18/18） | `node verify-runtime.mjs`；[EVIDENCE §56/§57](EVIDENCE.md) |
 | 安全运行时探针 | 13/13 | `node evals/probe-safety-runtime.mjs`；[EVIDENCE §57](EVIDENCE.md) |
 | 真桌面动作闭环 | 33/33（3 轮） | `node tests/live-action.e2e.mjs 3`；[EVIDENCE §57](EVIDENCE.md) |

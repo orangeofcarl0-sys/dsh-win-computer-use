@@ -22,7 +22,7 @@
 | 层 | 阶段 | 命令 | 规模/最近结果 | 能抓住什么 |
 |---|---|---|---|---|
 | 语法/安装脚本/文档一致性 | S1 | `npm run check` | 127 JS（含 `lib/driver/`、`lib/lifecycle.js`、`request-scope.js`、`lib/keyChord.js`、`lib/systemInput.js`、外部输入探针、eval runner、`tasks.check` 与探针入口）+ `bash -n install.sh uninstall.sh` + `docs:check` 16 项 + tasks 校验 907 项 | 语法错误、Windows glob 失效、安装/卸载脚本语法、文档/工具/配置/错误码/链接/计数/标题漂移、评测元数据漂移 |
-| 离线单元/契约 | S1 | `npm test` | 44 套 / **1578** 项检查（2027-01-01 工作树；新增 ptc +7：C26/C26b/C27/C28/C28b/K2c/K2d，background-input +3：H1g/H1h/H1i；2026-12-30 为 1568/44 套、含 `uia-patterns` 13、`preemption-policy` 13、posture 3；2026-12-28 为 42 套/1537 项；更早 1507/1443/1440 保持历史口径） | 守卫、快照、schema、投递链、配置接线、自治策略/审批超时、dispatcher、`expand` 动态展开面、边界、坐标一致性、观察值/差分、query 只读、元素点击 TTL、from_zoom、modifier/私有拖拽、capture-only、回执真实性、输入安全锁存/清理语义、eval 安全、驱动归一化/传输、原生对话框/菜单/按钮、实验后台输入、sidecar 生命周期 |
+| 离线单元/契约 | S1 | `npm test` | 45 套 / **1589** 项检查（2027-01-01 工作树；新增 architecture 9 项 + runtime-state RS16/RS16b；2027-01-01 早先新增 ptc +7、background-input +3；2026-12-30 为 44 套/1568 项、含 `uia-patterns` 13、`preemption-policy` 13、posture 3；2026-12-28 为 42 套/1537 项；更早 1507/1443/1440 保持历史口径） | 守卫、快照、schema、投递链、配置接线、自治策略/审批超时、dispatcher、`expand` 动态展开面、边界、坐标一致性、观察值/差分、query 只读、元素点击 TTL、from_zoom、modifier/私有拖拽、capture-only、回执真实性、输入安全锁存/清理语义、eval 安全、驱动归一化/传输、原生对话框/菜单/按钮、实验后台输入、sidecar 生命周期 |
 | 运行时（真驱动） | S1 | `node verify-runtime.mjs` | 18 项；2026-12-24 alpha.1：CLI **18/18**（EVIDENCE §77）；2026-12-16 rc.3：CLI **18/18**；默认 MCP 2026-12-17 补跑 **18/18**（此前 DOSBox 窗口 12/18 ENV 已关闭，EVIDENCE §68）；2026-12-24 rc.5：CLI **18/18**（EVIDENCE §76） | 引擎契约、真实截图/图片块、dispatcher 路由、坐标一致、native 快照 id |
 | 真桌面动作闭环 | S1 | `node tests/live-action.e2e.mjs 3` | **33/33**（2026-12-16 C28 后复跑，EVIDENCE §64；前序 §63/§54/§57） | 真实输入/焦点/窗口选择/剪贴板/独立 UIA 回读/验证/等待 |
 | 新特性真机探针 | S1 | `node evals/probe-features-live.mjs` | **17/17 PASS**（2026-12-17 工作树，EVIDENCE §71；自建 WinForms fixture + owned popup，精确 HWND/PID 清理） | OCR/SoM 标注/`verify_region`/`region_changed`/`visual_expect`/`computer_popup`/`computer_batch`/`observe_after`/`expect_effect` 与默认 off 拒绝 |
@@ -101,7 +101,7 @@
 
 | 入口 | 层级 | 命令/内容 | 目标/约束 |
 |---|---|---|---|
-| `npm run gate:pr` | PR/本地快检 | `node evals/gate.mjs --tier pr`：语法+docs+tasks（含 gate manifest 校验，`check` 脚本已串接 `gate:validate`）+ `tests/run-suites.mjs` 并行离线套件（默认并发 4，每套 120s 超时，44 套/1565 项断言不变）+ `npm pack --dry-run --json` 文件数校验 | 不占桌面；并行离线约 10–15s（旧串行约数十秒）；不缓存结果 |
+| `npm run gate:pr` | PR/本地快检 | `node evals/gate.mjs --tier pr`：语法+docs+tasks（含 gate manifest 校验，`check` 脚本已串接 `gate:validate`）+ `tests/run-suites.mjs` 并行离线套件（默认并发 4，每套 120s 超时，45 套/1589 项断言不变）+ `npm pack --dry-run --json` 文件数校验 | 不占桌面；并行离线约 10–15s（旧串行约数十秒）；不缓存结果 |
 | `npm run gate:merge` | merge/pre-release 真机 | 上述 + `release-live` 85 + CLI `verify-runtime` 18 + **gate-core 16 条 oracle**（`evals/lib/gate-core.mjs`：`sec01,sec02,sec03,sec04,t01,t05,t11,t14,t15,t16,t18,t20,p01,combo01,w01,a11y01`，`--strict-env`）+ perf `default` 1 轮 + 敏感用例（`background_text,ptc_typeText,ptc_paste`）3 轮（`--strict-env`） | 专用交互式桌面：预检无 Notepad/driver daemon/版本；`desktop-lock` 串行；不含全量 41/L1 官方臂/L2/t13；目标 8–11 min |
 | `npm run gate:nightly -- --day A\|B\|C` | 夜间分日轮转 | Day A 全量 oracle 41 + release-live + perf default 3 轮 + external-input 1 轮；Day B gate-core + dirty isolation 6 条 + L1 插件臂 1 轮 + host restart/ptc + perf ablation 1 轮；Day C L1 插件臂 3 轮 + L2 插件臂 form/scroll/visual 1 轮 + oracle-mutation | 仍串行 + 桌面锁；ENV/FAIL 分列 |
 | `npm run gate:release` | 正式发布 | `git diff --check` + check/test（并行）+ release-live + CLI runtime + **全量 oracle 41 (`--strict-env`)** + **perf 72 (`--strict-env`)** + pack | 等价于 `PUBLISH.md` §3 全量清单；正式发布仍需用户明确授权与干净 bump 提交 |
@@ -128,12 +128,12 @@
 
 ### 3.1 套件清单
 
-> 套件按 `package.json` 的 `npm test` 顺序串联；断言数取自 2026-12-30 工作树实际输出，合计 **1578**（44 套；2027-01-01 新增 ptc +7：C26/C26b/C27/C28/C28b/K2c/K2d 与 background-input +3：H1g/H1h/H1i；2026-12-30 为 1568，新增 `uia-patterns` 13 项 + `preemption-policy` 13 项 + posture 3 项；2026-12-29 为 1537/42 套；较 2026-12-24 的 1507 新增 contracts fastMode B7–B11 共 5 项；2026-12-24 较 2026-12-18 基线 1440 新增 task T11 alpha 最终文本解析 3 项、systemInput/严格失败/PTC normalized/键名规范化 64 项：`system-input` 23、`policy` +15、`ptc` +19、`config.plumbing` +3、`key.xaml` +4；历史 1440 含缺陷修复 trajectory +4、contracts +7、batch +22、visual-enhance +15、ptc +1，共 +49，及能力—应用面新增 `capability-catalog` 10、`dispatcher` +6、`contracts` +1）。新增/删除断言后以实际输出为准，并同步 `tests/docs.facts.json`。
+> 套件按 `package.json` 的 `npm test` 顺序串联；断言数取自 2027-01-01 工作树实际输出，合计 **1589**（45 套；新增 `architecture.test.mjs` 9 项与 runtime-state RS16/RS16b 2 项，2027-01-01 早先新增 ptc +7、background-input +3；2026-12-30 为 44 套/1568 项；历史 1537/42、1507/1443/1440 保持原口径）。新增/删除断言后以实际输出为准，并同步 `tests/docs.facts.json`。
 
 | 套件 | 断言 | 主要覆盖 |
 |---|---:|---|
-| `posture.smoke.mjs` | 45 | 零审批姿态、密码硬保护（AX/UIA/结构位/掩码）、极危注记、桌面降级、快照新鲜度、执行侧接线、zoom pid/500px/fromZoom、compact 明确失败；持久密码扫描 sidecar 复用/并发/失败降级；扫描短缓存命中/失效/5s TTL/16 条 FIFO/盲区强制重扫 |
-| `tools.smoke.mjs` | 29 | stop/resume 锁存（含 stop 清理 privateDrag/MCP；end_session 失败/超时有界等待与注记）、verify unknown≠成功、0.87 本地 verify 会话 end/start、本地 verify untrusted_source（Document/TextArea）与可选 null 字段缺省、wait_for 超时、clipboard/menu/hover、失败回执、engineRefusal、menu 路径指引（`/`、`->`、`→`） |
+| `posture.smoke.mjs` | 48 | 零审批姿态、密码硬保护（AX/UIA/结构位/掩码）、极危注记、桌面降级、快照新鲜度、执行侧接线、zoom pid/500px/fromZoom、compact 明确失败；持久密码扫描 sidecar 复用/并发/失败降级；扫描短缓存命中/失效/5s TTL/16 条 FIFO/盲区强制重扫 |
+| `tools.smoke.mjs` | 30 | stop/resume 锁存（含 stop 清理 privateDrag/MCP；end_session 失败/超时有界等待与注记）、verify unknown≠成功、0.87 本地 verify 会话 end/start、本地 verify untrusted_source（Document/TextArea）与可选 null 字段缺省、wait_for 超时、clipboard/menu/hover、失败回执、engineRefusal、menu 路径指引（`/`、`->`、`→`） |
 | `delivery-chain.smoke.mjs` | 13 | 真实 `cuaDeliver`：三级链/恢复、hotkey 不 L3、background/foreground 模式、无 pid、未确认恢复、L3 重试失败不假报完成；element_token 不 L3；press_key advisory escalation 不升级；element_token click/scroll 不重复执行 |
 | `schema.conformance.mjs` | 52 | 25 个工具 / 52 个场景，按声明 schema 严格校验正常/拒绝/驱动错误/降级/query 只读/窗口激活/modifier click/relative 坐标形态（click/double/right/drag/hover） |
 | `observe.dedup.mjs` | 22 | summary/brief/off、force、动作后全量、标题/值/enabled/selected/actions 变化、filter/差分全量与关闭、时间噪声、apply 重置快照/身份缓存、DEDUP 缓存有界 ≤64 |
@@ -144,13 +144,13 @@
 | `human.click.mjs` | 27 | 元素点击 TTL、background 不滑行、auto 单次/human 5 段/off 零移动、同目标跳过、tokenless 回退、from_zoom 映射/缺失/跨窗口拒绝、modifier 规范化/自动前台/非法值、hold_ms 透传/上限/驱动 clickHold=false 拒绝 |
 | `action.echo.mjs` | 44 | 坐标/元素回显、密码值隐藏、重复点击抑制、观察变化放行、actionGuard=off、double_click 不拦、modifier 签名区分、app_launch 语义、activate、stale 清快照、verifyAfterAction、输入回读/保存门禁、set_value、Document 不泄露、菜单注记、无 Document type 保留快照、标题栏拖动注记/清快照；内部回读不消费差分基线（set_value/type_text） |
 | `delivery.failures.mjs` | 34 | background/foreground/delivery_failed 对 click/type/scroll/drag/set_value 全部 ok:false；纯 unverifiable 仍 ok:true；`background_delivery_failed` 与 0.52.13 press_key advisory 形状按未验证成功；click/key/type 驱动超时回执分别指向对话框/不重复按键/部分写入；`text_delivery_stalled` 失败回执提示先观察勿重试；候选 window_id、目标已消失、enforce 消费 |
-| `delivery.foreground.mjs` | 31 | 真实 `cuaDeliver`：force + foreground_unavailable → 精确 window_id 的 L3 → 恢复；重试失败如实报未送达；hotkey 升级；非 foreground 异常保持抛出；force + unverified 指针前置单次；type 不前置；preflight bring/click 超时透传；0.52.13 press_key advisory 分类/settleAction/PTC 映射 |
+| `delivery.foreground.mjs` | 54 | 真实 `cuaDeliver`：force + foreground_unavailable → 精确 window_id 的 L3 → 恢复；重试失败如实报未送达；hotkey 升级；非 foreground 异常保持抛出；force + unverified 指针前置单次；type 不前置；preflight bring/click 超时透传；0.52.13 press_key advisory 分类/settleAction/PTC 映射 |
 | `observe.failure.mjs` | 10 | notFound/不同窗口降级保留旧快照；同窗口降级清空；overlay 拒绝保留；suspect 后去重强制全量 |
 | `trajectory.test.mjs` | 24 | 文本脱敏、驱动归属、AX 树不落盘、computer_do 透明、unverified/stub/suppressed/移动数、动作后复核不误报、modifier 独立签名、driver 手势参数保留、policy_decision 审计事件；driver escalation/hint/summary 隐私摘要；T20–T23 结构化 `ACTION_META` 白名单/安全后置摘要/计数器/哨兵不落盘/meta 优先 |
 | `eval-safety.mjs` | 106 | 禁止按进程名杀；Explorer/Paint/Office/浏览器状态化 Open/Close；Notepad ProtectHwnd/orphan seed；标签枚举/ExpectedTabs/owned 对话框/UIA 关闭/测试标签丢弃；同 pid 模态归属；dirty helper/Downloads hash 清理 |
 | `notepad-tabs.test.mjs` | 10 | 纯标签分类：精确/额外用户标签/已修改/未知后缀/双标签/数量不符；Save As 后允许的最终标签；TabState 只清测试路径 |
 | `task.tool.mjs` | 21 | 子 agent 请求构造、结构化结果、alpha 最终文本 JSON 解析（T11）、超时、无服务配方、outputSchema 降级、预算、delegation deny |
-| `config.plumbing.mjs` | 41 | **39 个 Config 键** ↔ `cfg` ↔ 读取点三向比对（39 项断言覆盖 39 键；`autonomy.systemInput` 是嵌套子键不增顶层计数）；行为哨兵；数字 window/window_id 提示归属；autonomy blockedApps、`approvalTimeoutMs` 透传/默认不传与 `systemInput=deny` 哨兵；ptcBridge on/off 注册哨兵 |
+| `config.plumbing.mjs` | 41 | **41 个 Config 键** ↔ `cfg` ↔ 读取点三向比对（41 项断言覆盖 41 键；`autonomy.systemInput` 是嵌套子键不增顶层计数）；行为哨兵；数字 window/window_id 提示归属；autonomy blockedApps、`approvalTimeoutMs` 透传/默认不传与 `systemInput=deny` 哨兵；ptcBridge on/off 注册哨兵 |
 | `policy.test.mjs` | 72 | auto/locked/guarded 矩阵；blockedApps/sensitiveApps/allowlist；aumid:/path: 身份与路径前缀；真实指针/子 Agent/委派；guarded 询问/缓存/按 Agent 隔离/取消/无服务 fail-closed；默认不传/配置透传 `timeoutMs`、`ASK_TIMED_OUT` fail-closed 不缓存（管线级）；`systemInput` auto/ask/deny 纯矩阵与组合审批（sensitive+system-input、hover real 覆盖）、B1–B3 分类、升级策略；集成 deny/ask/子 Agent 零派发与缓存；relative 0/999/越界与 double/right 坐标；图像预检；status provider 冲突/alpha 默认提示/无有效 provider 提示 |
 | `system-input.test.mjs` | 23 | 真实 pipeline/cuaDeliver/foreground + 假 transport：默认 auto；deny 显式前台/组合键/修饰键/真实指针/私有拖拽零派发与保留快照、后台 UIA/单键/虚拟悬停仍可用；deny 不拦 activate/app_launch；deliveryMode=foreground+deny 拒绝；auto 后台不可用+deny 禁止 L2/未验证不得误标 not_sent；ask 批准缓存/拒绝/子 Agent 不询问；严格前置激活失败 `SYSTEM_INPUT_ACTIVATION_FAILED`/not_sent/reobserve/保留快照与批准缓存；L1/L2 已尝试后前置失败语义 |
 | `action-bounds.mjs` | 45 | 无快照/窗口绑定/window_id 透传/suspected_noop/指定窗口 fail-closed/set_value/密码硬拒；drag steps/duration/from_zoom/zoom 缺失/非法参数；modifier/dwell 私有路由、屏幕坐标、modifier+from_zoom 拒绝、缺 frame 拒绝；privateDrag stuck/超时/前置失败语义、全局输入安全锁存与 stop→resume 解锁、status 锁存显示 |
@@ -163,7 +163,7 @@
 | `package-manifest.test.mjs` | 11 | 包名/仓库、peer/dev 依赖、dsh 兼容范围、发布文件、权限声明（含 `uia-scroll.ps1`/`uia-text.ps1`/`dwm-frame.ps1`/`host-window-scan.ps1`/`ocr-scan.ps1`/`image-probe.ps1`/`popup-scan.ps1`）、测试脚本 |
 | `proc-run.test.mjs` | 3 | 子进程超时（close 抢跑不丢 `timedOut`）、正常退出、spawn 失败不误报超时 |
 | `native-dialogs.test.mjs` | 21 | 空 AX→native-dialog 合成按钮；native click 不走驱动；坐标/键盘/滚动/双击/右键拒绝；off/非模态回退；失败不消费；allowedApps/snapshot_id/UIA 复核；sidecar JSON/base64/超时；点击超时/非零退出结果未知不宣称未发送 |
-| `background-input.test.mjs` | 72 | 实验后台输入：click/type/key 接入；off/foreground/modifier/组合键回退；拒绝不重试；回执字段/错误码；client 就绪/超时/坏响应/旧进程 exit 竞态；show 请求与 native 字段透传；showWindowNative 工厂；inputIdleMs/inputGap 门禁；分类器/坐标/VK；B0/B1/B2/B3 路由、遮挡不降级、密码拒绝；`cursor-clip`/`desktop_busy`/诊断透传；B3 外部移动回执；`syntheticPointer:promote` 路由与 pointer 契约不接管；UIPI 拒绝不落入 `unverifiable`、高 IL profile fail-closed；清理字段映射/锁存与 receiverDestroyed 丢弃 |
+| `background-input.test.mjs` | 77 | 实验后台输入：click/type/key 接入；off/foreground/modifier/组合键回退；拒绝不重试；回执字段/错误码；client 就绪/超时/坏响应/旧进程 exit 竞态；show 请求与 native 字段透传；showWindowNative 工厂；inputIdleMs/inputGap 门禁；分类器/坐标/VK；B0/B1/B2/B3 路由、遮挡不降级、密码拒绝；`cursor-clip`/`desktop_busy`/诊断透传；B3 外部移动回执；`syntheticPointer:promote` 路由与 pointer 契约不接管；UIPI 拒绝不落入 `unverifiable`、高 IL profile fail-closed；清理字段映射/锁存与 receiverDestroyed 丢弃 |
 | `native-menus.test.mjs` | 18 | 经典 HMENU 兜底：off 零调用；驱动拒绝后才回退；confirmed/unverifiable/effect 缺失/超时不回退；no_hmenu/timeout；resolve/invoke/base64/超时/非零退出；resolved hwnd/stage/诊断 |
 | `native-button-trigger.test.mjs` | 12 | 原生 Button 触发：off 零调用；Button 命中不走 driver；非 Button/坐标/多击/modifier/foreground 不触发；pre-delivery 回退；owner_disabled/timeout/latch 不回退 |
 | `sidecar.test.mjs` | 20 | 统一 PowerShell sidecar：last-JSON/UTF-8/DSH_POWERSHELL/固定 argv/超时/非零/坏 JSON/缺脚本/非 Windows；persistent ready/请求/stop/空闲冷启动/超时/坏响应 hook；ready 前非 JSON 清理旧子进程/stop 期间启动与旧 readyTimer/队列 deadline |
@@ -171,11 +171,12 @@
 | `batch.test.mjs` | 48 | `computer_batch` opt-in 隐藏工具：`batchMode:off` 零执行、`dry_run` 零调用/不消费、白名单/参数/快照/元素/坐标校验、严格 fail-fast、`allow_unverified` 边界、快照/generation/策略/stop 锁存逐层生效、输出 schema；E1–E7 dry-run 补齐后置参数/视觉门禁/元素存在性/relative/from_zoom/drag 边界与安全步骤摘要 |
 | `capability-catalog.test.mjs` | 10 | 能力—应用面数据/文档同步：24 能力/9 条件类/9 任务族枚举与 ID 唯一、25 工具全覆盖、路由引用/primary/别名唯一、查询解析与工具名优先级、docs/CAPABILITY-MAP 与 facts 同步 |
 | `uia-patterns.test.mjs` | 13 | `uiaPatterns: off/auto`：角色规划/排除条件；真实 cuaDeliver+actions 链（fake transport+runner）语义接管 confirmed/unverifiable/超时不升级、安全不适用回退 L2、off 零调用；回执 `语义模式`、指标 `uiaPatternCalls/Confirmed/Unverified/FallbackReasons/deliveryLayers`；runner 非 Windows unavailable |
-| `preemption-policy.test.mjs` | 13 | `preemptionPolicy: stealth/decisive/takeover`：纯策略 profile/输入重叠检测；`allowWhileUserActive` 准入（安全桌面/探针不可用仍拒绝）；`bringToFrontAndRun` fake call/probe/filter：decisive 活跃直取+CAS 还原、输入重叠降 unverifiable+`user_interference`、切走不抢回；takeover 隔离先启后停/生效不降级/失败降级并注记；stealth 保持 USER_ACTIVE；`cuaDeliver` 端到端接线 |
+| `preemption-policy.test.mjs` | 14 | `preemptionPolicy: stealth/decisive/takeover`：纯策略 profile/输入重叠检测；`allowWhileUserActive` 准入（安全桌面/探针不可用仍拒绝）；`bringToFrontAndRun` fake call/probe/filter：decisive 活跃直取+CAS 还原、输入重叠降 unverifiable+`user_interference`、切走不抢回；takeover 隔离先启后停/生效不降级/失败降级并注记；stealth 保持 USER_ACTIVE；`cuaDeliver` 端到端接线 |
 | `visual-enhance.test.mjs` | 54 | 可选视觉增强：默认 off 零 helper 拒绝、OCR 行/密码重叠行隐藏/稀疏自动/`ocr:false`/不可用、SoM 标注与模型 image 能力、像素三态/阈值（D10/D11 零阈值与逆序拒绝）、`verify_region` 基线/越界/不可用与 D9 discard、`visual_expect` OCR 共享脱敏/截断与脱敏 fail-closed（E11–E16）、region 基线重抓/generation/stop-resume 清理（E17–E20）、`computer_popup` 只读/actionable/捕获范围与 OCR 摘要/schema（F3/F7/F8）、`[popup_scan_unavailable]` |
 | `tool-catalog.test.mjs` | 6 | `toolCatalog` 覆盖 25 工具；分组互斥覆盖 23 隐藏工具（observe 2/actions 10）；guard/policy/driver 派生集合与旧集合一致 |
-| `runtime-state.test.mjs` | 17 | per-Agent RuntimeState：两个 Agent 交替观察各自窗口/不串窗、快照 id 隔离、委派预算字段隔离、apply 重载清空旧快照、无 lastActive 串扰、lastClickTarget 隔离/清零、apply 注册卸载清理（有界 end_session、动作清缓存、观察不清缓存）；全局输入安全锁存跨 Agent 生效/observation 仍可用/apply 清除 |
-| `ptc.test.mjs` | 232 | `ptcBridge` off/on、`when` preset gating（含 boot-order 延迟解析）、0.3 `AgentToolRegistry` 门控（Standard/PTC/新建/preset 切换）、computer_cua schema、应用/窗口/快照、元素 ID 生命周期、动作映射、show/scroll/performAction（含 `set_value`/ValuePattern.SetValue 别名、moved/percent/axis、scroll_no_effect/unverified/subtree 诊断）、show/scroll native 错误矩阵、scroll 参数/relative 边界、截图错误与尺寸基准、策略/stop 继承、hostWindowGuard 对 show/scroll/selectText/paste 拒绝且零 native/剪贴板副作用（F1b）、selectText 策略重授权（blocked/sensitive/guarded/locked/审计）与密码保护（F2d–F2i）、guarded 超时/全局输入锁存（F2f2/F2f3）、`ptc_call` 轨迹、能力诊断、facade 对象层、pressKey advisory、setValue→showDiff 顺序、请求级预取去重（不跨调用缓存）、持久 UIA/密码 sidecar 生命周期/超时/停止；`systemInput` deny/ask 继承与 capabilities 字段（F2j–F2o）；`normalized` 别名/互斥/越界、`moveBy` 诊断、键名规范化、`INPUT_CLEANUP_SUSPECT` 内层映射与 facade 透传（F3a–F3m） |
+| `runtime-state.test.mjs` | 19 | per-Agent RuntimeState：两个 Agent 交替观察各自窗口/不串窗、快照 id 隔离、委派预算字段隔离、apply 重载清空旧快照、无 lastActive 串扰、lastClickTarget 隔离/清零、apply 注册卸载清理（有界 end_session、动作清缓存、观察不清缓存）；全局输入安全锁存跨 Agent 生效/observation 仍可用/apply 清除 |
+| `architecture.test.mjs` | 9 | 结构守门：import 图无循环依赖；物理 I/O 边界（child_process 仅 transport/sidecar）；叶子模块无内部依赖；observe 不依赖 PTC、driver 不依赖上层、PTC 不依赖 actions/tool-defs/ops/pipeline；模块级可变状态白名单；大模块预算（编排文件上限 + lib 通用 1000 行）；应用身份名单判定单一出口 `lib/appIdentity.js` |
+| `ptc.test.mjs` | 239 | `ptcBridge` off/on、`when` preset gating（含 boot-order 延迟解析）、0.3 `AgentToolRegistry` 门控（Standard/PTC/新建/preset 切换）、computer_cua schema、应用/窗口/快照、元素 ID 生命周期、动作映射、show/scroll/performAction（含 `set_value`/ValuePattern.SetValue 别名、moved/percent/axis、scroll_no_effect/unverified/subtree 诊断）、show/scroll native 错误矩阵、scroll 参数/relative 边界、截图错误与尺寸基准、策略/stop 继承、hostWindowGuard 对 show/scroll/selectText/paste 拒绝且零 native/剪贴板副作用（F1b）、selectText 策略重授权（blocked/sensitive/guarded/locked/审计）与密码保护（F2d–F2i）、guarded 超时/全局输入锁存（F2f2/F2f3）、`ptc_call` 轨迹、能力诊断、facade 对象层、pressKey advisory、setValue→showDiff 顺序、请求级预取去重（不跨调用缓存）、持久 UIA/密码 sidecar 生命周期/超时/停止；`systemInput` deny/ask 继承与 capabilities 字段（F2j–F2o）；`normalized` 别名/互斥/越界、`moveBy` 诊断、键名规范化、`INPUT_CLEANUP_SUSPECT` 内层映射与 facade 透传（F3a–F3m） |
 
 ### 3.2 共享脚手架
 
@@ -455,15 +456,15 @@ node evals/headless-run.mjs --tasks t15 --repeats 5 --timeout-min 20 --patch eva
 
 | 项 | 当前值 |
 |---|---|
-| 工具/配置 | 25 个工具（dispatcher 2 可见 / 23 隐藏；hybrid 7 可见 / 18 隐藏）；39 个 Config 键（含 opt-in `fastMode`） |
-| 离线 | `npm test` **44 套 / 1578 项 / 0 失败**（2027-01-01 当前工作树；新增 ptc +7/C26-28/K2c/K2d、background-input +3/H1g-i；2026-12-30 为 1568/44 套；2026-12-28 为 42 套/1537 项；历史 1507/1443/1440） |
-| 检查/语法 | `npm run check` 通过：语法 **129/129** JS + `bash -n` 两脚本 + `docs:check` 16 项 + tasks 校验 **907 项** |
+| 工具/配置 | 25 个工具（dispatcher 2 可见 / 23 隐藏；hybrid 7 可见 / 18 隐藏）；41 个 Config 键（含 opt-in `fastMode`/`preemptionPolicy`/`uiaPatterns` 等） |
+| 离线 | `npm test` **45 套 / 1589 项 / 0 失败**（2027-01-01 当前工作树；新增 architecture 9 项 + runtime-state RS16/RS16b；2027-01-01 早先新增 ptc +7、background-input +3；2026-12-30 为 44 套/1568 项；历史 1537/42、1507/1443/1440） |
+| 检查/语法 | `npm run check` 通过：语法 **130/130** JS + `bash -n` 两脚本 + `docs:check` 16 项 + tasks 校验 **907 项** |
 | 运行时 | dsh 0.4.0-alpha.1（2026-12-24）：`CUA_DRIVER_TRANSPORT=cli node verify-runtime.mjs` **18/18**（EVIDENCE §77）；rc.5 CLI 18/18（§76）；rc.3 默认 MCP 18/18（§68） |
 | 发布前聚合 live | `node evals/release-live.mjs` **81/81**（runtime 18 / features 17 / safety 13 / notepad 33；2026-12-24 alpha.1 复跑 EVIDENCE §77；rc.5 §76；初跑 §75）；旧单入口兼容封装保留 |
 | dsh host 探针 | alpha.1 2026-12-24：restart **12/12**、fork **10/10**、ptc **8/8**、rc3 **13/13**、task **6/6**（EVIDENCE §77）；rc.5 §76；rc.3 记录见 EVIDENCE §63 |
 | 真桌面/安全 | `live-action.e2e.mjs 3` **33/33**；`probe-safety-runtime` **13/13**（2026-12-24 alpha.1 聚合中 notepad 33/33、safety 13/13）；`probe-external-input --rounds 3` **63 PASS / 0 FAIL**（合成输入干扰，EVIDENCE §78） |
 | 聚合/清理 | 单 fixture `closed=true`、精确 HWND/PID；Notepad 残留唯一标题标签按脚本提示人工 Ctrl+W（不按进程名杀）；alpha.1 复跑后按精确 PID 28024 关闭测试 Notepad 并复核 `NO_NOTEPAD` |
-| 打包 | `npm pack --dry-run --json` **136 文件**（无 tests/evals/node_modules；新增 `lib/ptc/warm.js`、`lib/uiaPatterns.js`、`tools/uia-action.ps1` 等） |
+| 打包 | `npm pack --dry-run --json` **137 文件**（无 tests/evals/node_modules；新增 `lib/appIdentity.js`、`lib/ptc/warm.js`、`lib/uiaPatterns.js`、`tools/uia-action.ps1` 等） |
 | oracle | 全量单次 **40/41 PASS + t13 SKIP**（阶段汇总输出 S4 **16/17 PASS + t13 SKIP**）；0 FAIL/ENV/dirty；日志 `evals/verify-runs/2026-12-18T08-41-16`（gitignored，EVIDENCE §75） |
 | 评测参数化/像素 | p01-p03 AC2 **3/3**；t21/t22/a11y01 variants **9/9** |
 | 对比复验（2026-12-24 dsh 0.4.0-alpha.1 复跑，EVIDENCE §79） | 插件 L1 **17/17** PASS（51/51 轮）；官方 **15/17**（WPF `background_click` 已知限制 + `show_activate` 前台环境；`input_gap` 1 次真实输入 ENV）；L2 默认三任务插件 **9/9**、官方 **8/9 + 1 ENV**（form r1 超时；10 分钟复查 1/1 PASS 92.5s；PASS-only wall 1,238.7s→658.7s、token 2,867,262→665,359）；探针加固见 §95 | [EVIDENCE](EVIDENCE.md) §79、[CU-COMPARE](CU-COMPARE.md) §0 |
