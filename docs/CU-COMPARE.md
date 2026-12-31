@@ -90,6 +90,13 @@
 - 脏桌面上真实用户输入是环境噪声：探针已将静默未达成/`USER_ACTIVE` 归为 ENV 或 setup ENV，不冒充 PASS；`show_activate` 官方 0/3 是前台锁环境（ZCode 窗口在前台），`background_click` WPF 0/3 是官方已知限制。
 - 本节数据来自当前未提交工作树（0.9.0 + 0.4 alpha 迁移 + systemInput/PTC/键名改进）；探针加固修改了 `evals/probe-cu-compare.mjs`（未入 npm 包）。未重跑 perf、oracle、官方 API 主路由或 Web PTC 探针。
 
+### 0.6 2027-01-01 dsh 0.4.0-rc.1 L1 n=1 与 PTC 兼容层延迟优化（EVIDENCE §133）
+
+- **L1 n=1（17 用例×双臂）**：首轮 `%TEMP%/cu-compare-l1-n1-2027-01-01.json`，插件 11 PASS + 6 ENV（实时桌面输入不安静，补测 6/6 PASS），官方 11 PASS + 1 KNOWN_LIMITATION（`background_click` WPF `clicks=0`）+ 3 ENV + 2 FAIL；补测后官方 16 PASS + 1 KNOWN_LIMITATION（前台锁下用 `CU_COMPARE_PREFOCUS_FIXTURE=1` 预置自建 fixture 前台，`evals/probe-cu-compare.mjs` 未提交改动；`error_semantics` 同时修正识别 rc.1 `WINDOW_CHANGED: ... no longer available`）。优化前插件有效耗时合计 41,381.7ms vs 官方 n=1 有效 27,450.7ms（不含已知限制行）。
+- **优化（PTC 兼容层，仅 `ptcBridge:on` 真实 driver/Windows；默认配置/投递/策略不变）**：P0-1 解析路径去冗余 `list_apps`（`resolveWindowIdOnly/Target/AppWindowTarget/ShowTarget` 在无身份名单时走 `loadWindowsOnly`；`getApp(pid)` 数值快路径）；P0-2 `waitForInputGap` 不可达立即拒绝；P1-1 sidecar 预热（UIA scroll/text + background helper，`warmNativeUia/warmBackgroundHelper`，PTC `getState` 成功后异步触发）。详见 EVIDENCE §133。
+- **优化后 plugin-only L1 n=1 有效 17/17 PASS、有效耗时合计 17,476.4ms**（15 PASS + 2 ENV 实时桌面输入，安静后补测 `background_text` 2,057.5ms、`system_input` 831.2ms；`cu-compare-l1-n1-plugin-after-opt-2027-01-01.json`、`cu-compare-l1-plugin-after-opt-env-retest-2027-01-01.json`）：`show_activate` 4,552.8→292.5ms、`input_gap` 拒绝 2,038.7→3.9ms、`discovery` `getApp` 1,015–1,561→46.9–139ms、`scroll` 3,704→2,102.1ms、`select_text` 2,130.9→1,085.2ms（首次 UIA TextPattern 业务请求残余 ~0.7–0.9s）；warmcheck 3 轮 `…-opt-2027-01-01.json` / `…-opt2-2027-01-01.json`（opt2 paste 2/3 ENV 因实时输入）。n=1 单机方向性，含运行间波动；`list_apps` driver 1–4s 波动仍在。
+- **L2 n=1（同 rc.1，`opencode-go/deepseek-v4.1-flash`，规则 `opencode go orange`）**：`%TEMP%/cu-compare-l2-n1-{default,complex}-orange-2027-01-01.json`；两臂 6/6 PASS；插件总 wall 321.9s vs 官方 729.8s（−55.9%）、总 token 930,935 vs 2,176,310（−57.2%）、steps 67 vs 92、工具调用 61 vs 86（`screen_observe`33+`computer_do`28 vs `skill`6+`cua_run_code`80）、工具错误 0 vs 4、auto-consent 0 vs 60。`opencode go 6649` 月度额度用尽记为 ENV（`cu-compare-l2-n1-default-rc1-2027-01-01.json`）。未改 L2 默认路径。
+
 
 ## 汇总表（上一轮，2026-12-17，dsh 0.3.0-rc.3）
 

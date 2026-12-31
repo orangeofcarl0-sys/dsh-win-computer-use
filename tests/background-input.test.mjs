@@ -330,6 +330,36 @@ try {
     const gapBusy = await real.waitForInputGap({ inputGapMs: 20 }, { pid: 43, windowId: 201 }, { client: busyClient })
     check('H1f: inputGap 不足 → USER_ACTIVE', gapBusy.ok === false && gapBusy.code === 'USER_ACTIVE',
       JSON.stringify(gapBusy))
+    // 不可达提前拒绝：gap=5000 / deadline≤2000，idle=100 时永远达不到 gap → 立即 USER_ACTIVE
+    const earlyStart = Date.now()
+    const gapImpossible = await real.waitForInputGap({ inputGapMs: 5000 }, { pid: 43, windowId: 201 }, {
+      client: { available: true, probe: async () => ({ ok: true, inputIdleMs: 100 }) },
+    })
+    check('H1g: inputGap 不可达立即拒绝（不空等 deadline）',
+      gapImpossible.ok === false && gapImpossible.code === 'USER_ACTIVE' && gapImpossible.early === true
+        && Date.now() - earlyStart < 500,
+      JSON.stringify({ gapImpossible, elapsedMs: Date.now() - earlyStart }))
+    // 可达场景仍继续等待并成功（idle 随时间上升：100 → 150 → 300 达到 gap=250）
+    let rampStep = 0
+    const ramp = [100, 150, 300]
+    const gapReach = await real.waitForInputGap({ inputGapMs: 250 }, { pid: 43, windowId: 201 }, {
+      client: { available: true, probe: async () => ({ ok: true, inputIdleMs: ramp[Math.min(rampStep++, ramp.length - 1)] }) },
+    })
+    check('H1h: inputGap 可达时继续等待并成功', gapReach.ok === true && gapReach.idleMs === 300, JSON.stringify(gapReach))
+    // client.warm() 只启动 helper 等待 ready，不发送业务命令；随后首个请求复用同一进程
+    const warmBase = requests.length
+    const warmClient = real.createBackgroundInputClient({
+      platform: 'win32', scriptPath: 'fake.ps1', exists: () => true,
+      spawnFn: () => makeChild((req) => ({ ok: true, echo: req.cmd })),
+    })
+    const warmOk = await warmClient.warm()
+    const warmAfter = requests.length
+    const warmShow = await warmClient.showWindow({ hwnd: 200, pid: 42 })
+    check('H1i: client.warm 启动 helper 且不发业务命令',
+      warmOk === true && warmAfter === warmBase && warmShow?.ok === true
+        && requests.length === warmBase + 1 && requests[warmBase]?.cmd === 'show',
+      JSON.stringify({ warmOk, warmBase, warmAfter, total: requests.length }))
+    await warmClient.stop()
     await client.stop()
     check('H2: stop 发送 restore/shutdown', requests.some((x) => x.cmd === 'restore') && requests.some((x) => x.cmd === 'shutdown'))
 

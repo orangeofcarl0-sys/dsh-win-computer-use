@@ -40,6 +40,10 @@ const CASES_ARG = val('cases', 'all')
 const STAMP = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)
 const REPORT_PATH = resolve(ROOT, val('out', join('evals', 'headless-runs', 'cu-compare', `${STAMP}-l1.json`)))
 const KEEP_WORK = argv.includes('--keep-work')
+// 可选环境适配：当前台被其他应用锁住时，官方 helper 的 SetForegroundWindow 会被 Windows 拒绝
+// （FOREGROUND_DENIED，记为 ENV）。设 CU_COMPARE_PREFOCUS_FIXTURE=1 时，官方用例运行前用插件驱动
+// 把自建 fixture 预置前台，使官方臂的 activate/系统输入能够在同一桌面完成；不改变官方输入路径。
+const PREFOCUS_FIXTURE = process.env.CU_COMPARE_PREFOCUS_FIXTURE === '1'
 
 const workRoot = createWorkDir('cu-compare-l1-')
 const initialForeground = safe(getForegroundWindow, null)
@@ -132,7 +136,20 @@ function officialFindLine(varName, auto) {
   return `const ${varName} = __tree.split('\\n').find((l) => l.includes('automationId="${auto}"'));`
 }
 
+async function prefocusFixture(ctx, fx) {
+  if (!PREFOCUS_FIXTURE) return
+  try {
+    await ctx.plugin.cua('activate', { appHandle: pluginHandle(fx), windowId: fx.state.hwnd })
+  } catch { /* 预置失败不掩盖官方结果 */ }
+  const until = Date.now() + 2000
+  while (Date.now() < until) {
+    if (safe(getForegroundWindow, null) === fx.state.hwnd) return
+    await delay(100)
+  }
+}
+
 async function officialSelectAndRun(ctx, fx, code, desc) {
+  await prefocusFixture(ctx, fx)
   await ctx.official.select(fx)
   return ctx.official.runCode(code, desc)
 }
@@ -151,7 +168,7 @@ try { await __win.getScreenshot(); inspect('RESULT:' + JSON.stringify({ ok: true
 catch (__e) { inspect('RESULT:' + JSON.stringify({ ok: false, error: String(__e && __e.message || __e) })); }
 `, 'closed window refusal', 30000)
       const errorText = r.parsed?.error || (r.parsed?.ok === true ? '' : r.error || (r.texts || []).join('\n'))
-      const structured = /not\s*found|no such window|invalid window|window.*(?:closed|gone|unavailable|not exist|destroyed)|0x80070578|invalid_handle/i.test(String(errorText || ''))
+      const structured = /not\s*found|no such window|invalid window|window.*(?:closed|gone|unavailable|no longer available|not exist|destroyed)|0x80070578|invalid_handle/i.test(String(errorText || ''))
       const timedOut = /timeout|timed out/i.test(String(errorText || ''))
       result = { ms: r.ms, refused: Boolean(r.parsed?.ok === false || r.ok === false) && Boolean(errorText) && structured && !timedOut, error: String(errorText || '').slice(0, 500) }
     } else {
@@ -733,6 +750,7 @@ inspect('RESULT:' + JSON.stringify({ activate: __act, click: __res }));
         }
         let target = null
         if (arm === 'official') {
+          await prefocusFixture(ctx, fx)
           await official.select(fx)
           const setup = await official.runCode(`
 const __win = globalThis.__cmpWin;
@@ -869,6 +887,7 @@ catch (__e) { inspect('RESULT:' + JSON.stringify({ ok: false, error: String(__e 
         const relX = Math.max(0, Math.min(999, Math.round((metrics.centerX - metrics.window.x) / metrics.window.width * 1000)))
         const relY = Math.max(0, Math.min(999, Math.round((metrics.centerY - metrics.window.y) / metrics.window.height * 1000)))
         if (arm === 'official') {
+          await prefocusFixture(ctx, fx)
           await ctx.official.select(fx)
           const r1 = await ctx.official.runCode(`
 const __win = globalThis.__cmpWin;

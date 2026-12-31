@@ -437,10 +437,10 @@ function errorCode(result) {
   globalThis.__ptcCalls = []
   const typed = await cuaCall(sEmpty, 'typeText', { appHandle: 'pid:4242', windowId: 77, text: 'hi' })
   const tools2 = globalThis.__ptcCalls.map((c) => c.tool)
-  check('C20 无快照 typeText 预取不重复 list_windows',
+  check('C20 无快照 typeText 预取不重复 list_windows（不调用 list_apps）',
     typed.dispatched === true
       && tools2.filter((t) => t === 'list_windows').length === 1
-      && tools2.filter((t) => t === 'list_apps').length === 1,
+      && tools2.filter((t) => t === 'list_apps').length === 0,
     JSON.stringify(tools2))
 
   // 快照直通：显式 windowId + 新鲜快照时不再重复 list_apps/list_windows
@@ -506,11 +506,61 @@ function errorCode(result) {
   globalThis.__ptcCalls = []
   const typed = await cuaCall(s5, 'typeText', { appHandle: 'pid:4242', windowId: 77, text: 'x' })
   const tools5 = globalThis.__ptcCalls.map((c) => c.tool)
-  check('C25 坐标动作 list_apps/list_windows 各一次（请求内共享）',
+  check('C25 坐标动作只走 list_windows（不调用 list_apps；请求内共享）',
     typed.dispatched === true
       && tools5.filter((t) => t === 'list_windows').length === 1
-      && tools5.filter((t) => t === 'list_apps').length === 1,
+      && tools5.filter((t) => t === 'list_apps').length === 0,
     JSON.stringify(tools5))
+
+  // 无快照 show/activate 只读 list_windows（原先各触发一次 list_apps）
+  const s6 = session({ ptcBridge: 'on' })
+  globalThis.__ptcCalls = []
+  const shown6 = await cuaCall(s6, 'show', { appHandle: 'pid:4242', windowId: 77 })
+  const toolsShow = globalThis.__ptcCalls.map((c) => c.tool)
+  check('C26 无快照 show 只走 list_windows（不调用 list_apps）',
+    shown6.dispatched === true
+      && toolsShow.filter((t) => t === 'list_windows').length === 1
+      && toolsShow.filter((t) => t === 'list_apps').length === 0,
+    JSON.stringify(toolsShow))
+  globalThis.__ptcCalls = []
+  const act6 = await cuaCall(s6, 'activate', { appHandle: 'pid:4242', windowId: 77 })
+  const toolsAct = globalThis.__ptcCalls.map((c) => c.tool)
+  check('C26b 无快照 activate 只走 list_windows（不调用 list_apps）',
+    act6.dispatched === true
+      && toolsAct.filter((t) => t === 'list_windows').length === 1
+      && toolsAct.filter((t) => t === 'list_apps').length === 0,
+    JSON.stringify(toolsAct))
+
+  // 身份名单（path:/aumid:/exe）仍补全 bundle/launch 身份，不被快路径误拒
+  const s7 = session({
+    ptcBridge: 'on',
+    autonomy: { mode: 'auto', blockedApps: ['path:C:\\Tool\\tool.exe'] },
+  })
+  globalThis.__ptcCalls = []
+  const shown7 = await cuaCall(s7, 'show', { appHandle: 'pid:4242', windowId: 77 })
+  const toolsPolicy = globalThis.__ptcCalls.map((c) => c.tool)
+  check('C27 身份名单策略下 show 仍补身份（list_apps 1 且不被误拒）',
+    shown7.dispatched === true
+      && toolsPolicy.filter((t) => t === 'list_apps').length === 1
+      && toolsPolicy.filter((t) => t === 'list_windows').length === 1,
+    JSON.stringify(toolsPolicy))
+
+  // getApp(pid) 数值 selector 快路径：窗口行足够，不调用 list_apps；非数值 selector 保持原路径
+  const s8 = session({ ptcBridge: 'on' })
+  globalThis.__ptcCalls = []
+  const byPidFast = await cuaCall(s8, 'getApp', { selector: '4242' })
+  const toolsPid = globalThis.__ptcCalls.map((c) => c.tool)
+  check('C28 getApp(pid) 窗口行快路径不调用 list_apps',
+    byPidFast.appHandle === 'pid:4242' && byPidFast.name === 'Notepad'
+      && toolsPid.filter((t) => t === 'list_windows').length === 1
+      && toolsPid.filter((t) => t === 'list_apps').length === 0,
+    JSON.stringify({ byPidFast, toolsPid }))
+  globalThis.__ptcCalls = []
+  const byName8 = await cuaCall(s8, 'getApp', { selector: 'Notepad' })
+  const toolsName = globalThis.__ptcCalls.map((c) => c.tool)
+  check('C28b getApp(name) 仍走 list_apps 解析',
+    byName8.appHandle === 'pid:4242' && toolsName.filter((t) => t === 'list_apps').length === 1,
+    JSON.stringify(toolsName))
 }
 
 // ── C1b. setValue 后 showDiff 必须看到变化（内部回读不消费基线）──────
@@ -1644,6 +1694,27 @@ function errorCode(result) {
   check('K2b 复用同一 helper 进程（不重复 spawn）', ok2.ok === true && spawned.length === 1
     && captured.child.requests.length === 2 && captured.child.requests[1].deltaY === 3,
   `spawns=${spawned.length} reqs=${captured.child.requests.length}`)
+
+  const warmSpawned = []
+  const warmRunner = native.createScrollRunner({
+    platform: 'win32', scriptPath: 'fake-uia-warm.ps1', exists: () => true,
+    minTimeoutMs: 1, readyTimeoutMs: 60,
+    spawnFn: () => {
+      const c = fakeChild({ respond: (req) => ({ ok: true, code: 'ok', scrolled: 1, echo: req }) })
+      warmSpawned.push(c)
+      return c
+    },
+  })
+  const warmReady = await warmRunner.warm()
+  const warmBeforeReq = warmSpawned[0]?.requests.length
+  const warmFirst = await warmRunner(args)
+  check('K2c warm 只启动 sidecar 不发业务请求，随后首个请求复用同一进程',
+    warmReady === true && warmSpawned.length === 1 && warmBeforeReq === 0
+      && warmFirst.ok === true && warmSpawned[0].requests.length === 1
+      && warmSpawned[0].requests[0].deltaY === -2
+      && typeof native.warmNativeUia === 'function',
+    JSON.stringify({ warmReady, spawns: warmSpawned.length, warmBeforeReq, reqs: warmSpawned[0]?.requests.length }))
+  warmRunner.stop?.()
 
   const bad = native.createScrollRunner({
     platform: 'win32', scriptPath: 'x.ps1', exists: () => true, minTimeoutMs: 1, readyTimeoutMs: 60,

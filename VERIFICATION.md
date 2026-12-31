@@ -535,6 +535,17 @@
 | 修复 6：combo02 simple 题面 | ✅ simple 提示补充下载→打开 CSV 复制 A1:D6→粘贴 sales.xlsx→A1:D6 插柱状图→标题 S4 Sales→另存 `{task_dir}\out\sales.xlsx` 的具体路径与高效步骤；cleanup 调整为先关 Excel 再删下载 CSV | 10min 基线仍超时（88 步，模型卡在图表标题编辑）；40min 复跑 **PASS clean**（66 步、8.3min）；另修复隔离 profile 插件副本缺 `lib/engine.js`（重建为当前工作树 junction 后复跑，详见 EVIDENCE §132） |
 | 验证 | ✅ `node tests/run-suites.mjs --concurrency 4` **44/44（1568 项）**；`npm run check` 通过（语法 128/128、docs 16、tasks 907、gate manifest 16）；pack 135 文件 | 未 commit/push；本轮仅复跑与文档更新，无代码改动；10min 基线与 40min 复跑记录均如实保留 |
 
+### 1.43 2027-01-01 dsh 0.4.0-rc.1 L1 n=1 对比与 PTC 兼容层延迟优化（EVIDENCE §133）
+
+| 项 | 结果 | 说明 |
+|---|---|---|
+| P0-1 PTC 解析去冗余 `list_apps` | ✅ `resolveWindowIdOnly`/`resolveWindowTarget`/`resolveAppWindowTarget`/`resolveShowTarget` 在无身份名单时走 `loadWindowsOnly`；`getApp(pid)` 数值快路径；身份名单/缺名回退保留策略语义 | `lib/ptc/tool-core.js`、`lib/ptc/tool-app.js`；`tests/ptc.test.mjs` C20/C25 更新为 `list_apps=0`，新增 C26/C26b/C27/C28/C28b（+6）；`discovery` 的 `getApp` 步骤 1,015–1,561ms → 46.9–139ms；`show_activate` 4,552.8ms → 292.5ms（全量） |
+| P0-2 `waitForInputGap` 不可达早退 | ✅ 每轮 probe 后若 `idleMs + remaining < gapMs` 立即返回 `USER_ACTIVE`（`early:true`，判定结果不变）；`tests/background-input.test.mjs` 新增 H1g/H1h/H1i（+3）、`tests/input-ownership.selftest.mjs` 加确定性断言 | `lib/backgroundInput.js`；`input_gap` 拒绝 2,038.7ms → 3.9ms（warmcheck 3.5–15.7ms） |
+| P1-1 PTC sidecar 预热 | ✅ `runner.warm()`/`warmNativeUia()`、background client `warm()`/`warmBackgroundHelper()`、`lib/ptc/warm.js` `warmPtcSidecars()`；仅 win32 + `isRealDriverTransport()`；**在 PTC `getState` 成功后异步触发**（首次 dispatch 触发会与首个 `list_apps` 争抢 CPU，已改）；`tests/ptc.test.mjs` 新增 K2c | `select_text` 首次 2,130.9ms → 1,085.2ms（warmcheck r1 1,328–1,425ms；热态 334–519ms；首次 UIA TextPattern 业务请求仍有 ~0.7–0.9s 残余，未达 ≤0.7s 目标）；`scroll` 首次 3,704ms → 2,102.1ms（热态 1,376–1,948ms） |
+| 离线验证 | ✅ `node tests/run-suites.mjs --concurrency 4` **44/44（1577 项）**；`node tests/input-ownership.selftest.mjs` PASS；`npm run check` 通过（语法 129/129、docs 16、tasks 907、gate manifest 16）；pack 136 文件 | 新增 9 项断言（ptc +6、background-input +3）；`tests/docs.facts.json` offlineChecks 1568→1577、lastVerified 2027-01-01，docs/TESTING、docs/store-evidence、VERIFICATION 同步；EVIDENCE §133 |
+| 优化后 L1 n=1 | ✅ 有效 **17 项全部 PASS**；有效耗时合计 **17,476.4ms**（优化前 41,381.7ms，−57.8%，含运行间波动） | 全量 `cu-compare-l1-n1-plugin-after-opt-2027-01-01.json` 15 PASS + 2 ENV（实时桌面输入），补测 `cu-compare-l1-plugin-after-opt-env-retest-2027-01-01.json`：background_text 2,057.5ms / system_input 831.2ms；warmcheck：`cu-compare-l1-plugin-warmcheck-after-opt-2027-01-01.json` 与 `…-opt2-2027-01-01.json`（21 fixture 全关；opt2 paste 2/3 ENV 因实时桌面输入，不计 PASS） |
+| 边界 | 未重跑官方 L1 全量/官方 L2/L2 新配置；`list_apps` driver 1–4s 波动仍在；sidecar 预热仅 PTC 桥接（`ptcBridge:on`）真实 driver/Windows；默认配置/投递语义/策略未改；未 commit/push | 详见 EVIDENCE §133；官方/插件 n=1 有效值为跨轮补测合并，部分 ENV 为真实桌面输入 |
+
 ## 2. 当前验证矩阵（功能与契约）
 
 | 验证面 | 当前结果 | 平台 | 证据 |
@@ -709,7 +720,7 @@ node evals/probe-ptc-live.mjs --case inputgap
 判据：
 
 - `npm test` 退出码 0，且最后每套都打印“全部通过”；总数 **1565**（44 套；2026-12-30 当前工作树；新增 uia-patterns 13 项 + preemption-policy 13 项；2026-12-29 为 1537/42 套；含 fastMode contracts +5；2026-12-24 为 1507，systemInput/PTC/键名 +64，较 alpha 迁移 1443；历史 1440/1273/1240 保持历史口径；各套断言数见 [docs/TESTING.md](docs/TESTING.md) §3.1；EVIDENCE §78）。
-- `npm run check` 退出码 0：语法 **128/128** JS（含 6 个 evals 发布聚合 JS、keyChord/systemInput、uiaPatterns 与外部输入探针）+ 2 bash `-n` + `docs:check` 16 项 + tasks 校验 **907 项**（S1-S4 阶段、脚本、AC2、variant、coverage 引用）。
+- `npm run check` 退出码 0：语法 **129/129** JS（含 6 个 evals 发布聚合 JS、keyChord/systemInput、uiaPatterns、ptc/warm 与外部输入探针）+ 2 bash `-n` + `docs:check` 16 项 + tasks 校验 **907 项**（S1-S4 阶段、脚本、AC2、variant、coverage 引用）。
 - `release-live` 输出 **85/85 通过**（runtime 18、features 17、safety 14、notepad 36；2026-12-29 工作树，EVIDENCE §117；历史 81/81 为旧 safety 13/notepad 33）；共享 fixture 按精确 HWND/PID/UIA 指纹清理并复核 forced/residual；notepad 残留标签按脚本报告人工关闭。
 - `verify-runtime` 输出 `结果：18/18 通过`；默认 MCP 与 `CUA_DRIVER_TRANSPORT=cli` 都必须通过。
 - `live-action` 输出 **33/33**（会打开临时记事本窗口；按精确 HWND 清理，不按进程名杀，残留需如实报告）。
@@ -717,7 +728,7 @@ node evals/probe-ptc-live.mjs --case inputgap
 - `verify-oracles` 全量 **40/41 PASS + t13 SKIP**，输出 `阶段汇总` 中 S4 为 **16/17 PASS + t13 SKIP**；SKIP 不是 PASS，dirty/ENV 不计入 pass。若桌面有用户 Notepad 运行，默认门禁会因 TabState 保护拒绝备份（exit 2）；不要关闭用户窗口，保存后重跑。`--isolation dirty` 的替代结果用于定位，不冒充默认/全量门禁通过（§1.1、EVIDENCE §59）。
 - 对比/性能探针：2026-12-17 dsh 0.3.0-rc.3 复跑插件 L1 17/17（51/51 轮）、官方 15/17（WPF `background_click` 已知限制 + `show_activate` 环境）；L2 默认三任务两臂均 9/9、无 ENV/timeout，插件 wall/token/steps/calls 更低；复杂综合任务扩展（workflow/formflow/dualwin）两臂各 9/9 PASS，总 wall 1,410.6s→616.4s、总 token 4,333,116→1,786,522、steps 153→122、calls 144→113（EVIDENCE §67）；perf **72/72 PASS**、cleanupFailures=0。详见 [docs/CU-COMPARE.md](docs/CU-COMPARE.md) §2–§5 与 EVIDENCE §66/§67（历史 rc.2 轮次见 §53/§59）。
 - 阶段成员：S1 10 / S2 5 / S3 26 / S4 17（成员合计 58，唯一 41）；`node tests/tasks.check.mjs` 必须通过。
-- `npm pack --dry-run --json` 的文件数与 `tests/docs.facts.json` / [docs/store-evidence.md](docs/store-evidence.md) 一致（当前 **135 文件**）。
+- `npm pack --dry-run --json` 的文件数与 `tests/docs.facts.json` / [docs/store-evidence.md](docs/store-evidence.md) 一致（当前 **136 文件**）。
 - headless 探针的 `status` 返回 `dispatcher` / 2 可见 / 23 隐藏（`expand` 仅在 dsh 0.3 上显式设 `surfaceMode: expand` 并核对；0.2.2 会显示降级提示）。
 - 若 `verify-oracles` 的 PowerShell 报 `Add-Type` 找不到 `C:\Windows\TEMP\*.cs`，先设 `TEMP`/`TMP` 到 `%LOCALAPPDATA%\Temp`。
 

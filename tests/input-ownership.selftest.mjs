@@ -50,6 +50,19 @@ check('auto escalation allowed when target already foreground and no external ac
 }
 
 {
+  // 不可达场景：gap=5000 / deadline=2000 / idle=100 → 立即 USER_ACTIVE，不进入 sleep
+  let nowMs = 1000
+  let sleeps = 0
+  const r = await waitForInputGap({ inputGapMs: 5000 }, { pid: 1, windowId: 2 }, {
+    client: { available: true, probe: async () => ({ ok: true, inputIdleMs: 100 }) },
+    now: () => nowMs,
+    sleep: async (ms) => { sleeps++; nowMs += ms },
+  })
+  check('inputGap impossible-to-reach rejects immediately USER_ACTIVE',
+    r.ok === false && r.code === 'USER_ACTIVE' && r.early === true && sleeps === 0 && nowMs === 1000, JSON.stringify({ r, sleeps }))
+}
+
+{
   let spawned = 0
   let started = 0
   const tr = createTransport({ bin: 'noop', spawnImpl: () => { spawned++; throw new Error('spawn should not be called') }, timeoutMs: 100 })

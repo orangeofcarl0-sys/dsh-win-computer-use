@@ -22,7 +22,7 @@
 | 层 | 阶段 | 命令 | 规模/最近结果 | 能抓住什么 |
 |---|---|---|---|---|
 | 语法/安装脚本/文档一致性 | S1 | `npm run check` | 127 JS（含 `lib/driver/`、`lib/lifecycle.js`、`request-scope.js`、`lib/keyChord.js`、`lib/systemInput.js`、外部输入探针、eval runner、`tasks.check` 与探针入口）+ `bash -n install.sh uninstall.sh` + `docs:check` 16 项 + tasks 校验 907 项 | 语法错误、Windows glob 失效、安装/卸载脚本语法、文档/工具/配置/错误码/链接/计数/标题漂移、评测元数据漂移 |
-| 离线单元/契约 | S1 | `npm test` | 44 套 / **1568** 项检查（2026-12-30 工作树；新增 `uia-patterns` 13、`preemption-policy` 13、posture S4 密码焦点回归 3 项；2026-12-28 为 42 套/1537 项；更早 1507/1443/1440 保持历史口径） | 守卫、快照、schema、投递链、配置接线、自治策略/审批超时、dispatcher、`expand` 动态展开面、边界、坐标一致性、观察值/差分、query 只读、元素点击 TTL、from_zoom、modifier/私有拖拽、capture-only、回执真实性、输入安全锁存/清理语义、eval 安全、驱动归一化/传输、原生对话框/菜单/按钮、实验后台输入、sidecar 生命周期 |
+| 离线单元/契约 | S1 | `npm test` | 44 套 / **1577** 项检查（2027-01-01 工作树；新增 ptc +6：C26/C26b/C27/C28/C28b/K2c，background-input +3：H1g/H1h/H1i；2026-12-30 为 1568/44 套、含 `uia-patterns` 13、`preemption-policy` 13、posture 3；2026-12-28 为 42 套/1537 项；更早 1507/1443/1440 保持历史口径） | 守卫、快照、schema、投递链、配置接线、自治策略/审批超时、dispatcher、`expand` 动态展开面、边界、坐标一致性、观察值/差分、query 只读、元素点击 TTL、from_zoom、modifier/私有拖拽、capture-only、回执真实性、输入安全锁存/清理语义、eval 安全、驱动归一化/传输、原生对话框/菜单/按钮、实验后台输入、sidecar 生命周期 |
 | 运行时（真驱动） | S1 | `node verify-runtime.mjs` | 18 项；2026-12-24 alpha.1：CLI **18/18**（EVIDENCE §77）；2026-12-16 rc.3：CLI **18/18**；默认 MCP 2026-12-17 补跑 **18/18**（此前 DOSBox 窗口 12/18 ENV 已关闭，EVIDENCE §68）；2026-12-24 rc.5：CLI **18/18**（EVIDENCE §76） | 引擎契约、真实截图/图片块、dispatcher 路由、坐标一致、native 快照 id |
 | 真桌面动作闭环 | S1 | `node tests/live-action.e2e.mjs 3` | **33/33**（2026-12-16 C28 后复跑，EVIDENCE §64；前序 §63/§54/§57） | 真实输入/焦点/窗口选择/剪贴板/独立 UIA 回读/验证/等待 |
 | 新特性真机探针 | S1 | `node evals/probe-features-live.mjs` | **17/17 PASS**（2026-12-17 工作树，EVIDENCE §71；自建 WinForms fixture + owned popup，精确 HWND/PID 清理） | OCR/SoM 标注/`verify_region`/`region_changed`/`visual_expect`/`computer_popup`/`computer_batch`/`observe_after`/`expect_effect` 与默认 off 拒绝 |
@@ -128,7 +128,7 @@
 
 ### 3.1 套件清单
 
-> 套件按 `package.json` 的 `npm test` 顺序串联；断言数取自 2026-12-30 工作树实际输出，合计 **1568**（44 套；新增 `uia-patterns` 13 项 + `preemption-policy` 13 项 + posture 3 项；2026-12-29 为 1537/42 套；较 2026-12-24 的 1507 新增 contracts fastMode B7–B11 共 5 项；2026-12-24 较 2026-12-18 基线 1440 新增 task T11 alpha 最终文本解析 3 项、systemInput/严格失败/PTC normalized/键名规范化 64 项：`system-input` 23、`policy` +15、`ptc` +19、`config.plumbing` +3、`key.xaml` +4；历史 1440 含缺陷修复 trajectory +4、contracts +7、batch +22、visual-enhance +15、ptc +1，共 +49，及能力—应用面新增 `capability-catalog` 10、`dispatcher` +6、`contracts` +1）。新增/删除断言后以实际输出为准，并同步 `tests/docs.facts.json`。
+> 套件按 `package.json` 的 `npm test` 顺序串联；断言数取自 2026-12-30 工作树实际输出，合计 **1577**（44 套；2027-01-01 新增 ptc +6：C26/C26b/C27/C28/C28b/K2c 与 background-input +3：H1g/H1h/H1i；2026-12-30 为 1568，新增 `uia-patterns` 13 项 + `preemption-policy` 13 项 + posture 3 项；2026-12-29 为 1537/42 套；较 2026-12-24 的 1507 新增 contracts fastMode B7–B11 共 5 项；2026-12-24 较 2026-12-18 基线 1440 新增 task T11 alpha 最终文本解析 3 项、systemInput/严格失败/PTC normalized/键名规范化 64 项：`system-input` 23、`policy` +15、`ptc` +19、`config.plumbing` +3、`key.xaml` +4；历史 1440 含缺陷修复 trajectory +4、contracts +7、batch +22、visual-enhance +15、ptc +1，共 +49，及能力—应用面新增 `capability-catalog` 10、`dispatcher` +6、`contracts` +1）。新增/删除断言后以实际输出为准，并同步 `tests/docs.facts.json`。
 
 | 套件 | 断言 | 主要覆盖 |
 |---|---:|---|
@@ -456,14 +456,14 @@ node evals/headless-run.mjs --tasks t15 --repeats 5 --timeout-min 20 --patch eva
 | 项 | 当前值 |
 |---|---|
 | 工具/配置 | 25 个工具（dispatcher 2 可见 / 23 隐藏；hybrid 7 可见 / 18 隐藏）；39 个 Config 键（含 opt-in `fastMode`） |
-| 离线 | `npm test` **44 套 / 1568 项 / 0 失败**（2026-12-30 当前工作树；新增 `uia-patterns` 13 项 + `preemption-policy` 13 项 + posture 3 项；2026-12-28 为 42 套/1537 项；历史 1507/1443/1440） |
-| 检查/语法 | `npm run check` 通过：语法 **128/128** JS + `bash -n` 两脚本 + `docs:check` 16 项 + tasks 校验 **907 项** |
+| 离线 | `npm test` **44 套 / 1577 项 / 0 失败**（2027-01-01 当前工作树；新增 ptc +6/C26-28/K2c、background-input +3/H1g-i；2026-12-30 为 1568/44 套；2026-12-28 为 42 套/1537 项；历史 1507/1443/1440） |
+| 检查/语法 | `npm run check` 通过：语法 **129/129** JS + `bash -n` 两脚本 + `docs:check` 16 项 + tasks 校验 **907 项** |
 | 运行时 | dsh 0.4.0-alpha.1（2026-12-24）：`CUA_DRIVER_TRANSPORT=cli node verify-runtime.mjs` **18/18**（EVIDENCE §77）；rc.5 CLI 18/18（§76）；rc.3 默认 MCP 18/18（§68） |
 | 发布前聚合 live | `node evals/release-live.mjs` **81/81**（runtime 18 / features 17 / safety 13 / notepad 33；2026-12-24 alpha.1 复跑 EVIDENCE §77；rc.5 §76；初跑 §75）；旧单入口兼容封装保留 |
 | dsh host 探针 | alpha.1 2026-12-24：restart **12/12**、fork **10/10**、ptc **8/8**、rc3 **13/13**、task **6/6**（EVIDENCE §77）；rc.5 §76；rc.3 记录见 EVIDENCE §63 |
 | 真桌面/安全 | `live-action.e2e.mjs 3` **33/33**；`probe-safety-runtime` **13/13**（2026-12-24 alpha.1 聚合中 notepad 33/33、safety 13/13）；`probe-external-input --rounds 3` **63 PASS / 0 FAIL**（合成输入干扰，EVIDENCE §78） |
 | 聚合/清理 | 单 fixture `closed=true`、精确 HWND/PID；Notepad 残留唯一标题标签按脚本提示人工 Ctrl+W（不按进程名杀）；alpha.1 复跑后按精确 PID 28024 关闭测试 Notepad 并复核 `NO_NOTEPAD` |
-| 打包 | `npm pack --dry-run --json` **135 文件**（无 tests/evals/node_modules；新增 `lib/uiaPatterns.js`、`tools/uia-action.ps1` 等） |
+| 打包 | `npm pack --dry-run --json` **136 文件**（无 tests/evals/node_modules；新增 `lib/ptc/warm.js`、`lib/uiaPatterns.js`、`tools/uia-action.ps1` 等） |
 | oracle | 全量单次 **40/41 PASS + t13 SKIP**（阶段汇总输出 S4 **16/17 PASS + t13 SKIP**）；0 FAIL/ENV/dirty；日志 `evals/verify-runs/2026-12-18T08-41-16`（gitignored，EVIDENCE §75） |
 | 评测参数化/像素 | p01-p03 AC2 **3/3**；t21/t22/a11y01 variants **9/9** |
 | 对比复验（2026-12-24 dsh 0.4.0-alpha.1 复跑，EVIDENCE §79） | 插件 L1 **17/17** PASS（51/51 轮）；官方 **15/17**（WPF `background_click` 已知限制 + `show_activate` 前台环境；`input_gap` 1 次真实输入 ENV）；L2 默认三任务插件 **9/9**、官方 **8/9 + 1 ENV**（form r1 超时；10 分钟复查 1/1 PASS 92.5s；PASS-only wall 1,238.7s→658.7s、token 2,867,262→665,359）；探针加固见 §95 | [EVIDENCE](EVIDENCE.md) §79、[CU-COMPARE](CU-COMPARE.md) §0 |
