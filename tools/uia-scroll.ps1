@@ -461,6 +461,35 @@ function Invoke-Request($req) {
     }
   }
 }
+function Invoke-Warm {
+  # Read-only UIA warm-up: touch root/FromPoint/TreeWalker/ScrollPattern so first business request
+  # does not pay PowerShell/.NET/COM cold-start cost. Never targets or modifies any window.
+  try {
+    $root = [System.Windows.Automation.AutomationElement]::RootElement
+    $null = $root.Current.Name
+    $null = $root.Current.ControlType
+    $null = RectJson $root.Current.BoundingRectangle
+    $walker = [System.Windows.Automation.TreeWalker]::ControlViewWalker
+    $child = $null
+    try { $child = $walker.GetFirstChild($root) } catch { }
+    if ($child) { $null = ElInfo $child }
+    try {
+      $pt = New-Object System.Windows.Point -ArgumentList 0, 0
+      $fp = [System.Windows.Automation.AutomationElement]::FromPoint($pt)
+      if ($fp) { $null = ElInfo $fp }
+    } catch { }
+    $obj = $null
+    try { [void]$root.TryGetCurrentPattern([System.Windows.Automation.ScrollPattern]::Pattern, [ref]$obj) } catch { }
+    try {
+      $h = [long]$root.Current.NativeWindowHandle
+      if ($h -ne 0) { $null = [System.Windows.Automation.AutomationElement]::FromHandle([IntPtr]$h) }
+    } catch { }
+    try { $null = SafeInt 1.5 } catch { }
+    return [ordered]@{ ok = $true; code = 'warm' }
+  } catch {
+    return [ordered]@{ ok = $false; code = 'warm_failed'; error = [string]$_.Exception.Message }
+  }
+}
 [Console]::Out.WriteLine('{"ready":true}')
 while ($true) {
   $line = [Console]::In.ReadLine()
@@ -473,6 +502,14 @@ while ($true) {
     continue
   }
   if ($req.cmd -eq 'shutdown') { break }
+  if ($req.cmd -eq 'warm') {
+    $warm = $null
+    try { $warm = Invoke-Warm } catch {
+      $warm = [ordered]@{ ok = $false; code = 'warm_failed'; error = [string]$_.Exception.Message }
+    }
+    [Console]::Out.WriteLine((ConvertTo-Json $warm -Compress -Depth 4))
+    continue
+  }
   $result = $null
   try { $result = Invoke-Request $req } catch {
     if ($script:lastFailure) { $result = $script:lastFailure; $script:lastFailure = $null }

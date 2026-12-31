@@ -1708,13 +1708,51 @@ function errorCode(result) {
   const warmReady = await warmRunner.warm()
   const warmBeforeReq = warmSpawned[0]?.requests.length
   const warmFirst = await warmRunner(args)
-  check('K2c warm 只启动 sidecar 不发业务请求，随后首个请求复用同一进程',
-    warmReady === true && warmSpawned.length === 1 && warmBeforeReq === 0
-      && warmFirst.ok === true && warmSpawned[0].requests.length === 1
-      && warmSpawned[0].requests[0].deltaY === -2
+  check('K2c warm 只发送只读 warm 命令并启动 sidecar，首个业务请求复用同一进程',
+    warmReady === true && warmSpawned.length === 1 && warmBeforeReq === 1
+      && warmSpawned[0].requests[0].cmd === 'warm'
+      && warmFirst.ok === true && warmSpawned[0].requests.length === 2
+      && warmSpawned[0].requests[1].deltaY === -2
       && typeof native.warmNativeUia === 'function',
-    JSON.stringify({ warmReady, spawns: warmSpawned.length, warmBeforeReq, reqs: warmSpawned[0]?.requests.length }))
+    JSON.stringify({ warmReady, spawns: warmSpawned.length, warmBeforeReq, reqs: warmSpawned[0]?.requests.map((r) => r.cmd || 'scroll') }))
   warmRunner.stop?.()
+
+  // K2d 预热跨代取消：ensureReady 期间 stop/apply/dispose 代次变化后，不再向 sidecar 发送 warm 请求
+  const raceSpawned = []
+  const raceRunner = native.createScrollRunner({
+    platform: 'win32', scriptPath: 'fake-uia-warm-race.ps1', exists: () => true,
+    minTimeoutMs: 1, readyTimeoutMs: 200,
+    spawnFn: () => {
+      const c = new EventEmitter()
+      c.stdout = new EventEmitter()
+      c.stderr = new EventEmitter()
+      c.stdout.setEncoding = () => {}
+      c.stderr.setEncoding = () => {}
+      c.requests = []
+      c.killed = false
+      c.stdin = {
+        write(line) {
+          let req = null
+          try { req = JSON.parse(line) } catch { return }
+          if (req) c.requests.push(req)
+        },
+        end() {},
+      }
+      c.kill = () => { c.killed = true }
+      raceSpawned.push(c)
+      setTimeout(() => c.stdout.emit('data', '{"ready":true}\n'), 30)
+      return c
+    },
+  })
+  const runtimeMod = await import(new URL('../lib/runtimeState.js', import.meta.url).href)
+  runtimeMod.bumpSessionGeneration('test warm race')
+  const raceWarm = raceRunner.warm()
+  runtimeMod.bumpSessionGeneration('test warm race stop')
+  const raceRes = await raceWarm
+  check('K2d warm 跨代取消：ensureReady 期间代次变化后不发送 warm 请求',
+    raceRes === false && raceSpawned.length === 1 && raceSpawned[0].requests.length === 0,
+    JSON.stringify({ raceRes, spawns: raceSpawned.length, reqs: raceSpawned[0]?.requests }))
+  raceRunner.stop?.()
 
   const bad = native.createScrollRunner({
     platform: 'win32', scriptPath: 'x.ps1', exists: () => true, minTimeoutMs: 1, readyTimeoutMs: 60,

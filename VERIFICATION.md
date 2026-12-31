@@ -546,6 +546,15 @@
 | 优化后 L1 n=1 | ✅ 有效 **17 项全部 PASS**；有效耗时合计 **17,476.4ms**（优化前 41,381.7ms，−57.8%，含运行间波动） | 全量 `cu-compare-l1-n1-plugin-after-opt-2027-01-01.json` 15 PASS + 2 ENV（实时桌面输入），补测 `cu-compare-l1-plugin-after-opt-env-retest-2027-01-01.json`：background_text 2,057.5ms / system_input 831.2ms；warmcheck：`cu-compare-l1-plugin-warmcheck-after-opt-2027-01-01.json` 与 `…-opt2-2027-01-01.json`（21 fixture 全关；opt2 paste 2/3 ENV 因实时桌面输入，不计 PASS） |
 | 边界 | 未重跑官方 L1 全量/官方 L2/L2 新配置；`list_apps` driver 1–4s 波动仍在；sidecar 预热仅 PTC 桥接（`ptcBridge:on`）真实 driver/Windows；默认配置/投递语义/策略未改；未 commit/push | 详见 EVIDENCE §133；官方/插件 n=1 有效值为跨轮补测合并，部分 ENV 为真实桌面输入 |
 
+### 1.44 2027-01-01 P1 残余：UIA sidecar 只读 `warm` 命令（EVIDENCE §134）
+
+| 项 | 结果 | 说明 |
+|---|---|---|
+| 实现 | ✅ `tools/uia-text.ps1`、`tools/uia-scroll.ps1` 增加只读 `Invoke-Warm` 与 `{"cmd":"warm"}` 处理（RootElement/FromPoint(0,0)/TreeWalker/TryGetCurrentPattern/FromHandle 预热，不触碰目标窗口）；`lib/ptc/native.js` `runner.warm` = `ensureReady()` + `sidecar.request({cmd:'warm'},4000)`；`warmNativeUia()` 仅在 sidecar 未运行时触发；**Runtime 管理**：`warm.js` 跨 await 校验 `currentGeneration()`，`runner.warm` 在 ensureReady 后再次校验代次，stop/resume/apply/dispose 后放弃预热且不发请求 | `tests/ptc.test.mjs` K2c 更新（先发 `cmd:"warm"`、首个业务请求复用同一 sidecar）；新增 K2d（ensureReady 期间 bump 代次 → warm=false、spawn 1 次但 0 请求）；离线 **44 套/1578 项**；PowerShell Parser 0 错误 |
+| 受控实测 | ✅ `selectText` 首次 744.2ms（第 2 次 302.9ms；warm 前首次 1,171ms/1,085ms，省 ~0.34–0.43s）；`scroll` 首次 5 小步 892.9ms（第 2 次 3 小步 301.6ms；warm 前 1,511ms，省 ~0.6s）；真实 warm 返回 true（~1.65s 含启动/Add-Type/只读 warm） | 自建 WPF fixture，`%TEMP%/dsh-eval-uia-warm2.mjs`，fixture 已关闭；仅在 PTC 桥接真实 driver/Windows 生效 |
+| 全量复跑 | ⚠️ `cu-compare-l1-n1-plugin-warmcmd2-2027-01-01.json`：`select_text` 878.2ms（预热前 1,085.2ms）、`scroll` 1,972.2ms（预热前 2,102.1ms）、`show_activate` 483ms；13 项 PASS，`background_click` 因 driver `list_windows timeout after 30000ms` FAIL（单独重测 `cu-compare-l1-plugin-bgclick-retest-2027-01-01.json` PASS 695.7ms，瞬时驱动超时）；另一轮 `…warmcmd-2027-01-01.json` 受用户活动/窗口遮挡污染（background_text ENV、select_text point belongs to another top-level window） | 两次全量均受环境噪声影响，不作聚合口径；18/21 fixture 均 `closed=true forced=0`；未 commit/push |
+| 离线验证 | ✅ `node tests/run-suites.mjs --concurrency 4` **44/44（1578 项）**；`node tests/ptc.test.mjs`、`node tests/background-input.test.mjs` 通过；`npm run check` 通过（语法 129/129、docs 16、tasks 907、gate manifest 16） | EVIDENCE §134；offlineChecks 1577→1578（新增 K2d），包文件数不变 136 |
+
 ## 2. 当前验证矩阵（功能与契约）
 
 | 验证面 | 当前结果 | 平台 | 证据 |
