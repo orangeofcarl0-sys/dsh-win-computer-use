@@ -2,7 +2,7 @@
 
 > 目的：提供 DSH STORE 审查所需的一次性 profile 安装、启动、卸载证据、权限面与可复现步骤。
 > 读者：DSH STORE 审查者、部署维护者、安全审查者。
-> 状态：当前参考｜最后核对 2027-01-01（当前 main 版本 **0.10.0** 正式版发布准备，对应 dsh 0.4.0-rc.1；当前离线基线 **45 套 / 1589 项**、语法 **130/130**、pack **137 文件**，见 §2；全量对比 n=1/n=3 见 [docs/EVIDENCE §136](EVIDENCE.md)，发布门禁/记录见 §137；历史记录：包名 `dsh-win-computer-use`；上一正式版 `0.9.0`（tag `v0.9.0`）；历史 dev 预发布 `0.10.0-dev.0`（tag `v0.10.0-dev.0`，npm dist-tag `dev`，对应 dsh `0.4.0-alpha.1`）；2026-12-29 输入所有权根治后 `release-live` **85/85**（runtime 18/18、features 17/17、safety 14/14、notepad 36/36）与 `verify-runtime` 18/18 见 EVIDENCE §117；框架/Runtime/Pipeline 复审见 [docs/STRUCTURE-REVIEW §14](STRUCTURE-REVIEW.md) 与 EVIDENCE §135）。
+> 状态：当前参考｜最后核对 2027-01-01（当前 main 版本 **0.10.0** 正式版已发布（v0.10.0），对应 dsh 0.4.0-rc.1；当前离线基线 **45 套 / 1589 项**、语法 **130/130**、pack **137 文件**，见 §2；全量对比 n=1/n=3 见 [docs/EVIDENCE §136](EVIDENCE.md)，发布门禁/记录见 §137；历史记录：包名 `dsh-win-computer-use`；上一正式版 `0.9.0`（tag `v0.9.0`）；历史 dev 预发布 `0.10.0-dev.0`（tag `v0.10.0-dev.0`，npm dist-tag `dev`，对应 dsh `0.4.0-alpha.1`）；2026-12-29 输入所有权根治后 `release-live` **85/85**（runtime 18/18、features 17/17、safety 14/14、notepad 36/36）与 `verify-runtime` 18/18 见 EVIDENCE §117；框架/Runtime/Pipeline 复审见 [docs/STRUCTURE-REVIEW §14](STRUCTURE-REVIEW.md) 与 EVIDENCE §135）。
 > 相关：[PERMISSIONS](../PERMISSIONS.md) · [VERIFICATION](../VERIFICATION.md) · [INSTALL](INSTALL.md) · [docs/README](README.md) · [docs/EVIDENCE](EVIDENCE.md) · [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md) · [MAINTAINING](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/MAINTAINING.md).
 
 ## 1. 一次性 profile 步骤（在 DSH 宿主执行）

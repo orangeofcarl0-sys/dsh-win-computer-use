@@ -2,7 +2,7 @@
 
 > 目的：记录项目方向、已交付摘要、当前优先级、冻结实验、驱动/评测现状、明确不做与决策记录；作为路线讨论的可追溯入口，而不是承诺清单。
 > 读者：维护者、贡献者、使用者、评测者。
-> 状态：维护｜最后核对 2027-01-01（当前 main 版本 **0.10.0** 正式版发布准备，对应 dsh 0.4.0-rc.1；上一正式版 0.9.0，历史 dev 预发布 0.10.0-dev.0；全量对比 n=1/n=3 见 [EVIDENCE §136](docs/EVIDENCE.md)，发布门禁/记录见 §137；2026-12-27 本机 dsh 升级 **`0.4.0-rc.1`**（官方 CU `0.4.0-rc.1`）完成差异审计、链路核对与基础测试（[EVIDENCE §81](docs/EVIDENCE.md)）；2026-12-24 完成 alpha.1 迁移、官方 CU 0.4 吸收与对比复跑（[EVIDENCE §77–§79](docs/EVIDENCE.md)）；dev 门禁见 [EVIDENCE §80](docs/EVIDENCE.md)；正式版门禁见 [EVIDENCE §69](docs/EVIDENCE.md)；快速模式前期分析、候选预设、阶段 1 测量、opt-in `fastMode` 实现与产品配置复核、0.87 canary 与 F5 混合 DPI 烟测见 [FAST-MODE-PLAN](FAST-MODE-PLAN.md) 与 [EVIDENCE §82–§91](docs/EVIDENCE.md)）。
+> 状态：维护｜最后核对 2027-01-01（当前 main 版本 **0.10.0** 正式版已发布（v0.10.0），对应 dsh 0.4.0-rc.1；上一正式版 0.9.0，历史 dev 预发布 0.10.0-dev.0；全量对比 n=1/n=3 见 [EVIDENCE §136](docs/EVIDENCE.md)，发布门禁/记录见 §137；2026-12-27 本机 dsh 升级 **`0.4.0-rc.1`**（官方 CU `0.4.0-rc.1`）完成差异审计、链路核对与基础测试（[EVIDENCE §81](docs/EVIDENCE.md)）；2026-12-24 完成 alpha.1 迁移、官方 CU 0.4 吸收与对比复跑（[EVIDENCE §77–§79](docs/EVIDENCE.md)）；dev 门禁见 [EVIDENCE §80](docs/EVIDENCE.md)；正式版门禁见 [EVIDENCE §69](docs/EVIDENCE.md)；快速模式前期分析、候选预设、阶段 1 测量、opt-in `fastMode` 实现与产品配置复核、0.87 canary 与 F5 混合 DPI 烟测见 [FAST-MODE-PLAN](FAST-MODE-PLAN.md) 与 [EVIDENCE §82–§91](docs/EVIDENCE.md)）。
 > 相关：[CHANGELOG](CHANGELOG.md) · [docs/EVIDENCE](docs/EVIDENCE.md) · [docs/README](docs/README.md) · [docs/DYNAMIC-SURFACE](docs/DYNAMIC-SURFACE.md) · [docs/STRUCTURE-REVIEW](docs/STRUCTURE-REVIEW.md) · [docs/CU-COMPARE](docs/CU-COMPARE.md) · [VERIFICATION](VERIFICATION.md) · [PUBLISH](PUBLISH.md)。
 
 > 这是个人项目路线图。**触发条件**决定何时解冻；没有触发条件的事项不排期。历史细节见 [CHANGELOG](CHANGELOG.md) 与 [docs/EVIDENCE](docs/EVIDENCE.md)，当前事实以 [VERIFICATION](VERIFICATION.md) 与 `tests/docs.facts.json` 为准。

@@ -2,7 +2,7 @@
 
 > 目的：按“读者要做什么”组织全部文档，并明确每篇文档描述的是**当前实现**、**历史证据**还是**研究分析**。
 > 读者：使用者、集成者、维护者、安全审查者、评测者。
-> 状态：当前索引（最后核对 2027-01-01；当前 main 版本 **0.10.0** 正式版发布准备（上一正式版 0.9.0；历史 dev 预发布 0.10.0-dev.0），对应 dsh **`0.4.0-rc.1`**（官方 CU `0.4.0-rc.1`）；全量对比 n=1/n=3 见 [EVIDENCE §136](EVIDENCE.md)，发布门禁/记录见 §137；快速模式 `fastMode: balanced`（opt-in，默认 off；41 键）与候选预设见 [CONFIGURATION §5.6](CONFIGURATION.md) 与 [FAST-MODE-PLAN](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/FAST-MODE-PLAN.md)，阶段 1 测量与 E1–E3 真实模型记录见 [EVIDENCE §82–§83](EVIDENCE.md)；只读 `--dump-config` 观察到用户 web profile 已安装 `0.10.0-dev.0`，本轮未修改）；2026-12-29 输入所有权根治第一批（精确 `capturedAtUtc` 归属/`preSendGuard`/自动升级不抢前台/helper 与 `inputGap` fail-closed/B0 无 `WM_ACTIVATE`）与测试真值、安全证据、浏览器隔离、UIA 指纹、release-live 85/85 见 [EVIDENCE §111–§117](EVIDENCE.md)、[VERIFICATION §1.29](../VERIFICATION.md) 与 [BACKGROUND-INPUT](BACKGROUND-INPUT.md)；由 `npm run docs:check` 校验关键事实与链接。
+> 状态：当前索引（最后核对 2027-01-01；当前 main 版本 **0.10.0** 正式版已发布（v0.10.0）（上一正式版 0.9.0；历史 dev 预发布 0.10.0-dev.0），对应 dsh **`0.4.0-rc.1`**（官方 CU `0.4.0-rc.1`）；全量对比 n=1/n=3 见 [EVIDENCE §136](EVIDENCE.md)，发布门禁/记录见 §137；快速模式 `fastMode: balanced`（opt-in，默认 off；41 键）与候选预设见 [CONFIGURATION §5.6](CONFIGURATION.md) 与 [FAST-MODE-PLAN](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/FAST-MODE-PLAN.md)，阶段 1 测量与 E1–E3 真实模型记录见 [EVIDENCE §82–§83](EVIDENCE.md)；只读 `--dump-config` 观察到用户 web profile 已安装 `0.10.0-dev.0`，本轮未修改）；2026-12-29 输入所有权根治第一批（精确 `capturedAtUtc` 归属/`preSendGuard`/自动升级不抢前台/helper 与 `inputGap` fail-closed/B0 无 `WM_ACTIVATE`）与测试真值、安全证据、浏览器隔离、UIA 指纹、release-live 85/85 见 [EVIDENCE §111–§117](EVIDENCE.md)、[VERIFICATION §1.29](../VERIFICATION.md) 与 [BACKGROUND-INPUT](BACKGROUND-INPUT.md)；由 `npm run docs:check` 校验关键事实与链接。
 
 ## 1. 先看这里
 

@@ -24,6 +24,11 @@
 - dsh 0.4.0-rc.1 兼容/差异审计、作用链路核对与基础测试（EVIDENCE §81）；cua-driver 0.87.0 升默认与适配层（§93–§105）；测试真值、安全证据与 `release-live` 85/85（§106–§119、§121）。
 - 版本与计数：`package.json` / `package-lock.json` bump `0.10.0-dev.0 → 0.10.0`；顶层配置键 38→41（`fastMode`/`uiaPatterns`/`preemptionPolicy`）；离线 45 套 / 1589 项 / 0 失败、语法 130/130、docs:check 16、tasks 907、pack 137 文件。发布前门禁与 npm 发布记录见 EVIDENCE §137 与 [PUBLISH](PUBLISH.md) §10。
 
+### 发布（正式版，2027-01-01）
+
+- 按用户明确「发布」指示，在合并后完成全量对比（L1 n=1/n=3、L2 6 任务 n=1/n=3，插件侧无阻断问题，EVIDENCE §136）后执行 `gate:release`：首轮 `combo01` simulate 出现瞬时 Office 关闭 ENV（其余 9 步 PASS），单独复测 1/1 PASS 后第二轮 **10/10 PASS**（check 语法 130/130 + docs 16 + tasks 907、离线 45 套/1589 项、release-live 85/85、CLI runtime 18/18、全量 oracle 40/41 + t13 SKIP、perf 72/72、pack 137；EVIDENCE §137）。
+- 发布方式：版本准备提交 `5702da5`，注解 tag `v0.10.0`，`git push origin main` + `v0.10.0`，`npm publish --access public` 发布 `dsh-win-computer-use@0.10.0`（137 文件，latest）；web profile 仍为 `0.10.0-dev.0` 未切换（未重启用户 harness），部署命令见 PUBLISH §6。历史 dev 预发布 `v0.10.0-dev.0` 保留。
+
 ## 0.10.0-dev.0 (2026-12-24)
 
 > 状态：**dev 预发布 0.10.0-dev.0（2026-12-24）**（版本号 0.10.0-dev.0；对应 dsh 0.4.0-alpha.1；npm dist-tag `dev`，`latest` 保持 0.9.0；正式版仅在 dsh rc 版本发布；未改用户 web profile）。在 0.9.0 之后分阶段吸收 8 个 CU 竞品中与零审批/单快照/cua-driver-only 语义兼容的能力，并完成内部缺陷审计修复。当前计数（2026-12-24 工作树，dsh 0.4.0-alpha.1 迁移与官方 CU 0.4 吸收后）：离线 42 套 / 1507 项 / 0 失败、语法 123/123、docs:check 16、tasks 907、pack 129 文件；2026-12-24 本机 dsh 升级 0.4.0-alpha.1 后完成大版本差异审计、迁移与基础测试（离线 41/1443、release-live 81/81、CLI runtime 18/18、host 探针 12/12 / 10/10 / 8/8 / 13/13 / task 6/6）；随后完成 `autonomy.systemInput`/严格前置失败、PTC `normalized`/`moveBy`、Windows 键名规范化、provider alpha 提示与外部输入干扰探针 3 轮（63 PASS/0 FAIL，合成输入；离线 42/1507、check 123/123、pack 129）；并完成 dsh 0.4.0-alpha.1 官方 CU 对比复跑（EVIDENCE §79）；rc.5 历史核对（离线 41/1440）见 §76；详见 [VERIFICATION](VERIFICATION.md) §1.8/§1.9/§1.10/§1.11 与 [EVIDENCE](docs/EVIDENCE.md) §71–§79。

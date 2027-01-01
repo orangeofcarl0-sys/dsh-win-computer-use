@@ -3000,3 +3000,21 @@ L1 汇总：**本插件 17/17 PASS；官方 15/17 PASS**。官方两处失败分
 - **L2 n=3（2026-12-31T23:29:42Z–2027-01-01T00:19:09Z，36 次运行）**：插件 **18/18 PASS**（6 任务均 3/3，0 工具错误 / 0 consent / 0 ENV）；官方 **16/18 PASS + 2 FAIL**（`workflow` r1 模型未找到标题匹配窗口、未执行任何操作；r3 模型未选中 `CUA-ITEM-27`（`selected=""`）；其余 5 任务 3/3；0 ENV/timeout）。官方总 wall 2,039.8s（含失败）/1,719.9s（仅 PASS），总 token 6,557,710（514,483 / 5,951,232 / 91,995）、steps 274、工具调用 256（18 `skill` + 238 `cua_run_code`）、工具错误 17、auto-consent 188；插件总 wall 848.1s（−58.4% 含失败；仅 PASS −50.7%）、总 token 2,988,539（−54.4%；231,252 / 2,724,864 / 32,423）、steps 210（−23.4%）、工具调用 192（−25.0%；99 `screen_observe` + 93 `computer_do`）、工具错误 0、consent 0；缓存命中率 92.04% vs 92.18%。分任务 wall 中位（官方→插件）：form 77.1→25.8s、scroll 119.8→45.8s、visual 98.7→35.7s、workflow 175.3→105.6s、formflow 94.8→33.7s、dualwin 119.3→38.1s。清理 42 条 fixture 全关、`forced=0`、无 `env`/timeout。
 - **边界**：单机脏桌面 + 真实模型路由，n=1/n=3 仅方向性；官方 L1 使用 prefocus 环境适配；官方 `background_click` 为公开 WPF 鼠标限制；官方 L2 2 次失败为官方臂模型执行失败，不归因插件；两臂接口不同（官方 MCP stdio/官方 provider vs 插件进程内 PTC/原生工具），耗时不是纯算法基准。本轮仅对比与文档记录，未改运行时。
 
+## 137. 2027-01-01 0.10.0 正式版发布前门禁与发布
+
+- **发布准备提交**：`5702da5`（`0.10.0 版本准备：全量对比记录与发布前文档同步`）；版本 `package.json`/`package-lock.json` `0.10.0-dev.0 → 0.10.0`；`npm run check` 通过（语法 130/130、docs 16、tasks 907、gate manifest 16）；`npm pack --dry-run --json` 137 文件。工作树干净（`git status --short` 空、`git diff --check` 通过）。
+- **全量门禁 `node evals/gate.mjs --tier release`（第二轮，通过）**：报告 `%TEMP%/gate-release2-2027-01-01.json`（2027-01-01T00:46:45Z 起，duration 1,241,964ms，preflight notepad=none driver=cua-driver 0.87.0 daemonPid=79056）**10/10 步 PASS**（exit 0）：
+  - `git:diff-check` PASS；`check:syntax` PASS（130/130）；`check:docs` PASS（16 项）；`check:tasks` PASS（907 项 + gate manifest 16）；
+  - `test:offline` PASS（45 套 / 1589 项 / 0 失败，并行 4）；
+  - `release-live` PASS（**85/85**：runtime 18/18、features 17/17、safety 14/14、notepad 36/36；报告 `%TEMP%/dsh-gate-release-live-2027-01-01T00-46-45.json`）；
+  - `verify-runtime:cli` PASS（`CUA_DRIVER_TRANSPORT=cli` 18/18）；
+  - `oracle:full` PASS（**40/41 PASS + t13 SKIP**；阶段汇总 S1 10/10 PASS、S2 5/5 PASS、S3 25/26 PASS + 1 SKIP、S4 16/17 PASS + 1 SKIP；日志 `evals/verify-runs/2027-01-01T00-48-09`，gitignored）；
+  - `perf:full-72` PASS（default+ablation × 12 用例 × 3 轮 **72/72 PASS**，failures=0/envs=0/cleanupFailures=0/clipboardRestoreFailures=0；报告 `%TEMP%/dsh-gate-perf-full-2027-01-01T00-46-45.json`）；
+  - `pack` PASS（entryCount=137 expected=137）。
+- **首轮门禁 ENV（保留记录）**：首轮 `gate:release`（报告 `%TEMP%/gate-release-2027-01-01.json`）9/10 步 PASS，`oracle:full` 为 **ENV**（exit 2）：39/41 PASS + 1 ENV + t13 SKIP；ENV 任务 `combo01` simulate 报 `cannot close setup Office windows`（Excel 关闭未确认，cleanup-final 标 `dirty=true`「test Excel window left open title=data.xlsx - Excel」）；其余步骤（含 perf 72/72、release-live 85/85、CLI runtime 18/18、pack 137）全部 PASS。随后确认无残留 Office/Notepad 进程，单独复跑 `node evals/verify-oracles.mjs --tasks combo01 --strict-env` **1/1 PASS**（`%TEMP%/oracle-combo01-retest-2027-01-01.log`，日志 `evals/verify-runs/2027-01-01T00-46-03`），判定为瞬时 Office 关闭环境态；重新执行完整 `gate:release`（第二轮）全绿。首轮 ENV 不计入发布 pass，保留失败样本。
+- **发布**：用户在合并后明确指示「跑到 n=3 然后若无问题则发布前门禁后发布」；n=3 对比插件侧无问题、第二轮 `gate:release` 10/10 PASS 后执行：
+  - 注解 tag `v0.10.0` 指向 `5702da5`（`git ls-remote --tags origin`：`v0.10.0^{}` = `5702da5656958bf21d6f590951db843eee3d2388`）；`git push origin main`（`920d3f0..5702da5`）与 `git push origin v0.10.0` 成功；
+  - `npm publish --access public` 成功：`+ dsh-win-computer-use@0.10.0`，137 文件，package size 1.2MB / unpacked 3.4MB，shasum `ef7064f8c7bea0b22bf29dc1865091b1d1001d87`；发布时 CLI 提示 registry 异步处理（PUT 202），2027-01-01T01:13:52Z 传播完成：`npm view dsh-win-computer-use version dist-tags` 为 `version = 0.10.0`、`dist-tags = { latest: '0.10.0', dev: '0.10.0-dev.0' }`，registry 元数据 `fileCount=137`、`unpackedSize=3388474`、`dist.tarball=https://registry.npmjs.org/dsh-win-computer-use/-/dsh-win-computer-use-0.10.0.tgz`（PUBLISH §10）；
+  - web profile 本次未切换（profile 仍为 `0.10.0-dev.0` 拷贝；需 `dsh plugin --profile web add dsh-win-computer-use@0.10.0` 并重启后生效；未重启用户 harness）。
+- **边界**：本轮发布门禁为 simple profile；未重新跑 S4 realistic 全量真实模型；L2 官方臂 2 次 workflow 失败见 §136；全量对比为单机脏桌面方向性结果。
+

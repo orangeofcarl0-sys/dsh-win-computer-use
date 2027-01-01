@@ -2,7 +2,7 @@
 
 > 目的：集中回答使用者、评测者与新维护者最容易踩的坑和二义概念；本页只给结论与入口，细节链接到权威文档，不复制长文。
 > 读者：使用者、集成者、评测者、新维护者。
-> 状态：当前参考｜最后核对 2027-01-01（当前 main 版本 **0.10.0** 正式版发布准备，对应 dsh 0.4.0-rc.1（官方 CU 0.4.0-rc.1）；上一正式版 0.9.0，历史 dev 预发布 0.10.0-dev.0；全量对比见 [EVIDENCE §136](EVIDENCE.md)，发布门禁/记录见 §137；快速模式 `fastMode: balanced` 与候选预设见 Q22 与 [CONFIGURATION](CONFIGURATION.md) §5.6）。
+> 状态：当前参考｜最后核对 2027-01-01（当前 main 版本 **0.10.0** 正式版已发布（v0.10.0），对应 dsh 0.4.0-rc.1（官方 CU 0.4.0-rc.1）；上一正式版 0.9.0，历史 dev 预发布 0.10.0-dev.0；全量对比见 [EVIDENCE §136](EVIDENCE.md)，发布门禁/记录见 §137；快速模式 `fastMode: balanced` 与候选预设见 Q22 与 [CONFIGURATION](CONFIGURATION.md) §5.6）。
 > 相关：[docs/README](README.md)（唯一文档索引与术语表） · [README](../README.md) · [TOOLS](TOOLS.md) · [WINDOWS](WINDOWS.md) · [ERRORS](ERRORS.md) · [TROUBLESHOOTING](TROUBLESHOOTING.md) · [SECURITY](SECURITY.md) · [VERIFICATION](../VERIFICATION.md)。
 
 ## 1. 启动应用为什么不要用 Win+R？

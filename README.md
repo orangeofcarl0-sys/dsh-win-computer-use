@@ -12,7 +12,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 > **版本状态（2027-01-01）**
-> - 当前 `main` 版本 **`0.10.0`**（正式版发布准备；npm `latest` 与发布门禁状态见 [EVIDENCE §137](docs/EVIDENCE.md) 与 [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md) §10；上一正式版 `v0.9.0`；历史 dev 预发布 `0.10.0-dev.0`）。对应 dsh **`0.4.0-rc.1`**（官方 CU `0.4.0-rc.1`；兼容范围 `>=0.2.2-rc.1 <0.4.0-0 || >=0.4.0-alpha.1 <0.5.0-0`）。
+> - 当前 `main` 版本 **`0.10.0`**（正式版已发布，tag `v0.10.0`，npm `latest` `dsh-win-computer-use@0.10.0`；发布门禁 10/10 PASS 与记录见 [EVIDENCE §137](docs/EVIDENCE.md) 与 [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md) §10；上一正式版 `v0.9.0`；历史 dev 预发布 `0.10.0-dev.0`）。对应 dsh **`0.4.0-rc.1`**（官方 CU `0.4.0-rc.1`；兼容范围 `>=0.2.2-rc.1 <0.4.0-0 || >=0.4.0-alpha.1 <0.5.0-0`）。
 > - 0.10.0 包含 0.9.0 后新增的回执/验证/观察帧/宿主窗口保护/opt-in batch/可选视觉增强、能力—应用面与 D1–D10 修复、dsh 0.4 适配与官方 CU 0.4 吸收（`autonomy.systemInput`/PTC `normalized`/键名规范化）、输入所有权根治、Fast Mode 2.0（`fastMode` opt-in）、语义 UIA 模式（`uiaPatterns` opt-in）、抢占策略 `preemptionPolicy`、S4 双 Profile 与修复、PTC 延迟优化与只读 warm、架构守门与全量对比；详见 [CHANGELOG](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/CHANGELOG.md)。
 > - 上一正式版 `v0.9.0`（dsh 0.3.0-rc.3 官方 CU 兼容、审批超时、输入锁存、C28、复杂任务对比扩展）；更早 `v0.8.0` 等历史记录见 [CHANGELOG](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/CHANGELOG.md)。
 > - 旧名 `dsh-computer-use` 是上游包（latest 0.3.1），不是本项目；2026-11-10 起包名与仓库名改为 `dsh-win-computer-use`，旧 GitHub URL 自动 redirect。
