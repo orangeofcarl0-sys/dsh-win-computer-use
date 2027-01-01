@@ -2,7 +2,7 @@
 
 > 目的：规范版本口径、发布前门禁、tag/npm 发布、web profile 部署、回滚与发布记录，避免把工作树或未发布改动当成已发布版本。
 > 读者：本仓库维护者、部署者。
-> 状态：维护｜最后核对 2026-12-29（最新正式版 `v0.9.0`，npm `latest`；当前 `main` 与 dev 通道为 **`v0.10.0-dev.0`**，对应 dsh `0.4.0-alpha.1`，npm dist-tag `dev`；本机 dsh `0.4.0-rc.1`、默认驱动 cua-driver 0.87.0；当前离线 42 套/1537 项、check 127/127 + docs 16 + tasks 907、pack 131、release-live 85/85、CLI verify-runtime 18/18、probe-private-drag 4/4、probe-external-input 23 PASS/2 ENV/0 FAIL；正式发布仍需 §3 全量门禁（全量 41 oracle/perf 72 最新干净记录早于本批夹具与输入所有权改动，需复跑）、版本 bump、干净提交与用户明确发布授权；历史记录见 §3.1–§3.3/EVIDENCE §117–§120）。
+> 状态：维护｜最后核对 2027-01-01（当前 `main` 版本 **`0.10.0`** 正式版发布准备：dsh 0.4.0-rc.1、默认驱动 cua-driver 0.87.0；离线 45 套/1589 项、check 130/130 + docs 16 + tasks 907、pack 137；dsh 0.4.0-rc.1 全量对比 n=1/n=3 见 EVIDENCE §136；发布门禁与 tag/npm publish 记录见 §3.6/§10/EVIDENCE §137；在本次正式发布完成前 npm `latest` 仍为 0.9.0、dev 通道为 0.10.0-dev.0，完成后以 §10 记录为准）。
 > 相关：[CHANGELOG](CHANGELOG.md) · [VERIFICATION](VERIFICATION.md) · [MAINTAINING](MAINTAINING.md) · [ROADMAP](ROADMAP.md) · [docs/README](docs/README.md) · [docs/EVIDENCE](docs/EVIDENCE.md)。
 
 > **授权规则**：push / tag / npm publish / 部署切换**只在用户明确说“发布”时执行**；本地提交自主。发布物是**干净提交 + 注解 tag**，不是工作区。`v0.9.0` 已按用户明确“发布”授权完成 tag/npm publish/部署；`v0.10.0-dev.0` 已按用户 2026-12-24 授权合并并发布 dev 预发布（tag/npm dist-tag `dev`），未部署 web profile；后续改动在另行授权前不得 tag/npm publish/部署。
@@ -16,7 +16,7 @@
 | 最新正式版 tag | `v0.9.0`（注解 tag，指向 0.9.0 发布提交；npm `latest`） |
 | 最新 dev 预发布 tag | **`v0.10.0-dev.0`**（注解 tag，对应 dsh `0.4.0-alpha.1`；npm dist-tag `dev`） |
 | `main` HEAD | 以 `git log -1` 为准；不要写死提交号 |
-| `package.json` version | `0.10.0-dev.0`（dev 预发布；与 tag `v0.10.0-dev.0` 一致）；正式版 `0.9.0` 仍为 `latest` |
+| `package.json` version | `0.10.0`（正式版发布准备；发布后与 tag `v0.10.0` 一致）；历史 dev 预发布 `0.10.0-dev.0` |
 | npm | `dsh-win-computer-use@0.9.0`（latest）；`dsh-win-computer-use@0.10.0-dev.0`（dev，对应 dsh 0.4.0-alpha.1）；`npm view dsh-win-computer-use version dist-tags` 复核 |
 | 当前工作树（committed HEAD） | **干净**：0.9.0 正式版已发布并部署；`0.10.0-dev.0` 已合并到 `main`、tag/push 并发布 npm `dev`（对应 dsh 0.4.0-alpha.1）；未部署 web profile；以 `git status`/`git log -1` 为准 |
 | 部署 | 全局 dsh 已升级 `0.4.0-alpha.1`；web profile 安装的 `dsh-win-computer-use@0.9.0` 旧副本因旧 `engines.dsh` 被宿主跳过（备份 `dsh-win-computer-use.0.8.0-kept` 等保留）；本轮未修改用户 profile，部署需重装工作树包并重启；会话内冒烟待用户侧执行 |
@@ -85,7 +85,7 @@ npm run check; echo "check=$?"
 node -e "const f=require('./tests/docs.facts.json'); console.log(f)"
 ```
 
-当前受检基线（2026-12-29 工作树，dsh 0.4.0-rc.1 + cua-driver 0.87.0 默认；含 fastMode opt-in 与输入所有权两批改动）：工具 25（dispatcher 2 可见/23 隐藏、hybrid 7 可见/18 隐藏）、配置 39（含嵌套 `autonomy.systemInput` 与 opt-in `fastMode`）、离线 42 套/**1537** 项、`npm run check` 通过（语法 127/127、`docs:check` 16 项、tasks 校验 907 项）、pack 131 文件；`evals/release-live.mjs` **85/85**（runtime 18/18、features 17 项全过、safety 14/14、notepad 36/36，EVIDENCE §117/§119）、`CUA_DRIVER_TRANSPORT=cli node verify-runtime.mjs` 18/18、`probe-private-drag` 4/4 PASS、`probe-external-input --rounds 1` 23 PASS / 2 ENV / 0 FAIL；全量 oracle 40/41 + t13 SKIP、perf 72/72 最近干净记录早于本批 test 夹具/输入所有权改动（EVIDENCE §105）；发布前按 §3 复跑全量 oracle 与 perf，并更新本节。任何计数变化先改 `tests/docs.facts.json` 与源头，再同步文档。
+当前受检基线（2027-01-01 合并后 main `920d3f0` + 0.10.0 版本准备，dsh 0.4.0-rc.1 + cua-driver 0.87.0）：工具 25（dispatcher 2 可见/23 隐藏、hybrid 7 可见/18 隐藏）、配置 41、离线 **45 套 / 1589 项**、`npm run check` 通过（语法 **130/130**、`docs:check` 16 项、tasks 校验 907 项）、pack **137 文件**；dsh 0.4.0-rc.1 全量对比（L1 n=1/n=3、L2 6 任务 n=1/n=3）见 EVIDENCE §136；本次发布门禁见 §3.6 / EVIDENCE §137。以下为历史受检基线（2026-12-29 工作树，dsh 0.4.0-rc.1 + cua-driver 0.87.0 默认；含 fastMode opt-in 与输入所有权两批改动）：工具 25（dispatcher 2 可见/23 隐藏、hybrid 7 可见/18 隐藏）、配置 39（含嵌套 `autonomy.systemInput` 与 opt-in `fastMode`）、离线 42 套/**1537** 项、`npm run check` 通过（语法 127/127、`docs:check` 16 项、tasks 校验 907 项）、pack 131 文件；`evals/release-live.mjs` **85/85**（runtime 18/18、features 17 项全过、safety 14/14、notepad 36/36，EVIDENCE §117/§119）、`CUA_DRIVER_TRANSPORT=cli node verify-runtime.mjs` 18/18、`probe-private-drag` 4/4 PASS、`probe-external-input --rounds 1` 23 PASS / 2 ENV / 0 FAIL；全量 oracle 40/41 + t13 SKIP、perf 72/72 最近干净记录早于本批 test 夹具/输入所有权改动（EVIDENCE §105）；发布前按 §3 复跑全量 oracle 与 perf，并更新本节。任何计数变化先改 `tests/docs.facts.json` 与源头，再同步文档。
 
 ### 3.1 最近一次工作树门禁重跑（2026-12-15，EVIDENCE §59）
 

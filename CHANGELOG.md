@@ -1,8 +1,28 @@
 # Changelog
 
-> **版本状态（2026-12-24）**：npm `latest` 正式版为 `dsh-win-computer-use@0.9.0`（tag `v0.9.0`）；当前 `main` 为 **`0.10.0-dev.0`** dev 预发布（tag `v0.10.0-dev.0`，npm dist-tag 为 `dev`，对应 dsh **`0.4.0-alpha.1`**）；按版本策略仅在 dsh 进入 rc 版本后发布正式版（latest）。0.10.0-dev.0 包含 0.9.0 后未发布能力（回执/验证/generation fence/观察帧/宿主窗口保护/opt-in batch/可选视觉增强、能力—应用面与设计原则、D1–D10 缺陷审计、dsh 0.4 alpha 迁移、官方 CU 0.4 吸收与对比复跑、systemInput/严格失败/PTC normalized/键名规范化/外部输入探针）。上一发布为 `v0.8.0`（`c04401b`），再前为 `v0.7.0`（`7ef6827`）。兼容范围 **`>=0.2.2-rc.1 <0.4.0-0 || >=0.4.0-alpha.1 <0.5.0-0`**，当前实测基线为 **0.4.0-alpha.1**（0.3.0-rc.5/rc.3/rc.2 为前序历史基线）。web profile 安装的 0.9.0 旧副本在 0.4.0-alpha.1 下因旧 engines 被跳过（本轮未改用户 profile；dev 版本未部署；正式版/部署需另行授权）。
+> **版本状态（2027-01-01）**：npm `latest` 正式版为 `dsh-win-computer-use@0.10.0`（tag `v0.10.0`，对应 dsh `0.4.0-rc.1`）；上一正式版 `v0.9.0`（dsh 0.3.0-rc.3）；dev 预发布 `0.10.0-dev.0`（tag `v0.10.0-dev.0`，npm dist-tag `dev`）保留为历史预发布记录。0.10.0 汇总 0.9.0 之后全部能力：0.10.0-dev.0 的回执/验证/generation fence/观察帧/宿主窗口保护/opt-in batch/可选视觉增强、能力—应用面与设计原则、D1–D10 缺陷审计、dsh 0.4 alpha 迁移与官方 CU 0.4 吸收，以及 2026-12-27–2027-01-01 的 dsh 0.4.0-rc.1 适配、输入所有权根治、Fast Mode 2.0、语义 UIA 模式、抢占策略、S4 双 Profile 与修复、PTC 延迟优化与只读 warm、架构守门和全量对比。0.10.0-dev.0 包含 0.9.0 后未发布能力（回执/验证/generation fence/观察帧/宿主窗口保护/opt-in batch/可选视觉增强、能力—应用面与设计原则、D1–D10 缺陷审计、dsh 0.4 alpha 迁移、官方 CU 0.4 吸收与对比复跑、systemInput/严格失败/PTC normalized/键名规范化/外部输入探针）。上一发布为 `v0.8.0`（`c04401b`），再前为 `v0.7.0`（`7ef6827`）。兼容范围 **`>=0.2.2-rc.1 <0.4.0-0 || >=0.4.0-alpha.1 <0.5.0-0`**，当前实测基线为 **0.4.0-alpha.1**（0.3.0-rc.5/rc.3/rc.2 为前序历史基线）。web profile 安装的 0.9.0 旧副本在 0.4.0-alpha.1 下因旧 engines 被跳过（本轮未改用户 profile；dev 版本未部署；正式版/部署需另行授权）。
 > 各版本条目内的测试/文件计数是**当时快照**；当前值以 `tests/docs.facts.json` 与 [VERIFICATION](VERIFICATION.md) 为准。
 > 逐轮步数、探针输出与失败样本见 [docs/EVIDENCE.md](docs/EVIDENCE.md)；当前契约见 [docs/TOOLS.md](docs/TOOLS.md)、[docs/CONFIGURATION.md](docs/CONFIGURATION.md)、[docs/ERRORS.md](docs/ERRORS.md)。
+
+## 0.10.0 (2027-01-01)
+
+**主题**：dsh 0.4.0-rc.1 正式版发布；在 0.10.0-dev.0 基础上落地输入所有权根治、Fast Mode 2.0（opt-in）、语义 UIA 模式（opt-in）、前台抢占策略 `preemptionPolicy`、S4 simple/realistic 双 Profile 与 simple 实跑修复、PTC 延迟优化与只读 `warm`、架构守门与全量对比验证。默认仍 `fastMode:off`、`uiaPatterns:off`、`preemptionPolicy:stealth`、`ptcBridge:off`、`backgroundInput:off`，不改变默认 2 入口/零审批姿态。
+
+### Added
+
+- 输入所有权与抢占治理（2026-12-29）：精确 `capturedAtUtc` 归属、`preSendGuard`、自动升级不抢非前台、`inputGap` 阈值分级/双采样与 fail-closed、`private-drag` 竞态修复、B0 无 `WM_ACTIVATE`、helper 与输入租约清理（EVIDENCE §108–§120）。
+- Fast Mode 2.0（opt-in `fastMode: balanced`，默认 off）：smart 紧凑索引、动态文本预算、完整可交互树快照、fastMode 本地 `query` 保留快照/编号、header/静态提示去重、自动 `imageDedup`、PTC compact tree、P3 自动复核 `post_observe`（含冷却与指标）、`max_depth` 下推（EVIDENCE §89–§91、§123–§128）。
+- 语义 UIA 模式（opt-in `uiaPatterns: auto`，默认 off）：L1 明确 `background_unavailable` 后尝试 UIA Pattern sidecar（Toggle/SelectionItem/Invoke/ExpandCollapse，精确窗口+元素匹配与读回，不重试/不升级前台）；新增 `tools/uia-action.ps1`、`lib/uiaPatterns.js`、`tests/uia-patterns.test.mjs`；特定应用适配器仅文档化排期（APP-ADAPTERS-PLAN.md，暂不实施）（EVIDENCE §130）。
+- 前台抢占策略（`preemptionPolicy: stealth|decisive|takeover`，默认 stealth）：短等待接管、输入隔离看门狗、回执 `user_interference` 语义（EVIDENCE §131）。
+- S4 双版本 Profile：simple / realistic 题面、夹具与 oracle 分离；simple 实跑（dsh 0.4.0-rc.1，`opencode go orange`）暴露并修复密码键盘守卫、Office 清理、安全证据与评测 overlay 问题（EVIDENCE §132）；realistic 仅在题面层落地，未做真实模型验证。
+- PTC 兼容层延迟优化（仅 `ptcBridge:on` 真实 driver/Windows）：解析路径去冗余 `list_apps`、`getApp(pid)` 数值快路径、`waitForInputGap` 不可达早退、UIA sidecar 只读 `warm` 命令与预热（`lib/ptc/warm.js`、runtime 代次守卫、4000ms 超时）（EVIDENCE §133–§134）。
+- 架构守门：`lib/appIdentity.js` 单一身份出口、自有注入账本生命周期清理、`tests/architecture.test.mjs`（9 项：无环依赖/`child_process` 边界/叶模块/方向/模块级可变状态白名单/行预算）与运行时状态、文档基线同步（EVIDENCE §135）。
+- 对比实测（2027-01-01，dsh 0.4.0-rc.1，cua-driver 0.87.0，`opencode-go/deepseek-v4.1-flash`）：L1 n=3 插件 51/51 轮 PASS、官方 48/51 + 3 KNOWN_LIMITATION；L2 n=3 插件 18/18 PASS、官方 16/18（workflow 2 FAIL，0 ENV/timeout）；插件 wall/token 显著下降（EVIDENCE §136）。
+
+### Fixed / Changed
+
+- dsh 0.4.0-rc.1 兼容/差异审计、作用链路核对与基础测试（EVIDENCE §81）；cua-driver 0.87.0 升默认与适配层（§93–§105）；测试真值、安全证据与 `release-live` 85/85（§106–§119、§121）。
+- 版本与计数：`package.json` / `package-lock.json` bump `0.10.0-dev.0 → 0.10.0`；顶层配置键 38→41（`fastMode`/`uiaPatterns`/`preemptionPolicy`）；离线 45 套 / 1589 项 / 0 失败、语法 130/130、docs:check 16、tasks 907、pack 137 文件。发布前门禁与 npm 发布记录见 EVIDENCE §137 与 [PUBLISH](PUBLISH.md) §10。
 
 ## 0.10.0-dev.0 (2026-12-24)
 

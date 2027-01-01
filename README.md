@@ -3,20 +3,20 @@
 > **Windows-first Computer Use for DeepSeek Harness。**
 > 深度 Win32 / WinUI / UIA 工程 · 零审批三级投递 · 25 个工具，默认 2 个稳定入口。
 
-[![Release](https://img.shields.io/badge/release-0.9.0-blue)](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/releases)
+[![Release](https://img.shields.io/badge/release-0.10.0-blue)](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/releases)
 [![npm](https://img.shields.io/badge/npm-dsh--win--computer--use-CB3837)](https://www.npmjs.com/package/dsh-win-computer-use)
-[![main](https://img.shields.io/badge/main-0.10.0--dev.0-blue)](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/commits/main)
+[![main](https://img.shields.io/badge/main-0.10.0-blue)](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/commits/main)
 [![dsh](https://img.shields.io/badge/dsh-%3E%3D0.2.2--rc.1-green)](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/docs/COMPATIBILITY.md)
 [![Windows](https://img.shields.io/badge/Windows-deep--tested-0078D4)](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/docs/WINDOWS.md)
 [![Node.js](https://img.shields.io/badge/node-%3E%3D22.18.0-339933)](https://nodejs.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-> **版本状态（2026-12-27）**
-> - npm `latest` 正式版：`dsh-win-computer-use@0.9.0`（tag `v0.9.0`）；`main` / npm `dev` 预发布：**`0.10.0-dev.0`**（tag `v0.10.0-dev.0`），对应 dsh **`0.4.0-alpha.1`**；按版本策略**仅在 dsh 进入 rc 版本后发布正式版（latest）**。本机 dsh 已升级 **`0.4.0-rc.1`**（官方 CU `0.4.0-rc.1`），既有兼容范围覆盖 rc.1，2026-12-27 完成官方 CU 差异审计、作用链路核对与基础测试（离线 42/1507、`release-live` 81/81、`verify-runtime` MCP+CLI 18/18、host 探针 restart 12/12 / fork 10/10 / ptc 8/8 / rc3 13/13 / task 6/6；见 [EVIDENCE §81](docs/EVIDENCE.md)）；正式版发布门禁待授权执行。
-> - 0.10.0-dev.0 包含 0.9.0 后新增的回执/验证/观察帧/宿主窗口保护/opt-in batch/可选视觉增强、能力—应用面与 D1–D10 修复、dsh 0.4 alpha 迁移、官方 CU 0.4 吸收（`autonomy.systemInput`/PTC `normalized`/键名规范化）与 alpha.1 对比复跑；详见 [CHANGELOG](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/CHANGELOG.md)。
+> **版本状态（2027-01-01）**
+> - 当前 `main` 版本 **`0.10.0`**（正式版发布准备；npm `latest` 与发布门禁状态见 [EVIDENCE §137](docs/EVIDENCE.md) 与 [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md) §10；上一正式版 `v0.9.0`；历史 dev 预发布 `0.10.0-dev.0`）。对应 dsh **`0.4.0-rc.1`**（官方 CU `0.4.0-rc.1`；兼容范围 `>=0.2.2-rc.1 <0.4.0-0 || >=0.4.0-alpha.1 <0.5.0-0`）。
+> - 0.10.0 包含 0.9.0 后新增的回执/验证/观察帧/宿主窗口保护/opt-in batch/可选视觉增强、能力—应用面与 D1–D10 修复、dsh 0.4 适配与官方 CU 0.4 吸收（`autonomy.systemInput`/PTC `normalized`/键名规范化）、输入所有权根治、Fast Mode 2.0（`fastMode` opt-in）、语义 UIA 模式（`uiaPatterns` opt-in）、抢占策略 `preemptionPolicy`、S4 双 Profile 与修复、PTC 延迟优化与只读 warm、架构守门与全量对比；详见 [CHANGELOG](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/CHANGELOG.md)。
 > - 上一正式版 `v0.9.0`（dsh 0.3.0-rc.3 官方 CU 兼容、审批超时、输入锁存、C28、复杂任务对比扩展）；更早 `v0.8.0` 等历史记录见 [CHANGELOG](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/CHANGELOG.md)。
 > - 旧名 `dsh-computer-use` 是上游包（latest 0.3.1），不是本项目；2026-11-10 起包名与仓库名改为 `dsh-win-computer-use`，旧 GitHub URL 自动 redirect。
-> - 2026-12-27 只读 `dsh --profile web --dump-config` 观察到用户 web profile 已安装 `0.10.0-dev.0`（engines 覆盖 rc.1，未被跳过；本轮未修改用户 profile）；部署细节见 [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md)。
+> - 此前只读 `dsh --profile web --dump-config` 观察到 web profile 已安装 `0.10.0-dev.0`；正式版发布与部署状态以 [PUBLISH](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/PUBLISH.md) §10 为准。
 
 ![verified desktop demo](assets/demo-verified.png)
 
@@ -28,7 +28,7 @@
 - 默认后台投递，不抢焦点；需要前台时短暂切换并恢复原前台。
 - 动作前必须有新鲜观察快照；所有拒绝、未送达、未确认与成功都由结构化回执表达。
 - 默认只暴露 **2 个稳定入口**（`computer_do` + `screen_observe`），其余 **23 个工具**经 dispatcher 路由；切到 `hybrid` 可直接暴露 5 个高频动作。稳定模式在会话内工具列表不变，保护 prompt cache。
-- 0.10.0-dev.0 新增（均不改变默认 2 入口/零审批）：动作后可选 `settle_ms`/`observe_after`/`expect_effect` 与结构化 `readback`/`post_observe`/`verification`（不泄露密码/文档正文）；帧 hash/尺寸与可选 `imageDedup`、`detail/depth/max_nodes`、只读 DWM `frame_info`、`hostWindowGuard`、`[generation_stale]`/`[window_changed]`；opt-in 隐藏 `computer_batch`（`batchMode:on`）；可选视觉增强 `visualEnhance:auto`（OCR/像素 `verify_region`/SoM/只读 `computer_popup`/`visual_expect`，默认 off 零 helper）。详见 [TOOLS](docs/TOOLS.md) 与 [CONFIGURATION](docs/CONFIGURATION.md)。
+- 0.10.0 新增（均不改变默认 2 入口/零审批）：动作后可选 `settle_ms`/`observe_after`/`expect_effect` 与结构化 `readback`/`post_observe`/`verification`（不泄露密码/文档正文）；帧 hash/尺寸与可选 `imageDedup`、`detail/depth/max_nodes`、只读 DWM `frame_info`、`hostWindowGuard`、`[generation_stale]`/`[window_changed]`；opt-in 隐藏 `computer_batch`（`batchMode:on`）；可选视觉增强 `visualEnhance:auto`（OCR/像素 `verify_region`/SoM/只读 `computer_popup`/`visual_expect`，默认 off 零 helper）；以及 `fastMode: balanced`、`uiaPatterns: auto`、`preemptionPolicy: stealth|decisive|takeover`、S4 simple/realistic 双 Profile。详见 [TOOLS](docs/TOOLS.md) 与 [CONFIGURATION](docs/CONFIGURATION.md)。
 
 它不是“跨平台 CUA 的薄封装”。Windows 上真正难的不是“能不能点”，而是下面这些墙——本仓库逐项踩过并写进了实现：
 
@@ -69,9 +69,9 @@
 
 ### 2. 安装插件
 
-npm 正式 latest 为 `dsh-win-computer-use@0.9.0`；对应 dsh 0.4.0-alpha.1 的 dev 预发布可用 `dsh-win-computer-use@dev`（`0.10.0-dev.0`）。三种方式任选：
+npm 正式 latest 为 `dsh-win-computer-use@0.10.0`（发布状态以 npm registry / PUBLISH §10 为准）；历史 dev 预发布可用 `dsh-win-computer-use@dev`（`0.10.0-dev.0`）。三种方式任选：
 
-- npm：`npm install dsh-win-computer-use`（正式版）或 `npm install dsh-win-computer-use@dev`（dsh 0.4 alpha 对应 dev 预发布）；
+- npm：`npm install dsh-win-computer-use`（正式版）或 `npm install dsh-win-computer-use@dev`（历史 dev 预发布）；
 - dsh：`dsh plugin add dsh-win-computer-use`；
 - 脚本/手动：`install.sh`（bash，已有 `profiles/web`）或手动 junction + `cordis.patch.yml`。
 

@@ -2,7 +2,7 @@
 
 > 目的：从零装好 `cua-driver` 与 `dsh-win-computer-use`，完成第一次观察，并知道如何升级、回退与卸载。
 > 读者：首次使用者、部署维护者。
-> 状态：当前实现（最后核对 2026-12-27；npm `latest` 正式版 `0.9.0`（tag `v0.9.0`）；dev 预发布 `0.10.0-dev.0`（tag `v0.10.0-dev.0`）对应 dsh 0.4.0-alpha.1；本机 dsh 已升级 `0.4.0-rc.1`（官方 CU `0.4.0-rc.1`），既有兼容范围覆盖 rc.1 并完成基础验证（[EVIDENCE §81](EVIDENCE.md)）；正式版仅在 dsh rc 版本发布）。
+> 状态：当前实现（最后核对 2027-01-01；当前 main 版本 **`0.10.0`** 正式版发布准备（上一正式版 `0.9.0`；历史 dev 预发布 `0.10.0-dev.0`），对应 dsh `0.4.0-rc.1`（官方 CU `0.4.0-rc.1`）；全量对比 n=1/n=3 见 [EVIDENCE §136](EVIDENCE.md)，发布门禁/记录见 §137）。
 > 相关：[README](../README.md) · [CONFIGURATION](CONFIGURATION.md) · [TROUBLESHOOTING](TROUBLESHOOTING.md) · [store-evidence](store-evidence.md)。
 
 ## 1. 前置条件

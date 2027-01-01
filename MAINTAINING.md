@@ -2,7 +2,7 @@
 
 > 目的：让维护者在干净工作区重新开始时，凭本文件 + 仓库内文档获得足够上下文；集中记录项目状态、环境、硬知识、工作约定、部署现实与文档维护规则。
 > 读者：本仓库维护者。
-> 状态：维护｜最后核对 2026-12-24（npm `latest` 正式版 `dsh-win-computer-use@0.9.0`，tag `v0.9.0`；dev 预发布 **`0.10.0-dev.0`**，tag `v0.10.0-dev.0` / npm dist-tag `dev`，对应 dsh `0.4.0-alpha.1`；仅 dsh rc 版本发布正式版；dev 门禁见 EVIDENCE §80；工作树干净；发布前正式门禁见 EVIDENCE §69/§75）。
+> 状态：维护｜最后核对 2027-01-01（当前 main 版本 **0.10.0** 正式版发布准备，对应 dsh 0.4.0-rc.1；离线 45 套/1589 项、语法 130/130、pack 137；全量对比 n=1/n=3 见 EVIDENCE §136；发布门禁与发布记录见 §3.6/§10/EVIDENCE §137；上一正式版 0.9.0，历史 dev 预发布 0.10.0-dev.0）。
 > 相关：[docs/README](docs/README.md)（唯一文档索引与事实来源）· [CHANGELOG](CHANGELOG.md) · [docs/EVIDENCE](docs/EVIDENCE.md) · [docs/TESTING](docs/TESTING.md) · [VERIFICATION](VERIFICATION.md) · [PUBLISH](PUBLISH.md) · [ROADMAP](ROADMAP.md)。
 
 ## 1. 项目状态
@@ -11,7 +11,8 @@
 - **定位**：Windows-first Computer Use 插件，DeepSeek Harness（dsh）的桌面操作层；个人项目，MIT。
 - **仓库**：`github.com/orangeofcarl0-sys/dsh-win-computer-use`，默认分支 `main`；由 `988hj7tczd-oss/dsh-computer-use` @ `07477f4`（MIT）派生并独立维护。
 - **当前正式版（latest）**：`v0.9.0`（2026-12-17；npm `dsh-win-computer-use@0.9.0`，注解 tag `v0.9.0`）。0.9.0 内容：dsh 0.3.0-rc.3 官方 CU 兼容、`autonomy.approvalTimeoutMs`、全局输入安全锁存与清理语义、C28 残余延迟优化、C23 主路由探针，以及 2026-12-17 对比测试重跑与复杂综合任务对比扩展。
-- **当前 dev 预发布**：`v0.10.0-dev.0`（2026-12-24；版本准备提交 `e0d5f5f`；注解 tag `v0.10.0-dev.0`；npm dist-tag `dev`；对应 dsh `0.4.0-alpha.1`）。内容：合并 `005d2c9`（官方 CU 0.4 吸收、systemInput/严格失败/PTC normalized/键名规范化/外部输入探针、alpha.1 迁移与对比复跑）及 0.9.0 后未发布能力；dev 门禁 `check` 907、`test` 42/1507、`pack` 129、`release-live` 81/81、CLI `verify-runtime` 18/18（EVIDENCE §80）；`latest` 保持 0.9.0，正式版仅在 dsh rc 版本发布；未部署 web profile。
+- **当前 main 版本（2026-12-27–2027-01-01 收口）**：**`0.10.0`**（正式版发布准备；对应 dsh `0.4.0-rc.1`；Fast Mode 2.0、语义 UIA 模式、抢占策略、S4 双 Profile 与修复、PTC 延迟优化与只读 warm、架构守门；全量对比见 EVIDENCE §136，发布门禁/记录见 §137）。
+- **历史 dev 预发布**：`v0.10.0-dev.0`（2026-12-24；版本准备提交 `e0d5f5f`；注解 tag `v0.10.0-dev.0`；npm dist-tag `dev`；对应 dsh `0.4.0-alpha.1`）。内容：合并 `005d2c9`（官方 CU 0.4 吸收、systemInput/严格失败/PTC normalized/键名规范化/外部输入探针、alpha.1 迁移与对比复跑）及 0.9.0 后未发布能力；dev 门禁 `check` 907、`test` 42/1507、`pack` 129、`release-live` 81/81、CLI `verify-runtime` 18/18（EVIDENCE §80）；`latest` 保持 0.9.0，正式版仅在 dsh rc 版本发布；未部署 web profile。
 - **上一发布版本**：`v0.8.0`（2026-12-15；tag `v0.8.0` 指向 `c04401b`；发布后记录 `76c8db0`）。0.8.0 内容：默认路径持久 MCP/PowerShell sidecar 优化、生命周期/状态隔离复审修复、A22 `selectText` 策略与密码硬化、文档体系重写与对比统计。
 - **0.9.0 发布内容（当前工作树干净，位于 `v0.9.0`）**：
   - dsh 0.3.0-rc.3 兼容/加固：官方 provider 冲突提示与关闭指引；`autonomy.approvalTimeoutMs`（`ASK_TIMED_OUT` fail-closed 不缓存）；全局输入安全锁存与清理语义（privateDrag/background-input/nativeDialogs）；持久 MCP/sidecar 空闲 unref/在途 ref。

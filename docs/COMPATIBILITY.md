@@ -2,7 +2,7 @@
 
 > 目的：一张表看清 Node、dsh、驱动、OS、模型的“已实测/理论支持/支持/预期/未验证”状态，以及驱动兼容层与传输形态的边界。
 > 读者：部署者、集成者、升级审查者、维护者。
-> 状态：当前实现｜最后核对 2026-12-29（cua-driver 默认基线已切到 0.87.0，见 EVIDENCE §105；npm `latest` 正式版 `0.9.0`；dev 预发布 **`0.10.0-dev.0`** 对应 dsh **`0.4.0-alpha.1`**；2026-12-27 本机 dsh 升级 **`0.4.0-rc.1`**（官方 CU `0.4.0-rc.1`），完成官方 CU 差异审计、作用链路核对与基础测试（EVIDENCE §81），正式版仅在 dsh rc 版本发布；2026-12-24 alpha.1 迁移/基础验证/官方 CU 对比见 EVIDENCE §77–§79；0.9.0 的 rc.3 兼容/C28/C23 与 rc.5 历史核对见 EVIDENCE §63–§76）。
+> 状态：当前实现｜最后核对 2027-01-01（当前 main 版本 **0.10.0** 正式版发布准备，对应 dsh **`0.4.0-rc.1`**（官方 CU `0.4.0-rc.1`）；cua-driver 默认基线 0.87.0，见 EVIDENCE §105；全量对比 n=1/n=3 见 EVIDENCE §136，发布门禁/记录见 §137；上一正式版 0.9.0，历史 dev 预发布 0.10.0-dev.0；2026-12-27 完成官方 CU 差异审计、作用链路核对与基础测试（EVIDENCE §81）；2026-12-24 alpha.1 迁移/基础验证/官方 CU 对比见 EVIDENCE §77–§79；0.9.0 的 rc.3 兼容/C28/C23 与 rc.5 历史核对见 EVIDENCE §63–§76）。
 > 相关文档：[DRIVER-SDK](DRIVER-SDK.md) · [INSTALL](INSTALL.md) · [WINDOWS](WINDOWS.md) · [PTC](PTC.md) · [DYNAMIC-SURFACE](DYNAMIC-SURFACE.md) · [VERIFICATION](../VERIFICATION.md) · [EVIDENCE](EVIDENCE.md)。
 
 ## 1. 支持级别

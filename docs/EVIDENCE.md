@@ -1,7 +1,7 @@
 # EVIDENCE — 按日期归档的运行证据
 
 > 目的：保存逐轮步数、探针结果、一次性结论与失败样本；**不描述当前实现**。当前行为见 [README](../README.md) 与各参考文档。
-> 状态：历史证据（append-only；最后追加 2026-12-29；最新编号见文末 §98）。
+> 状态：历史证据（append-only；最后追加 2027-01-01；最新编号见文末）。
 > 相关：[VERIFICATION](../VERIFICATION.md)（当前矩阵）· [TESTING](TESTING.md)（测试方法）· [TRAJECTORY-ANALYSIS](TRAJECTORY-ANALYSIS.md)（模型行为分析）· [CU-COMPARE](CU-COMPARE.md)（对比实测汇总）。
 > 读法：按倒序日期时间线阅读；每条记录保留运行时的环境、版本与原始数字。文档漂移修复或后续版本推翻旧结论时，在本文件追加新日期节并在当前参考文档更新，不回溯改写旧结果。
 
@@ -2990,4 +2990,13 @@ L1 汇总：**本插件 17/17 PASS；官方 15/17 PASS**。官方两处失败分
   5. 文档事实同步：ARCHITECTURE 当前配置键 39→41、RuntimeState 字段/进程级状态/生命周期表/§16 基线；RUNTIME-PIPELINE §3.3 PTC 快路径+预热+早退、§11 当前基线；TESTING 套件表逐项计数按 2027-01-01 实际输出校正并新增 architecture 行、config.plumbing 41 键；facts：`offlineSuites 44→45`、`offlineChecks 1578→1589`、`syntaxFiles 129→130`、`packFiles 136→137`；store-evidence 清单加 `lib/appIdentity.js`。
 - **复审基线**：`lib/**/*.js` 83 文件 / 23,366 行 + `index.js` 316 行 = 84 模块、0 循环依赖；最大 `observe.js` 1648、`actions.js` 1540。**验证**：`node tests/run-suites.mjs --concurrency 4` **45/45 通过（1589 项）**；`node tests/input-ownership.selftest.mjs` PASS；`npm run check` 通过（语法 **130/130**、docs 16、tasks 907、gate manifest 16）；`npm pack --dry-run --json` **137 文件**；`git diff --check` 通过。
 - **边界**：不机械拆分既有大编排文件（以预算/方向/状态白名单守门）；未改工具 schema、配置键（仍 41）、默认 `fastMode:off`/`preemptionPolicy:stealth`/`uiaPatterns:off`/`backgroundInput:off`/`ptcBridge:off`；未重跑真机 runtime/live/oracle/perf/L1/L2（保留 EVIDENCE §132–§134 最近证据）；未 commit/push/tag/publish。
+
+## 136. 2027-01-01 合并后 `main`（920d3f0）全量对比：L1 17 用例 n=1/n=3 与 L2 6 任务 n=1/n=3
+
+- **环境与口径**：dsh 0.4.0-rc.1、cua-driver 0.87.0、Node v24.22.3、Windows 11 x64、真实桌面 + 自建 WPF/WinForms fixture；L1 `evals/probe-cu-compare.mjs --cases all --arms official,plugin`（官方臂启用 `CU_COMPARE_PREFOCUS_FIXTURE=1` 预置自建 fixture 前台，不改变官方输入路径）；L2 `evals/probe-cu-compare-model.mjs --tasks form,scroll,visual,workflow,formflow,dualwin --arms official,plugin --timeout-min 8 --provider-rule "opencode go orange"`（`opencode-go/deepseek-v4.1-flash`，规则 `opencode go orange`）；报告写 `%TEMP%`（`cu-compare-l1-full-2027-01-01.json`、`cu-compare-l1-full-n3-2027-01-01.json`、`cu-compare-l2-full-orange-2027-01-01.json`、`cu-compare-l2-full-n3-orange-2027-01-01.json`），不入库。
+- **L1 n=1（2026-12-31T22:39:34Z–22:45:36Z）**：插件 **17/17 用例 PASS**（17/17 轮），通过项耗时合计 15,853.1ms；官方 **16 PASS + 1 KNOWN_LIMITATION**（`background_click` WPF `clicks=0`，其余 16 项 PASS 合计 23,420.0ms，含 known 行 24,196.3ms）；0 ENV/0 FAIL；清理 38 条记录（36 fixture 全部 `closed=true`、`forcedExactPid=false`、`hwndAlive=false`）、剪贴板 2/2 恢复。插件 13/17 项快于官方，较慢项为 `background_text`（1,999.9 vs 1,047.6ms）、`scroll`（1,812.6 vs 1,348.9ms）、`select_text`（577.1 vs 86.7ms）、`paste`（1,901.5 vs 1,562.9ms）。
+- **L1 n=3（2026-12-31T23:11:05Z–23:29:34Z）**：插件 **51/51 轮 PASS**（17 用例均 3/3）；官方 48/51 轮 PASS + 3 轮 KNOWN_LIMITATION（`background_click` 3 轮均 `clicks=0`，其余 16 用例 48/48 PASS）；0 ENV/0 FAIL。用例 3 轮中位耗时之和：插件 15,837.3ms vs 官方 19,828.0ms；清理 114 条记录（108 fixture 全关、`forced=0`）、剪贴板 6/6 恢复。逐项插件仍较慢：`background_text` 2,266.5 vs 1,070.6ms、`scroll` 1,703.2 vs 1,328.1ms、`select_text` 374.4 vs 103.9ms、`paste` 1,923.3 vs 1,700ms。
+- **L2 n=1（2026-12-31T22:45:42Z–23:00:33Z，12 次运行）**：两臂各 **6/6 PASS**（0 FAIL/ENV/timeout，`fatal=null`）；官方总 wall 585.0s、总 token 2,019,660（非缓存输入 164,992 / cacheRead 1,831,424 / 输出 23,244）、steps 88、工具调用 82（6 `skill` + 76 `cua_run_code`）、工具错误 6、auto-consent 57；插件总 wall 279.8s（−52.2%）、总 token 977,403（−51.6%；81,193 / 885,760 / 10,450）、steps 68（−22.7%）、工具调用 62（−24.4%；32 `screen_observe` + 30 `computer_do`）、工具错误 0、consent 0；清理 14 条 fixture 全关、`forced=0`。
+- **L2 n=3（2026-12-31T23:29:42Z–2027-01-01T00:19:09Z，36 次运行）**：插件 **18/18 PASS**（6 任务均 3/3，0 工具错误 / 0 consent / 0 ENV）；官方 **16/18 PASS + 2 FAIL**（`workflow` r1 模型未找到标题匹配窗口、未执行任何操作；r3 模型未选中 `CUA-ITEM-27`（`selected=""`）；其余 5 任务 3/3；0 ENV/timeout）。官方总 wall 2,039.8s（含失败）/1,719.9s（仅 PASS），总 token 6,557,710（514,483 / 5,951,232 / 91,995）、steps 274、工具调用 256（18 `skill` + 238 `cua_run_code`）、工具错误 17、auto-consent 188；插件总 wall 848.1s（−58.4% 含失败；仅 PASS −50.7%）、总 token 2,988,539（−54.4%；231,252 / 2,724,864 / 32,423）、steps 210（−23.4%）、工具调用 192（−25.0%；99 `screen_observe` + 93 `computer_do`）、工具错误 0、consent 0；缓存命中率 92.04% vs 92.18%。分任务 wall 中位（官方→插件）：form 77.1→25.8s、scroll 119.8→45.8s、visual 98.7→35.7s、workflow 175.3→105.6s、formflow 94.8→33.7s、dualwin 119.3→38.1s。清理 42 条 fixture 全关、`forced=0`、无 `env`/timeout。
+- **边界**：单机脏桌面 + 真实模型路由，n=1/n=3 仅方向性；官方 L1 使用 prefocus 环境适配；官方 `background_click` 为公开 WPF 鼠标限制；官方 L2 2 次失败为官方臂模型执行失败，不归因插件；两臂接口不同（官方 MCP stdio/官方 provider vs 插件进程内 PTC/原生工具），耗时不是纯算法基准。本轮仅对比与文档记录，未改运行时。
 

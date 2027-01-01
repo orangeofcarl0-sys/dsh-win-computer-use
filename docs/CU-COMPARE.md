@@ -3,8 +3,8 @@
 > 目的：在同一台 Windows 主机、同一组自建 WPF/WinForms fixture、同一真实模型路由与独立 oracle 下，
 > 对 dsh 内置官方 Computer Use（DeepSeek Harness 官方实现，引用来源见 §1.1）与本插件（`dsh-win-computer-use`）做可复现的实际对比。
 > 读者：维护者、评测者、关注官方 CU 对齐的人。
-> 状态：研究/实测记录（最新对比 **2026-12-24 dsh 0.4.0-alpha.1**，见 §0；§1–§6 的明细表与历史说明保留 2026-12-17 dsh 0.3.0-rc.3 上一轮记录；完整历史见 [EVIDENCE](EVIDENCE.md)）。
-> 数据时点：最新一轮为 **2026-12-24 dsh 0.4.0-alpha.1 复跑**（当前工作树，`EVIDENCE §79`；报告 `%TEMP%/cu-compare-l1-alpha-2026-12-24.json`、`%TEMP%/cu-compare-l1-rerun-cases-alpha.json`、`%TEMP%/cu-compare-l2-alpha-2026-12-24.json`，均不入库）。
+> 状态：研究/实测记录（最新对比 **2027-01-01 dsh 0.4.0-rc.1 全量 n=1/n=3**，见 §0.6–§0.7 与 [EVIDENCE §136](EVIDENCE.md)；§1–§6 的明细表与历史说明保留 2026-12-17 dsh 0.3.0-rc.3 与 2026-12-24 alpha.1 记录；完整历史见 [EVIDENCE](EVIDENCE.md)）。
+> 数据时点：最新一轮为 **2027-01-01 dsh 0.4.0-rc.1 合并后 `main`（`920d3f0`）全量对比**（L1 17 用例、L2 6 任务，n=1 与 n=3；`EVIDENCE §136`；报告 `%TEMP%/cu-compare-l1-full-{2027-01-01,2027-01-01-n3}.json` 与 `%TEMP%/cu-compare-l2-full-{orange-2027-01-01,n3-orange-2027-01-01}.json`，均不入库）。
 > 上一轮（历史对照）：2026-12-17 dsh 0.3.0-rc.3 的 L1/L2 与复杂综合任务（[EVIDENCE §66/§67](EVIDENCE.md)）、2026-12-16 C28 后 §5 默认路径性能（[EVIDENCE §64](EVIDENCE.md)）；插件运行时基线为 `4b87562`，复杂任务夹具/探针扩展已随 `c04e50f` 提交。当前工作树（0.9.0 + 0.4 alpha 迁移 + systemInput 改进）未提交/未发布。
 > 环境：Windows 11 x64（10.0.26200），Node v24.22.3，dsh **0.4.0-alpha.1**（最新一轮）/ 0.3.0-rc.3（历史表），cua-driver 0.52.13（modern）；L2 真实模型路由 `opencode-go/deepseek-v4.1-flash`（`opencode go 6649` 规则）；未提权、脏桌面（仅自建 fixture 窗口；用户 `dsh web` 进程及其 helper 在运行，全程未关闭/未操作；L1 期间偶发真实桌面输入，导致 `input_gap`/`drag`/`paste` 出现环境 `ENV`，见 §0；官方 `show_activate` 期间前台为 ZCode 窗口）。探针：
 > [probe-cu-compare.mjs](https://github.com/orangeofcarl0-sys/dsh-win-computer-use/blob/main/evals/probe-cu-compare.mjs)、
@@ -96,6 +96,36 @@
 - **优化（PTC 兼容层，仅 `ptcBridge:on` 真实 driver/Windows；默认配置/投递/策略不变）**：P0-1 解析路径去冗余 `list_apps`（`resolveWindowIdOnly/Target/AppWindowTarget/ShowTarget` 在无身份名单时走 `loadWindowsOnly`；`getApp(pid)` 数值快路径）；P0-2 `waitForInputGap` 不可达立即拒绝；P1-1 sidecar 预热（UIA scroll/text + background helper，`warmNativeUia/warmBackgroundHelper`，PTC `getState` 成功后异步触发）。详见 EVIDENCE §133。
 - **优化后 plugin-only L1 n=1 有效 17/17 PASS、有效耗时合计 17,476.4ms**（15 PASS + 2 ENV 实时桌面输入，安静后补测 `background_text` 2,057.5ms、`system_input` 831.2ms；`cu-compare-l1-n1-plugin-after-opt-2027-01-01.json`、`cu-compare-l1-plugin-after-opt-env-retest-2027-01-01.json`）：`show_activate` 4,552.8→292.5ms、`input_gap` 拒绝 2,038.7→3.9ms、`discovery` `getApp` 1,015–1,561→46.9–139ms、`scroll` 3,704→2,102.1ms、`select_text` 2,130.9→1,085.2ms（首次 UIA TextPattern 业务请求残余 ~0.7–0.9s）；warmcheck 3 轮 `…-opt-2027-01-01.json` / `…-opt2-2027-01-01.json`（opt2 paste 2/3 ENV 因实时输入）。n=1 单机方向性，含运行间波动；`list_apps` driver 1–4s 波动仍在。
 - **L2 n=1（同 rc.1，`opencode-go/deepseek-v4.1-flash`，规则 `opencode go orange`）**：`%TEMP%/cu-compare-l2-n1-{default,complex}-orange-2027-01-01.json`；两臂 6/6 PASS；插件总 wall 321.9s vs 官方 729.8s（−55.9%）、总 token 930,935 vs 2,176,310（−57.2%）、steps 67 vs 92、工具调用 61 vs 86（`screen_observe`33+`computer_do`28 vs `skill`6+`cua_run_code`80）、工具错误 0 vs 4、auto-consent 0 vs 60。`opencode go 6649` 月度额度用尽记为 ENV（`cu-compare-l2-n1-default-rc1-2027-01-01.json`）。未改 L2 默认路径。
+
+
+### 0.7 2027-01-01 dsh 0.4.0-rc.1 合并后 `main` 全量对比（n=1 与 n=3，EVIDENCE §136）
+
+- 环境：dsh 0.4.0-rc.1、cua-driver 0.87.0、Node v24.22.3、Windows 11 x64、自建 WPF/WinForms fixture；L1 官方臂启用 `CU_COMPARE_PREFOCUS_FIXTURE=1`（不改变官方输入路径），L2 路由 `opencode-go/deepseek-v4.1-flash`（`opencode go orange`），`--timeout-min 8`；报告写 `%TEMP%`，不入库。
+
+**L1（17 用例 × 双臂）**
+
+| 指标 | 官方 CUA | 本插件 | 说明 |
+|---|---:|---:|---|
+| n=1 通过 | 16 PASS + 1 KNOWN_LIMITATION | **17 用例全部 PASS**（17/17 轮，EVIDENCE §136） | 官方 `background_click` WPF `clicks=0` |
+| n=3 通过 | 48/51 轮 + 3 KNOWN_LIMITATION | **51/51 轮 PASS**（17 用例均 3/3） | 0 ENV / 0 FAIL |
+| n=1 PASS 项耗时合计 | 23,420.0ms | **15,853.1ms** | 插件 13/17 项更快；慢于官方：`background_text`/`scroll`/`select_text`/`paste` |
+| n=3 用例中位耗时之和 | 19,828.0ms | **15,837.3ms** | 同上 4 项较慢；单机方向性 |
+| 清理 | — | — | n=1 36 fixture、n=3 108 fixture 全关，`forced=0`，剪贴板 2/2 与 6/6 恢复 |
+
+**L2（6 任务 × 双臂）**
+
+| 指标 | 官方 CUA n=1 / n=3 | 本插件 n=1 / n=3 | 插件相对官方（n=3，含失败运行） |
+|---|---|---|---|
+| 通过率 | 6/6 / 16/18（workflow 2 FAIL） | **6/6 / 18/18** | 插件 18/18 全 PASS；官方 2 次为官方臂模型执行失败（r1 未找到窗口、r3 未选中列表项） |
+| 总 wall | 585.0s / 2,039.8s | **279.8s / 848.1s** | **−58.4%**（仅 PASS −50.7%） |
+| 总 token | 2,019,660 / 6,557,710 | **977,403 / 2,988,539** | **−54.4%**（非缓存输入 −55.1%、cacheRead −54.2%、输出 −64.8%） |
+| steps | 88 / 274 | **68 / 210** | −23.4% |
+| 工具调用 | 82 / 256（`skill`+`cua_run_code`） | **62 / 192**（`screen_observe`+`computer_do`） | −25.0% |
+| 工具错误 / auto-consent | 6 / 57；17 / 188 | **0 / 0；0 / 0** | 均 −100% |
+| 清理 | — | — | n=1 14、n=3 42 条 fixture 全关、`forced=0` |
+
+- n=3 分任务 wall 中位（官方→插件）：form 77.1→25.8s、scroll 119.8→45.8s、visual 98.7→35.7s、workflow 175.3→105.6s、formflow 94.8→33.7s、dualwin 119.3→38.1s。
+- 边界：n=1/n=3 单机脏桌面 + 真实模型路由，仅方向性；官方主路由对比仍延期；官方 L1 使用 prefocus 环境适配；两臂接口不同，耗时不是纯算法基准。
 
 
 ## 汇总表（上一轮，2026-12-17，dsh 0.3.0-rc.3）
